@@ -56,8 +56,8 @@ modo solo registro.
 **Justificación:** el envoltorio de T-07 solo usa opciones de `gh api` que existen desde gh 1.0.0
 (`--method`, `--include`, `--input` y `--header`, comprobado en el código fuente de `gh`), y en
 WSL2 (2.103.3) y Actions (2.105.0) está verificado; en la nube no se pudo mirar desde la sesión
-local. Se cierra cuando Pedro lance `gh --version` en una sesión en la nube, o en **T-22**, con la
-primera tarea hecha allí.
+local. Se cierra con la prueba en la nube de T-22, hecha con **T-24**, o antes si Pedro lanza
+`gh --version` en una sesión en la nube.
 
 ### ¿Funciona el script de entorno en la nube?
 
@@ -67,7 +67,9 @@ por defecto de Claude Code ni de Codex), que el script encuentra el clon y que l
 Code lee el tiempo máximo de `~/.claude/settings.json`. En **Codex no se encontró en la
 documentación cómo ampliar el tiempo máximo**: hay que ver si cabe una N3. El script tampoco
 reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
-sesión. Se cierra cuando Pedro lo pruebe o en **T-22**, con la primera tarea en la nube.
+sesión. Lo de Claude Code se cierra con la prueba en la nube de T-22, hecha con **T-24**, o antes si
+Pedro lo prueba. El tiempo máximo en Codex no se ve en una sesión de Claude: sigue abierto hasta la
+primera tarea con Codex en la nube.
 
 ### ¿Qué responde GitHub en un repo privado sin plan de pago y en uno vacío?
 
@@ -97,13 +99,13 @@ defecto.
 dice que está en el entorno de la VM de la sesión, pero sus ejemplos son de hooks y ninguno la lee
 con la herramienta Bash, que es la que lanza la orden. Si no se viera, una tarea `donde: local` no
 pararía en la nube. Además, la nube de Codex y Actions salen como sesión local; lo de Actions se
-mira en el H1. Se cierra en **T-22**, con la primera tarea en la nube.
+mira en el H1. Se cierra con la prueba en la nube de T-22, hecha con **T-24**.
 
 ### ¿Funciona `/implementar` de punta a punta en una sesión en la nube?
 
 **Justificación:** es el entorno por defecto de los modos manual y didáctico (punto 13) y combina
-varias piezas (REST, rama del issue, script de entorno, N3 dentro del tiempo máximo). Se cierra en
-**T-22**, con la primera tarea hecha en la nube.
+varias piezas (REST, rama del issue, script de entorno, N3 dentro del tiempo máximo). Se cierra con
+la prueba en la nube de T-22, hecha con **T-24**.
 
 ## Repo de Menairos
 
@@ -113,12 +115,6 @@ varias piezas (REST, rama del issue, script de entorno, N3 dentro del tiempo má
 adaptar el plugin. Pedro lo decide antes de publicar `v3.0.0` (T-28); opciones valoradas: MIT y
 Apache-2.0, con el aviso de copyright a nombre de `pdromer0` (nada personal). El fichero `LICENSE`
 entra por PR, como cualquier otro cambio.
-
-### ¿Qué versión lleva el plugin durante el desarrollo?
-
-**Justificación:** con `version` fijada en `plugin.json`, un proyecto se queda en esa versión
-hasta que cambie, así que durante `3.0.0.dev0` los cambios del plugin no llegan solos. Se decide
-en **T-22**, cuando el plugin empiece a cambiar de verdad.
 
 ### ¿Sirven los plugins de la cuenta de claude.ai para distribuir Menairos?
 
@@ -134,13 +130,6 @@ cerrar el H0 (T-28).
 versión publicada, y todavía no hay ninguna (decisión de Pedro, T-10). Con una versión previa, el
 script de la nube la instala desde `main`, y un CI así dejaría de ser reproducible (decisión de
 Pedro, T-12). Se cierra en **T-28**, con `v3.0.0`.
-
-### ¿Respeta `uv tool install` el `uv.lock`?
-
-**Justificación:** las dependencias del paquete (jsonschema y PyYAML) solo tienen cota inferior en
-`pyproject.toml`. Si `uv tool install` no usa las versiones de `uv.lock`, una versión mayor nueva
-de cualquiera de ellas podría romper la CLI instalada; en ese caso, se ponen cotas superiores a
-jsonschema y PyYAML. Se verifica en **T-22**, cuando el plugin empiece a usar la CLI instalada.
 
 ### ¿Deben ir los scripts del contrato en un macOS de serie?
 

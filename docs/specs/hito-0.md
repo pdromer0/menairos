@@ -100,8 +100,11 @@ menairos/
 │   └── marketplace.json       marketplace de un solo plugin, source ./plugin
 ├── plugin/
 │   ├── .claude-plugin/
-│   │   └── plugin.json        manifiesto del plugin (versión = la del paquete)
+│   │   └── plugin.json        manifiesto del plugin, sin `version` hasta la 3.0.0 (T-22)
+│   ├── agents/                revisor-plan (T-22)
+│   ├── hooks/                 hooks.json y run.sh (T-20)
 │   └── skills/
+│       ├── implementar/       /implementar (T-22)
 │       └── hola/              skill mínima para la verificación temprana (1.6); se retira en H0.5
 ├── src/menairos/
 │   ├── __init__.py            __version__
@@ -304,7 +307,7 @@ una regla después no rompe ningún fichero y endurecerla sí):
 | `modo.defecto` | `manual` \| `didactico` \| `automatico` | No | `manual` | |
 | `modo.resumen_aprendizaje` | booleano | No | `true` | |
 | `entornos.*` | ver `diseno.md` 3.1 | No | `nube`, `nube`, `actions` | |
-| `modelos.*` | ver `diseno.md` 3.1 | No | Los del punto 17 | `opus` \| `sonnet` \| `haiku`; `plan` e `implementacion` son `{normal, critica}` |
+| `modelos.*` | ver `diseno.md` 3.1 | No | Los de `diseno.md` 3.1 | Un modelo (`opus` \| `sonnet` \| `haiku`) o `{modelo, esfuerzo}`, con `modelo` obligatorio y `esfuerzo` `low` \| `medium` \| `high` \| `xhigh` \| `max` (por defecto, `high`, también si solo hay un modelo). `plan` e `implementacion` son `{normal, critica}`: `critica` vale para las tareas críticas y las delicadas (decisión de Pedro, T-22) |
 | `revisores.*` | ver `diseno.md` 3.1 | No | Los del punto 17 | `codex` \| `claude` |
 | `autonomia.*`, `escalado.*`, `guardarrailes.*` | ver `diseno.md` 3.1 | No | Los de `diseno.md` 3.1 | Enteros ≥ 1; porcentajes 1–100; `rutas_protegidas` sin repetir; `ventana_horaria` vacía o `HH:MM-HH:MM` |
 | `modulos.*` | `inactivo` \| `piloto` \| `activo` \| `retirado` | No | `inactivo`, salvo `revisor_plan`: `activo` (5.7) | |
@@ -330,6 +333,7 @@ Coherencias que el esquema no puede expresar y comprueba la CLI:
 | `tareas[].area` | texto | No (`general`) | Minúsculas, dígitos y guiones |
 | `tareas[].critica` | booleano | No (`false`) | |
 | `tareas[].motivo_critica` | texto | Si `critica` es `true` | |
+| `tareas[].complejidad` | `normal` \| `delicada` | No (`normal`) | Una delicada usa el modelo y el esfuerzo de las críticas, y nada más. No entra en el issue ni en su huella: añadirla a una tarea publicada no reescribe nada (decisión de Pedro, T-22) |
 | `tareas[].donde` | `cualquiera` \| `local` | No (`cualquiera`) | |
 | `tareas[].quien` | `claude` \| `codex` | No (`claude`) | |
 | `tareas[].modo` | `null` \| modo | No (`null`) | `null` = el del hito |
@@ -744,10 +748,10 @@ permite, y en `[[comprobaciones]]` la clave falsa y las dos remotas.
   que se solapen. `formato_fichero` se elige solo por extensión.
 - **Cómo lo usan T-20 y T-22:** `menairos.stacks.contract()` da el `Contract`. El hook
   `PostToolUse` (5.5) llama a su `format_command(fichero)` en el mismo proceso. `/implementar`
-  (5.2) ejecuta `scripts/n1.sh` con las rutas de tests, que las reparte solo; para elegir el
-  `tests_area` según los ficheros tocados, usa `templates_for` (un fichero tocado sin dueña, como
-  `docs/…`, se ignora) y `tests_commands` (una ruta de test sin dueña es un error), con la orden
-  de la CLI que decida T-22.
+  (5.2) ejecuta `scripts/n1.sh` con las rutas de tests, que las reparte solo. No hay una orden de
+  la CLI para elegir el `tests_area` (decisión de Pedro, T-22): `templates_for` (un fichero tocado
+  sin dueña, como `docs/…`, se ignora) y `tests_commands` (una ruta de test sin dueña es un error)
+  quedan en la librería.
 - **Composición:** la CLI aplica las plantillas en el orden de `requiere` (cada una detrás de las
   que requiere) y, entre las demás, en el de `stack.plantillas`. Son errores una plantilla que no
   existe, un `requiere` que no está en `stack.plantillas`, un ciclo, un stack sin plantilla de
@@ -1107,6 +1111,20 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 ```
 
 N es el número del issue. Las notas duraderas van como comentario del issue, como en el método v2.
+Es una skill del plugin (`/menairos:implementar`) que solo lanza Pedro. `--modo` cuenta si son las
+dos últimas palabras, y las notas nunca entran en una orden.
+
+**Siempre** (T-22):
+
+- **El issue y sus comentarios se leen solo con `menairos contexto`**, nunca con `gh`, las
+  herramientas de GitHub (las sesiones en la nube traen algunas), MCP, la web ni `curl`. Es una
+  regla del prompt, no un bloqueo técnico.
+- **De los PR, solo el propio:** se busca con `head=dueño:rama` (sin el dueño, GitHub ignora el
+  filtro) y `state=all`, sin sus textos, y su cuerpo solo sale si el autor y la rama son los
+  nuestros. Sus comentarios no se leen: los ajustes los da Pedro en la sesión.
+- **Reanudar:** tras `git fetch` y `menairos contexto`, sin rama ni PR empieza en la fase 1; con
+  rama y sin PR, pregunta; con el PR abierto, va a la fase 4; con el PR cerrado o fusionado, para y
+  pregunta.
 
 **Fase 1 — en modo plan (solo lectura):**
 
@@ -1115,30 +1133,39 @@ N es el número del issue. Las notas duraderas van como comentario del issue, co
    sesión está en la nube, **para y lo dice** (todos los motivos, en 5.3).
 2. **El modo efectivo**, de más a menos prioridad: `--modo` del comando, la etiqueta `modo:*` del
    issue, el `modo` de la tarea en el YAML y `modo.defecto` de `menairos.toml` (decisión de Pedro,
-   2026-11-29: el hito no tiene un modo propio). Todo menos `--modo` lo resuelve
-   `menairos contexto`.
+   2026-11-29: el hito no tiene un modo propio). Lo resuelve `menairos contexto`, también con
+   `--modo` (decisión de Pedro, T-22). Con `automatico`, para y pide `--modo`; si la tarea es
+   `quien: codex` o ya lleva `en-curso`, lo dice y pregunta.
 3. **Plan con los 8 apartados** de `tarea.md` (contexto; lo que el plan interpreta; diferencias
    con las notas; valores a mano con su cálculo ejecutado; casos límite; versiones incorrectas;
-   comprobaciones; cuándo parar). Encabezado: rama, modo, si es crítica y el esfuerzo de
-   `/code-review` (alto en las críticas, medio en el resto).
+   comprobaciones; cuándo parar). Encabezado: rama, modo y su origen, si es crítica, el esfuerzo de
+   `/code-review` (alto en las críticas, medio en el resto), el modelo y el esfuerzo recomendados
+   para el plan y la implementación, y la orden que lanza la sesión. Antes del plan, si
+   `origin/main` tiene cambios en `menairos.toml` o `docs/specs/` que faltan en la copia, para y
+   pide actualizarla.
 4. **En modo didáctico**, antes del plan: una sección **Conceptos** que explica lo nuevo de la
    tarea; el plan añade **«Qué vas a aprender»**; y Pedro pregunta hasta entenderlo antes de
    aprobar.
 5. **Si la tarea es crítica**, el subagente `revisor-plan` revisa el plan con contexto limpio y su
-   informe va al principio (como en el método v2).
-6. Pedro aprueba el plan.
+   informe va al principio (como en el método v2). Corre en segundo plano: se espera su informe. Si
+   su módulo no está `activo` o en `piloto`, no se lanza y el encabezado lo dice.
+6. Pedro aprueba el plan, y la hora se guarda en `.cache/menairos/plan-N`.
 
 **Fase 2 — implementación:**
 
-1. La rama del issue (nunca la `claude/*` que propone la nube) y la etiqueta `en-curso`, por REST.
+1. La rama del issue (nunca la `claude/*` que propone la nube), desde `origin/main` y sin seguirla,
+   y la etiqueta `en-curso`, por REST.
 2. Un commit por paso lógico con la orden `n1` del contrato; la `n2`, en el hook `Stop`.
 3. El **fichero de decisiones** de la tarea, `docs/specs/hito-N/decisiones/T-xx.yaml`, que se
-   valida con `menairos decisiones validar T-xx` (5.4).
+   valida con `menairos decisiones validar T-xx` (5.4). Un issue sin marca no tiene fichero de
+   decisiones ni anexo: las decisiones van en el PR, y es crítico si lleva la etiqueta `critica`
+   (decisión de Pedro, T-22).
 
-**Fase 3 — antes del push** (como en el método v2): `/code-review` con el esfuerzo del plan;
-clasificación de todos los hallazgos antes de tocar nada; correcciones con N1; **una sola N3**
-(orden `n3` del contrato); entrada del anexo; descripción del PR con la plantilla y `Closes #N`;
-push y PR por REST; hora de aprobación del plan y de apertura del PR en las métricas.
+**Fase 3 — antes del push**: `/code-review` con el esfuerzo del plan, siempre escrito; clasificación
+de todos los hallazgos antes de tocar nada; correcciones con N1; entrada del anexo; **una sola N3**
+(orden `n3` del contrato), que así comprueba justo lo que se sube (decisión de Pedro, T-22); push; y
+PR por REST, con la plantilla y `Closes #N`. Las Métricas llevan tres líneas fijas: `- Plan
+aprobado:` y `- PR abierto:`, con su hora en UTC, y `- N3:`, con su duración.
 
 **Fase 4 — ajustes de la revisión:** las mismas reglas que antes del push, con la sección
 «Ajustes de la revisión» del PR y el anexo al día.
@@ -1146,7 +1173,7 @@ push y PR por REST; hora de aprobación del plan y de apertura del PR en las mé
 ### 5.3 `menairos contexto`
 
 ```
-menairos contexto N [--json] [--raiz RUTA]
+menairos contexto N [--modo manual|didactico] [--json] [--raiz RUTA]
 ```
 
 Reúne en una sola salida lo que necesita la sesión, para que el modelo no lo reconstruya con diez
@@ -1159,7 +1186,9 @@ llamadas:
 | `dependencias` | Las «blocked by» nativas, también de otros repos: repo, número, estado y URL, sin el título, que puede ser de cualquiera. Bloquean las que no estén cerradas |
 | `comentarios` | **Solo los del dueño de `proyecto.repo` y los de la App** (punto 18), en `validos`; de los demás, solo cuántos son (`ignorados`) |
 | `especificacion` | Por cada enlace, su fichero, sus líneas y el texto de la sección, extraída por su ancla |
-| `modo` | El modo efectivo y de dónde sale (`etiqueta`, `tarea` o `defecto`) |
+| `modo` | El modo efectivo y de dónde sale (`comando`, `etiqueta`, `tarea` o `defecto`) |
+| `modelo` | La `clave` de `[modelos]` (`normal` o `critica`) y su `motivo` (`critica`, `delicada` o `normal`); el modelo y el esfuerzo de `plan`, `implementacion` y `revisor_plan`; y la `orden` de `claude` que lanza la sesión |
+| `revision` | Si la tarea es `critica`, si toca `revisor_plan` y el nivel de `code_review` (`high` o `medium`) |
 | `entorno` | Si la sesión es local o en la nube, y si choca con `donde` |
 | `desfase` | Qué partes del YAML han cambiado desde que se publicó el issue, y si el cuerpo se editó a mano |
 
@@ -1186,14 +1215,26 @@ Decisiones de Pedro (T-19, 2026-11-29):
   (la lección del método v2), cortados por encabezados.
 - **Nube** es `CLAUDE_CODE_REMOTE=true`; cualquier otro valor, o ninguno, es local.
 - **`desfase`** compara la huella de la marca (2.4) con la del YAML de esta copia. Marcar una
-  casilla no es editar el cuerpo. Cambiar a mano el título o las etiquetas tampoco avisa.
+  casilla no es editar el cuerpo. Cambiar a mano el título o las etiquetas tampoco avisa. No ve lo
+  que no está en la huella (`complejidad` y el texto de la especificación): con una copia atrasada
+  no avisa, y lo comprueba `/implementar` (5.2).
+
+Decisiones de Pedro (T-22, 2026-11-29):
+
+- **`modelo`:** con marca manda el YAML; sin ella, la etiqueta `critica`. Sale también al parar,
+  salvo que no se sepa qué tarea es (un PR, `issue-ajeno`, `marca-repetida` o `tarea-borrada`):
+  entonces `modelo` y `revision` van a `null`.
+- **`orden`** usa el modelo y el esfuerzo del plan, empieza en modo plan, incluye el `--modo` pedido
+  y abre Remote Control con el nombre del repo y la tarea: `claude --remote-control "menairos T-13"
+  --model sonnet --effort high --permission-mode plan "/menairos:implementar 21"`. Sin marca, el
+  nombre lleva el número del issue (`menairos #21`). Es para el terminal.
 
 | Errores (para, código `1`) | Cuándo |
 | --- | --- |
 | `issue-cerrado`, `pr`, `issue-ajeno` | El issue está cerrado, es un PR o no lo abrió el dueño ni la App |
 | `dependencias-abiertas` | Alguna «blocked by» no está cerrada |
 | `donde-local` | La tarea es `donde: local` y la sesión está en la nube |
-| `modo-ambiguo` | El issue tiene dos `modo:*` distintos |
+| `modo-ambiguo` | El issue tiene dos `modo:*` distintos y no se pidió `--modo` |
 | `marca-repetida`, `tarea-borrada` | Hay más de una marca en el cuerpo, o la tarea de la marca no está en el YAML |
 | `enlace-roto` | Una sección enlazada no se puede leer |
 | `github` | Falla una llamada a GitHub |
@@ -1261,7 +1302,10 @@ siguiente tarea desbloqueada del hito.
 
 - **`revisor-plan`** (Opus, solo lectura): el del método v2. Lee el issue, las notas y la
   especificación, recalcula los valores a mano con código independiente y devuelve «Lo que el plan
-  interpreta», «Diferencias con las notas» y «Valores que no cuadran». Activo por defecto.
+  interpreta», «Diferencias con las notas» y «Valores que no cuadran». Activo por defecto. Usa el
+  modelo y el esfuerzo de `modelos.revisor_plan`, y lee el issue solo con `menairos contexto`. **No
+  está aislado:** necesita Bash para recalcular, y el agente de un plugin no puede fijar sus
+  permisos. Lo limitan no tener Edit ni Write, heredar el modo plan y su prompt (T-22).
 - **`mutante`** (Sonnet, en un worktree aislado): aplica una versión incorrecta, ejecuta los tests
   predichos, la deshace y devuelve «predicción frente a observado». Módulo **inactivo por
   defecto**, con el disparador del método v2 (más de 2 versiones incorrectas por tarea, o el árbol se
@@ -1272,7 +1316,9 @@ siguiente tarea desbloqueada del hito.
 Cuando una tarea es `quien: codex` (solo en modo manual), Codex no tiene el plugin: sigue el ciclo
 desde `AGENTS.md`, que lo describe sin depender de Claude Code, y puede usar las mismas órdenes de
 la CLI (`menairos contexto`, `decisiones validar`, `n1`–`n3`). Pide permiso para el push, como en
-el método v2.
+el método v2. El ciclo está en el `AGENTS.md` de este repo y en el de la plantilla `base`, con un
+test que los compara. `/implementar` sigue el mismo, y aprobar su plan incluye el permiso para el
+push (T-22).
 
 ### 5.9 Casos límite
 
@@ -1281,6 +1327,8 @@ el método v2.
 - El YAML cambió después de publicar: `desfase` lo avisa.
 - La rama ya existe y va por detrás de `main`: lo dice antes de seguir.
 - `donde: local` en una sesión en la nube: para y lo dice.
+- Falta la CLI o es antigua: para y da la orden para instalarla.
+- La N3 pasa a segundo plano por tiempo: espera su código de salida, sin lanzar otra.
 - La N3 falla dos veces: para y lo dice (como en el método v2).
 - Comentarios de otros usuarios en el issue: no llegan al modelo; se dice cuántos se ignoraron.
 - La sesión no está en modo plan al empezar: lo pide antes de presentar el plan.
@@ -1290,8 +1338,10 @@ el método v2.
 ### 5.10 Hecho cuando
 
 - Una tarea en modo manual **en una sesión en la nube** de punta a punta: plan de 8 apartados, PR
-  con anexo y fichero de decisiones (demo, punto 5).
+  con anexo y fichero de decisiones (demo, punto 5). Se hace con T-24.
 - Otra tarea **en local y en modo didáctico**, con los conceptos explicados antes (demo, punto 6).
+  Se hace con T-13. El issue de T-22 sigue abierto hasta cumplir todos sus criterios, y T-23 va
+  después de cerrarlo (decisiones de Pedro, T-22).
 - **Las tareas que quedan del H0 (H0.5) se hacen con `/implementar`.**
 - `menairos contexto` tiene test del filtro de comentarios, de las dependencias abiertas, del
   `desfase` y del choque con `donde`.
@@ -1325,7 +1375,7 @@ secciones:
 | --- | --- |
 | **Decisiones marcadas** | Los ficheros de decisiones del hito; solo las marcadas (difíciles de revertir o de impacto alto). Cada una con una línea `Veredicto: pendiente` que Pedro cambia |
 | **Validación funcional** | La sección del mismo nombre de `hito-N.md`, como lista de casillas |
-| **Métricas** | Por REST: tareas, PR, tiempo de cada PR (de abierto a fusionado), hora de aprobación del plan (de la sección de métricas del PR), rondas de revisión; y la duración de las N3 que recoja el anexo |
+| **Métricas** | Por REST: tareas, PR, tiempo de cada PR (de abierto a fusionado), hora de aprobación del plan y duración de la N3 (de las líneas `- Plan aprobado:` y `- N3:` de las Métricas del PR, 5.2) y rondas de revisión |
 | **Desviaciones y pendientes** | Las secciones «Pendiente» y las desviaciones de las entradas del anexo |
 | **Disparadores del método** | La comprobación de los disparadores de los módulos (lo que hacía `disparadores.sh` del método v2), pasada a la CLI |
 
@@ -1401,6 +1451,8 @@ anexo, a `abiertas.md` y a la especificación del H1:
 - **El H0 se cierra con `/cerrar-hito 0` sobre el propio repo de Menairos** **[propuesta]**: el
   informe, la revisión de Pedro y `--aprobar`, que publica **`v3.0.0`**.
 - Se retira la skill `hola` (`/menairos:hola`).
+- **Se vuelve a fijar `version` en `plugin.json`**, quitada en T-22 para que los cambios del plugin
+  llegaran durante el desarrollo, y cambia el test que exige que no esté.
 - Se añade `/sincronizar` a la lista de comandos de `diseno.md`.
 - El documento de seguimiento del Project se marca como archivado: desde aquí, el seguimiento vive en el
   repo.

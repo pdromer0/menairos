@@ -73,6 +73,13 @@ tokens.
     (`claude plugin marketplace add "pdromer0/menairos#v<versión>"`, sin ref en una versión previa
     como `3.0.0-dev`, y `claude plugin install menairos@menairos`); `menairos entorno` lo genera
     con las plantillas, la capa nube lo comprueba y Pedro lo pega en el entorno.
+  - *Versión y actualizaciones (decisión de Pedro, T-22):* hasta la 3.0.0, `plugin.json` no lleva
+    `version`, y la versión es el commit. **En local**, la CLI se actualiza con
+    `uv tool install --reinstall git+https://github.com/pdromer0/menairos`, y el plugin, con
+    `claude plugin update menairos@menairos` y una sesión nueva (o `/reload-plugins`); no se
+    actualizan solos. **En la nube**, los dos llegan cuando se repite el script de entorno: al
+    cambiarlo (basta un comentario), al cambiar los dominios permitidos o a los 7 días más o menos;
+    después hace falta una sesión nueva.
   - *GitHub Actions (`claude-code-action`):* pendiente de verificar en T-26.
   - *Plan B, probado como respaldo:* `/preparar-entorno` copia los ficheros del plugin a
     `.claude/` del proyecto (como hacía el método v2 con sus skills) y `/actualizar-menairos` los
@@ -90,7 +97,7 @@ Actions.
 | --- | --- | --- |
 | `menairos spec validar` | Capa 1 de `/validar-spec`: esquemas, dependencias sin ciclos, enlaces a secciones, `abiertas.md`, ADRs de stack, validación funcional, plantilla del stack | `/validar-spec`, CI |
 | `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente | `/validar-spec` (tras el OK) |
-| `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación | `/implementar`, revisores |
+| `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13) | Orquestador |
 | `menairos politica PR` | El check `politica` (punto 14) | Workflow de revisión |
 | `menairos decisiones …` | Valida los ficheros de decisiones y agrega el resumen del hito | `/implementar`, `/cerrar-hito` |
@@ -250,6 +257,7 @@ tareas:
     depende_de: []
     area: nucleo
     critica: false
+    complejidad: normal          # normal | delicada (delicada: el modelo de las críticas)
     donde: cualquiera            # cualquiera | local
     quien: claude                # claude | codex (codex: solo en modo manual)
     modo: null                   # null = el del hito; o manual | didactico | automatico
@@ -290,7 +298,7 @@ escribe: se calcula (difícil de revertir o de impacto alto; `hito-0.md` 2.2).
 | `/crear-spec` | La conversación por fases, las opciones de stack y coste, la redacción | Plantillas, guardado por fases, comprobación de formato al cerrar cada fase |
 | `/validar-spec` | Capa 2 (revisor con contexto limpio) | Capa 1, publicación |
 | `/preparar-entorno` | Solo lo que se sale de la plantilla | Las cuatro capas y `--comprobar` |
-| `/implementar` | Plan, implementación, revisión propia, PR | Contexto, N1–N3, validación del fichero de decisiones |
+| `/implementar` | Plan, implementación, revisión propia, PR | Contexto, modo, modelo y esfuerzo, N1–N3, validación del fichero de decisiones |
 | `/cerrar-hito` | Resumen de aprendizaje y redacción del informe | Métricas, agregación, cierre con `--aprobar` |
 | `/actualizar-menairos` | Solo los conflictos de una migración | Migraciones |
 

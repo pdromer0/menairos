@@ -1,0 +1,299 @@
+# Registro de decisiones de T-22 (/implementar y revisor-plan). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo decidió Pedro
+# en el encargo, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-22
+decisiones:
+  - id: T-22-D1
+    decision: >-
+      El PR de T-22 lleva Refs #30 y #30 sigue abierto hasta cumplir todos sus criterios. La
+      prueba en la nube se hace con T-24 y la didáctica, con T-13. T-23 va después de cerrar
+      #30 (P1)
+    motivo: >-
+      T-23 depende de T-22: con #30 abierto, menairos contexto la para. T-24 no depende de
+      ella
+    alternativas:
+      - "Cerrar #30 tras T-13 y hacer la prueba en la nube con T-23"
+      - "Quitar la dependencia de T-23 en el YAML"
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-22-D2
+    decision: >-
+      menairos contexto acepta --modo manual|didactico, con origen comando. Con --modo, dos
+      etiquetas modo:* distintas no paran (P2)
+    motivo: >-
+      La prioridad del modo queda en la CLI, con un test; antes, --modo lo resolvía solo el
+      prompt
+    alternativas:
+      - "Que lo resuelva la skill"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D3
+    decision: >-
+      Cada papel de [modelos] acepta un modelo o una tabla con modelo y esfuerzo. Por
+      defecto, las tareas críticas y las delicadas usan Opus high; el resto, Sonnet high
+      (encargo)
+    motivo: >-
+      El esfuerzo importa tanto como el modelo, y admitir las dos formas no rompe ningún
+      menairos.toml
+    alternativas:
+      - "Claves aparte para el esfuerzo"
+      - "Solo la tabla"
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-22-D4
+    decision: >-
+      Un modelo sin esfuerzo equivale a high, en texto y en tabla (P3)
+    motivo: >-
+      Un solo valor por defecto; sin esfuerzo, Opus 5.5 usaría medium
+    alternativas:
+      - "Que decida Claude Code"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D5
+    decision: >-
+      La orden lanza la sesión con el modelo y el esfuerzo del plan. Si los de la
+      implementación son otros, la skill pide cambiarlos al aprobar (P4)
+    motivo: >-
+      La sesión empieza por el plan, y una orden solo puede llevar un modelo
+    alternativas:
+      - "Usar los de la implementación"
+      - "El alias opusplan, que no fija el esfuerzo"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D6
+    decision: >-
+      La orden lleva --remote-control con el nombre del repo y la tarea, como «menairos
+      T-13»
+    motivo: >-
+      Permite seguir la sesión desde otro dispositivo y encontrarla por su nombre
+    alternativas:
+      - "Sin Remote Control"
+      - "El nombre automático de la sesión"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D7
+    decision: >-
+      Las tareas aceptan complejidad normal o delicada (por defecto, normal). No entra en el
+      issue ni en su huella: añadirla a tareas publicadas no reescribe nada (encargo)
+    motivo: >-
+      Reescribir el cuerpo de un issue borra sus casillas marcadas
+    alternativas:
+      - "Una etiqueta en el issue"
+      - "Incluirla en la huella"
+    reversibilidad: dificil
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D8
+    decision: >-
+      Delicada solo cambia el modelo y el esfuerzo: revisor-plan y /code-review alto siguen
+      siendo de las críticas (P5)
+    motivo: >-
+      Es lo que dice 5.2; una delicada no pasa a ser crítica
+    alternativas:
+      - "Que también suba /code-review a alto"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D9
+    decision: >-
+      Un issue sin marca es crítico si lleva la etiqueta critica, y no tiene fichero de
+      decisiones ni anexo: las decisiones van en el PR (P6)
+    motivo: >-
+      No está en el YAML, así que D04 rechazaría su fichero
+    alternativas:
+      - "No admitir issues sin marca"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D10
+    decision: >-
+      Con el modo automatico, la skill para y pide --modo. Con quien codex o la etiqueta
+      en-curso, lo dice y pregunta (P7)
+    motivo: >-
+      El modo automático es del H1, y en-curso puede ser una sesión a medias
+    alternativas:
+      - "Solo avisar"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D11
+    decision: >-
+      El issue se lee solo con menairos contexto. De los PR, solo el propio, con dos órdenes
+      fijas. La skill no lee comentarios de PR: los ajustes los da Pedro en la sesión (P8 y
+      criba)
+    motivo: >-
+      Cualquiera puede escribir en un repo público, y la nube trae herramientas que se
+      saltan el filtro. Sin el dueño en head, GitHub da los PR de cualquiera (probado)
+    alternativas:
+      - "Prohibir solo gh"
+      - "Una orden de la CLI que filtre los comentarios del PR"
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-22-D12
+    decision: >-
+      El plugin se instala en el portátil con --scope user, sin cambiar .claude del repo
+      (P9)
+    motivo: >-
+      También vale en los worktrees y, sin menairos.toml, los hooks no hacen nada
+    alternativas:
+      - "--scope local"
+      - "Declararlo en .claude/settings.json"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D13
+    decision: >-
+      Antes del PR hay una prueba de humo con claude -p, que no sustituye a las de «hecho
+      cuando» (P10)
+    motivo: >-
+      Los tests del texto no ven si el modelo lo sigue
+    alternativas:
+      - "Solo validar el plugin y los tests"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D14
+    decision: >-
+      Sin orden de la CLI para tests_commands: scripts/n1.sh ya reparte las rutas de tests
+      (P11)
+    motivo: >-
+      Cierra el pendiente de T-10 sin código que nadie usa
+    alternativas:
+      - "Una orden que elija los tests según los ficheros tocados"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D15
+    decision: >-
+      El orden es anexo, N3 y push. La duración de la N3 va en las Métricas del PR y no en
+      el anexo (P12)
+    motivo: >-
+      La N3 comprueba justo el commit que se sube
+    alternativas:
+      - "La N3 antes del anexo, como decía 5.2"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D16
+    decision: >-
+      plugin.json no lleva version hasta la 3.0.0; la vuelve a fijar T-28 (encargo)
+    motivo: >-
+      Con una versión fija, los commits nuevos no llegan a quien ya tiene el plugin
+      instalado
+    alternativas:
+      - "Subir la versión en cada cambio"
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-22-D17
+    decision: >-
+      Cotas superiores para las dependencias: jsonschema, <5; PyYAML, <7 (encargo)
+    motivo: >-
+      El experimento demostró que uv tool install no usa uv.lock
+    alternativas:
+      - "Dejar solo la cota inferior"
+      - "Instalar con un fichero de restricciones"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D18
+    decision: >-
+      Si a la copia le faltan cambios de origin/main en menairos.toml o docs/specs, la skill
+      para antes de planificar. Antes mira si hay una rama o un PR que reanudar (criba)
+    motivo: >-
+      Contexto lee el disco, y la huella no cubre ni la complejidad ni el texto de la
+      especificación
+    alternativas:
+      - "Que la CLI ejecute git"
+      - "Solo avisar"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-22-D19
+    decision: >-
+      La skill usa la CLI instalada, salvo que AGENTS.md la llame de otra forma
+    motivo: >-
+      En la prueba de humo, la skill siguió el AGENTS.md de este repo, que usa uv run
+      menairos para probar la CLI de la rama
+    alternativas:
+      - "Usar siempre la CLI instalada"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Es una frase de la skill, fácil de cambiar, y respeta las instrucciones de cada
+      proyecto
+
+  - id: T-22-D20
+    decision: >-
+      El ciclo de AGENTS.md pide permiso para el push. Una nota aparte dice que, con
+      /implementar, aprobar el plan ya lo incluye
+    motivo: >-
+      Claude Code también lee AGENTS.md: sin la nota, pararía antes de cada push. El permiso
+      de 5.8 es para Codex
+    alternativas:
+      - "Pedir permiso también en /implementar"
+      - "Quitarlo del ciclo común"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      5.2 ya incluye el push en el ciclo de /implementar; la nota solo evita que las dos
+      reglas choquen
+
+  - id: T-22-D21
+    decision: >-
+      El esfuerzo por defecto está en el esquema y en una constante de menairos.models, y un
+      test compara los dos valores
+    motivo: >-
+      apply_defaults no completa un modelo escrito como texto, y así la CLI no lee el
+      esquema para cada modelo
+    alternativas:
+      - "Leer el esquema en cada conversión"
+      - "Que apply_defaults convierta el texto en tabla"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Es un detalle interno que no cambia el contrato
+
+  - id: T-22-D22
+    decision: >-
+      En la fase 4, si la sesión está en modo plan, la skill presenta los ajustes con
+      ExitPlanMode antes de hacerlos
+    motivo: >-
+      La orden abre la sesión en modo plan, también al volver para los ajustes, y ahí no se
+      puede editar
+    alternativas:
+      - "Pedir a Pedro que cambie de modo a mano"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Solo afecta a cómo se sale del modo plan: los ajustes los sigue dando Pedro
