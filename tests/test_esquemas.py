@@ -667,5 +667,13 @@ def test_los_esquemas_viajan_en_el_wheel(tmp_path: Path) -> None:
     [rueda] = tmp_path.glob("menairos-*.whl")
     with zipfile.ZipFile(rueda) as contenido:
         nombres = set(contenido.namelist())
+        [metadatos] = [n for n in nombres if n.endswith(".dist-info/METADATA")]
+        requisitos = [
+            linea.removeprefix("Requires-Dist: ").replace(" ", "")
+            for linea in contenido.read(metadatos).decode().splitlines()
+            if linea.startswith("Requires-Dist: ")
+        ]
     for esquema in REGLAS:
         assert f"menairos/esquemas/{esquema}.schema.json" in nombres
+    # La CLI instalada no usa uv.lock: las cotas tienen que ir en el wheel (T-22).
+    assert sorted(requisitos) == ["jsonschema>=4.26.0,<5", "pyyaml>=6.0.4,<7"]

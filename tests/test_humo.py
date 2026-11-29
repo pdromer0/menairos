@@ -1,5 +1,8 @@
 """Tests de humo del paquete menairos."""
 
+import tomllib
+from pathlib import Path
+
 import pytest
 
 import menairos
@@ -29,3 +32,13 @@ def test_sin_argumentos_devuelve_cero(
     salida = capsys.readouterr().out
     assert codigo == 0
     assert "menairos" in salida
+
+
+def test_las_dependencias_llevan_cota_superior() -> None:
+    """uv tool install no usa uv.lock (T-22): sin cota, entraría una versión mayor."""
+    ruta = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    proyecto = tomllib.loads(ruta.read_text(encoding="utf-8"))["project"]
+    assert sorted(proyecto["dependencies"]) == [
+        "jsonschema>=4.26.0,<5",
+        "pyyaml>=6.0.4,<7",
+    ]
