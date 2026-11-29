@@ -1,7 +1,7 @@
 # Registro de decisiones de T-12 (menairos entorno: capas GitHub y nube, y --comprobar). Formato:
 # src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo decidió Pedro en
-# el encargo o durante la prueba real (P14), va con decidido_por: pedro (hito-0.md 5.4); lo que el
-# agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+# el encargo o durante la prueba real (P14 y P15), va con decidido_por: pedro (hito-0.md 5.4); lo
+# que el agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
 tarea: T-12
 decisiones:
   - id: T-12-D1
@@ -289,3 +289,17 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: >-
       Corrige fallos de seguridad de la revisión sin cambiar lo que se publica
+
+  - id: T-12-D21
+    decision: >-
+      Las relecturas de P14 se aplican también al crear el repo y al subir main (el repo, la rama y la
+      rama por defecto): solo los GET, hasta 3 veces, con esperas de 1, 2 y 4 s, y nunca el POST ni el
+      push (P15)
+    motivo: >-
+      Si GitHub tarda en mostrar lo recién publicado, la capa pararía antes del ruleset y main
+      quedaría sin proteger hasta repetir la orden
+    alternativas:
+      - Dejarlo sin relecturas, como decía el plan, y repetir la orden
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

@@ -211,7 +211,9 @@ def repo_step(remote: Remote) -> Step:
         return blocked
     name = remote.repo.split("/")[1]
     remote.client.post("user/repos", {"name": name, "private": remote.wants_private})
-    data = find_repo(remote)
+    data = github_settings.reread(
+        remote.client, lambda: find_repo(remote), lambda found: found is not None
+    )
     if data is None:
         return make(
             "error",
@@ -312,7 +314,9 @@ def main_step(remote: Remote) -> Step:
         problem = push_main(remote)
         if problem is not None:
             return make("error", problem)
-        if is_empty(remote):
+        if github_settings.reread(
+            remote.client, lambda: is_empty(remote), lambda empty: not empty
+        ):
             return make("error", "tras el push, GitHub no muestra la rama: repite")
         state = "hecho"
     elif not remote.origin:
@@ -323,12 +327,22 @@ def main_step(remote: Remote) -> Step:
             "compara (menairos no sube nada a un repo con ramas)",
             f"git remote add origin {origin_url(remote)} && git fetch origin",
         )
-    branch = remote.client.get(remote.base).get("default_branch")
+    if state == "hecho":
+        # An empty repository may announce another one until it gets main.
+        branch = github_settings.reread(
+            remote.client, lambda: default_branch(remote), lambda name: name == MAIN
+        )
+    else:
+        branch = default_branch(remote)
     if branch != MAIN:
         return make(
             "manual", f"la rama por defecto en GitHub es «{branch}», y no {MAIN}"
         )
     return make(state, "subida" if state == "hecho" else "es la rama por defecto")
+
+
+def default_branch(remote: Remote) -> Any:
+    return remote.client.get(remote.base).get("default_branch")
 
 
 def is_empty(remote: Remote) -> bool:

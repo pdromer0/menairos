@@ -63,8 +63,9 @@ tareas a las que afecta.
 - **GitHub tarda unos segundos en mostrar algunos ajustes**: en la prueba real guardó la política
   de los PR de forks, pero la lectura inmediata dio la anterior. Si tras escribir un ajuste sigue
   saliendo como pendiente, se repite solo el `GET` (hasta 3 veces, con esperas de 1, 2 y 4 s) y
-  nunca la escritura. *Origen:* T-12 (P14, decisión de Pedro). *Afecta a:* T-13, T-14 y toda
-  escritura que se comprueba después.
+  nunca la escritura. Lo mismo al crear el repo y subir `main` (esto, solo probado con el doble).
+  *Origen:* T-12 (P14 y P15, decisiones de Pedro). *Afecta a:* T-13, T-14 y toda escritura que se
+  comprueba después.
 - **`gh repo create` usa GraphQL**, hace push de `HEAD`, sea cual sea la rama, y puede fallar entre
   crear el repo y subirlo. Se usan `POST /user/repos`, `git remote add` y un push de
   `refs/heads/main:refs/heads/main`. *Origen:* T-12 (P2, decisión de Pedro).

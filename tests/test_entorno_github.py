@@ -201,6 +201,7 @@ def test_otra_rama_por_defecto_es_manual(tmp_path: Path) -> None:
     assert pasos(resultado)["main en GitHub"].state == "manual"
     assert resultado.not_run[0] == "fusión"
     assert doble.writes() == []
+    assert doble.sleeps == []  # no se ha subido nada: no hay nada que esperar
 
 
 # ── origin ──────────────────────────────────────────────────────────────────
@@ -628,13 +629,69 @@ def test_un_nombre_que_github_no_admite_es_un_error(tmp_path: Path) -> None:
     assert "HTTP 422" in paso.detail
 
 
-def test_un_repo_recien_creado_que_aun_no_se_ve(tmp_path: Path) -> None:
+ESPERAS = [1.0, 2.0, 4.0]
+
+
+def _tarda(
+    sistema: FakeSystem, doble: FakeSettingsGitHub, tmp: Path, que: str, lecturas: int
+) -> None:
+    """GitHub tarda ``lecturas`` en mostrar el repo, la rama o la rama por defecto."""
+
+    def subido() -> None:
+        doble.pushed(CI)
+        if que == "rama":
+            doble.fail(200, path=f"{R}/branches", times=lecturas, body=[])
+        elif que == "por-defecto":
+            vieja = {**doble.repo_data, "default_branch": "master"}
+            doble.fail(200, method="GET", path=R, times=lecturas, body=vieja)
+
+    sistema.allow_push(URL, tmp / "github.git", subido)
+    if que == "repo":  # y la primera lectura, la de antes de crearlo
+        doble.fail(404, method="GET", path=R, times=1 + lecturas)
+
+
+def _subidas(sistema: FakeSystem) -> int:
+    return len([argv for argv, _ in sistema.calls if "push" in argv[:7]])
+
+
+@pytest.mark.parametrize("lecturas", [1, 2, 3])
+@pytest.mark.parametrize("que", ["repo", "rama", "por-defecto"])
+def test_lo_recien_publicado_que_tarda_en_verse_se_relee(
+    tmp_path: Path, que: str, lecturas: int
+) -> None:
+    """P15: solo se repiten los GET; ni el POST ni el push."""
     sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
     raiz = proyecto_con_commit(sistema)
-    permitir_push(sistema, doble, tmp_path)
-    doble.fail(404, method="GET", path=R, times=2)
-    assert pasos(capa(sistema, doble, raiz))["repo"].state == "error"
-    assert pasos(capa(sistema, doble, raiz))["main en GitHub"].state == "hecho"
+    _tarda(sistema, doble, tmp_path, que, lecturas)
+    resultado = pasos(capa(sistema, doble, raiz))
+    assert resultado["repo"].state == resultado["main en GitHub"].state == "hecho"
+    assert resultado["ruleset"].state == "hecho"
+    assert doble.sleeps == ESPERAS[:lecturas]
+    assert len(doble.calls_to("POST", "user/repos")) == 1
+    assert _subidas(sistema) == 1
+
+
+@pytest.mark.parametrize(
+    ("que", "nombre", "estado"),
+    [
+        ("repo", "repo", "error"),
+        ("rama", "main en GitHub", "error"),
+        ("por-defecto", "main en GitHub", "manual"),
+    ],
+)
+def test_lo_recien_publicado_que_no_llega_a_verse_para_la_capa(
+    tmp_path: Path, que: str, nombre: str, estado: str
+) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    _tarda(sistema, doble, tmp_path, que, 4)
+    ultimo = capa(sistema, doble, raiz).steps[-1]
+    assert (ultimo.name, ultimo.state) == (nombre, estado)
+    assert doble.sleeps == ESPERAS
+    # La siguiente ejecución sigue desde ahí, sin crear ni subir otra vez.
+    assert pasos(capa(sistema, doble, raiz))["ruleset"].state == "hecho"
+    assert len(doble.calls_to("POST", "user/repos")) == 1
+    assert _subidas(sistema) == 1
 
 
 def test_un_fallo_de_remote_add_o_del_push_se_completa_despues(tmp_path: Path) -> None:

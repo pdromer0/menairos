@@ -148,13 +148,23 @@ def read_again(setting: Setting, target: Target) -> Reading:
     Any other state shows the change, even if it is not ``ok`` (a CodeQL that
     is configured but has not ended its first analysis), so it does not wait.
     """
-    reading = setting.read(target)
+    return reread(
+        target.client, lambda: setting.read(target), lambda r: r.state != MISSING
+    )
+
+
+def reread[T](client: GitHub, read: Callable[[], T], shown: Callable[[T], bool]) -> T:
+    """Read after a write, and again (up to 3 times) until the change is ``shown``.
+
+    ``read`` must only send ``GET`` requests: the write is never repeated.
+    """
+    value = read()
     for seconds in REREAD_WAITS:
-        if reading.state != MISSING:
+        if shown(value):
             break
-        target.client.wait(seconds)
-        reading = setting.read(target)
-    return reading
+        client.wait(seconds)
+        value = read()
+    return value
 
 
 def failure(error: GitHubError) -> str:

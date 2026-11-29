@@ -857,9 +857,10 @@ Decisiones de las capas github y nube (Pedro, T-12):
 - **CodeQL** está en `ok` cuando tiene lenguajes analizados. Es `manual` si `main` aún no tiene
   código, si su primer análisis no ha terminado o si ya hay un CodeQL avanzado (que la configuración
   por defecto desactivaría).
-- **GitHub tarda unos segundos en mostrar algunos ajustes:** si tras escribir uno sigue saliendo
-  como pendiente, se repite solo la lectura, hasta 3 veces (esperas de 1, 2 y 4 s), y nunca la
-  escritura.
+- **GitHub tarda unos segundos en mostrar algunos cambios:** si un ajuste recién escrito sigue
+  saliendo como pendiente, o aún no se ve el repo recién creado, la rama recién subida o que `main`
+  es la rama por defecto, se repite solo la lectura, hasta 3 veces (esperas de 1, 2 y 4 s). Nunca se
+  repiten las escrituras ni el push.
 
 **Pasos manuales de Pedro**, los dos no verificables: crear la GitHub App `menairos-agente` e
 instalarla (en H0 solo se deja preparado; se usa en H1), y pegar el script en el entorno de la nube
