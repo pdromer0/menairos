@@ -64,7 +64,7 @@ def test_una_rama_sin_tarea_o_un_yaml_ilegible_omiten_la_tarea(tmp_path: Path) -
     (carpeta / "hito-0.tareas.yaml").write_text(TAREAS, encoding="utf-8")
     assert "- Tarea de esta rama: ninguna" in _contexto(raiz)
     (carpeta / "hito-0.tareas.yaml").write_text("a: [sin cerrar", encoding="utf-8")
-    assert "- Tarea de esta rama: ninguna" in _contexto(raiz)
+    assert "no se pudo leer hito-0.tareas.yaml" in _contexto(raiz)
 
 
 def test_con_head_suelto_no_hay_rama(tmp_path: Path) -> None:

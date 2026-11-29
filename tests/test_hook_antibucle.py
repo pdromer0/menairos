@@ -322,3 +322,24 @@ def test_el_registro_se_recorta(raiz: Path, monkeypatch: pytest.MonkeyPatch) -> 
     lineas = (raiz / loop.LOG).read_text(encoding="utf-8").splitlines()
     assert 5 <= len(lineas) < 10
     assert json.loads(lineas[-1])["command"] == "echo 11"
+
+
+def test_una_configuracion_rara_no_apaga_el_anti_bucle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from menairos.hooks import loop
+
+    carpeta = proyecto(tmp_path / "p")
+    monkeypatch.setattr(loop, "apply_defaults", lambda nombre, config: {"x": 1})
+    for _ in range(3):
+        _fallo(carpeta, A)
+    assert _bloquea(carpeta, A)
+
+
+def test_un_evento_desconocido_no_calcula_nada(raiz: Path) -> None:
+    resultado = ejecutar(
+        "anti-bucle",
+        evento(raiz, "Otro", tool_name="Bash", tool_input={"command": A}),
+    )
+    assert (resultado.code, resultado.out) == (0, "")
+    assert not (raiz / ".cache").exists()

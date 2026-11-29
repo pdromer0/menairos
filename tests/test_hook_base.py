@@ -32,7 +32,8 @@ def test_la_raiz_sale_del_cwd_y_si_no_de_claude_project_dir(tmp_path: Path) -> N
     subcarpeta = raiz / "docs"
     subcarpeta.mkdir()
     assert common.project_root({"cwd": str(raiz)}, {}) == raiz
-    assert common.project_root({"cwd": str(subcarpeta)}, {}) is None
+    assert common.project_root({"cwd": str(subcarpeta)}, {}) == raiz
+    assert common.project_root({"cwd": str(tmp_path)}, {}) is None
     entorno = {"CLAUDE_PROJECT_DIR": str(raiz)}
     assert common.project_root({"cwd": str(subcarpeta)}, entorno) == raiz
     assert common.project_root({}, entorno) == raiz

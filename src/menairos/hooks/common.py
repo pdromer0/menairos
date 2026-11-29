@@ -63,18 +63,18 @@ def parse_event(raw: str) -> Mapping[str, Any]:
 
 
 def project_root(data: Mapping[str, Any], env: Mapping[str, str]) -> Path | None:
-    """The folder with ``menairos.toml``: the event's ``cwd``, then the project dir.
+    """The folder with ``menairos.toml``: ``cwd`` or a parent, then the project dir.
 
-    ``None`` if neither has one: the hooks do nothing outside a Menairos project.
+    Claude may have ``cd``'d into a subfolder, so the parents of ``cwd`` count.
+    ``None`` if there is none: the hooks do nothing outside a Menairos project.
     """
     cwd = data.get("cwd")
-    candidates = [
-        cwd if isinstance(cwd, str) else "",
-        env.get("CLAUDE_PROJECT_DIR", ""),
-    ]
-    for candidate in candidates:
-        if candidate and (Path(candidate) / CONFIG_FILE).is_file():
-            return Path(candidate)
+    starts = [cwd if isinstance(cwd, str) else "", env.get("CLAUDE_PROJECT_DIR", "")]
+    for start in filter(None, starts):
+        folder = Path(start)
+        for candidate in (folder, *folder.parents):
+            if (candidate / CONFIG_FILE).is_file():
+                return candidate
     return None
 
 

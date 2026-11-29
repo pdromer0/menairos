@@ -40,7 +40,11 @@ def _milestone_lines(root: Path, branch: str) -> list[str]:
     except UsageError:
         return ["- Hito en curso: ninguno (no hay hito-N.tareas.yaml)"]
     lines = [f"- Hito en curso: {milestone}"]
-    task = _task_of(root / SPECS_DIR / f"hito-{milestone}.tareas.yaml", branch)
+    file = root / SPECS_DIR / f"hito-{milestone}.tareas.yaml"
+    try:
+        task = _task_of(file, branch)
+    except Exception:  # unreadable YAML: say so, the session goes on
+        return [*lines, f"- Tarea de esta rama: no se pudo leer {file.name}"]
     lines.append(f"- Tarea de esta rama: {task or 'ninguna'}")
     return lines
 
@@ -49,10 +53,7 @@ def _task_of(path: Path, branch: str) -> str | None:
     """``T-xx · título`` of the task whose ``rama`` is ``branch`` (``None`` if none)."""
     if not branch:
         return None
-    try:
-        document = load_document(path)
-    except Exception:  # unreadable YAML: the line is left out, the session goes on
-        return None
+    document = load_document(path)
     tasks = document.get("tareas") if isinstance(document, dict) else None
     for task in tasks if isinstance(tasks, list) else []:
         if isinstance(task, dict) and task.get("rama") == branch:

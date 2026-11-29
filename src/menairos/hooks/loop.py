@@ -11,6 +11,7 @@ with ``Exit code N`` (https://code.claude.com/docs/en/hooks.md).
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from menairos.environment import UsageError, read_config
 from menairos.hooks.common import Context, Result, answer, git
 from menairos.schemas import apply_defaults
 
+EVENTS = ("PreToolUse", "PostToolUse", "PostToolUseFailure")
 LOG = ".cache/menairos/anti-bucle.jsonl"
 KEEP = 500
 """Notes kept; the file is cut to this when it reaches twice as many."""
@@ -37,12 +39,14 @@ def on_loop(ctx: Context) -> Result:
     """Note a Bash command that ran or deny one that keeps failing."""
     if ctx.text("tool_name") != "Bash":
         return Result()
+    event = ctx.text("hook_event_name")
     command = ctx.tool_input.get("command")
     command = command.strip() if isinstance(command, str) else ""
-    fingerprint = _fingerprint(ctx.root)
-    if not command or fingerprint is None:
+    if not command or event not in EVENTS:
         return Result()
-    event = ctx.text("hook_event_name")
+    fingerprint = _fingerprint(ctx.root)
+    if fingerprint is None:
+        return Result()
     session = ctx.text("session_id")
     if event == "PreToolUse":
         return _check(ctx, session, command, fingerprint)
@@ -86,9 +90,9 @@ def _check(ctx: Context, session: str, command: str, fingerprint: str) -> Result
 def _repetitions(ctx: Context) -> int:
     try:
         config = apply_defaults("menairos", read_config(ctx.root))
-    except UsageError:
-        return 3
-    return int(config["guardarrailes"]["anti_bucle_repeticiones"])
+        return int(config["guardarrailes"]["anti_bucle_repeticiones"])
+    except UsageError, KeyError, TypeError, ValueError:
+        return 3  # a broken configuration does not switch the guard off
 
 
 def _shown(command: str) -> str:
@@ -130,7 +134,9 @@ def _note(root: Path, session: str, command: str, code: int, tree: str) -> None:
         log.write(line + "\n")
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     if len(lines) >= 2 * KEEP:
-        path.write_text("\n".join(lines[-KEEP:]) + "\n", encoding="utf-8")
+        temporary = path.with_suffix(f".{os.getpid()}.tmp")
+        temporary.write_text("\n".join(lines[-KEEP:]) + "\n", encoding="utf-8")
+        os.replace(temporary, path)  # atomic: no reader sees half a file
 
 
 def _fingerprint(root: Path) -> str | None:

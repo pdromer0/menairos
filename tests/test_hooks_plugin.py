@@ -107,8 +107,8 @@ def _run(
 
 def test_con_la_cli_le_pasa_el_nombre_el_evento_y_su_codigo(tmp_path: Path) -> None:
     raiz = proyecto(tmp_path / "p")
-    hecho = _run(tmp_path, "stop", raiz, con_cli=True, SALIDA_CLI="2")
-    assert hecho.returncode == 2
+    hecho = _run(tmp_path, "stop", raiz, con_cli=True, SALIDA_CLI="3")
+    assert hecho.returncode == 3
     assert (tmp_path / "bin" / "args").read_text(encoding="utf-8") == "hook stop\n"
     assert (tmp_path / "bin" / "stdin").read_text(encoding="utf-8") == (
         '{"hook_event_name": "x"}'
@@ -158,3 +158,10 @@ def test_run_sh_no_usa_jq() -> None:
         if not linea.lstrip().startswith("#")
     ]
     assert not any("jq" in linea for linea in codigo)
+
+
+def test_una_cli_antigua_sin_hook_no_bloquea(tmp_path: Path) -> None:
+    """argparse sale con 2 ante una orden desconocida, y 2 bloquea Stop y PreToolUse."""
+    raiz = proyecto(tmp_path / "p")
+    hecho = _run(tmp_path, "stop", raiz, con_cli=True, SALIDA_CLI="2")
+    assert hecho.returncode == 1
