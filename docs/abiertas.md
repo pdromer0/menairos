@@ -50,6 +50,32 @@ WSL2 (2.103.3) y Actions (2.105.0) está verificado; en la nube no se pudo mirar
 local. Se cierra cuando Pedro lance `gh --version` en una sesión en la nube, o en **T-22**, con la
 primera tarea hecha allí.
 
+### ¿Funciona el script de entorno en la nube?
+
+**Justificación:** T-12 lo probó con programas falsos y sus órdenes, en local, pero no en la nube.
+Falta ver que Python 3.14 se descarga con `releases.astral.sh` permitido (no está en los dominios
+por defecto de Claude Code ni de Codex), que el script encuentra el clon y que la sesión de Claude
+Code lee el tiempo máximo de `~/.claude/settings.json`. En **Codex no se encontró en la
+documentación cómo ampliar el tiempo máximo**: hay que ver si cabe una N3. El script tampoco
+reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
+sesión. Se cierra cuando Pedro lo pruebe o en **T-22**, con la primera tarea en la nube.
+
+### ¿Qué responde GitHub en un repo privado sin plan de pago y en uno vacío?
+
+**Justificación:** T-12 sigue la documentación y lo prueba con el doble, porque no hay un repo así.
+En uno privado falta ver los 403 del ruleset y de CodeQL, el 422 del escaneo de secretos («not
+available») y si el auto-merge da un error o no se guarda; en uno vacío, si la lista de ramas es
+`[]` o un 409. Lo del repo vacío se cierra en **T-27**, si crea uno; lo del privado, con el primer
+proyecto privado.
+
+### ¿Qué repo usa la prueba de punta a punta?
+
+**Justificación:** desde T-12, la rama `main` de `pdromer0/menairos-prueba` está protegida: los
+commits de `/crear-spec` no pueden subirse a ella directamente y tendrían que ir por un PR. Con un
+repo nuevo, T-27 sería además la primera creación real con `menairos entorno github`, que T-12 solo
+probó con el doble; habría que cambiar 6.4, la demo y el criterio de T-27. Lo decide Pedro antes de
+**T-27**.
+
 ### ¿Qué opciones de `codex exec` dan solo lectura y salida a fichero?
 
 **Justificación:** el revisor Codex de `/validar-spec` depende de ellas y no se dan por supuestas
@@ -88,8 +114,9 @@ cerrar el H0 (T-28).
 
 **Justificación:** la N3 de un proyecto generado con las plantillas de stack no ejecuta
 `menairos spec validar`, porque necesitaría la CLI de Menairos instalada en el CI, fijada a una
-versión publicada, y todavía no hay ninguna (decisión de Pedro, T-10). Se cierra en **T-12**, si el
-CI puede instalarla como el script de la nube, o en **T-28**, con `v3.0.0`.
+versión publicada, y todavía no hay ninguna (decisión de Pedro, T-10). Con una versión previa, el
+script de la nube la instala desde `main`, y un CI así dejaría de ser reproducible (decisión de
+Pedro, T-12). Se cierra en **T-28**, con `v3.0.0`.
 
 ### ¿Respeta `uv tool install` el `uv.lock`?
 

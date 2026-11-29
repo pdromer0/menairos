@@ -68,11 +68,11 @@ tokens.
     Menairos fijado a la versión de `menairos.toml` y habilita el plugin; carga tras aceptar la
     confianza en la carpeta.
   - *Nube de Claude Code:* el `.claude/settings.json` del repo no basta (las sesiones en la nube
-    no instalan los plugins que declara). El script de entorno de la nube instala el plugin fijado
-    a la versión del proyecto antes de que arranque Claude Code
-    (`claude plugin marketplace add "pdromer0/menairos#<versión>"` y
-    `claude plugin install menairos@menairos`); lo genera la capa nube de `menairos entorno` y
-    Pedro lo pega en el entorno.
+    no instalan los plugins que declara). El script de entorno de la nube instala la CLI y el
+    plugin antes de que arranque Claude Code
+    (`claude plugin marketplace add "pdromer0/menairos#v<versión>"`, sin ref en una versión previa
+    como `3.0.0-dev`, y `claude plugin install menairos@menairos`); `menairos entorno` lo genera
+    con las plantillas, la capa nube lo comprueba y Pedro lo pega en el entorno.
   - *GitHub Actions (`claude-code-action`):* pendiente de verificar en T-26.
   - *Plan B, probado como respaldo:* `/preparar-entorno` copia los ficheros del plugin a
     `.claude/` del proyecto (como hacía el método v2 con sus skills) y `/actualizar-menairos` los

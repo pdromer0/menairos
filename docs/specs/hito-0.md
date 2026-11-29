@@ -764,8 +764,9 @@ permite, y en `[[comprobaciones]]` la clave falsa y las dos remotas.
 - **Lo que genera el código** (no son plantillas, y ninguna plantilla los puede traer):
   `.claude/settings.json`, con las reglas de `[permisos]` de cada plantilla, el marketplace de
   Menairos fijado a `v<menairos.version>` (sin `ref` si es una versión previa, como `3.0.0-dev`,
-  que aún no tiene etiqueta) y el plugin habilitado; y `scripts/stack/plantillas.txt`, una línea
-  por plantilla de lenguaje con lo que es suyo. **En el H0, `.claude/settings.json` es igual en los
+  que aún no tiene etiqueta) y el plugin habilitado; `scripts/stack/plantillas.txt`, una línea
+  por plantilla de lenguaje con lo que es suyo; y `scripts/entorno-nube.sh` (3.4), para que vaya en
+  el mismo commit que las plantillas (decisión de Pedro, T-12). **En el H0, `.claude/settings.json` es igual en los
   tres modos** (decisión de Pedro, T-10): el fichero es uno por repo y el modo es por tarea, y un
   `ask` ya falla cerrado en Actions; las diferencias por modo, si hacen falta, llegan en el H1.
 - **La N3 de un proyecto generado no valida su especificación** todavía (`abiertas.md`).
@@ -808,8 +809,8 @@ instrucciones) o `error`.
 | --- | --- |
 | **local** | Herramientas del manifiesto y sus versiones (`git`, `gh` con sesión, `uv`, `claude`; `codex` si algún revisor de `menairos.toml` es Codex, y `docker` si una plantilla lo pide); el repo bajo `~/proyectos/` (si no, aviso) y nunca en una unidad de Windows (`/mnt/<letra>/`); `.wslconfig` con memoria y swap (solo aviso). Solo lee |
 | **repo** | Aplica las plantillas sin sobrescribir; lo que necesita cada plantilla de lenguaje (en python-uv, `uv sync` y `pre-commit install`); primer commit en `main` si el repo es nuevo, con todo lo que no ignora el `.gitignore` y sin push |
-| **github** | Crea el repo con la visibilidad de `menairos.toml` (con `--source --push`); ruleset de `main` (solo en público o con GitHub Pro; si no, aviso); escaneo de secretos y protección de push; Dependabot; informe privado de vulnerabilidades; fusión solo por *squash*; borrar la rama al fusionar; auto-merge permitido; etiquetas (las mismas de `spec publicar`) |
-| **nube** | Genera `scripts/entorno-nube.sh` (instala la CLI de Menairos y el plugin de Menairos fijados a la versión —`claude plugin marketplace add` y `claude plugin install`, comprobado en T-04—, `uv sync`, comprueba `gh`, amplía el tiempo máximo de los comandos para la N3) y las instrucciones para pegarlo en el entorno de la nube de Claude Code y de Codex |
+| **github** | Comprueba la raíz, la sesión, el repo y todas las URL de `origin`. Crea el repo con la visibilidad de `menairos.toml` (`POST /user/repos`, `git remote add` y `git push` de `main` con la credencial de `gh`). Aplica los ajustes de 1.2: fusión solo por *squash* y borrar la rama al fusionar; ruleset de `main`; auto-merge permitido; escaneo de secretos y protección de push; alertas de Dependabot sin actualizaciones automáticas; informe privado de vulnerabilidades; aprobación de los PR de forks; las etiquetas base de `spec publicar` (las `area:*` son suyas); y CodeQL con su configuración por defecto. La GitHub App sale como paso no verificable |
+| **nube** | Comprueba `scripts/entorno-nube.sh` y, si falta, lo escribe. El script instala la CLI y el plugin de Menairos (como en T-04), fijados a `v<versión>` o, en una versión previa, desde la rama por defecto; ejecuta `uv sync`, comprueba `gh` y, en Claude Code, amplía a 15 minutos el tiempo máximo de los comandos, para que quepa la N3. Exige decir la plataforma (`MENAIROS_NUBE=claude` o `codex`), así que no hace nada en el portátil. Da las instrucciones para pegarlo en la nube de Claude Code y de Codex |
 
 Decisiones de comportamiento:
 
@@ -821,30 +822,65 @@ Decisiones de comportamiento:
   `/preparar-entorno` con Pedro.
 - **`menairos.toml` lo crea `/crear-spec`**, porque es donde se decide el stack.
   `/preparar-entorno` lo necesita y para si no existe.
-- **Una capa para en su primer paso que no queda en `ok` o `hecho`**, y lista los que no
-  ejecutó. Sin capa, la de repo solo se ejecuta si la local queda en verde. Con conflictos, no hay
+- **La capa repo para en su primer paso que no queda en `ok` o `hecho`**, y lista los que no
+  ejecutó. Sin capa, solo se ejecuta si la local queda en verde. Con conflictos, no hay
   `uv sync`, ni `pre-commit install`, ni primer commit (decisiones de Pedro, T-11).
 - **Salida:** `0` si todo queda en `ok` o `hecho`; `1` si hay algún `manual` o `error`; `2` si no
   se puede ejecutar (sin `menairos.toml`, o con uno no válido). Un aviso no cambia el estado.
+- **Pasos no verificables:** lo que solo puede comprobar Pedro es `manual`, con lo que hay que
+  mirar, pero lleva `"verificable": false` y no cuenta para el verde ni para la salida. La última
+  línea dice cuántos hay.
 
-**Pasos manuales de Pedro**, al final y en una lista: crear la GitHub App `menairos-agente` e
-instalarla (en H0 solo se deja preparado; se usa en H1); CodeQL; la aprobación de los PR de forks;
-y pegar el script de entorno en la nube. Objetivo: **15 minutos como mucho**, medido en el
+Decisiones de las capas github y nube (Pedro, T-12):
+
+- **Publicar solo con `menairos entorno github`:** crear el repo y hacer el primer push no se puede
+  deshacer desde la CLI, así que sin nombrar la capa salen como `manual`, con los commits y ficheros
+  que se publicarían. `menairos.toml`, las plantillas y `uv.lock` tienen que estar en un commit de
+  `main`. Si el repo va a ser público y tiene más de un commit, recuerda pasar gitleaks por toda la
+  historia. Nunca se hace push a un repo con ramas, ni se cambia la visibilidad.
+- **Identidad:** si la sesión de `gh` no es la del dueño (también en los repos de una organización),
+  el repo se renombró o alguna URL de `origin` es de otro, es un `error`, sin escribir nada.
+- **Qué capas corren sin nombrar ninguna:** repo espera a local; github y nube esperan a repo (nube
+  no espera a github). Con `--comprobar`, github y nube corren siempre.
+- **Cuándo para la capa github:** en un paso previo (raíz, sesión, repo y `main`) que no queda en
+  verde y en cualquier `error`. Los ajustes son independientes: un `manual` no la para. Repetir la
+  orden completa lo que falte.
+- **Un ruleset «Proteger main» distinto** es `manual`, con las diferencias, y nunca se reescribe. Un
+  check obligatorio de más es solo un aviso; una regla desconocida o repetida, otra excepción o un
+  `ci` ligado a una app son diferencias.
+- **Repo privado:** lo que GitHub no ofrece es un aviso: el ruleset (sin GitHub Pro), CodeQL (sin
+  GitHub Advanced Security), el auto-merge y el escaneo de secretos. Los dos últimos solo se saben
+  al activarlos: si faltan, con `--comprobar` son pasos no verificables. El informe privado y los PR
+  de forks no aplican. Nunca es un aviso un límite de uso, ni un 422 del ruleset o de CodeQL.
+- **Actualizaciones automáticas de Dependabot activadas:** `manual`, porque la API solo las
+  desactiva con un `DELETE`.
+- **CodeQL** está en `ok` cuando tiene lenguajes analizados. Es `manual` si `main` aún no tiene
+  código, si su primer análisis no ha terminado o si ya hay un CodeQL avanzado (que la configuración
+  por defecto desactivaría).
+- **GitHub tarda unos segundos en mostrar algunos ajustes:** si tras escribir uno sigue saliendo
+  como pendiente, se repite solo la lectura, hasta 3 veces (esperas de 1, 2 y 4 s), y nunca la
+  escritura.
+
+**Pasos manuales de Pedro**, los dos no verificables: crear la GitHub App `menairos-agente` e
+instalarla (en H0 solo se deja preparado; se usa en H1), y pegar el script en el entorno de la nube
+de Claude Code (y en el de Codex, si se usa). Objetivo: **15 minutos como mucho**, medido en el
 anexo.
 
-**`--comprobar`** no escribe nada: verifica por la API todo lo que se puede verificar (también lo
-que Pedro hizo en la web) y marca como `manual` lo que no tiene API (el entorno de la nube), con
-lo que hay que mirar. En las capas local y repo, lo que la orden haría también sale como `manual`,
-con la orden exacta (`menairos entorno repo`).
+**`--comprobar`** no escribe nada: el cliente de GitHub rechaza todo lo que no sea un `GET`.
+Verifica por la API todo lo que se puede verificar (también lo que Pedro hizo en la web). Lo que la
+orden haría sale como `manual`, con la orden exacta (`menairos entorno repo`, `github` o `nube`).
 
 ### 3.5 `/preparar-entorno`
 
 El comando del plugin, una capa fina sobre la CLI:
 
 1. Lee `menairos.toml`; si no existe, para y pide `/crear-spec`.
-2. Ejecuta `menairos entorno --json` y lo explica en pocas líneas.
+2. Ejecuta `menairos entorno --comprobar --json`, que no escribe nada, y lo explica en pocas
+   líneas.
 3. **Pide permiso antes de las escrituras en GitHub** (crear el repo, cambiar ajustes) en los
-   modos manual y didáctico.
+   modos manual y didáctico. Con el OK, prepara el repo (`menairos entorno repo`) y, si aún no está
+   publicado, commitea las plantillas con Pedro; después ejecuta `menairos entorno github` y
+   `menairos entorno nube`.
 4. Si hay conflictos con ficheros que ya existen, los resuelve con Pedro, uno a uno.
 5. Lanza las comprobaciones deliberadas (3.6).
 6. Enseña la lista de pasos manuales y, cuando Pedro dice que están hechos, ejecuta
