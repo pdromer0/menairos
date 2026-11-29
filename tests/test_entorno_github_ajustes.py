@@ -497,6 +497,33 @@ def test_en_privado_comprobar_puede_quedar_en_verde(sistema: FakeSystem) -> None
     assert doble.writes() == escrituras
 
 
+@pytest.mark.parametrize(
+    "apagado", ["secret_scanning", "secret_scanning_push_protection"]
+)
+def test_en_privado_con_secretos_a_medias_comprobar_no_queda_en_verde(
+    sistema: FakeSystem, apagado: str
+) -> None:
+    """Si uno de los dos está activado, el plan los tiene: sí se puede comprobar."""
+    doble = FakeSettingsGitHub(private=True, pro=True, ghas=True)
+    doble.codeql_after = "listo"
+    raiz = enlazado(sistema, visibilidad="privado")
+    assert capa(sistema, doble, raiz).green
+    doble.repo_data["security_and_analysis"][apagado] = {"status": "disabled"}
+    comprobado = capa(sistema, doble, raiz, check_only=True)
+    paso = pasos(comprobado)["secretos"]
+    assert (paso.state, paso.verifiable) == ("manual", True)
+    assert not comprobado.green
+
+
+def test_un_404_del_ruleset_recien_creado_se_relee(sistema: FakeSystem) -> None:
+    doble = FakeSettingsGitHub()
+    doble.fail(404, method="GET", path=re.compile(rf"{R}/rulesets/[0-9]+"))
+    resultado = capa(sistema, doble, enlazado(sistema))
+    assert pasos(resultado)["ruleset"].state == "hecho"
+    assert doble.sleeps == [1.0]
+    assert len(doble.calls_to("POST", f"{R}/rulesets")) == 1
+
+
 def test_en_publico_comprobar_no_da_por_bueno_lo_que_falta(
     sistema: FakeSystem,
 ) -> None:

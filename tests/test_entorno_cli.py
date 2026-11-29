@@ -2,7 +2,6 @@
 
 import json
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -307,40 +306,38 @@ def test_git_habla_en_ingles_para_que_se_lean_sus_mensajes() -> None:
     assert "LC_ALL" not in core.environment_for_children(padre, "uv")
 
 
-def test_git_nunca_pregunta_por_la_contrasena() -> None:
-    padre = {"GIT_ASKPASS": "/de/vscode/askpass.sh", "SSH_ASKPASS": "/otro"}
+def test_git_nunca_pregunta_por_la_contrasena_en_la_terminal() -> None:
+    padre = {"GIT_ASKPASS": "/de/vscode/askpass.sh"}
     entorno = core.environment_for_children(padre, "git")
     assert entorno["GIT_TERMINAL_PROMPT"] == "0"
-    assert entorno["GIT_ASKPASS"] == ""
 
 
-def test_con_el_askpass_vacio_git_no_lanza_ningun_asistente(tmp_path: Path) -> None:
-    """VS Code define GIT_ASKPASS: con él, git se quedaba esperando (T-12)."""
+@pytest.mark.parametrize("con_credencial", [True, False])
+def test_solo_el_push_va_sin_asistentes_de_contrasenas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, con_credencial: bool
+) -> None:
+    """VS Code define GIT_ASKPASS: con él, git se quedaba esperando (T-12).
+
+    Los hooks de un commit sí lo conservan: pueden bajar algo de un repo privado.
+    """
     anotado = tmp_path / "lanzado"
     asistente = tmp_path / "askpass"
     asistente.write_text(f'#!/bin/sh\ntouch "{anotado}"\necho x\n', encoding="utf-8")
     asistente.chmod(0o755)
-    padre = {
-        "PATH": os.environ["PATH"],
-        "HOME": str(tmp_path),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_ASKPASS": str(asistente),
-        "SSH_ASKPASS": str(asistente),
-    }
-    asistentes = ("-c", "credential.helper=", "-c", f"core.askPass={asistente}")
-    hecho = subprocess.run(
-        ["git", *asistentes, "credential", "fill"],
-        input="protocol=https\nhost=example.invalid\n\n",
-        env=core.environment_for_children(padre, "git"),
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=20,
-    )
-    assert hecho.returncode != 0
-    assert not anotado.exists()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_ASKPASS", str(asistente))
+    monkeypatch.setenv("SSH_ASKPASS", str(asistente))
+    # «git credential fill» lee la petición de un alias, porque RealSystem no da stdin.
+    peticion = "printf 'protocol=https\\nhost=example.invalid\\n\\n'"
+    alias = f"alias.pide=!{peticion} | git credential fill"
+    credencial = github.GIT_CREDENTIAL if con_credencial else ()
+    sin_helper = () if con_credencial else ("-c", "credential.helper=")
+    orden = ["git", *credencial, *sin_helper, "-c", f"core.askPass={asistente}"]
+    hecho = core.RealSystem().run([*orden, "-c", alias, "pide"], tmp_path, 20)
+    assert anotado.exists() is (not con_credencial), hecho
+    assert (hecho.code == 0) is (not con_credencial)
 
 
 def test_la_raiz_del_json_es_la_ruta_real(

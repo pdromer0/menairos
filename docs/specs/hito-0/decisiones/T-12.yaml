@@ -241,7 +241,8 @@ decisiones:
   - id: T-12-D18
     decision: >-
       Con --comprobar, el auto-merge o el escaneo de secretos que falten en un repo privado son
-      pasos no verificables, con la orden que lo comprueba al activarlos
+      pasos no verificables, con la orden que lo comprueba al activarlos. Si solo falta una de las dos
+      opciones de secretos, el plan las tiene y el paso sí cuenta
     motivo: >-
       Solo la respuesta a la escritura dice si el plan los ofrece; si contaran, un repo privado sin
       plan de pago nunca saldría en verde (revisión)
@@ -275,9 +276,9 @@ decisiones:
 
   - id: T-12-D20
     decision: >-
-      El primer push no sube etiquetas ni submódulos; git no usa ningún asistente de contraseñas; y
-      un usuario distinto del dueño en una URL de origin es un error que no enseña lo que va antes
-      de la arroba
+      El primer push no sube etiquetas ni submódulos ni usa ningún asistente de contraseñas, y no se
+      hace si una URL de origin lleva un usuario distinto del dueño. Los mensajes nunca enseñan lo que
+      va antes de la arroba en una URL
     motivo: >-
       El askpass de VS Code dejó git esperando en una prueba, y ese usuario puede ser un token
       (revisión)

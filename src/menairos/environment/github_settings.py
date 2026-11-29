@@ -71,7 +71,11 @@ class Target:
 
 @dataclass
 class Reading:
-    """The state of a setting: ``ok``, ``falta`` (it can be written) or ``manual``."""
+    """The state of a setting: ``ok``, ``falta`` (it can be written) or ``manual``.
+
+    ``maybe_paid``: in a private repository, only the answer to the write says
+    whether the plan has it, so a check cannot tell.
+    """
 
     state: str
     detail: str
@@ -79,6 +83,7 @@ class Reading:
     warnings: list[str] = field(default_factory=list[str])
     lists: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
     body: Any = None
+    maybe_paid: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,8 +93,6 @@ class Setting:
     ``refused`` turns a failed call into a :class:`Reading` (a plan limit, a
     configuration not ready yet); ``unsaved`` does it with what is read after a
     write that did not leave it ``ok``. Without them, both are an ``error``.
-    ``maybe_paid``: in a private repository, only the answer to the write says
-    whether the plan has it, so a check cannot tell.
     """
 
     name: str
@@ -97,7 +100,6 @@ class Setting:
     write: Callable[[Target, Reading], None] | None = None
     refused: Callable[[Target, GitHubError], Reading | None] | None = None
     unsaved: Callable[[Target, Reading], Reading | None] | None = None
-    maybe_paid: bool = False
 
 
 def run_setting(setting: Setting, target: Target) -> Step:
@@ -108,7 +110,7 @@ def run_setting(setting: Setting, target: Target) -> Step:
         reading = setting.read(target)
         if reading.state == MISSING:
             if target.check_only:
-                if setting.maybe_paid and target.private:
+                if reading.maybe_paid and target.private:
                     return make(
                         "manual",
                         f"{reading.detail}. En un repo privado puede que tu plan no lo "
@@ -156,15 +158,19 @@ def read_again(setting: Setting, target: Target) -> Reading:
 def reread[T](client: GitHub, read: Callable[[], T], shown: Callable[[T], bool]) -> T:
     """Read after a write, and again (up to 3 times) until the change is ``shown``.
 
+    A 404 is also a change that is not shown yet; the last read raises it.
     ``read`` must only send ``GET`` requests: the write is never repeated.
     """
-    value = read()
     for seconds in REREAD_WAITS:
-        if shown(value):
-            break
+        try:
+            value = read()
+            if shown(value):
+                return value
+        except GitHubError as error:
+            if error.status != 404:
+                raise
         client.wait(seconds)
-        value = read()
-    return value
+    return read()
 
 
 def failure(error: GitHubError) -> str:
@@ -226,7 +232,8 @@ def write_repo(target: Target, reading: Reading) -> None:
 def read_auto_merge(target: Target) -> Reading:
     if target.client.get(target.base).get("allow_auto_merge") is True:
         return Reading(OK, "permitido")
-    return Reading(MISSING, "no está permitido", body={"allow_auto_merge": True})
+    body = {"allow_auto_merge": True}
+    return Reading(MISSING, "no está permitido", body=body, maybe_paid=True)
 
 
 def auto_merge_unsaved(target: Target, reading: Reading) -> Reading | None:
@@ -248,7 +255,10 @@ def read_secrets(target: Target) -> Reading:
     if not wrong:
         return Reading(OK, "con protección de push")
     body = {"security_and_analysis": {n: {"status": "enabled"} for n in wrong}}
-    return Reading(MISSING, f"falta activar {', '.join(wrong)}", body=body)
+    detail = f"falta activar {', '.join(wrong)}"
+    # If one of them is on, the plan has them.
+    none_on = len(wrong) == len(SECURITY)
+    return Reading(MISSING, detail, body=body, maybe_paid=none_on)
 
 
 def secrets_refused(target: Target, error: GitHubError) -> Reading | None:
@@ -486,15 +496,8 @@ SETTINGS: tuple[Setting, ...] = (
             plan_limit(target, error, (403, 422)) if error.method == "PATCH" else None
         ),
         unsaved=auto_merge_unsaved,
-        maybe_paid=True,
     ),
-    Setting(
-        "secretos",
-        read_secrets,
-        write_repo,
-        refused=secrets_refused,
-        maybe_paid=True,
-    ),
+    Setting("secretos", read_secrets, write_repo, refused=secrets_refused),
     Setting("alertas", read_alerts, write_alerts),
     Setting("actualizaciones", read_updates),
     Setting("informe privado", read_reporting, write_reporting),

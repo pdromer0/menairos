@@ -17,7 +17,7 @@ from doble_sistema import PUSH, FakeSystem, preparado
 from menairos import github
 from menairos.environment import read_config, run_environment
 from menairos.environment.core import CheckOnlyWrite, Layer, Result, Step, write
-from menairos.environment.github_layer import github_layer
+from menairos.environment.github_layer import github_layer, redact
 from menairos.github import GitHub
 
 URL = "https://github.com/ejemplo/demo-proyecto.git"
@@ -288,18 +288,55 @@ def test_la_url_de_origin_no_ensena_su_contrasena(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("usuario", ["ghp_inventado", "otra-persona"])
-def test_un_usuario_ajeno_en_la_url_de_origin_es_un_error(
+def test_con_un_usuario_ajeno_en_la_url_de_origin_no_hay_push(
     tmp_path: Path, usuario: str
 ) -> None:
     """Puede ser un token; y con otro usuario, gh no daría su credencial."""
     sistema, doble = preparado(tmp_path), FakeSettingsGitHub()
+    doble.branches = []
     raiz = proyecto_con_commit(sistema)
     url = f"https://{usuario}@github.com/ejemplo/demo-proyecto.git"
     git(sistema, raiz, "remote", "add", "origin", url)
-    paso = pasos(capa(sistema, doble, raiz))["repo"]
+    permitir_push(sistema, doble, tmp_path, url)
+    antes = len(sistema.acting_calls())
+    paso = pasos(capa(sistema, doble, raiz))["main en GitHub"]
     assert paso.state == "error"
     assert usuario not in paso.detail
-    assert doble.writes() == []
+    assert paso.detail.endswith(f"git remote set-url origin {URL}")
+    nada_escrito(sistema, doble, antes)
+
+
+def test_un_usuario_ajeno_no_impide_los_ajustes_si_no_hay_push(tmp_path: Path) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub()
+    doble.load_real()
+    raiz = proyecto_con_commit(sistema)
+    url = "https://x-access-token@github.com/ejemplo/demo-proyecto.git"
+    git(sistema, raiz, "remote", "add", "origin", url)
+    assert capa(sistema, doble, raiz).green
+
+
+@pytest.mark.parametrize(
+    ("texto", "oculto"),
+    [
+        ("https://ejemplo:secreto@github.com/a/b", "https://…@github.com/a/b"),
+        ("https://u:sec@reto@github.com/a/b", "https://…@github.com/a/b"),
+        ("https://u:sec/reto@github.com/a/b", "https://…@github.com/a/b"),
+        ("ghp_secreto@github.com:a/b.git", "…@github.com:a/b.git"),
+        ("ssh://secreto@github.com/a/b", "ssh://…@github.com/a/b"),
+        (
+            "fatal: 'https://secreto@github.com/a': 403\notra",
+            "fatal: 'https://…@github.com/a': 403\notra",
+        ),
+        (
+            "https://github.com/a/b.git no existe",
+            "https://github.com/a/b.git no existe",
+        ),
+    ],
+)
+def test_redact_oculta_todo_lo_que_va_antes_de_la_arroba(
+    texto: str, oculto: str
+) -> None:
+    assert redact(texto) == oculto
 
 
 def test_el_error_del_push_no_ensena_lo_que_lleva_la_url(tmp_path: Path) -> None:
@@ -540,6 +577,18 @@ def test_un_fichero_que_falta_se_escribe_antes_del_commit(tmp_path: Path) -> Non
     assert not git(sistema, raiz, "status", "--porcelain")
 
 
+def test_si_solo_falta_uv_lock_la_orden_es_uv_lock(tmp_path: Path) -> None:
+    """Con un conflicto, la capa repo para antes de uv sync y no lo escribe."""
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    (raiz / "uv.lock").unlink()
+    paso = pasos(capa(sistema, doble, raiz))["repo"]
+    assert (paso.state, paso.order) == ("manual", "uv lock")
+    (raiz / CI).unlink()
+    paso = pasos(capa(sistema, doble, raiz))["repo"]
+    assert paso.order == "menairos entorno repo"
+
+
 def test_la_orden_del_commit_deja_fuera_lo_que_ya_estaba_preparado(
     tmp_path: Path,
 ) -> None:
@@ -648,6 +697,48 @@ def _tarda(
     sistema.allow_push(URL, tmp / "github.git", subido)
     if que == "repo":  # y la primera lectura, la de antes de crearlo
         doble.fail(404, method="GET", path=R, times=1 + lecturas)
+
+
+@pytest.mark.parametrize("cual", ["ramas-al-crear", "ramas-al-subir", "por-defecto"])
+def test_un_404_de_lo_recien_publicado_tambien_se_relee(
+    tmp_path: Path, cual: str
+) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+
+    def subido() -> None:
+        doble.pushed(CI)
+        if cual == "ramas-al-subir":
+            doble.fail(404, method="GET", path=f"{R}/branches")
+        elif cual == "por-defecto":
+            doble.fail(404, method="GET", path=R)
+
+    sistema.allow_push(URL, tmp_path / "github.git", subido)
+    if cual == "ramas-al-crear":
+        doble.fail(404, method="GET", path=f"{R}/branches")
+    resultado = pasos(capa(sistema, doble, raiz))
+    assert resultado["main en GitHub"].state == "hecho"
+    assert resultado["ruleset"].state == "hecho"
+    assert doble.sleeps == [1.0]
+    assert len(doble.calls_to("POST", "user/repos")) == _subidas(sistema) == 1
+
+
+def test_un_404_que_no_se_va_o_sin_escribir_es_un_error(tmp_path: Path) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub()
+    raiz = enlazado(sistema)
+    doble.fail(404, method="GET", path=f"{R}/branches")
+    paso = pasos(capa(sistema, doble, raiz))["main en GitHub"]
+    assert (paso.state, doble.sleeps) == ("error", [])
+
+    doble.branches = []
+    sistema.allow_push(
+        URL,
+        tmp_path / "github.git",
+        lambda: doble.fail(404, path=f"{R}/branches", times=4),
+    )
+    paso = pasos(capa(sistema, doble, raiz))["main en GitHub"]
+    assert (paso.state, doble.sleeps) == ("error", ESPERAS)
+    assert _subidas(sistema) == 1
 
 
 def _subidas(sistema: FakeSystem) -> int:

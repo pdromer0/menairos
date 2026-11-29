@@ -187,6 +187,8 @@ class RealSystem:
         self, argv: Sequence[str], cwd: Path | None = None, timeout: float = 120
     ) -> Result:
         env = environment_for_children(os.environ, Path(argv[0]).name)
+        if uses_gh_credential(argv):
+            env["GIT_ASKPASS"] = ""
         try:
             done = subprocess.run(
                 list(argv),
@@ -226,10 +228,8 @@ def environment_for_children(
     """The environment of a program: no outer venv nor outer repo, and gh quiet.
 
     git also gets ``LC_ALL=C``: its messages, which the repo layer reads (``not
-    a git repository``), are then in English whatever the user's language. Over
-    HTTPS it never asks: no prompt in the terminal, and an empty
-    ``GIT_ASKPASS`` turns off every helper (VS Code sets one, ``core.askPass``
-    and ``SSH_ASKPASS`` too), which could hang or answer with another account.
+    a git repository``), are then in English whatever the user's language. And
+    ``GIT_TERMINAL_PROMPT=0``: it never asks for a password in the terminal.
     """
     env = {
         key: value
@@ -237,8 +237,20 @@ def environment_for_children(
         if key != "VIRTUAL_ENV" and key not in GIT_LOCATION
     }
     if program == "git":
-        env |= {"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": ""}
+        env |= {"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"}
     return env | dict(github.GH_ENV)
+
+
+def uses_gh_credential(argv: Sequence[str]) -> bool:
+    """Whether a git order carries ``GIT_CREDENTIAL`` (the push).
+
+    It also gets an empty ``GIT_ASKPASS``, which turns off every helper (the one
+    VS Code sets, ``core.askPass`` and ``SSH_ASKPASS``): it could hang or answer
+    with another account. Other orders keep theirs: the hooks of a commit may
+    need it to download from a private repository.
+    """
+    size = len(github.GIT_CREDENTIAL)
+    return tuple(argv[1 : 1 + size]) == github.GIT_CREDENTIAL
 
 
 def default_system() -> System:

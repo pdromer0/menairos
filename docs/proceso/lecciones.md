@@ -62,8 +62,8 @@ tareas a las que afecta.
 
 - **GitHub tarda unos segundos en mostrar algunos ajustes**: en la prueba real guardó la política
   de los PR de forks, pero la lectura inmediata dio la anterior. Si tras escribir un ajuste sigue
-  saliendo como pendiente, se repite solo el `GET` (hasta 3 veces, con esperas de 1, 2 y 4 s) y
-  nunca la escritura. Lo mismo al crear el repo y subir `main` (esto, solo probado con el doble).
+  saliendo como pendiente (o da un 404), se repite solo el `GET` (hasta 3 veces, con esperas de 1, 2
+  y 4 s) y nunca la escritura. Lo mismo al crear el repo y subir `main` (esto, solo probado con el doble).
   *Origen:* T-12 (P14 y P15, decisiones de Pedro). *Afecta a:* T-13, T-14 y toda escritura que se
   comprueba después.
 - **`gh repo create` usa GraphQL**, hace push de `HEAD`, sea cual sea la rama, y puede fallar entre
@@ -76,8 +76,8 @@ tareas a las que afecta.
   del plan).
 - **Para que git use solo la sesión de `gh` por HTTPS**, se vacía antes la lista de helpers
   (`-c credential.helper=`) y se pone `GIT_ASKPASS=""`: VS Code lo define en su terminal y git lo
-  usa aunque `GIT_TERMINAL_PROMPT` sea `0`, así que puede quedarse esperando. *Origen:* T-12
-  (reproducido).
+  usa aunque `GIT_TERMINAL_PROMPT` sea `0`, así que puede quedarse esperando. Solo en el push: los
+  hooks de un commit pueden necesitarlo. *Origen:* T-12 (reproducido).
 - **`push.followTags` sube también etiquetas**, y `push.recurseSubmodules`, submódulos: un push que
   publica lleva `--no-follow-tags` y `--recurse-submodules=no`. *Origen:* T-12 (`/code-review`).
 - **CodeQL `configured` con `languages: []` aún no ha analizado nada**, y activar su configuración

@@ -850,7 +850,8 @@ Decisiones de las capas github y nube (Pedro, T-12):
   `ci` ligado a una app son diferencias.
 - **Repo privado:** lo que GitHub no ofrece es un aviso: el ruleset (sin GitHub Pro), CodeQL (sin
   GitHub Advanced Security), el auto-merge y el escaneo de secretos. Los dos últimos solo se saben
-  al activarlos: si faltan, con `--comprobar` son pasos no verificables. El informe privado y los PR
+  al activarlos: si faltan, con `--comprobar` son pasos no verificables (pero si solo falta una de
+  las dos opciones de secretos, el plan las tiene, y cuenta). El informe privado y los PR
   de forks no aplican. Nunca es un aviso un límite de uso, ni un 422 del ruleset o de CodeQL.
 - **Actualizaciones automáticas de Dependabot activadas:** `manual`, porque la API solo las
   desactiva con un `DELETE`.

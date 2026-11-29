@@ -53,7 +53,7 @@ _GITHUB_URL = re.compile(
     r"|ssh://git@github\.com/)(?P<repo>[^/]+/[^/]+?)(?:\.git)?/?",
     re.IGNORECASE,
 )
-_USERINFO = re.compile(r"(?<=://)[^/@]*@")
+_USERINFO = re.compile(r"((?:[A-Za-z+]+://)?)[^\s'\"«»]*@")
 
 
 @dataclass
@@ -71,6 +71,7 @@ class Remote:
     user_id: int = 0
     private: bool = False
     origin: list[str] = field(default_factory=list[str])
+    created: bool = False
 
     @property
     def repo(self) -> str:
@@ -211,6 +212,7 @@ def repo_step(remote: Remote) -> Step:
         return blocked
     name = remote.repo.split("/")[1]
     remote.client.post("user/repos", {"name": name, "private": remote.wants_private})
+    remote.created = True
     data = github_settings.reread(
         remote.client, lambda: find_repo(remote), lambda found: found is not None
     )
@@ -285,19 +287,32 @@ def read_origin(remote: Remote) -> str | None:
             return (
                 f"origin apunta a «{redact(url)}», que no es «{remote.repo}» en GitHub"
             )
-        owner = remote.repo.split("/")[0]
-        if match["user"] is not None and match["user"].lower() != owner.lower():
-            return (
-                f"origin apunta a «{redact(url)}», con un usuario que no es «{owner}»: "
-                f"déjala en {origin_url(remote)}"
-            )
     remote.origin = urls
     return None
 
 
+def origin_user_problem(remote: Remote) -> str | None:
+    """Another user in a URL of ``origin``: it may be a token, and for that user
+    the GitHub CLI would not give git its credential. It only matters to push.
+    """
+    owner = remote.repo.split("/")[0]
+    for url in remote.origin:
+        match = _GITHUB_URL.fullmatch(url)
+        user = match["user"] if match is not None else None
+        if user is not None and user.lower() != owner.lower():
+            return (
+                f"origin apunta a «{redact(url)}», con un usuario que no es «{owner}». "
+                f"Cámbiala con: git remote set-url origin {origin_url(remote)}"
+            )
+    return None
+
+
 def redact(text: str) -> str:
-    """``text`` without what its URLs have before ``@`` (it may be a token)."""
-    return _USERINFO.sub("…@", text)
+    """``text`` without what comes before an ``@`` in each word, but the scheme.
+
+    It may be a token, also with another ``@`` or a ``/`` inside.
+    """
+    return _USERINFO.sub(r"\1…@", text)
 
 
 # ── main ────────────────────────────────────────────────────────────────────
@@ -307,7 +322,7 @@ def main_step(remote: Remote) -> Step:
     """``main`` is on GitHub; it is only pushed to an empty repository."""
     make = maker(LAYER, "main en GitHub")
     state = "ok"
-    if is_empty(remote):
+    if first_is_empty(remote):
         blocked = publication_step(remote, "main en GitHub", "el repo está vacío")
         if blocked is not None:
             return blocked
@@ -339,6 +354,15 @@ def main_step(remote: Remote) -> Step:
             "manual", f"la rama por defecto en GitHub es «{branch}», y no {MAIN}"
         )
     return make(state, "subida" if state == "hecho" else "es la rama por defecto")
+
+
+def first_is_empty(remote: Remote) -> bool:
+    """:func:`is_empty`; a repository just created may still answer with a 404."""
+    if not remote.created:
+        return is_empty(remote)
+    return github_settings.reread(
+        remote.client, lambda: is_empty(remote), lambda _: True
+    )
 
 
 def default_branch(remote: Remote) -> Any:
@@ -375,6 +399,7 @@ def push_main(remote: Remote) -> str | None:
         if added.code != 0:
             return f"git remote add falló: {redact(added.tail())}"
         problem = read_origin(remote)
+    problem = problem or origin_user_problem(remote)
     if problem is not None:
         return problem
     remote.say(f"subiendo {MAIN} a {remote.repo}…")
@@ -422,7 +447,10 @@ def publication_step(remote: Remote, name: str, reason: str) -> Step | None:
         if missing:
             lists["faltan"] = missing
             detail += ". Antes, escribe los que faltan con la orden"
-            return make("manual", detail, repo_module.RERUN, lists=lists)
+            # The repo layer stops at a conflict, before uv sync writes it.
+            only_lock = missing == [repo_module.LOCK]
+            order = "uv lock" if only_lock else repo_module.RERUN
+            return make("manual", detail, order, lists=lists)
         paths = shlex.join(pending)
         message = shlex.quote(repo_module.FIRST_COMMIT)
         # With the paths, the commit leaves out whatever else is staged.
