@@ -29,6 +29,7 @@ from menairos.spec_validation import (
     Finding,
     UsageError,
     latest_milestone,
+    load_required,
     load_validated,
 )
 
@@ -111,15 +112,7 @@ def validate_decisions(
     if milestone is None:
         milestone = latest_milestone(root)
     tasks_file = f"{SPECS_DIR}/hito-{milestone}.tareas.yaml"
-    if not (root / tasks_file).is_file():
-        raise UsageError(f"falta «{tasks_file}» en «{root}»")
-    problems: list[Finding] = []
-    document, valid = load_validated(root, tasks_file, "tareas", "D00", problems)
-    if not valid:
-        raise UsageError(
-            f"«{tasks_file}» no se puede usar ({problems[0].message}): "
-            "ejecuta menairos spec validar"
-        )
+    document = load_required(root, tasks_file, "tareas")
     known = {task["id"] for task in document["tareas"]}
 
     folder = f"{SPECS_DIR}/hito-{milestone}/decisiones"

@@ -220,3 +220,13 @@ def test_un_sufijo_que_choca_con_un_encabezado_anterior_sigue_contando() -> None
     """
     documento = parse("# a\n# a-1\n# a\n# a\n")
     assert [h.anchor for h in documento.headings] == ["a", "a-1", "a-2", "a-3"]
+
+
+def test_find_da_el_encabezado_de_un_ancla() -> None:
+    documento = parse("# A\n```\n# No\n```\n## Año ñ\n## ✅\n# A\n")
+    encontrado = documento.find("año-ñ")
+    assert encontrado is not None and encontrado.line == 5
+    repetido = documento.find("a-1")
+    assert repetido is not None and repetido.line == 7
+    assert documento.find("no") is None
+    assert documento.find("") is None

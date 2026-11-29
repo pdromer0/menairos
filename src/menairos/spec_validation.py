@@ -197,6 +197,24 @@ def load_validated(
     return document, not issues
 
 
+def load_required(root: Path, name: str, schema: SchemaName) -> Any:
+    """Load a data file that the command cannot do without.
+
+    A missing or invalid file is a :class:`UsageError` that points to
+    ``spec validar``. Shared by ``decisiones validar`` and ``contexto``.
+    """
+    if not (root / name).is_file():
+        raise UsageError(f"falta «{name}» en «{root}»")
+    problems: list[Finding] = []
+    document, valid = load_validated(root, name, schema, "", problems)
+    if not valid:
+        raise UsageError(
+            f"«{name}» no se puede usar ({problems[0].message}): "
+            "ejecuta menairos spec validar"
+        )
+    return document
+
+
 def _unreadable(error: BaseException) -> str:
     """Spanish message for a file that cannot be read; the detail is the parser's."""
     match error:
@@ -217,8 +235,8 @@ def _unreadable(error: BaseException) -> str:
             return f"no se puede leer: {error}"
 
 
-def _read_markdown(path: Path) -> markdown.Document | str:
-    """The parsed document, or the reason it cannot be read."""
+def read_markdown(path: Path) -> markdown.Document | str:
+    """The parsed document, or the reason it cannot be read (also ``contexto``)."""
     try:
         return markdown.read(path)
     except UnicodeDecodeError:
@@ -387,7 +405,7 @@ def _link_checks(
         for j, link in enumerate(task["especificacion"]):
             at = format_path(("tareas", i, "especificacion", j))
             name, _, anchor = link.partition("#")
-            problem = _target_problem(root, real_root, base, name)
+            problem = target_problem(root, real_root, base, name)
             if problem:
                 found.append(Finding("E08", problem, file, at))
                 continue
@@ -395,7 +413,7 @@ def _link_checks(
                 continue
             target = (base / name).resolve()
             if target not in cache:
-                cache[target] = _read_markdown(target)
+                cache[target] = read_markdown(target)
             document = cache[target]
             if isinstance(document, str):
                 found.append(Finding("E09", f"«{name}»: {document}", file, at))
@@ -408,8 +426,13 @@ def _link_checks(
     return found
 
 
-def _target_problem(root: Path, real_root: Path, base: Path, name: str) -> str | None:
-    """Why ``name`` (relative to the YAML's folder) is not a valid link, if so."""
+def target_problem(root: Path, real_root: Path, base: Path, name: str) -> str | None:
+    """Why ``name`` (relative to the YAML's folder) is not a valid link, if so.
+
+    It keeps the links of ``especificacion`` inside the repository, also
+    through a symbolic link. Shared with ``contexto``. ``root`` must be
+    normalised, ``real_root`` resolved and ``base`` under ``root``.
+    """
     lexical = Path(os.path.normpath(base / name))
     if not lexical.is_relative_to(root) or not lexical.resolve().is_relative_to(
         real_root
@@ -438,7 +461,7 @@ def _target_problem(root: Path, real_root: Path, base: Path, name: str) -> str |
 
 def _functional_section(root: Path, file: str) -> list[Finding]:
     """E10: one «Validación funcional» with ✅/👁 checks; each ✅ ends in its command."""
-    document = _read_markdown(root / file)
+    document = read_markdown(root / file)
     if isinstance(document, str):
         return [Finding("E10", document, file, "")]
     sections = [h for h in document.headings if h.text == FUNCTIONAL_SECTION]
@@ -514,7 +537,7 @@ def _ends_with_command(text: str) -> bool:
 def _open_questions(root: Path) -> list[Finding]:
     """E11: each ``###`` point of abiertas.md has a **Justificación:** with text."""
     file = OPEN_QUESTIONS_FILE
-    document = _read_markdown(root / file)
+    document = read_markdown(root / file)
     if isinstance(document, str):
         return [Finding("E11", document, file, "")]
     found: list[Finding] = []
@@ -553,7 +576,7 @@ def _stack_adr(root: Path) -> list[Finding]:
     for path in paths:
         if not (_ADR_FILE.fullmatch(path.name) and path.is_file()):
             continue
-        document = _read_markdown(path)
+        document = read_markdown(path)
         if isinstance(document, str):
             found.append(Finding("E12", document, f"{ADR_DIR}/{path.name}", ""))
         elif any(
