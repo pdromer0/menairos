@@ -1,0 +1,184 @@
+# Registro de decisiones de T-20 (hooks en Python, incluido el anti-bucle). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo decidió Pedro en
+# el encargo, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-20
+decisiones:
+  - id: T-20-D1
+    decision: >-
+      Los hooks son «menairos hook session-start | stop | format | anti-bucle»; anti-bucle sirve a
+      PreToolUse, PostToolUse y PostToolUseFailure de Bash y decide por hook_event_name
+    motivo: >-
+      Un solo nombre por función evita tres órdenes casi iguales que comparten registro y huella
+    alternativas:
+      - Un nombre por evento (anti-bucle-pre, anti-bucle-post…)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D2
+    decision: >-
+      El anti-bucle también se registra en PostToolUseFailure, y §5.5 y diseno.md se corrigen (P1)
+    motivo: >-
+      PostToolUse solo se ejecuta si la herramienta tuvo éxito; un Bash que falla va a
+      PostToolUseFailure con «Exit code N» en error. Verificado en la documentación y en la prueba
+      real. Sin esto, el anti-bucle no vería ningún fallo
+    alternativas:
+      - Dejar solo PostToolUse, como decía §5.5
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D3
+    decision: >-
+      Sin la CLI en el PATH ningún hook bloquea: plugin/hooks/run.sh, en bash y sin jq, sale con 0, y
+      session-start avisa una vez por proyecto (marca en .cache/menairos/aviso-sin-cli) con
+      «uv tool install git+https://github.com/pdromer0/menairos» (P2, decisión A de Pedro)
+    motivo: >-
+      Un hook que falla porque falta un programa no debe romper una sesión; el aviso único dice cómo
+      arreglarlo sin repetirse
+    alternativas:
+      - Llamar a menairos directamente desde hooks.json, sin puente (un 127 no bloquea, pero deja un error en cada hook)
+      - Un script en Python (necesitaría un intérprete que tampoco está garantizado)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D4
+    decision: >-
+      Con la N2 en rojo, stop bloquea la parada una vez (decision block con el final de la salida);
+      con stop_hook_active solo avisa (P3)
+    motivo: >-
+      Es lo que hace útil la N2 al final de cada turno, y stop_hook_active evita el bucle
+    alternativas:
+      - Solo avisar al usuario, sin obligar al agente a arreglarlo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D5
+    decision: >-
+      session-start usa solo git local y ficheros: el hito en curso es el mayor hito-N.tareas.yaml y
+      la tarea, la de rama igual a la rama actual (P4)
+    motivo: >-
+      La etiqueta en-curso es de GitHub y 5.5 pide solo git local
+    alternativas:
+      - Leer la etiqueta por la API
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D6
+    decision: >-
+      El anti-bucle cuenta por sesión y por comando: «seguidas» son los últimos N intentos de ese
+      comando (N = guardarrailes.anti_bucle_repeticiones), aunque haya otros comandos entre medias;
+      un éxito de ese comando rompe la racha (P5)
+    motivo: >-
+      Alternar dos comandos que fallan es el mismo bucle, y una sesión nueva no debe heredar la racha
+    alternativas:
+      - Contar solo comandos consecutivos en el tiempo
+      - Contar entre sesiones
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D7
+    decision: >-
+      La huella del árbol es git status --porcelain, git diff HEAD y el contenido de los ficheros
+      nuevos, sin .cache/menairos/ (P6)
+    motivo: >-
+      git diff no enseña los ficheros sin seguimiento: editar uno nuevo no cambiaría la huella y se
+      bloquearía de más. Sin excluir el registro, un proyecto que no ignore .cache nunca bloquearía
+    alternativas:
+      - git status y git diff, como decía 5.5
+      - El árbol de un índice temporal, como scripts/n2.sh
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D8
+    decision: >-
+      Todos los hooks son no-op sin menairos.toml en la raíz; un error interno sale con 1 (no
+      bloquea) y el único bloqueo deliberado es el deny del anti-bucle y el block de stop
+    motivo: >-
+      Un hook instalado en un proyecto que no es de Menairos o con un fallo propio no puede romper la
+      sesión
+    alternativas:
+      - Salir con 2 ante un error interno (bloquearía la herramienta)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D9
+    decision: >-
+      Las funciones de los hooks se llaman on_session_start, on_stop, on_format y on_loop, no como
+      sus módulos
+    motivo: >-
+      Importar «stop» desde menairos.hooks.stop ocultaba el módulo con la función, y un test no podía
+      cambiar su constante
+    alternativas:
+      - Importar los módulos y llamarlos con el prefijo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un nombre interno sin efecto en la CLI ni en el plugin
+    agente: claude-sonnet-5-5
+
+  - id: T-20-D10
+    decision: >-
+      Preparar o confirmar un cambio (git add, git commit) cuenta como un cambio del árbol, aunque el
+      contenido sea el mismo
+    motivo: >-
+      Distinguirlo exigiría otra huella; el error cae del lado seguro (no bloquear)
+    alternativas:
+      - Huella del contenido del árbol de trabajo, sin el índice
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo hace que el anti-bucle bloquee menos, y un test lo fija
+    agente: claude-sonnet-5-5
+
+  - id: T-20-D11
+    decision: >-
+      Con un menairos.toml inválido, el anti-bucle usa el umbral 3 en vez de fallar; format y los
+      demás sí salen con 1 y dicen por qué
+    motivo: >-
+      El anti-bucle protege aunque la configuración esté rota; los otros no pueden hacer nada sin ella
+    alternativas:
+      - Salir con 1 también en el anti-bucle (y dejarlo sin efecto)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un valor por defecto en un caso de error, el mismo del esquema
+    agente: claude-sonnet-5-5
+
+  - id: T-20-D12
+    decision: >-
+      Los timeouts de hooks.json son: stop 660 s (la N2 tiene 600 s propios), format 90 s (60 s del
+      formateador) y 30 s en los demás; un fallo o un cuelgue del formateador o de la N2 se avisa con
+      systemMessage y sale con 0
+    motivo: >-
+      El tope de cada hook de Python salta antes que el de Claude Code, y así el mensaje llega al
+      usuario en vez de un corte mudo
+    alternativas:
+      - El tope por defecto de Claude Code (600 s) en todos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son números de configuración, cambiables sin tocar nada más
+    agente: claude-sonnet-5-5
+
+  - id: T-20-D13
+    decision: >-
+      «Avisa al empezar» de stop es el statusMessage de su entrada en hooks.json; comprobado en el
+      esquema de Claude Code 2.1.326 («Custom status message to display in spinner while hook
+      runs»), no a la vista
+    motivo: >-
+      Un hook no puede escribir antes de acabar; el spinner es lo que ve el usuario mientras espera
+    alternativas:
+      - Una línea por stderr (no se muestra con salida 0)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Estaba previsto en el plan como lo «por verificar»; la verificación salió bien
+    agente: claude-sonnet-5-5

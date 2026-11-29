@@ -1189,12 +1189,17 @@ Todos se implementan como **`menairos hook <nombre>`, en Python** **[propuesta]*
 | `SessionStart` | Mete en el contexto la rama, la última etiqueta, el hito en curso, la tarea `en-curso` y `git status -sb`. Solo git local |
 | `Stop` | Ejecuta la orden `n2` (la rápida con sello); no hace nada en modo plan; avisa de que empieza, para que la espera no parezca un cuelgue |
 | `PostToolUse` (Edit, Write) | Formatea el fichero editado con el `formato_fichero` de la plantilla dueña de su extensión (`[propiedad]` del manifiesto, 3.3; `Contract.format_command`); si ninguna lo es, no hace nada |
-| Anti-bucle (`PostToolUse` + `PreToolUse` de Bash) | `PostToolUse` anota cada comando con su código de salida y una huella del árbol de trabajo; `PreToolUse` bloquea un comando si ya falló **3 veces seguidas sin que cambiara ningún fichero** entre medias (punto 17) |
+| Anti-bucle (`PostToolUse`, `PostToolUseFailure` y `PreToolUse` de Bash) | `PostToolUse` (éxito) y `PostToolUseFailure` (fallo) anotan cada comando con su código de salida y una huella del árbol de trabajo; `PreToolUse` bloquea un comando si ya falló **3 veces seguidas sin que cambiara ningún fichero** entre medias (punto 17) |
 
 - **El anti-bucle también está activo en manual** **[propuesta]**: es barato y protege igual. En
   manual, su mensaje le dice al agente que pare y pregunte a Pedro; en automático (H1), que escale.
-- La huella del árbol se calcula con `git status --porcelain` y `git diff` de lo no confirmado, y
-  se guarda en `.cache/menairos/`.
+- La huella del árbol se calcula con `git status --porcelain`, `git diff HEAD` y el contenido de los
+  ficheros nuevos (que `git diff` no enseña), sin `.cache/menairos/`, y las anotaciones se guardan
+  ahí. **`PostToolUse` solo se ejecuta si el comando salió bien**: un Bash que falla llega a
+  `PostToolUseFailure`, con el código en `error` («Exit code N») (verificado en T-20).
+- **Sin la CLI instalada, ningún hook bloquea nada** (decisión de Pedro, T-20): el plugin los lanza
+  con `plugin/hooks/run.sh`, que sale con 0 si no encuentra `menairos`, y `session-start` avisa una
+  vez con la orden de instalación.
 
 ### 5.6 `/sincronizar`
 
@@ -3005,3 +3010,84 @@ fuera del resumen los ficheros con errores de coherencia.
 
 - T-22: `/implementar` llama a esta orden tras escribir el fichero de la tarea.
 - `menairos informe` (hito 5) puede reutilizar el resumen por `decidido_por` y las marcadas.
+
+### T-20 — Hooks en Python (incluido el anti-bucle)
+
+*Hecha el 2026-11-29, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto), a
+partir del issue #28 y de un encargo del chat. Tarea normal y sencilla: plan corto, sin revisión a
+la contra; Pedro aprobó el plan con las seis recomendaciones (P1–P6).*
+
+**Qué se hizo**
+
+- `menairos hook session-start | stop | format | anti-bucle` (`src/menairos/hooks/`): JSON por
+  stdin, código de salida y JSON por stdout, sin `jq`. Todos son no-op sin `menairos.toml`, y un
+  error interno sale con 1, que no bloquea.
+- `plugin/hooks/hooks.json` y `run.sh`: sin `menairos` en el `PATH` nada bloquea y `session-start`
+  avisa una vez por proyecto. Con una CLI antigua sin `hook` (argparse sale con 2) el puente sale
+  con 1: un 2 bloquearía `Stop` y `PreToolUse`.
+- `stop` ejecuta `scripts/n2.sh` (no en modo plan) y, en rojo, bloquea una vez. `format` usa
+  `Contract.format_command`. El anti-bucle anota en `.cache/menairos/anti-bucle.jsonl`.
+- §5.5 y `diseno.md` corregidas (`PostToolUseFailure`, la huella, el puente).
+
+**Formato de Claude Code** (`code.claude.com/docs/en/hooks.md`, `plugins/components.md` y
+`plugins/manifest-reference.md`; las citas, de un resumen, se contrastaron con la prueba real)
+
+- Stdin: `session_id`, `cwd`, `permission_mode` (`plan` en modo plan), `hook_event_name`,
+  `tool_input.command` / `.file_path`, `stop_hook_active`. Bloqueo de `PreToolUse`:
+  `hookSpecificOutput.permissionDecision: "deny"` con `permissionDecisionReason`. Contexto:
+  `hookSpecificOutput.additionalContext`. `Stop`: `{"decision": "block", "reason"}`.
+- **`PostToolUse` solo corre si la herramienta tuvo éxito**; el fallo de un Bash va a
+  `PostToolUseFailure` con `error: "Exit code 1"` (real, no en `tool_response`).
+- `statusMessage` («Custom status message to display in spinner while hook runs») está en el
+  esquema de 2.1.326; el spinner no se ve en `-p`, así que es lo único que no se vio en pantalla.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-20.yaml`, de T-20-D1 a D13)
+
+- D1 a D8 (plan): los cuatro nombres, `PostToolUseFailure`, el puente sin CLI, el bloqueo único de
+  `stop`, hito y tarea locales, la racha por sesión y comando, la huella y los no-op.
+- D9 a D13 (agente): nombres `on_*`, `git add` cuenta como cambio, umbral 3 con configuración
+  rota, los `timeout` y el `statusMessage`.
+
+**Medidas**
+
+- `hooks/` tiene 6 ficheros y unas 480 líneas; `run.sh`, 27. 86 tests nuevos (11 + 5 + 12 + 14 + 30
+  + 14); cambia uno de T-06 (la lista de órdenes).
+- Valores a mano (script independiente, sus 7 casos coinciden con los tests): con umbral 3, dos
+  fallos no bloquean; tres sin cambios, sí; tres con el árbol cambiado, no; un éxito rompe la
+  racha; otro comando entre medias, no; con umbral 2, dos fallos bloquean.
+- **Prueba real** (`claude -p` 2.1.326, haiku, `--plugin-dir plugin/`, proyecto de prueba con la CLI
+  envuelta para volcar cada evento):
+
+  | Hook | Resultado |
+  | --- | --- |
+  | `session-start` | `additionalContext` con rama, hito y `git status -sb` |
+  | `format` | `Write` de `x=1` → el fichero queda `x = 1` |
+  | `stop` | corre la N2 (marca creada); con `--permission-mode plan`, no |
+  | anti-bucle | `false` tres veces: `Exit code 1`; la cuarta, denegada con el mensaje |
+  | sin CLI | las cuatro `false` pasan; aviso en la 1.ª ejecución y no en la 2.ª |
+
+**Versiones incorrectas**
+
+Las 14 del plan (22 variantes) fallan en su test; un script aplica cada una, lanza el test y la
+deshace: el árbol sin comparar, el umbral fijo o con `>`, el éxito que no rompe la racha, la racha
+sobre todos los comandos, sin sesión, la huella sin ficheros nuevos o con el registro dentro, solo
+`PostToolUse`, el deny sin `deny`, un error interno con 2, `stop` en modo plan o bloqueando con
+`stop_hook_active`, `format` sin dueña o que rompe, `run.sh` con 1 o que avisa siempre, y el
+`hooks.json` sin la clave `hooks` o con un nombre inexistente.
+
+**Revisión**
+
+- **`/code-review` (medio):** 10 hallazgos; se corrigieron 6 (unas 30 líneas de `src/`): el puente con una CLI antigua (exit 2), la huella calculada para eventos que no se
+  usan, el recorte del registro (ahora atómico), el umbral ante una configuración rara, la raíz
+  subiendo desde `cwd` si Claude entró en una subcarpeta y el YAML ilegible en `session-start`.
+- No se corrigieron 4: la racha usa solo la huella tras cada intento (un comando que escribe un
+  fichero propio en cada ejecución nunca se bloquea, y editar y revertir cuenta como no cambiar);
+  `format` con `menairos.toml` roto sale con 1 en cada edición; `stop` repite la N2 roja en cada
+  turno (por diseño: el sello solo guarda lo verde); y el formateador va por `shell=True` con las
+  órdenes de los manifiestos, que son nuestras.
+
+**Pendiente**
+
+- T-22: `/implementar` puede suponer los hooks activos; el modo automático (H1) cambiará el mensaje
+  del anti-bucle a «escala». T-26: probar los hooks en Actions. Pedro: la orden de instalación del
+  aviso (`uv tool install git+https://github.com/pdromer0/menairos`) vale hasta que haya etiqueta.
