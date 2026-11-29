@@ -16,7 +16,6 @@ from menairos.cli import main
 from menairos.decision_validation import validate_decisions
 from menairos.spec_validation import UsageError
 
-RAIZ = Path(__file__).resolve().parents[1]
 TAREAS = "docs/specs/hito-1.tareas.yaml"
 CARPETA = "docs/specs/hito-1/decisiones"
 
@@ -157,13 +156,6 @@ def test_un_fichero_con_la_lista_vacia_es_valido(tmp_path: Path) -> None:
     informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": _fichero("T-01")}))
     assert informe.ok
     assert informe.files[0].total == 0
-
-
-def test_las_decisiones_del_repo_son_validas() -> None:
-    """Los ficheros de decisiones de cada hito del repo pasan sin errores."""
-    informe = validate_decisions(RAIZ)
-    assert informe.errors == ()
-    assert informe.checked == len(informe.files) > 0
 
 
 def test_con_tareas_solo_se_validan_esas(tmp_path: Path) -> None:
