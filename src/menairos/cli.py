@@ -14,6 +14,12 @@ from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
 from menairos import __version__, environment
+from menairos.decision_validation import (
+    DecisionReport,
+    FileSummary,
+    validate_decisions,
+)
+from menairos.schemas import load_schema
 from menairos.spec_publication import Item, Publication, publish_spec
 from menairos.spec_validation import (
     CONFIG_CHECKS,
@@ -92,6 +98,16 @@ def _milestone(text: str) -> int:
         raise argparse.ArgumentTypeError(f"«{text[:20]}…» es demasiado largo") from None
 
 
+def _task_id(text: str) -> str:
+    """``T-xx``: an id as the schemas write it (``T-05``, ``T-104``)."""
+    pattern: str = load_schema("decisiones")["$defs"]["id_tarea"]["pattern"]
+    if not re.fullmatch(pattern, text):
+        raise argparse.ArgumentTypeError(
+            f"«{text}» no es el id de una tarea (T-05, T-104…)"
+        )
+    return text
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser."""
     parser = _Parser(
@@ -150,6 +166,35 @@ def build_parser() -> argparse.ArgumentParser:
         "errores",
     )
     publicar.set_defaults(run=_spec_publicar)
+    decisiones = commands.add_parser(
+        "decisiones",
+        help="los ficheros de decisiones de un hito",
+        description="Órdenes sobre los ficheros de decisiones de un hito.",
+    )
+    decisiones_commands = decisiones.add_subparsers(
+        title="órdenes", dest="suborden", metavar="ORDEN", required=True
+    )
+    validar_decisiones: _Parser = decisiones_commands.add_parser(
+        "validar",
+        help="comprueba los ficheros de decisiones (errores D01–D04) y los resume",
+        description=(
+            "Comprueba docs/specs/hito-N/decisiones/: el esquema, las coherencias de "
+            "las decisiones, que el fichero se llame como su tarea y que esa tarea "
+            "esté en hito-N.tareas.yaml. Resume las decisiones de cada fichero y del "
+            "total por quién las decidió (pedro o agente) y lista las marcadas "
+            "(difíciles de revertir o de impacto alto). Sale con 0 sin errores, 1 con "
+            "errores y 2 si no se puede ejecutar."
+        ),
+    )
+    validar_decisiones.add_argument_group("argumentos").add_argument(
+        "tareas",
+        nargs="*",
+        type=_task_id,
+        metavar="T-xx",
+        help="solo los ficheros de estas tareas (por defecto, todos los del hito)",
+    )
+    _spec_options(validar_decisiones, "salida en JSON: ok, ficheros, total y errores")
+    validar_decisiones.set_defaults(run=_decisiones_validar)
     entorno: _Parser = commands.add_parser(
         "entorno",
         help="prepara el entorno del proyecto: herramientas locales y repo",
@@ -282,6 +327,91 @@ def _count(n: int, one: str, many: str, none: str) -> str:
     if n == 0:
         return none
     return f"1 {one}" if n == 1 else f"{n} {many}"
+
+
+# ── decisiones validar ──────────────────────────────────────────────────────
+
+
+def _decisiones_validar(args: argparse.Namespace) -> int:
+    try:
+        report = validate_decisions(args.raiz, args.hito, args.tareas)
+    except UsageError as error:
+        print(f"menairos decisiones validar: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_decisions_json(report), ensure_ascii=False, indent=2))
+    else:
+        _print_decisions(report, sys.stdout)
+    return 0 if report.ok else 1
+
+
+def _decisions_json(report: DecisionReport) -> dict[str, object]:
+    def summary(item: FileSummary) -> dict[str, object]:
+        return {
+            "fichero": item.file,
+            "tarea": item.task,
+            "decisiones": item.total,
+            "pedro": item.by_pedro,
+            "agente": item.by_agent,
+            "marcadas": list(item.marked),
+        }
+
+    return {
+        "ok": report.ok,
+        "hito": report.milestone,
+        "comprobados": report.checked,
+        "ficheros": [summary(f) for f in report.files],
+        "total": {
+            "decisiones": report.total,
+            "pedro": report.by_pedro,
+            "agente": report.by_agent,
+            "marcadas": list(report.marked),
+        },
+        "errores": [
+            {
+                "codigo": f.code,
+                "mensaje": f.message,
+                "fichero": f.file,
+                "ruta": f.path,
+            }
+            for f in report.errors
+        ],
+    }
+
+
+def _decision_counts(total: int, pedro: int, agent: int, marked: Iterable[str]) -> str:
+    listed = list(marked)
+    text = (
+        f"{_count(total, 'decisión', 'decisiones', 'ninguna decisión')}"
+        f" · pedro {pedro} · agente {agent}"
+    )
+    if listed:
+        text += f" · marcadas ({len(listed)}): {', '.join(listed)}"
+    return text
+
+
+def _print_decisions(report: DecisionReport, out: TextIO) -> None:
+    print(f"Decisiones · hito {report.milestone}", file=out)
+    if report.files:
+        print("", file=out)
+    for item in report.files:
+        counts = _decision_counts(item.total, item.by_pedro, item.by_agent, item.marked)
+        print(f"  {item.task}  {counts}", file=out)
+    if report.files:
+        counts = _decision_counts(
+            report.total, report.by_pedro, report.by_agent, report.marked
+        )
+        print(f"\nTotal: {counts}", file=out)
+    if report.errors:
+        print(f"\nErrores ({len(report.errors)}):", file=out)
+        for finding in report.errors:
+            print(
+                f"  {finding.code}  {finding.file}  {finding.path}".rstrip(), file=out
+            )
+            print(f"       {finding.message}", file=out)
+    files = _count(report.checked, "fichero", "ficheros", "ningún fichero")
+    errors = _count(len(report.errors), "error", "errores", "ningún error")
+    print(f"\nResultado: {files} y {errors}.", file=out)
 
 
 # ── spec publicar ───────────────────────────────────────────────────────────
