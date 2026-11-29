@@ -219,9 +219,11 @@ def test_el_cuerpo_del_pr_solo_sale_si_es_propio() -> None:
     orden = _orden(SKILL.read_text(encoding="utf-8"), LEER_PR)
     filtro = shlex.split(orden)[-1]
     assert filtro == (
-        'select(((.user.login == "DUENO" and .user.type == "User") or '
+        'select((((.user.login | ascii_downcase) == ("DUENO" | ascii_downcase) '
+        'and .user.type == "User") or '
         '(.user.login == "menairos-agente[bot]" and .user.type == "Bot")) and '
-        '.head.repo.full_name == "REPO" and .head.ref == "RAMA") | .body'
+        '(.head.repo.full_name | ascii_downcase) == ("REPO" | ascii_downcase) and '
+        '.head.ref == "RAMA") | .body'
     )
 
 
@@ -232,6 +234,35 @@ def test_la_rama_no_sigue_a_main_y_el_push_lleva_su_destino() -> None:
         _orden(texto, "git push")
         == "git push -u origin refs/heads/RAMA:refs/heads/RAMA"
     )
+
+
+def test_el_revisor_usa_la_misma_orden_de_contexto() -> None:
+    """Con uv run y --modo: si no, podría fallar o parar cuando la sesión no."""
+    skill = _en_una_linea(SKILL.read_text(encoding="utf-8"))
+    agente = _en_una_linea(AGENTE.read_text(encoding="utf-8"))
+    assert "**la misma orden de `contexto` que usaste** (con su `uv run`" in skill
+    assert "con la orden exacta que recibes" in agente
+
+
+def test_un_error_de_uso_no_se_toma_por_una_cli_antigua() -> None:
+    texto = _en_una_linea(SKILL.read_text(encoding="utf-8"))
+    assert "Sale con 2 (un error de uso o de configuración, sin JSON): da su" in texto
+    assert texto.index("Sale con 2") < texto.index("uv tool install --reinstall")
+
+
+def test_la_hora_no_se_inventa_y_la_n3_corre_con_todo_en_commits() -> None:
+    texto = _en_una_linea(SKILL.read_text(encoding="utf-8"))
+    assert "Al reanudar con un plan ya aprobado, no la crees" in texto
+    assert "con todo en commits (`git status --porcelain` vacío)" in texto
+    assert "corrige, haz el commit y repítela" in texto
+
+
+def test_en_curso_no_se_pregunta_con_el_pr_abierto() -> None:
+    texto = SKILL.read_text(encoding="utf-8")
+    assert "| PR abierto | Fase 4, sin otro plan |" in texto
+    antes, estados = texto.split("| Estado | Qué haces |", 1)
+    assert "`en-curso`" not in antes.split("## Empezar o reanudar", 1)[1]
+    assert estados.split("\n\n", 1)[0].count("`en-curso`") == 2
 
 
 def test_code_review_lleva_siempre_su_nivel() -> None:
@@ -293,11 +324,13 @@ def test_el_ciclo_no_depende_de_claude_code(ruta: Path) -> None:
 def test_el_ciclo_tiene_sus_reglas(ruta: Path) -> None:
     ciclo = _ciclo(ruta)
     assert "**Pide permiso para el push.**" in ciclo
-    assert "lee el issue **solo** con" in ciclo
+    assert "Lee el issue **solo** con" in ciclo
     assert "(`gh`, herramientas de GitHub, MCP, la web o `curl`)" in ciclo
     assert "`git switch --no-track -c RAMA origin/main`" in ciclo
     assert "`git push -u origin refs/heads/RAMA:refs/heads/RAMA`" in ciclo
     assert "Si falla dos veces, para y dilo." in ciclo
+    assert "`git log --oneline HEAD..origin/main -- menairos.toml docs/specs`" in ciclo
+    assert "si sale con 2, para y da su error" in ciclo
     assert "plan aprobado, N3 y PR abierto" in ciclo
     assert ciclo.index("entrada del anexo") < ciclo.index("`scripts/n3.sh`")
     for orden in ("gh pr", "gh issue", "graphql", "DELETE"):

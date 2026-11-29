@@ -798,6 +798,9 @@ def _print_context(context: Context, number: int, out: TextIO) -> None:
             print(f"  {item['codigo']}", file=out)
             print(f"       {item['mensaje']}", file=out)
     if context.models is not None:
-        print(f"\nLanzar la sesión:\n  {context.models['orden']}", file=out)
+        command = context.models["orden"] or (
+            "elige el modo con --modo: /implementar no hace el automático"
+        )
+        print(f"\nLanzar la sesión:\n  {command}", file=out)
     result = "la tarea se puede hacer" if context.ok else "hay que parar"
     print(f"\nResultado: {result}.", file=out)

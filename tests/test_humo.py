@@ -1,5 +1,6 @@
 """Tests de humo del paquete menairos."""
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -38,7 +39,6 @@ def test_las_dependencias_llevan_cota_superior() -> None:
     """uv tool install no usa uv.lock (T-22): sin cota, entraría una versión mayor."""
     ruta = Path(__file__).resolve().parents[1] / "pyproject.toml"
     proyecto = tomllib.loads(ruta.read_text(encoding="utf-8"))["project"]
-    assert sorted(proyecto["dependencies"]) == [
-        "jsonschema>=4.26.0,<5",
-        "pyyaml>=6.0.4,<7",
-    ]
+    assert proyecto["dependencies"]
+    for dependencia in proyecto["dependencies"]:
+        assert re.search(r",<[0-9]+(\.[0-9]+)*$", dependencia), dependencia

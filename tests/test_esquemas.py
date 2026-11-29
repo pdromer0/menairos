@@ -699,4 +699,6 @@ def test_los_esquemas_viajan_en_el_wheel(tmp_path: Path) -> None:
     for esquema in REGLAS:
         assert f"menairos/esquemas/{esquema}.schema.json" in nombres
     # La CLI instalada no usa uv.lock: las cotas tienen que ir en el wheel (T-22).
-    assert sorted(requisitos) == ["jsonschema>=4.26.0,<5", "pyyaml>=6.0.4,<7"]
+    proyecto = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+    assert sorted(requisitos) == sorted(proyecto["project"]["dependencies"])
+    assert all(",<" in requisito for requisito in requisitos), requisitos

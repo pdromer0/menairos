@@ -727,6 +727,22 @@ def test_la_orden_exacta(doble: FakeGitHub, raiz: Path) -> None:
     assert sin_modo["revisor_plan"] == {"modelo": "haiku", "esfuerzo": "high"}
 
 
+def test_en_modo_automatico_no_hay_orden(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    """/implementar solo pararía; con --modo, sí la hay. El resto no cambia."""
+    n = _publica(doble, raiz, labels=["modo:automatico"])
+    sin_modo = build_context(raiz, n).models
+    con_modo = build_context(raiz, n, mode="manual").models
+    assert sin_modo is not None and con_modo is not None
+    assert sin_modo["orden"] is None and sin_modo["plan"] == SONNET
+    assert con_modo["orden"].endswith(f'implementar {n} --modo manual"')
+    codigo, salida, _ = _cli(capsys, raiz, str(n))
+    assert codigo == 0
+    assert "Lanzar la sesión:\n  elige el modo con --modo:" in salida
+    assert "claude --remote" not in salida
+
+
 def test_la_orden_se_lee_bien_en_un_shell() -> None:
     orden = launch_command(
         OPUS, repo="pdromer0/menairos", number=21, task="T-13", mode="didactico"

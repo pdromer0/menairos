@@ -36,26 +36,27 @@ gh api --method GET "repos/REPO/pulls" -f "head=DUENO:RAMA" -f state=all --jq '.
 Leer su cuerpo, con su número en `PR`. Si no sale nada, para y pregunta:
 
 ```bash
-gh api --method GET "repos/REPO/pulls/PR" --jq 'select(((.user.login == "DUENO" and .user.type == "User") or (.user.login == "menairos-agente[bot]" and .user.type == "Bot")) and .head.repo.full_name == "REPO" and .head.ref == "RAMA") | .body'
+gh api --method GET "repos/REPO/pulls/PR" --jq 'select((((.user.login | ascii_downcase) == ("DUENO" | ascii_downcase) and .user.type == "User") or (.user.login == "menairos-agente[bot]" and .user.type == "Bot")) and (.head.repo.full_name | ascii_downcase) == ("REPO" | ascii_downcase) and .head.ref == "RAMA") | .body'
 ```
 
 ## Empezar o reanudar
 
 1. `git fetch origin` y `menairos contexto N --json` (con `--modo X` si se pidió).
-   - Falta la CLI, no conoce `--modo` o no da `modelo` (salvo en una parada que lo deje a null):
+   - Sale con 2 (un error de uso o de configuración, sin JSON): da su error tal cual y para.
+   - Falta la CLI, no reconoce la opción `--modo` o su JSON no tiene la clave `modelo`: es antigua;
      para y da esta orden, con `@v<versión>` al final si `menairos.toml` fija una publicada:
      `uv tool install --reinstall git+https://github.com/pdromer0/menairos`
    - `ok` es false: da **todos** los `errores` y para.
    - `modo.efectivo` es `automatico`: para y pide `--modo manual` o `--modo didactico`.
    - Da los `avisos` y cuántos comentarios se ignoraron (`comentarios.ignorados`).
-   - `tarea.quien` es `codex`, o el issue ya lleva `en-curso`: dilo y pregunta antes de seguir.
+   - `tarea.quien` es `codex`: dilo y pregunta antes de seguir.
 2. Mira si RAMA existe (en local y en `origin`), sus commits y su PR. Sin marca (`tarea` es null),
    pregunta si ya hay una rama.
 
 | Estado | Qué haces |
 | --- | --- |
-| Sin rama ni PR | Fase 1 |
-| Rama sin PR | Di qué hay y pregunta: seguir con el plan aprobado (pide que lo peguen si no lo tienes) u otro plan |
+| Sin rama ni PR | Fase 1. Si el issue ya lleva `en-curso`, antes dilo y pregunta |
+| Rama sin PR | Di qué hay (también `en-curso`) y pregunta una sola vez: seguir con el plan aprobado (pide que lo peguen si no lo tienes) u otro plan |
 | PR abierto | Fase 4, sin otro plan |
 | PR cerrado o fusionado | Para y pregunta; no abras otro |
 
@@ -82,14 +83,16 @@ ni reset por tu cuenta.
    prefijo de `AGENTS.md`, y después minúsculas, dígitos, puntos, `_` y guiones. Acaba con un
    resumen de las fases 2 a 4 y «si falta contexto, vuelve a ejecutar `/implementar N`».
 7. **Si `revision.revisor_plan` es true**, lanza el subagente `menairos:revisor-plan` con el modelo
-   y el esfuerzo de `modelo.revisor_plan`. Pásale N, las notas literales y el plan íntegro (texto o
-   ruta), sin tu opinión. Corre en segundo plano: **espera su informe**. Ponlo al principio del
+   y el esfuerzo de `modelo.revisor_plan`. Pásale N, **la misma orden de `contexto` que usaste**
+   (con su `uv run` y su `--modo`), las notas literales y el plan íntegro (texto o ruta), sin tu
+   opinión. Corre en segundo plano: **espera su informe**. Ponlo al principio del
    plan, con una tabla de hallazgo, qué se hace y por qué. Si falla, dilo: no está revisado.
 8. Presenta el plan con `ExitPlanMode` y espera a que Pedro lo apruebe.
 
 ## Fase 2: implementación
 
-1. Lo primero, la hora de aprobación, sin pisar la que haya:
+1. Solo si Pedro acaba de aprobar el plan en esta sesión, guarda la hora, sin pisar la que haya. Al
+   reanudar con un plan ya aprobado, no la crees:
    `mkdir -p .cache/menairos && { [ -e .cache/menairos/plan-N ] || date -u +%FT%TZ > .cache/menairos/plan-N; }`
 2. Si hay cambios sin commit, otro worktree usa la rama, o la local y la remota difieren, dilo y
    pregunta. Usa la rama del issue, nunca la `claude/*` de la nube. Si no existe:
@@ -107,9 +110,9 @@ ni reset por tu cuenta.
    los hallazgos, clasifícalos **todos** antes de tocar nada y corrige con N1. Si las correcciones
    pasan de unas 100 líneas de código, haz una segunda revisión ligera o avísalo en el PR.
 2. La entrada del anexo, en `docs/specs/hito-H.md` (unas 80 líneas como mucho), y su commit.
-3. **Una sola `scripts/n3.sh`**, con el tiempo máximo ampliado; apunta cuánto tarda. Si pasa a
+3. **Una sola `scripts/n3.sh`**, con todo en commits (`git status --porcelain` vacío), con el tiempo máximo ampliado; apunta cuánto tarda. Si pasa a
    segundo plano, espera su código de salida: ni ha fallado ni hay que lanzar otra. Si falla,
-   corrige y repítela. **Si falla dos veces, para y dilo, sin push.**
+   corrige, haz el commit y repítela. **Si falla dos veces, para y dilo, sin push.**
 4. `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
 5. Busca el PR. Si no hay, escribe su cuerpo en un fichero fuera del repo, con la plantilla
    `.github/pull_request_template.md` y `Closes #N`. En Métricas, `- Plan aprobado:` (lo de

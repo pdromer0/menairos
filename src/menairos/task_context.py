@@ -29,7 +29,7 @@ from typing import Any
 from menairos import labels, markdown
 from menairos.environment.github_settings import APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
-from menairos.models import launch_command, model_choice
+from menairos.models import COMMAND_MODES, launch_command, model_choice
 from menairos.schemas import apply_defaults
 from menairos.spec_publication import Item, notice
 from menairos.spec_validation import (
@@ -423,6 +423,9 @@ class _Builder:
         reason = "critica" if critical else "delicada" if delicate else "normal"
         models = self.config["modelos"]
         plan = model_choice(models["plan"][key])
+        # /implementar does not work in the automatic mode: it would only stop.
+        mode = self.out.mode["efectivo"] if self.out.mode is not None else None
+        launchable = mode is None or mode in COMMAND_MODES
         self.out.models = {
             "clave": key,
             "motivo": reason,
@@ -435,7 +438,9 @@ class _Builder:
                 number=number,
                 task=task["id"] if task is not None else None,
                 mode=self.asked_mode,
-            ),
+            )
+            if launchable
+            else None,
         }
         reviewer = self.config["modulos"]["revisor_plan"] in REVIEWING_STATES
         self.out.review = {

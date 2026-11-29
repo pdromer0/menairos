@@ -1124,7 +1124,9 @@ dos últimas palabras, y las notas nunca entran en una orden.
   nuestros. Sus comentarios no se leen: los ajustes los da Pedro en la sesión.
 - **Reanudar:** tras `git fetch` y `menairos contexto`, sin rama ni PR empieza en la fase 1; con
   rama y sin PR, pregunta; con el PR abierto, va a la fase 4; con el PR cerrado o fusionado, para y
-  pregunta.
+  pregunta. La pregunta por `en-curso` solo sale si se va a hacer un plan, o junto con la de la rama
+  sin PR.
+- **Si `contexto` sale con 2**, da su error y para: no es una CLI antigua.
 
 **Fase 1 — en modo plan (solo lectura):**
 
@@ -1135,7 +1137,7 @@ dos últimas palabras, y las notas nunca entran en una orden.
    issue, el `modo` de la tarea en el YAML y `modo.defecto` de `menairos.toml` (decisión de Pedro,
    2026-11-29: el hito no tiene un modo propio). Lo resuelve `menairos contexto`, también con
    `--modo` (decisión de Pedro, T-22). Con `automatico`, para y pide `--modo`; si la tarea es
-   `quien: codex` o ya lleva `en-curso`, lo dice y pregunta.
+   `quien: codex` o ya lleva `en-curso` (ver «Reanudar»), lo dice y pregunta.
 3. **Plan con los 8 apartados** de `tarea.md` (contexto; lo que el plan interpreta; diferencias
    con las notas; valores a mano con su cálculo ejecutado; casos límite; versiones incorrectas;
    comprobaciones; cuándo parar). Encabezado: rama, modo y su origen, si es crítica, el esfuerzo de
@@ -1147,9 +1149,11 @@ dos últimas palabras, y las notas nunca entran en una orden.
    tarea; el plan añade **«Qué vas a aprender»**; y Pedro pregunta hasta entenderlo antes de
    aprobar.
 5. **Si la tarea es crítica**, el subagente `revisor-plan` revisa el plan con contexto limpio y su
-   informe va al principio (como en el método v2). Corre en segundo plano: se espera su informe. Si
+   informe va al principio (como en el método v2). Usa la misma orden
+   de `contexto` que la sesión, con su `--modo`. Corre en segundo plano: se espera su informe. Si
    su módulo no está `activo` o en `piloto`, no se lanza y el encabezado lo dice.
-6. Pedro aprueba el plan, y la hora se guarda en `.cache/menairos/plan-N`.
+6. Pedro aprueba el plan, y justo después la hora se guarda en `.cache/menairos/plan-N`. Al
+   reanudar con un plan ya aprobado no se crea, y con otro plan se conserva la primera hora.
 
 **Fase 2 — implementación:**
 
@@ -1163,7 +1167,8 @@ dos últimas palabras, y las notas nunca entran en una orden.
 
 **Fase 3 — antes del push**: `/code-review` con el esfuerzo del plan, siempre escrito; clasificación
 de todos los hallazgos antes de tocar nada; correcciones con N1; entrada del anexo; **una sola N3**
-(orden `n3` del contrato), que así comprueba justo lo que se sube (decisión de Pedro, T-22); push; y
+(orden `n3` del contrato), con todo en commits, que así comprueba justo lo que se sube (decisión de
+Pedro, T-22); push; y
 PR por REST, con la plantilla y `Closes #N`. Las Métricas llevan tres líneas fijas: `- Plan
 aprobado:` y `- PR abierto:`, con su hora en UTC, y `- N3:`, con su duración.
 
@@ -1227,7 +1232,8 @@ Decisiones de Pedro (T-22, 2026-11-29):
 - **`orden`** usa el modelo y el esfuerzo del plan, empieza en modo plan, incluye el `--modo` pedido
   y abre Remote Control con el nombre del repo y la tarea: `claude --remote-control "menairos T-13"
   --model sonnet --effort high --permission-mode plan "/menairos:implementar 21"`. Sin marca, el
-  nombre lleva el número del issue (`menairos #21`). Es para el terminal.
+  nombre lleva el número del issue (`menairos #21`). Es para el terminal. Con el modo efectivo
+  `automatico` va a `null`, porque `/implementar` solo pararía (decisión del agente, T-22).
 
 | Errores (para, código `1`) | Cuándo |
 | --- | --- |

@@ -297,3 +297,20 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: >-
       Solo afecta a cómo se sale del modo plan: los ajustes los sigue dando Pedro
+
+  - id: T-22-D23
+    decision: >-
+      Con el modo efectivo automatico, modelo.orden va a null y el resumen pide --modo. Con quien
+      codex, la orden se mantiene
+    motivo: >-
+      /implementar no hace el modo automático: la sesión solo pararía (hallazgo de /code-review).
+      Con codex, Pedro puede decidir seguir con Claude (P7)
+    alternativas:
+      - "Dar siempre la orden"
+      - "Quitarla también con quien codex"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Solo quita una orden que siempre pararía. El modo automático se define en el H1 y puede
+      cambiarlo
