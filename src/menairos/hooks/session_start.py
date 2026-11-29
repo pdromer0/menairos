@@ -7,7 +7,7 @@ from menairos.schemas import load_document
 from menairos.spec_validation import SPECS_DIR, UsageError, latest_milestone
 
 
-def session_start(ctx: Context) -> Result:
+def on_session_start(ctx: Context) -> Result:
     """The branch, the last tag, the milestone, the task and ``git status -sb``.
 
     Only local git and files: the ``en-curso`` label lives in GitHub, so the
