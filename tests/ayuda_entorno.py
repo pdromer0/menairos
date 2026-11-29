@@ -3,8 +3,9 @@
 - ``proyecto``: una carpeta en el ``~/proyectos/`` del doble con un
   ``menairos.toml`` sintético.
 - ``estados``: los pasos de un informe como ``{(capa, paso): estado}``.
-- ``foto``: el contenido, el modo y la fecha de cada fichero de una carpeta,
-  para comprobar que nada cambió.
+- ``foto``: el contenido, el modo y la fecha de cada fichero de una carpeta, y
+  la configuración, el HEAD y las refs de su ``.git``, para comprobar que nada
+  cambió.
 """
 
 from collections.abc import Sequence
@@ -13,6 +14,8 @@ from pathlib import Path
 from doble_sistema import FakeSystem
 
 from menairos.environment import Report, Step
+
+_GIT = ("config", "HEAD", "packed-refs", "refs")
 
 
 def menairos_toml(
@@ -52,11 +55,17 @@ def paso(informe: Report, capa: str, nombre: str) -> Step:
 
 
 def foto(raiz: Path) -> dict[str, tuple[bytes, int, int]]:
-    """Cada fichero bajo ``raiz`` (sin ``.git``): bytes, modo y ``mtime_ns``."""
+    """Cada fichero bajo ``raiz``: bytes, modo y ``mtime_ns``.
+
+    De ``.git``, solo lo que cambia una orden que escribe (``remote add``, un
+    commit o un push); el índice lo refresca también un ``git status``.
+    """
     resultado: dict[str, tuple[bytes, int, int]] = {}
     for ruta in sorted(raiz.rglob("*")):
         relativa = ruta.relative_to(raiz)
-        if relativa.parts[0] == ".git" or ruta.is_dir() or ruta.is_symlink():
+        if ruta.is_dir() or ruta.is_symlink():
+            continue
+        if relativa.parts[0] == ".git" and relativa.parts[1] not in _GIT:
             continue
         datos = ruta.stat()
         resultado[relativa.as_posix()] = (

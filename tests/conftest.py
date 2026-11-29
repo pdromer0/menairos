@@ -8,6 +8,8 @@
   ``GitHub()`` creado en el test lo usa como transporte, y las esperas entre
   reintentos se anotan en ``doble_github.sleeps`` sin esperar. El tope se cambia
   con ``doble_github.limit``.
+- ``doble_ajustes``: un ``FakeSettingsGitHub`` (el repo y sus ajustes), conectado
+  igual que ``doble_github``.
 - ``_sin_sistema_real`` (autouse): ``menairos entorno`` no puede usar la máquina
   real; ``default_system`` lanza ``RealSystemCall``.
 - ``doble_sistema``: un ``FakeSystem`` con base + python-uv en orden, que
@@ -19,6 +21,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from doble_ajustes import FakeSettingsGitHub
 from doble_github import FakeGitHub, GuardedPopen
 from doble_sistema import FakeSystem, RealSystemCall, preparado
 
@@ -54,6 +57,15 @@ def _sin_github_real(monkeypatch: pytest.MonkeyPatch, _carpeta_gh_falso: Path) -
 def doble_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     """El doble de GitHub, conectado como transporte y espera por defecto."""
     doble = FakeGitHub()
+    monkeypatch.setattr(github, "default_transport", lambda: doble)
+    monkeypatch.setattr(github, "default_sleep", doble.sleeps.append)
+    return doble
+
+
+@pytest.fixture
+def doble_ajustes(monkeypatch: pytest.MonkeyPatch) -> FakeSettingsGitHub:
+    """El doble de los ajustes de GitHub, como transporte y espera por defecto."""
+    doble = FakeSettingsGitHub()
     monkeypatch.setattr(github, "default_transport", lambda: doble)
     monkeypatch.setattr(github, "default_sleep", doble.sleeps.append)
     return doble
