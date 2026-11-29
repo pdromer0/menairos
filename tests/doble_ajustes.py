@@ -87,7 +87,9 @@ class FakeSettingsGitHub(FakeGitHub):
     """Un GitHub con un solo repo, que puede no existir (``exists=False``).
 
     ``ignored`` son los cambios que GitHub acepta y no guarda: un campo del
-    repo o el final de la ruta (``vulnerability-alerts``). ``codeql_after`` es
+    repo o el final de la ruta (``vulnerability-alerts``). ``stale`` es cuántas
+    lecturas de una ruta, tras escribir en ella, dan aún el valor anterior (lo
+    visto en T-12 con los PR de forks). ``codeql_after`` es
     cómo queda CodeQL tras activarlo: ``sin-lenguajes`` (lo visto en T-02
     hasta que termina el primer análisis), ``sin-estado`` o ``listo``.
     """
@@ -125,6 +127,8 @@ class FakeSettingsGitHub(FakeGitHub):
         self.codeql_after = "sin-lenguajes"
         self.analyses: list[dict[str, Any]] = []
         self.ignored: set[str] = set()
+        self.stale: dict[str, int] = {}
+        self._old: dict[str, Response] = {}
 
     @staticmethod
     def _new_repo(repo: str, private: bool) -> dict[str, Any]:
@@ -172,6 +176,17 @@ class FakeSettingsGitHub(FakeGitHub):
         if path.lower() == base.lower() or path.lower().startswith(f"{base}/".lower()):
             return base + path[len(base) :]
         return path
+
+    def _answer(self, call: Call) -> Response:
+        left = self.stale.get(call.path, 0)
+        if call.method != "GET":
+            if left and call.path not in self._old:
+                read = Call("GET", call.path, {}, None)
+                self._old[call.path] = super()._answer(read)
+        elif left and call.path in self._old:
+            self.stale[call.path] = left - 1
+            return copy.deepcopy(self._old[call.path])
+        return super()._answer(call)
 
     def _route(self, call: Call) -> Response:
         if call.path == "user" and call.method == "GET":

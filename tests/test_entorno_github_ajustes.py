@@ -393,6 +393,64 @@ def test_un_cambio_que_github_no_guarda_es_un_error(
     ultimo = capa(sistema, doble, enlazado(sistema)).steps[-1]
     assert (ultimo.name, ultimo.state) == (nombre, "error")
     assert "GitHub aceptó el cambio, pero" in ultimo.detail
+    assert doble.sleeps == [1.0, 2.0, 4.0]
+
+
+# ── GitHub tarda en mostrar algunos cambios (P14) ───────────────────────────
+
+FORKS = f"{R}/actions/permissions/fork-pr-contributor-approval"
+
+
+@pytest.mark.parametrize("lecturas", [1, 2, 3])
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "nombre"),
+    [
+        ("PATCH", R, "fusión"),
+        ("POST", f"{R}/rulesets", "ruleset"),
+        ("PUT", f"{R}/vulnerability-alerts", "alertas"),
+        ("PUT", FORKS, "PR de forks"),
+    ],
+)
+def test_un_cambio_que_tarda_en_verse_se_relee_y_no_se_reescribe(
+    sistema: FakeSystem, metodo: str, ruta: str, nombre: str, lecturas: int
+) -> None:
+    """Lo que pasó en la prueba real: el PUT se guardó y el GET daba lo anterior."""
+    doble = FakeSettingsGitHub()
+    raiz = enlazado(sistema)
+    doble.stale[ruta] = lecturas
+    resultado = capa(sistema, doble, raiz)
+    assert pasos(resultado)[nombre].state == "hecho"
+    assert doble.sleeps == [1.0, 2.0, 4.0][:lecturas]
+    # A la ruta del repo van dos PATCH más, de otros ajustes: se mira el cuerpo.
+    escrituras = [
+        call
+        for call in doble.calls_to(metodo, re.escape(ruta))
+        if ruta != R or "delete_branch_on_merge" in call.body
+    ]
+    assert len(escrituras) == 1
+    assert resultado.not_run == []
+
+
+def test_un_cambio_que_no_llega_a_verse_es_un_error(sistema: FakeSystem) -> None:
+    doble = FakeSettingsGitHub()
+    doble.stale[FORKS] = 4
+    ultimo = capa(sistema, doble, enlazado(sistema)).steps[-1]
+    assert (ultimo.name, ultimo.state) == ("PR de forks", "error")
+    assert doble.sleeps == [1.0, 2.0, 4.0]
+    assert len(doble.calls_to("GET", FORKS)) == 1 + 1 + 3
+    assert len(doble.calls_to("PUT", FORKS)) == 1
+
+
+def test_sin_escribir_o_si_se_ve_a_la_primera_no_se_espera(
+    sistema: FakeSystem,
+) -> None:
+    doble = FakeSettingsGitHub()
+    raiz = enlazado(sistema)
+    assert capa(sistema, doble, raiz, check_only=True).not_run == []
+    assert doble.sleeps == []
+    capa(sistema, doble, raiz)  # CodeQL: configurado, y aún sin lenguajes
+    capa(sistema, doble, raiz)
+    assert doble.sleeps == []
 
 
 def test_un_manual_no_para_los_demas_ajustes(sistema: FakeSystem) -> None:
@@ -532,6 +590,8 @@ def test_en_privado_el_auto_merge_no_impide_llegar_al_ruleset(
     assert pasos(resultado)["ruleset"].warnings
     paso = pasos(resultado)["auto-merge"]
     assert (paso.state, len(paso.warnings)) == ("ok", 1)
+    # Si no hay error, primero se descarta que solo tarde en verse.
+    assert doble.sleeps == ([1.0, 2.0, 4.0] if codigo is None else [])
     assert pasos(resultado)["etiquetas"].state == "hecho"
 
 

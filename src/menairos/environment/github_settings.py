@@ -2,9 +2,10 @@
 
 Each :class:`Setting` reads its state and, if something is missing, writes it;
 :func:`run_setting` reads, writes and reads again, and looks at the fields of
-the answers, not only at the HTTP status. Nothing is ever weakened, deleted or
-replaced: a ruleset that differs is ``manual``, and so is whatever could only
-be changed with a ``DELETE``.
+the answers, not only at the HTTP status. GitHub takes a few seconds to show
+some changes, so that last read is repeated, but never the write. Nothing is
+ever weakened, deleted or replaced: a ruleset that differs is ``manual``, and
+so is whatever could only be changed with a ``DELETE``.
 
 In a private repository some settings need a paid plan. Each setting says which
 answer means that; it is then a warning. In a public one it is an ``error``.
@@ -47,6 +48,10 @@ DEFAULT_SETUP_KEY = "dynamic/github-code-scanning/codeql"
 """How the ``analysis_key`` of the CodeQL default setup starts (checked in T-12)."""
 
 CI_FILE = ".github/workflows/ci.yml"
+
+
+REREAD_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
+"""Waits before each extra read of a change that GitHub does not show yet (T-12)."""
 
 
 @dataclass(frozen=True)
@@ -105,7 +110,7 @@ def run_setting(setting: Setting, target: Target) -> Step:
                 return make("error", f"menairos no sabe cambiarlo: {reading.detail}")
             setting.write(target, reading)
             done = True
-            reading = setting.read(target)
+            reading = read_again(setting, target)
             if reading.state != OK:
                 expected = setting.unsaved and setting.unsaved(target, reading)
                 if not expected:
@@ -123,6 +128,21 @@ def run_setting(setting: Setting, target: Target) -> Step:
     step = make(state, reading.detail, reading.order, lists=reading.lists)
     step.warnings += reading.warnings
     return step
+
+
+def read_again(setting: Setting, target: Target) -> Reading:
+    """Read after a write, and again while GitHub still shows the old value.
+
+    Any other state shows the change, even if it is not ``ok`` (a CodeQL that
+    is configured but has not ended its first analysis), so it does not wait.
+    """
+    reading = setting.read(target)
+    for seconds in REREAD_WAITS:
+        if reading.state != MISSING:
+            break
+        target.client.wait(seconds)
+        reading = setting.read(target)
+    return reading
 
 
 def failure(error: GitHubError) -> str:

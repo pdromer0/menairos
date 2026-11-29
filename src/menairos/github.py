@@ -402,7 +402,7 @@ class GitHub:
         request = Request(method, full, body)
         if method != "GET":
             if self._has_written and self._write_interval > 0:
-                self._wait(self._write_interval)
+                self.wait(self._write_interval)
             self._has_written = True
         retries = 0
         while True:
@@ -423,7 +423,7 @@ class GitHub:
                 and response.status >= 500
                 and retries < len(RETRY_WAITS)
             ):
-                self._wait(RETRY_WAITS[retries])
+                self.wait(RETRY_WAITS[retries])
                 retries += 1
                 continue
             raise error_for(request, response, retries)
@@ -487,7 +487,8 @@ class GitHub:
         """``DELETE``, only for the routes in ``_ALLOWED_DELETES``."""
         self.request("DELETE", path)
 
-    def _wait(self, seconds: float) -> None:
+    def wait(self, seconds: float) -> None:
+        """Wait, through the ``sleep`` of the client (the tests replace it)."""
         (self._sleep or default_sleep)(seconds)
 
 

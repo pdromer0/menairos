@@ -39,7 +39,7 @@ def capa(
         sistema,
         check_only,
         publish,
-        client=GitHub(doble, read_only=check_only),
+        client=GitHub(doble, read_only=check_only, sleep=doble.sleeps.append),
     )
 
 
