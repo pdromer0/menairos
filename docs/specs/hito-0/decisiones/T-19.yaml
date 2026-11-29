@@ -1,0 +1,184 @@
+# Registro de decisiones de T-19 (menairos contexto). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo decidió Pedro en
+# el encargo, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-19
+decisiones:
+  - id: T-19-D1
+    decision: >-
+      Un solo filtro: pasan el dueño de proyecto.repo (type User) y menairos-agente[bot] (type Bot),
+      con el login entero, sin distinguir mayúsculas y en ASCII. De los comentarios ignorados solo
+      sale cuántos son
+    motivo: >-
+      El texto de cualquiera podría dar instrucciones al modelo (punto 18, ADR 0014). El login es
+      único en GitHub, y el tipo distingue a una persona de una App
+    alternativas:
+      - Mirar author_association
+      - Pasar los comentarios ajenos marcados como no fiables
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D2
+    decision: >-
+      El mismo filtro se aplica al autor del issue: si es de otra persona, la orden para
+      (issue-ajeno) sin leer nada más y sin pasar su título ni su cuerpo (P1)
+    motivo: >-
+      El cuerpo y el título de un issue ajeno son el mismo riesgo que sus comentarios, y el ADR 0014
+      dice que los issues son solo de Pedro y de la App
+    alternativas:
+      - Avisar y pasar el cuerpo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D3
+    decision: >-
+      Las dependencias salen con repo, número, estado y URL, sin título; cuentan las de otros repos y
+      bloquea toda la que no esté cerrada
+    motivo: >-
+      El título de un issue que bloquea puede ser de cualquiera, y para decidir solo hace falta su
+      estado
+    alternativas:
+      - Pasar el título solo si el autor de ese issue pasa el filtro
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D4
+    decision: >-
+      Cuando para, el JSON conserva todas las claves y da todos los motivos juntos, pero el cuerpo,
+      los comentarios y la especificación van a null (P3)
+    motivo: >-
+      Según su documentación, Claude Code recorta a unos 10 000 caracteres la salida de una orden que
+      falla y quita el centro: con los textos largos se podría perder el motivo
+    alternativas:
+      - Pasarlo todo también al parar
+      - Parar en el primer motivo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D5
+    decision: >-
+      El umbral es de 20 000 caracteres entre todas las secciones: entra, en orden, la que cabe en lo
+      que queda; si no, va sin texto, con rangos de líneas cortados por encabezados y un aviso (P4)
+    motivo: >-
+      Claude Code muestra unos 30 000 caracteres de la salida de una orden; el resto queda para el
+      cuerpo, los comentarios y el JSON. Hoy la tarea con más especificación es T-10, con unos 13 000
+    alternativas:
+      - No pasar ningún texto si el total supera el umbral
+      - Un umbral por sección
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D6
+    decision: >-
+      El modo efectivo es la etiqueta modo:* del issue, si no el modo de la tarea y si no
+      modo.defecto, y se dice de dónde sale; dos etiquetas distintas paran y una desconocida avisa.
+      §5.2 deja de hablar del modo del hito (P5)
+    motivo: >-
+      El YAML no tiene un modo del hito, y elegir mal entre dos etiquetas podría llevar una tarea al
+      modo automático
+    alternativas:
+      - Con dos etiquetas, elegir el modo más prudente y avisar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D7
+    decision: >-
+      desfase compara por partes la huella de la marca con la del YAML (T-08) y dice aparte si el
+      cuerpo se editó a mano; marcar casillas no es editar, y el título y las etiquetas cambiados a
+      mano no avisan (P6)
+    motivo: >-
+      Son dos causas con arreglos distintos, y las casillas se marcan en el uso normal: avisar de
+      ellas haría que se dejaran de leer los avisos
+    alternativas:
+      - Avisar solo si cambió el YAML
+      - Contar también las casillas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D8
+    decision: >-
+      También paran la marca repetida, la tarea borrada del YAML, un enlace roto y un fallo de GitHub;
+      menairos.toml o el YAML inservibles y la tarea repetida son fallos de uso (2); un issue sin
+      marca o con la marca ilegible solo avisa (P7)
+    motivo: >-
+      Sin su tarea o su especificación no se puede planificar; spec validar ya explica qué le pasa a
+      un fichero; y §5.9 pide que un issue sin marca funcione con un aviso
+    alternativas:
+      - Avisar también si la tarea se borró o el enlace está roto
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D9
+    decision: >-
+      La sesión está en la nube solo si CLAUDE_CODE_REMOTE vale exactamente «true»
+    motivo: >-
+      Es lo que dice la documentación de Claude Code: la VM de la sesión la lleva a true y en local
+      nunca vale true. Una sesión local con Remote Control no la tiene
+    alternativas:
+      - Contar como nube cualquier valor no vacío
+      - Deducirlo del usuario o de las rutas de la máquina
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D10
+    decision: >-
+      El filtro acepta ya a menairos-agente[bot], aunque la App aún no aparece en la API; Pedro la
+      registra ahora para reservar el nombre, y T-26 añade al filtro la comprobación de su id (P8)
+    motivo: >-
+      El login y el tipo no distinguen a la App de Pedro de otra que tomara ese nombre; su id sí,
+      pero no se conoce hasta que la App exista
+    alternativas:
+      - No aceptar a la App hasta T-26
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D11
+    decision: >-
+      Con un YAML de tareas inservible se sale con 2 después de leer el issue; solo menairos.toml se
+      comprueba antes de llamar a GitHub, y no los dos, como decía el plan
+    motivo: >-
+      El hito, y por tanto qué YAML se lee, sale de la marca del issue. Es una sola petición GET
+    alternativas:
+      - Validar antes todos los hito-N.tareas.yaml, aunque la tarea no sea de ellos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Lo del plan no era posible y la diferencia es una lectura de más antes del mismo error
+    agente: claude-opus-5-5
+
+  - id: T-19-D12
+    decision: >-
+      En el JSON, errores y avisos van al principio, antes de los ocho campos, y los textos largos
+      (comentarios y especificación) al final
+    motivo: >-
+      Si la salida se recorta, lo primero que se conserva es el motivo para parar
+    alternativas:
+      - El orden de la tabla de §5.3, con los errores y avisos al final
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es solo el orden de las claves, que no forma parte del contrato
+    agente: claude-opus-5-5
+
+  - id: T-19-D13
+    decision: >-
+      Un fichero o una sección enlazados que solo tienen líneas en blanco son un enlace-roto
+    motivo: >-
+      Sin texto no hay especificación que seguir ni líneas que señalar
+    alternativas:
+      - Dar la sección vacía, sin líneas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un caso raro que sigue la decisión D8 (sin especificación, para)
+    agente: claude-opus-5-5

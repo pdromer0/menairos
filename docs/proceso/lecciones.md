@@ -56,6 +56,11 @@ tareas a las que afecta.
 - **GitHub guarda el cuerpo de un issue tal como llega, también con CRLF**: quien busque en él una
   línea anclada al final (como la marca) pasa antes de CRLF a LF. *Origen:* T-08. *Afecta a:* T-19
   (`desfase`).
+- **Lo que escribe otra persona no está solo en los comentarios**: también en el título y el cuerpo
+  de un issue o un PR, y en el título de un issue que bloquea a otro. Todo pasa por un solo filtro o
+  no sale. El autor puede ser `null`. *Origen:* T-19. *Afecta a:* T-22, T-23, T-26 y los revisores.
+- **Un login se compara entero, en ASCII y con su `type`**: en Python, el signo Kelvin (U+212A) en
+  minúsculas es `k`. *Origen:* T-19.
 - **Lo que se lee al principio de una orden larga puede haber cambiado al escribir**: antes de un
   `PATCH` se vuelve a leer el issue, para no deshacer un `en-curso` o una edición hecha entretanto.
   *Origen:* T-08 (revisión del plan). *Afecta a:* T-23 y T-25.
@@ -191,6 +196,12 @@ tareas a las que afecta.
 
 ## Plugins y Claude Code
 
+- **La salida que Bash enseña al modelo depende de cómo acabe la orden**: si va bien, unos 30 000
+  caracteres (si hay más, los guarda en un fichero); si falla, unos 10 000, quitando el centro y sin
+  fichero. Una orden que para da el motivo al principio y sin textos largos. *Origen:* T-19
+  (documentación: `tools-reference`). *Afecta a:* T-22 y las órdenes que lee el modelo.
+- **Una sesión con Remote Control corre en el portátil**: es local, aunque se siga desde otro
+  dispositivo. La nube se reconoce por `CLAUDE_CODE_REMOTE=true`. *Origen:* T-19. *Afecta a:* T-22.
 - **La documentación de Claude Code puede contradecirse entre páginas**: cuando pasa, se prueba y
   se anota el resultado. *Origen:* T-04.
 - **Una skill que imprime su origen (`${CLAUDE_PLUGIN_ROOT}`) distingue si se cargó como plugin o
