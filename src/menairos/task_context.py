@@ -5,11 +5,12 @@ relations and its comments (only with ``GET``), the task's entry in the
 milestone's YAML, found by the hidden marker, and the linked sections of the
 specification.
 
-Only what the owner of ``proyecto.repo`` and the App wrote reaches the output
-(ADR 0014): :func:`is_trusted` is the only filter, for the author of the issue
-and for each comment. Of an ignored comment nothing comes out but the count,
-and the title of a blocking issue is never read, because anyone may have
-written it.
+Only issues and comments whose author is the owner of ``proyecto.repo`` or the
+App reach the output (ADR 0014): :func:`is_trusted` is the only filter. GitHub
+gives the author, not who edited the text later, so an edit by somebody with
+permission on the repository is not seen. Of an ignored comment nothing comes
+out but the count. No text of a blocking issue comes out either, because
+anyone may have written it.
 
 An error stops the task (exit code 1 in the CLI). All the reasons found come
 out together, and the long texts (the body, the comments and the
@@ -190,10 +191,11 @@ class _Builder:
             return
         body = normalize_body(issue.get("body"))
         tasks_file, task = self._task(body)
-        self._dependencies(self.client.get_all(f"{path}/dependencies/blocked_by"))
+        # What needs no call goes first: a failed one must not hide its reasons.
         self._mode([label["name"] for label in issue["labels"]], task)
         self._environment(task)
         self._specification(tasks_file, task)
+        self._dependencies(self.client.get_all(f"{path}/dependencies/blocked_by"))
         if self.out.ok:
             self.out.comments = read_comments(self.client, self.repo, number)
 
@@ -231,7 +233,7 @@ class _Builder:
             self._stop("issue-cerrado", f"el issue #{number} está cerrado")
         return trusted and not pull_request
 
-    def _dependencies(self, blocking: Iterable[Mapping[str, Any]]) -> None:
+    def _dependencies(self, blocking: Sequence[Mapping[str, Any]]) -> None:
         self.out.dependencies = [
             {
                 "repo": issue["repository_url"].removeprefix(f"{API_ROOT}repos/"),
@@ -250,6 +252,36 @@ class _Builder:
             self._stop(
                 "dependencias-abiertas",
                 f"depende de issues que siguen abiertos: {', '.join(pending)}",
+            )
+        self._unpublished_dependencies(blocking)
+
+    def _unpublished_dependencies(self, blocking: Iterable[Mapping[str, Any]]) -> None:
+        """Warn of each ``depende_de`` without its relation on GitHub.
+
+        ``spec publicar`` writes the relations last and the fingerprint does not
+        cover them. The blocking issues are matched by their marker, only in
+        this repository and by a trusted author.
+        """
+        task = self.out.task
+        if task is None:
+            return
+        owner = self.repo.split("/")[0]
+        here = f"{API_ROOT}repos/{self.repo}".lower()
+        linked = {
+            marker.task
+            for issue in blocking
+            if issue["repository_url"].lower() == here
+            and is_trusted(issue.get("user"), owner)
+            for marker in find_markers(normalize_body(issue.get("body")))
+            if marker.milestone == task["hito"]
+        }
+        missing = [dep for dep in task["depende_de"] if dep not in linked]
+        if missing:
+            self._warn(
+                "dependencias-sin-publicar",
+                f"en el YAML depende de {', '.join(missing)}, pero el issue no tiene "
+                "esa relación «blocked by», así que no se sabe si siguen abiertas: "
+                "ejecuta menairos spec publicar",
             )
 
     # ── The task, its drift, mode and environment ───────────────────────
@@ -274,6 +306,11 @@ class _Builder:
         [marker] = markers
         tasks_file = f"{SPECS_DIR}/hito-{marker.milestone}.tareas.yaml"
         spec = apply_defaults("tareas", load_required(self.root, tasks_file, "tareas"))
+        if spec["hito"] != marker.milestone:
+            raise UsageError(
+                f"«{tasks_file}» dice que es del hito {spec['hito']}: "
+                "ejecuta menairos spec validar"
+            )
         found: list[Item] = [t for t in spec["tareas"] if t["id"] == marker.task]
         if len(found) > 1:
             raise UsageError(
@@ -473,9 +510,13 @@ def _pack(
 ) -> list[list[markdown.Line]]:
     """Join each piece to the one before while both fit in ``limit``."""
     packed: list[list[markdown.Line]] = []
+    total = 0
     for piece in pieces:
-        if packed and _size(packed[-1]) + _size(piece) <= limit:
-            packed[-1] = packed[-1] + piece
+        size = _size(piece)
+        if packed and total + size <= limit:
+            packed[-1].extend(piece)
+            total += size
         else:
-            packed.append(piece)
+            packed.append(list(piece))
+            total = size
     return packed

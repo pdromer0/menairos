@@ -414,11 +414,54 @@ def test_los_motivos_salen_todos_juntos(doble: FakeGitHub, raiz: Path) -> None:
     _para(
         contexto,
         "issue-cerrado",
-        "dependencias-abiertas",
         "modo-ambiguo",
         "donde-local",
         "enlace-roto",
+        "dependencias-abiertas",
     )
+
+
+def test_un_fallo_al_leer_las_dependencias_no_oculta_lo_demas(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz, "T-03", labels=["modo:manual", "modo:automatico"])
+    ruta = f"repos/{REPO}/issues/{n}/dependencies/blocked_by"
+    doble.fail(502, path=ruta, times=None)
+    contexto = build_context(raiz, n, environ=NUBE)
+    _para(contexto, "modo-ambiguo", "donde-local", "github")
+
+
+def test_una_dependencia_del_yaml_sin_publicar_avisa(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    """spec publicar escribe las relaciones al final: pudo cortarse antes."""
+    t02 = _publica(doble, raiz, "T-02", state="closed")
+    _publica(doble, raiz, "T-03")  # abierta, sin relación
+    n = _publica(doble, raiz, "T-04")
+    doble.add_blocked_by(n, t02)
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert _codigos(contexto.warnings) == ["dependencias-sin-publicar"]
+    assert "depende de T-03, pero" in contexto.warnings[0]["mensaje"]
+
+
+@pytest.mark.parametrize("caso", ["ajeno", "otro hito", "otro repo"])
+def test_solo_cuenta_la_relacion_con_el_issue_de_la_tarea(
+    doble: FakeGitHub, raiz: Path, caso: str
+) -> None:
+    cuerpo = _issue(raiz, "T-01").body
+    n = _publica(doble, raiz, "T-02")
+    if caso == "otro repo":
+        otro = doble.add_foreign_blocked_by(n, state="closed")
+        otro.update(body=cuerpo, user=user(DUENO))
+    else:
+        if caso == "otro hito":
+            cuerpo = cuerpo.replace("hito=0", "hito=7")
+        autor = AJENO if caso == "ajeno" else user(DUENO)
+        previa = _publica(doble, raiz, body=cuerpo, author=autor, state="closed")
+        doble.add_blocked_by(n, previa)
+    contexto = build_context(raiz, n)
+    assert _codigos(contexto.warnings) == ["dependencias-sin-publicar"]
 
 
 def test_con_dos_marcas_para(doble: FakeGitHub, raiz: Path) -> None:
@@ -825,6 +868,15 @@ def test_el_hito_sale_de_la_marca(doble: FakeGitHub, raiz: Path) -> None:
         build_context(raiz, n)
 
 
+def test_un_yaml_que_dice_ser_de_otro_hito_es_de_uso(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    cuerpo = _issue(raiz, "T-01").body.replace("hito=0", "hito=7")
+    shutil.copy(raiz / TAREAS, raiz / "docs/specs/hito-7.tareas.yaml")
+    with pytest.raises(UsageError, match=r"hito-7\.tareas\.yaml» dice .* hito 0"):
+        build_context(raiz, _publica(doble, raiz, body=cuerpo))
+
+
 def test_una_tarea_repetida_en_el_yaml_es_de_uso(doble: FakeGitHub, raiz: Path) -> None:
     n = _publica(doble, raiz)
     _cambia(raiz, TAREAS, "id: T-02", "id: T-01")
@@ -957,7 +1009,9 @@ def test_cli_resumen_de_una_parada_con_avisos(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(CLOUD_VARIABLE, "true")
+    previa = _publica(doble, raiz, state="closed")
     n = _publica(doble, raiz, "T-03")
+    doble.add_blocked_by(n, previa)
     _cambia(raiz, TAREAS, "Entorno local", "Otro título")
     codigo, salida, _ = _cli(capsys, raiz, str(n))
     assert codigo == 1
