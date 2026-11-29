@@ -12,6 +12,10 @@ from menairos.cli import main
 from menairos.hooks import common
 
 
+def test_los_nombres_son_los_cuatro_hooks() -> None:
+    assert hooks.NAMES == ("session-start", "stop", "format", "anti-bucle")
+
+
 def test_sin_menairos_toml_no_hace_nada(tmp_path: Path) -> None:
     resultado = ejecutar("session-start", evento(tmp_path, "SessionStart"))
     assert (resultado.code, resultado.out, resultado.err) == (0, "", "")
