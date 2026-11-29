@@ -1,0 +1,481 @@
+"""``menairos contexto N``: all a session needs about a task (hito-0.md 5.3).
+
+:func:`build_context` reads ``menairos.toml``, the issue, its «blocked by»
+relations and its comments (only with ``GET``), the task's entry in the
+milestone's YAML, found by the hidden marker, and the linked sections of the
+specification.
+
+Only what the owner of ``proyecto.repo`` and the App wrote reaches the output
+(ADR 0014): :func:`is_trusted` is the only filter, for the author of the issue
+and for each comment. Of an ignored comment nothing comes out but the count,
+and the title of a blocking issue is never read, because anyone may have
+written it.
+
+An error stops the task (exit code 1 in the CLI). All the reasons found come
+out together, and the long texts (the body, the comments and the
+specification) are withheld: Claude Code cuts the middle out of the long
+output of a command that fails, and the reason could be lost. In the output,
+``None`` means «not given».
+"""
+
+import os
+import posixpath
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from menairos import labels, markdown
+from menairos.environment.github_settings import APP_NAME
+from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
+from menairos.schemas import apply_defaults
+from menairos.spec_publication import Item, notice
+from menairos.spec_validation import (
+    CONFIG_FILE,
+    SPECS_DIR,
+    UsageError,
+    load_required,
+    read_markdown,
+    target_problem,
+)
+from menairos.task_issues import (
+    Marker,
+    changed_parts,
+    edited_by_hand,
+    find_markers,
+    normalize_body,
+    render,
+)
+
+APP_LOGIN = f"{APP_NAME}[bot]"
+"""The login of the App's bot user. Its id is not checked yet (``abiertas.md``)."""
+
+CLOUD_VARIABLE = "CLAUDE_CODE_REMOTE"
+"""``true`` in the cloud sessions of Claude Code and never ``true`` locally
+(code.claude.com/docs/en/cloud-environments, checked in T-19)."""
+
+SPEC_MAX = 20_000
+"""Characters of specification given as text, all the sections together.
+
+Claude Code shows inline up to some 30,000 characters of a command's output;
+the rest is for the issue, the comments and the JSON itself."""
+
+
+@dataclass
+class Context:
+    """The context of a task; ``None`` is something not given.
+
+    ``warnings`` and ``errors`` have a ``codigo`` and a ``mensaje``.
+    """
+
+    repo: str
+    issue: Item | None = None
+    task: Item | None = None
+    dependencies: list[Item] | None = None
+    comments: Item | None = None
+    specification: list[Item] | None = None
+    mode: Item | None = None
+    environment: Item | None = None
+    drift: Item | None = None
+    warnings: list[Item] = field(default_factory=list[Item])
+    errors: list[Item] = field(default_factory=list[Item])
+
+    @property
+    def ok(self) -> bool:
+        """True if the task can go on (warnings do not count)."""
+        return not self.errors
+
+    def withhold_texts(self) -> None:
+        """Take the long texts out."""
+        if self.issue is not None:
+            self.issue["cuerpo"] = None
+        self.comments = None
+        self.specification = None
+
+
+def is_trusted(user: Any, owner: str) -> bool:
+    """Whether ``user`` (as GitHub gives it) is the owner or the App's bot.
+
+    The whole login is compared, whatever its case, together with its type. A
+    login that is not ASCII is refused first: lower-casing could turn it into
+    another one (the Kelvin sign becomes ``k``). ``None``, which GitHub's schema
+    allows, is nobody.
+    """
+    if not isinstance(user, dict):
+        return False
+    login: Any = user.get("login")  # pyright: ignore[reportUnknownMemberType]
+    kind: Any = user.get("type")  # pyright: ignore[reportUnknownMemberType]
+    if not isinstance(login, str) or not login.isascii():
+        return False
+    return (login.lower(), kind) in ((owner.lower(), "User"), (APP_LOGIN, "Bot"))
+
+
+def build_context(
+    root: Path,
+    number: int,
+    *,
+    client: GitHub | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Context:
+    """The context of issue ``number`` of ``proyecto.repo``.
+
+    Raises :class:`menairos.spec_validation.UsageError` (exit code 2 in the CLI)
+    if ``menairos.toml`` or the YAML of the task's milestone is missing or
+    invalid. A failed call to GitHub is one of the ``errors``.
+    """
+    if not root.is_dir():
+        raise UsageError(f"la raíz «{root}» no existe o no es una carpeta")
+    root = Path(os.path.normpath(root))  # as validate_spec does
+    config = apply_defaults("menairos", load_required(root, CONFIG_FILE, "menairos"))
+    context = Context(config["proyecto"]["repo"])
+    builder = _Builder(
+        context,
+        root,
+        config,
+        client if client is not None else GitHub(read_only=True),
+        os.environ if environ is None else environ,
+    )
+    try:
+        builder.run(number)
+    except GitHubError as error:
+        context.errors.append(notice("github", error.message))
+    except ForbiddenRequest as error:
+        message = f"La CLI rechazó una petición antes de enviarla: {error}"
+        context.errors.append(notice("github", message))
+    if not context.ok:
+        context.withhold_texts()
+    return context
+
+
+def read_comments(client: GitHub, repo: str, number: int) -> Item:
+    """The trusted comments of an issue, and how many others were ignored."""
+    owner = repo.split("/")[0]
+    trusted: list[Item] = []
+    ignored = 0
+    for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
+        if not is_trusted(comment.get("user"), owner):
+            ignored += 1
+            continue
+        trusted.append(
+            {
+                "autor": comment["user"]["login"],
+                "fecha": comment["created_at"],
+                "url": comment["html_url"],
+                "texto": normalize_body(comment.get("body")),
+            }
+        )
+    return {"validos": trusted, "ignorados": ignored}
+
+
+class _Builder:
+    def __init__(
+        self,
+        context: Context,
+        root: Path,
+        config: Mapping[str, Any],
+        client: GitHub,
+        environ: Mapping[str, str],
+    ) -> None:
+        self.out = context
+        self.root = root
+        self.config = config
+        self.client = client
+        self.environ = environ
+        self.repo = context.repo
+
+    def run(self, number: int) -> None:
+        path = f"repos/{self.repo}/issues/{number}"
+        issue: dict[str, Any] = self.client.get(path)
+        if not self._issue(issue):
+            return
+        body = normalize_body(issue.get("body"))
+        tasks_file, task = self._task(body)
+        self._dependencies(self.client.get_all(f"{path}/dependencies/blocked_by"))
+        self._mode([label["name"] for label in issue["labels"]], task)
+        self._environment(task)
+        self._specification(tasks_file, task)
+        if self.out.ok:
+            self.out.comments = read_comments(self.client, self.repo, number)
+
+    def _warn(self, code: str, message: str) -> None:
+        self.out.warnings.append(notice(code, message))
+
+    def _stop(self, code: str, message: str) -> None:
+        self.out.errors.append(notice(code, message))
+
+    # ── The issue and its dependencies ──────────────────────────────────
+
+    def _issue(self, issue: Mapping[str, Any]) -> bool:
+        """Fill ``issue``; False for a pull request or somebody else's issue."""
+        number = issue["number"]
+        owner = self.repo.split("/")[0]
+        trusted = is_trusted(issue.get("user"), owner)
+        self.out.issue = {
+            "numero": number,
+            "url": issue["html_url"],
+            "titulo": issue["title"] if trusted else None,
+            "estado": issue["state"],
+            "etiquetas": [label["name"] for label in issue["labels"]],
+            "cuerpo": normalize_body(issue.get("body")) if trusted else None,
+        }
+        pull_request = bool(issue.get("pull_request"))
+        if pull_request:
+            self._stop("pr", f"#{number} es un PR, no un issue")
+        if not trusted:
+            self._stop(
+                "issue-ajeno",
+                f"#{number} no lo abrió {owner} ni {APP_LOGIN}: su texto no se lee. "
+                "Si interesa lo que cuenta, abre un issue propio",
+            )
+        if issue["state"] != "open":
+            self._stop("issue-cerrado", f"el issue #{number} está cerrado")
+        return trusted and not pull_request
+
+    def _dependencies(self, blocking: Iterable[Mapping[str, Any]]) -> None:
+        self.out.dependencies = [
+            {
+                "repo": issue["repository_url"].removeprefix(f"{API_ROOT}repos/"),
+                "numero": issue["number"],
+                "estado": issue["state"],
+                "url": issue["html_url"],
+            }
+            for issue in blocking
+        ]
+        pending = [
+            f"{item['repo']}#{item['numero']}"
+            for item in self.out.dependencies
+            if item["estado"] != "closed"
+        ]
+        if pending:
+            self._stop(
+                "dependencias-abiertas",
+                f"depende de issues que siguen abiertos: {', '.join(pending)}",
+            )
+
+    # ── The task, its drift, mode and environment ───────────────────────
+
+    def _task(self, body: str) -> tuple[str, Item | None]:
+        """The YAML's path and the task's entry, found by the marker."""
+        markers = find_markers(body)
+        if not markers:
+            self._warn(
+                "sin-marca",
+                "el issue no lleva la marca de una tarea: solo se usa su cuerpo, sin "
+                "el YAML ni la especificación",
+            )
+            return "", None
+        if len(markers) > 1:
+            listed = ", ".join(f"{m.task} del hito {m.milestone}" for m in markers)
+            self._stop(
+                "marca-repetida",
+                f"el issue lleva {len(markers)} marcas ({listed}): deja solo una",
+            )
+            return "", None
+        [marker] = markers
+        tasks_file = f"{SPECS_DIR}/hito-{marker.milestone}.tareas.yaml"
+        spec = apply_defaults("tareas", load_required(self.root, tasks_file, "tareas"))
+        found: list[Item] = [t for t in spec["tareas"] if t["id"] == marker.task]
+        if len(found) > 1:
+            raise UsageError(
+                f"«{marker.task}» está repetida en «{tasks_file}»: "
+                "ejecuta menairos spec validar"
+            )
+        if not found:
+            self._stop(
+                "tarea-borrada",
+                f"la marca es de {marker.task}, que no está en «{tasks_file}»: o se "
+                "borró, o tu rama va por detrás de main",
+            )
+            return tasks_file, None
+        [task] = found
+        self.out.task = {"hito": marker.milestone, **task}
+        self._drift(body, marker, tasks_file, task)
+        return tasks_file, task
+
+    def _drift(self, body: str, marker: Marker, tasks_file: str, task: Item) -> None:
+        rendered = render(
+            task, milestone=marker.milestone, repo=self.repo, tasks_file=tasks_file
+        )
+        changes = changed_parts(marker.fingerprint, rendered.fingerprint)
+        edited = edited_by_hand(body, marker)
+        self.out.drift = {
+            "hay": bool(changes),
+            "cambios": list(changes),
+            "editado": edited,
+        }
+        if marker.fingerprint is None:
+            self._warn(
+                "marca-ilegible",
+                "la marca del issue no se puede leer, así que cuenta como cambiado "
+                "entero: ejecuta menairos spec publicar",
+            )
+        elif changes:
+            self._warn(
+                "desfase",
+                f"el issue no coincide con «{tasks_file}» ({', '.join(changes)}): "
+                "ejecuta menairos spec publicar, o actualiza tu rama si va por "
+                "detrás de main",
+            )
+        if edited:
+            self._warn(
+                "cuerpo-editado",
+                "el cuerpo del issue se editó a mano después de publicarlo",
+            )
+
+    def _mode(self, names: Iterable[str], task: Item | None) -> None:
+        """The label, else the task's mode in the YAML, else ``modo.defecto``."""
+        found = {
+            name.lower().removeprefix(labels.MODE_PREFIX)
+            for name in names
+            if name.lower().startswith(labels.MODE_PREFIX)
+        }
+        for unknown in sorted(found.difference(labels.MODES)):
+            self._warn(
+                "modo-desconocido",
+                f"la etiqueta «{labels.MODE_PREFIX}{unknown}» no es de ningún modo: "
+                "no se tiene en cuenta",
+            )
+        known = [mode for mode in labels.MODES if mode in found]
+        if len(known) > 1:
+            listed = ", ".join(labels.mode_label(mode) for mode in known)
+            self._stop(
+                "modo-ambiguo",
+                f"el issue tiene varias etiquetas de modo ({listed}): deja solo una",
+            )
+        elif known:
+            self.out.mode = {"efectivo": known[0], "origen": "etiqueta"}
+        elif task is not None and task["modo"] is not None:
+            self.out.mode = {"efectivo": task["modo"], "origen": "tarea"}
+        else:
+            default = self.config["modo"]["defecto"]
+            self.out.mode = {"efectivo": default, "origen": "defecto"}
+
+    def _environment(self, task: Item | None) -> None:
+        cloud = self.environ.get(CLOUD_VARIABLE) == "true"
+        where = task["donde"] if task is not None else None
+        clash = cloud and where == "local"
+        self.out.environment = {
+            "sesion": "nube" if cloud else "local",
+            "donde": where,
+            "choca": clash,
+        }
+        if clash:
+            self._stop(
+                "donde-local",
+                "la tarea es «donde: local» y esta sesión está en la nube: hazla en "
+                "el portátil",
+            )
+
+    # ── The specification ───────────────────────────────────────────────
+
+    def _specification(self, tasks_file: str, task: Item | None) -> None:
+        self.out.specification = []
+        if task is None:
+            return
+        left = SPEC_MAX
+        for link in task["especificacion"]:
+            found = self._section(tasks_file, link)
+            if isinstance(found, str):
+                self._stop(
+                    "enlace-roto",
+                    f"la especificación «{link}» no se puede leer ({found}): ejecuta "
+                    "menairos spec validar",
+                )
+                continue
+            lines, starts = found
+            text = "\n".join(line.text for line in lines)
+            fits = len(text) <= left
+            if fits:
+                left -= len(text)
+            self.out.specification.append(
+                {
+                    "enlace": link,
+                    "fichero": _linked_file(tasks_file, link),
+                    "desde": lines[0].number,
+                    "hasta": lines[-1].number,
+                    "caracteres": len(text),
+                    "texto": text if fits else None,
+                    "rangos": []
+                    if fits
+                    else [
+                        {"desde": first, "hasta": last}
+                        for first, last in read_ranges(lines, starts, SPEC_MAX)
+                    ],
+                }
+            )
+        omitted = [s["enlace"] for s in self.out.specification if s["texto"] is None]
+        if omitted:
+            self._warn(
+                "especificacion-grande",
+                f"las secciones enlazadas pasan de {SPEC_MAX} caracteres: lee por "
+                f"partes, con sus rangos de líneas, {', '.join(omitted)}",
+            )
+
+    def _section(
+        self, tasks_file: str, link: str
+    ) -> tuple[Sequence[markdown.Line], set[int]] | str:
+        """The linked lines and where their headings are, or what is wrong."""
+        name, _, anchor = link.partition("#")
+        base = (self.root / tasks_file).parent
+        problem = target_problem(self.root, self.root.resolve(), base, name)
+        if problem:
+            return problem
+        document = read_markdown((base / name).resolve())
+        if isinstance(document, str):
+            return document
+        lines = document.lines
+        if anchor:
+            heading = document.find(anchor)
+            if heading is None:
+                return f"el ancla «#{anchor}» no existe en «{name}»"
+            lines = (lines[heading.line - 1], *document.section(heading))
+        end = len(lines)
+        while end and not lines[end - 1].text.strip():
+            end -= 1
+        if not end:
+            return f"«{name}» está vacío"
+        return lines[:end], {heading.line for heading in document.headings}
+
+
+def _linked_file(tasks_file: str, link: str) -> str:
+    """The linked file's path from the root, with ``/``."""
+    name = link.partition("#")[0]
+    return posixpath.normpath(posixpath.join(posixpath.dirname(tasks_file), name))
+
+
+def read_ranges(
+    lines: Iterable[markdown.Line], starts: set[int], limit: int
+) -> list[tuple[int, int]]:
+    """Split ``lines`` into (first, last) ranges of up to ``limit`` characters.
+
+    They are cut before a heading (``starts``). A block between two headings
+    that does not fit is cut by lines, and a longer line is a range of its own.
+    Each line counts its line break.
+    """
+    blocks: list[list[markdown.Line]] = []
+    for line in lines:
+        if not blocks or line.number in starts:
+            blocks.append([])
+        blocks[-1].append(line)
+    pieces: list[list[markdown.Line]] = []
+    for block in blocks:
+        fits = _size(block) <= limit
+        pieces += [block] if fits else _pack(([line] for line in block), limit)
+    return [(piece[0].number, piece[-1].number) for piece in _pack(pieces, limit)]
+
+
+def _size(lines: Iterable[markdown.Line]) -> int:
+    return sum(len(line.text) + 1 for line in lines)
+
+
+def _pack(
+    pieces: Iterable[list[markdown.Line]], limit: int
+) -> list[list[markdown.Line]]:
+    """Join each piece to the one before while both fit in ``limit``."""
+    packed: list[list[markdown.Line]] = []
+    for piece in pieces:
+        if packed and _size(packed[-1]) + _size(piece) <= limit:
+            packed[-1] = packed[-1] + piece
+        else:
+            packed.append(piece)
+    return packed
