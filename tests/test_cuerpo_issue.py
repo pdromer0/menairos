@@ -16,7 +16,9 @@ from menairos.labels import MODES
 from menairos.schemas import apply_defaults, load_document, load_schema
 from menairos.task_issues import (
     Fingerprint,
+    changed_parts,
     content_without,
+    edited_by_hand,
     find_markers,
     issue_title,
     labels_digest,
@@ -343,3 +345,62 @@ def test_una_marca_dentro_de_un_bloque_de_codigo_no_cuenta(cerca: str) -> None:
     assert find_markers(cuerpo) == []
     con_crlf = normalize_body(f"{cuerpo}\n{citado}".replace("\n", "\r\n"))
     assert [m.task for m in find_markers(con_crlf)] == ["T-02"]
+
+
+# ── Desfase (T-19) ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("nueva", "partes"),
+    [
+        (Fingerprint("a", "b", "c"), ()),
+        (Fingerprint("x", "b", "c"), ("titulo",)),
+        (Fingerprint("a", "x", "c"), ("cuerpo",)),
+        (Fingerprint("a", "b", "x"), ("etiquetas",)),
+        (Fingerprint("x", "x", "x"), ("titulo", "cuerpo", "etiquetas")),
+    ],
+)
+def test_las_partes_que_cambian(nueva: Fingerprint, partes: tuple[str, ...]) -> None:
+    assert changed_parts(Fingerprint("a", "b", "c"), nueva) == partes
+
+
+def test_sin_huella_anterior_cambia_todo() -> None:
+    nueva = _render("T-02").fingerprint
+    assert changed_parts(None, nueva) == ("titulo", "cuerpo", "etiquetas")
+
+
+def _editado(cuerpo: str) -> bool | None:
+    cuerpo = normalize_body(cuerpo)
+    [marca] = find_markers(cuerpo)
+    return edited_by_hand(cuerpo, marca)
+
+
+@pytest.mark.parametrize(
+    ("viejo", "nuevo", "editado"),
+    [
+        ("", "", False),
+        ("- [ ] Lee", "- [x] Lee", False),
+        ("- [ ] Lee", "- [X] Lee", False),
+        ("- [ ] Lee", "- [x] No lee", True),
+        ("área `datos`", "área `otra`", True),
+    ],
+)
+def test_marcar_una_casilla_no_es_editar(viejo: str, nuevo: str, editado: bool) -> None:
+    cuerpo = _render("T-02").body
+    assert viejo in cuerpo
+    cambiado = cuerpo.replace(viejo, nuevo) if viejo else cuerpo
+    assert _editado(cambiado) is editado
+    # Como lo guarda la web: CRLF, también detrás de la marca.
+    assert _editado(f"{cambiado}\n".replace("\n", "\r\n")) is editado
+
+
+def test_una_casilla_marcada_en_el_yaml_no_es_una_edicion() -> None:
+    tarea = {**_tareas()["T-02"], "criterios_aceptacion": ["Uno\n- [x] hecho ya"]}
+    issue = render(tarea, milestone=0, repo=REPO, tasks_file=YAML)
+    assert "  - [x] hecho ya" in issue.body
+    assert _editado(issue.body) is False
+
+
+def test_con_la_marca_ilegible_no_se_sabe_si_se_edito() -> None:
+    cuerpo = _render("T-02").body.replace("huella=", "huella=rota")
+    assert _editado(cuerpo) is None

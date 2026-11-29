@@ -1111,10 +1111,12 @@ N es el número del issue. Las notas duraderas van como comentario del issue, co
 **Fase 1 — en modo plan (solo lectura):**
 
 1. **`menairos contexto N --json`** (5.3) reúne todo lo que la tarea necesita. Si el issue está
-   cerrado, es un PR, tiene dependencias abiertas o es `donde: local` y la sesión está en la
-   nube, **para y lo dice**.
-2. **El modo efectivo**, de más a menos prioridad: `--modo` del comando, la etiqueta `modo:*` de
-   la tarea, el modo del hito y `modo.defecto` de `menairos.toml` **[propuesta]**.
+   cerrado, es un PR o de otra persona, tiene dependencias abiertas o es `donde: local` y la
+   sesión está en la nube, **para y lo dice** (todos los motivos, en 5.3).
+2. **El modo efectivo**, de más a menos prioridad: `--modo` del comando, la etiqueta `modo:*` del
+   issue, el `modo` de la tarea en el YAML y `modo.defecto` de `menairos.toml` (decisión de Pedro,
+   2026-11-29: el hito no tiene un modo propio). Todo menos `--modo` lo resuelve
+   `menairos contexto`.
 3. **Plan con los 8 apartados** de `tarea.md` (contexto; lo que el plan interpreta; diferencias
    con las notas; valores a mano con su cálculo ejecutado; casos límite; versiones incorrectas;
    comprobaciones; cuándo parar). Encabezado: rama, modo, si es crítica y el esfuerzo de
@@ -1152,17 +1154,58 @@ llamadas:
 
 | Campo | Qué es |
 | --- | --- |
-| `issue` | Número, título, estado, etiquetas, cuerpo; error si es un PR |
-| `tarea` | La entrada del YAML (por la marca oculta): criterios, crítica, `donde`, `quien`, `modo`, rama |
-| `dependencias` | Las «blocked by» nativas con su estado; las abiertas bloquean |
-| `comentarios` | **Solo los de Pedro y los de la App** (punto 18); cuenta los ignorados de otros usuarios |
-| `especificacion` | El texto de las secciones enlazadas, extraído por sus anclas |
-| `modo` | El modo efectivo y de dónde sale |
+| `issue` | Número, URL, título, estado, etiquetas, cuerpo; error si es un PR o lo abrió otra persona |
+| `tarea` | La entrada del YAML (por la marca oculta) con sus valores por defecto, y su hito |
+| `dependencias` | Las «blocked by» nativas, también de otros repos: repo, número, estado y URL, sin el título, que puede ser de cualquiera. Bloquean las que no estén cerradas |
+| `comentarios` | **Solo los del dueño de `proyecto.repo` y los de la App** (punto 18), en `validos`; de los demás, solo cuántos son (`ignorados`) |
+| `especificacion` | Por cada enlace, su fichero, sus líneas y el texto de la sección, extraída por su ancla |
+| `modo` | El modo efectivo y de dónde sale (`etiqueta`, `tarea` o `defecto`) |
 | `entorno` | Si la sesión es local o en la nube, y si choca con `donde` |
-| `desfase` | Aviso si el cuerpo del issue ya no coincide con el YAML |
+| `desfase` | Qué partes del YAML han cambiado desde que se publicó el issue, y si el cuerpo se editó a mano |
 
-Si las secciones enlazadas pasan de un tamaño razonable, avisa y da los rangos para leerlas por
-partes (la lección del método v2 de leer las especificaciones grandes por secciones).
+Además, la salida lleva `ok`, `repo`, `errores` y `avisos` (con `codigo` y `mensaje`). Sale con `0`
+(aunque haya avisos), `1` si hay que parar y `2` en un error de uso: `menairos.toml` o el YAML del
+hito faltan o no cumplen su esquema, el YAML dice ser de otro hito, o la tarea está repetida. Solo
+hace peticiones `GET`. Sin
+`--json` da un resumen sin los textos.
+
+Decisiones de Pedro (T-19, 2026-11-29):
+
+- **El filtro** es el mismo para los comentarios y para el autor del issue (ADR 0014):
+  - acepta al dueño con `type: User` y a `menairos-agente[bot]` con `type: Bot`. El login se
+    compara entero, sin distinguir mayúsculas, y tiene que ser ASCII;
+  - de un issue ajeno no salen ni el título ni el cuerpo;
+  - si el dueño es una organización, ningún issue de una persona pasa el filtro;
+  - GitHub da el autor, no quién editó después el texto: no se ve si lo cambió alguien con permiso
+    en el repo.
+- **Cuando para**, da todos los motivos juntos, pero `issue.cuerpo`, `comentarios` y
+  `especificacion` van a `null` («no se pasa»): Claude Code recorta la salida larga de una orden
+  que falla. Con un PR o un issue ajeno no lee nada más.
+- **Las secciones** caben si suman hasta 20 000 caracteres: entra, en orden, cada una que quepa en
+  lo que queda. La que no cabe lleva `texto: null` y sus `rangos` de líneas para leerla por partes
+  (la lección del método v2), cortados por encabezados.
+- **Nube** es `CLAUDE_CODE_REMOTE=true`; cualquier otro valor, o ninguno, es local.
+- **`desfase`** compara la huella de la marca (2.4) con la del YAML de esta copia. Marcar una
+  casilla no es editar el cuerpo. Cambiar a mano el título o las etiquetas tampoco avisa.
+
+| Errores (para, código `1`) | Cuándo |
+| --- | --- |
+| `issue-cerrado`, `pr`, `issue-ajeno` | El issue está cerrado, es un PR o no lo abrió el dueño ni la App |
+| `dependencias-abiertas` | Alguna «blocked by» no está cerrada |
+| `donde-local` | La tarea es `donde: local` y la sesión está en la nube |
+| `modo-ambiguo` | El issue tiene dos `modo:*` distintos |
+| `marca-repetida`, `tarea-borrada` | Hay más de una marca en el cuerpo, o la tarea de la marca no está en el YAML |
+| `enlace-roto` | Una sección enlazada no se puede leer |
+| `github` | Falla una llamada a GitHub |
+
+| Avisos | Cuándo |
+| --- | --- |
+| `sin-marca` | El issue no es de una tarea publicada: solo se usa su cuerpo |
+| `marca-ilegible` | La marca no se puede leer: cuenta como cambiada entera |
+| `desfase`, `cuerpo-editado` | El YAML cambió después de publicar, o el cuerpo se editó a mano |
+| `dependencias-sin-publicar` | El YAML pide una dependencia sin su relación «blocked by» en GitHub: no se sabe si sigue abierta |
+| `modo-desconocido` | Un `modo:*` que no es de ningún modo: se ignora |
+| `especificacion-grande` | Alguna sección va sin texto, solo con sus rangos |
 
 ### 5.4 El fichero de decisiones en los modos manual y didáctico
 
@@ -3010,6 +3053,80 @@ fuera del resumen los ficheros con errores de coherencia.
 
 - T-22: `/implementar` llama a esta orden tras escribir el fichero de la tarea.
 - `menairos informe` (hito 5) puede reutilizar el resumen por `decidido_por` y las marcadas.
+
+### T-19 — `menairos contexto`
+
+*Hecha el 2026-11-29, en local (WSL2, en un worktree), con Claude Code (Opus 5.5, modo plan y
+después auto), a partir del issue #27 y de un encargo del chat. Tarea delicada por el filtro, no
+crítica: plan corto, sin revisión a la contra; Pedro aprobó P1–P8 con su recomendación y añadió que
+T-26 compruebe el id de la App.*
+
+**Qué se hizo**
+
+- `menairos.task_context` (`build_context`) y `menairos contexto N [--json] [--raiz RUTA]`, solo con
+  `GET`. Los campos, las paradas y los avisos están en 5.3; 5.2 ya no habla del modo del hito.
+- `is_trusted` es el único filtro, para el autor del issue, los comentarios y los issues que
+  bloquean cuando se busca su marca.
+- Se reutilizan la marca y la huella de T-08, con `changed_parts` y `edited_by_hand` nuevas en
+  `task_issues`. Pasan a ser públicas `target_problem` y `read_markdown`; `load_required` sale de
+  `decisiones validar`. `spec publicar` no cambia.
+- El doble de GitHub tiene autores y comentarios.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-19.yaml`, de T-19-D1 a D15)
+
+- D1 a D10 (plan): el filtro, el issue ajeno, las dependencias sin título, qué sale al parar, el
+  umbral, el modo, el desfase, las demás paradas, la nube y la App.
+- D11 a D15 (agente): el YAML se comprueba tras leer el issue, porque el hito sale de la marca (el
+  plan decía antes); los errores van primero en el JSON; un texto enlazado vacío es un enlace roto;
+  el aviso `dependencias-sin-publicar`; y el hito del YAML tiene que ser el de la marca.
+
+**Comprobado en la documentación**
+
+- **Nube:** `CLAUDE_CODE_REMOTE` es `true` en la VM de la sesión y nunca en local (`env-vars`,
+  `hooks` y `cloud-environments`). La sesión de esta tarea, local y con Remote Control, no la tiene.
+- **Salida de Bash:** unos 30 000 caracteres si la orden va bien y unos 10 000, sin el centro, si
+  falla (`tools-reference`).
+- **GitHub:** los comentarios van por id ascendente y `user` puede ser `null`. En la API real,
+  `ghost` es `User`, y `dependabot[bot]` y `github-actions[bot]` son `Bot`.
+  `menairos-agente` daba 404.
+
+**Prueba real** (solo `GET`, en `pdromer0/menairos`)
+
+| Issue | Resultado |
+| --- | --- |
+| #27 (T-19, abierto) | Sale con 0, sin desfase ni avisos; #14 y #15 cerrados. 5.3 sale entera: líneas 1146–1208 y 3950 caracteres tras la última edición |
+| #22 (T-14, abierto) | Sale con 1 por `dependencias-abiertas` (#21); #20 cerrado. 1817 caracteres de JSON |
+| #17 (T-09, cerrado) | Sale con 1 por `issue-cerrado`. 1614 caracteres de JSON |
+| #16, solo `read_comments` | 1 comentario válido y 0 ignorados (ningún issue abierto tiene comentarios) |
+
+Los tres primeros salen sin desfase. En #22 y #17, el cuerpo, los comentarios y la especificación
+van a `null`. Las partes de título y etiquetas de #27 y #22 coinciden con las de `sha256sum`. No
+había comentarios ajenos reales: ese caso solo está probado con el doble.
+
+**Medidas:** el módulo tiene 522 líneas y la CLI crece 118. Hay 143 tests en
+`tests/test_contexto.py`, además de los nuevos del doble, la huella y las anclas; uno de T-06 cambia
+por la lista de órdenes.
+
+**Versiones incorrectas:** las 15 del plan y 4 de las correcciones (la relación sin mirar el autor,
+el repo o el hito, y no comprobar el hito del YAML) fallan en su test; un script aplica cada una, lo
+ejecuta y la deshace.
+
+**Revisión** (`/code-review` medio, 10 hallazgos)
+
+- **Corregidos** (unas 60 líneas de `src/`, sin segunda revisión): la relación «blocked by» que
+  falta, los motivos que ocultaba un fallo de GitHub, el hito del YAML y el coste cuadrático de los
+  rangos. El límite de los textos editados por otros queda escrito en el módulo y en 5.3.
+- **Sin corregir:** con un YAML inservible sale con 2 aunque el issue esté cerrado (P7); un aviso
+  de edición falso si el YAML ya trae una casilla marcada y se marca otra; y el fichero se lee una
+  vez por enlace. Los otros dos están en «Pendiente».
+
+**Pendiente**
+
+- **Pedro:** decidir si `dependencias-sin-publicar` debe parar.
+- **`spec publicar`, anterior a T-19:** una marca con miles de cifras en `hito=` hace fallar `int()`,
+  y esa orden lee los issues de cualquiera. Arreglarlo cambia qué cuenta como marca.
+- El cuerpo publicado aún dice «el del hito»: cambiarlo reescribe el cuerpo de los issues abiertos.
+- T-22: ver `CLAUDE_CODE_REMOTE` desde Bash en la nube. T-26: el id de la App (`abiertas.md`).
 
 ### T-20 — Hooks en Python (incluido el anti-bucle)
 

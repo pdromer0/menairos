@@ -54,6 +54,7 @@ _STATE = re.compile(
 fingerprint."""
 _LINE_BREAK = re.compile(r"[ \t]*\n[ \t]*")
 _ANY_LINE_BREAK = re.compile(r"\r\n|\r|\n")  # as menairos.markdown splits lines
+_TICKED = re.compile(r"^( *- )\[[xX]\]", re.MULTILINE)
 _MODE_NAMES = {"manual": "manual", "didactico": "didáctico", "automatico": "automático"}
 _WHO = {"claude": "Claude", "codex": "Codex"}
 
@@ -277,6 +278,35 @@ def find_markers(body: str) -> list[Marker]:
 def content_without(body: str, marker: Marker) -> str:
     """A normalised body without ``marker`` and without trailing blanks."""
     return (body[: marker.start] + body[marker.end :]).rstrip()
+
+
+def changed_parts(old: Fingerprint | None, new: Fingerprint) -> tuple[str, ...]:
+    """What changed from ``old`` to ``new``: ``titulo``, ``cuerpo``, ``etiquetas``.
+
+    Without ``old`` (an unreadable marker) everything counts as changed.
+    """
+    return tuple(
+        name
+        for name, before, after in (
+            ("titulo", old and old.title, new.title),
+            ("cuerpo", old and old.body, new.body),
+            ("etiquetas", old and old.labels, new.labels),
+        )
+        if before != after
+    )
+
+
+def edited_by_hand(body: str, marker: Marker) -> bool | None:
+    """Whether a normalised body is no longer the one ``spec publicar`` wrote.
+
+    Ticking a criterion's box is not an edit. ``None`` if the marker cannot be
+    read: there is no fingerprint to compare with.
+    """
+    if marker.fingerprint is None:
+        return None
+    content = content_without(body, marker)
+    unticked = _TICKED.sub(r"\1[ ]", content)
+    return marker.fingerprint.body not in (digest(content), digest(unticked))
 
 
 def with_marker(body: str, marker: Marker, new_marker: str) -> str:

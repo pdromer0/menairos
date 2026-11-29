@@ -1,0 +1,1060 @@
+"""Tests de menairos contexto (T-19): filtro, paradas, modo, entorno y desfase.
+
+El proyecto es el ejemplo congelado de tests/data/spec_publicar/ejemplo, y cada
+issue lleva el cuerpo que le pondría spec publicar. GitHub es siempre el doble.
+"""
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+from doble_github import OWNER, FakeGitHub, user
+
+from menairos import github, markdown, task_context
+from menairos.cli import main
+from menairos.schemas import apply_defaults, load_document
+from menairos.spec_validation import UsageError
+from menairos.task_context import (
+    APP_LOGIN,
+    CLOUD_VARIABLE,
+    SPEC_MAX,
+    Context,
+    build_context,
+    is_trusted,
+    read_ranges,
+)
+from menairos.task_issues import RenderedIssue, render
+
+EJEMPLO = Path(__file__).resolve().parent / "data" / "spec_publicar" / "ejemplo"
+REPO = "pdromer0/menairos-prueba"
+DUENO = "pdromer0"
+TAREAS = "docs/specs/hito-0.tareas.yaml"
+SPEC = "docs/specs/hito-0.md"
+APP = user("menairos-agente[bot]", "Bot")
+AJENO = user("otra-persona")
+SECRETO = "TEXTO-AJENO-7391"
+NUBE = {"CLAUDE_CODE_REMOTE": "true"}
+
+
+@pytest.fixture(autouse=True)
+def _sesion_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Los tests pasan igual en una sesión en la nube."""
+    monkeypatch.delenv(CLOUD_VARIABLE, raising=False)
+
+
+@pytest.fixture
+def raiz(tmp_path: Path) -> Path:
+    destino = tmp_path / "proyecto"
+    shutil.copytree(EJEMPLO, destino)
+    return destino
+
+
+@pytest.fixture
+def doble(doble_github: FakeGitHub) -> FakeGitHub:
+    doble_github.repo = REPO
+    for nombre in (
+        "modo:manual",
+        "modo:didactico",
+        "modo:automatico",
+        "modo:didáctico",
+        "tipo:tarea",
+    ):
+        doble_github.add_label(nombre)
+    return doble_github
+
+
+# ── Ayudas ──────────────────────────────────────────────────────────────────
+
+
+def _issue(raiz: Path, tid: str) -> RenderedIssue:
+    documento = apply_defaults("tareas", load_document(raiz / TAREAS))
+    [tarea] = [t for t in documento["tareas"] if t["id"] == tid]
+    return render(tarea, milestone=0, repo=REPO, tasks_file=TAREAS)
+
+
+def _publica(doble: FakeGitHub, raiz: Path, tid: str = "T-01", **datos: Any) -> int:
+    """Añade el issue de la tarea como lo dejaría spec publicar; da su número."""
+    issue = _issue(raiz, tid)
+    campos: dict[str, Any] = {"title": issue.title, "body": issue.body, **datos}
+    return doble.add_issue(**campos)["number"]
+
+
+def _cambia(raiz: Path, fichero: str, viejo: str, nuevo: str) -> None:
+    ruta = raiz / fichero
+    texto = ruta.read_text(encoding="utf-8")
+    assert viejo in texto
+    ruta.write_text(texto.replace(viejo, nuevo, 1), encoding="utf-8")
+
+
+def _codigos(avisos: list[dict[str, Any]]) -> list[str]:
+    return [aviso["codigo"] for aviso in avisos]
+
+
+def _solo_lee(doble: FakeGitHub) -> None:
+    assert doble.calls
+    assert {llamada.method for llamada in doble.calls} == {"GET"}
+
+
+def _para(contexto: Context, *codigos: str) -> None:
+    """Para con esos motivos, y sin ningún texto largo."""
+    assert not contexto.ok
+    assert _codigos(contexto.errors) == list(codigos)
+    assert contexto.comments is None
+    assert contexto.specification is None
+    if contexto.issue is not None:
+        assert contexto.issue["cuerpo"] is None
+
+
+# ── El filtro (punto 18) ────────────────────────────────────────────────────
+
+
+def test_el_login_de_la_app() -> None:
+    assert APP_LOGIN == "menairos-agente[bot]"
+
+
+@pytest.mark.parametrize(
+    ("autor", "dueno"),
+    [
+        (user("pdromer0"), "pdromer0"),
+        (user("PDRomer0"), "pdromer0"),
+        (user("pdromer0"), "PDROMER0"),
+        (APP, "pdromer0"),
+        (user("Menairos-Agente[bot]", "Bot"), "pdromer0"),
+    ],
+)
+def test_entran_el_dueno_y_la_app(autor: dict[str, Any], dueno: str) -> None:
+    assert is_trusted(autor, dueno)
+
+
+@pytest.mark.parametrize(
+    "autor",
+    [
+        None,
+        {},
+        "kiko",
+        {"login": "kiko"},
+        {"type": "User"},
+        {"login": None, "type": "User"},
+        {"login": ["kiko"], "type": "User"},
+        {"login": "kiko", "type": None},
+        user(""),
+        user("ghost"),
+        user("kiko1"),
+        user("xkiko"),
+        user("kik"),
+        user("ki-ko"),
+        user("kiko-"),
+        user(" kiko"),
+        user("kiko\n"),
+        user(f"{chr(0x212A)}iko"),  # el signo Kelvin: en minúsculas es «k»
+        user(f"k{chr(0x456)}ko"),  # la i cirílica
+        user("kiko", "Bot"),
+        user("kiko", "Organization"),
+        user("kiko", "user"),
+        user("kiko[bot]", "Bot"),
+        user("menairos-agente"),
+        user("menairos-agente", "Bot"),
+        user("menairos-agente[bot]"),
+        user("menairos-agente2[bot]", "Bot"),
+        user("xmenairos-agente[bot]", "Bot"),
+        user("menairos-agente[bot]x", "Bot"),
+        user("dependabot[bot]", "Bot"),
+        user("github-actions[bot]", "Bot"),
+    ],
+)
+def test_no_entra_nadie_mas(autor: Any) -> None:
+    assert not is_trusted(autor, "kiko")
+
+
+def test_solo_pasan_los_comentarios_validos_y_se_cuenta_el_resto(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    primero = doble.add_comment(n, "del dueño\r\ncon CRLF", user("PDRomer0"))
+    ajenos = [
+        AJENO,
+        None,
+        user("ghost"),
+        user(f"{DUENO}-"),
+        user("dependabot[bot]", "Bot"),
+        user("menairos-agente"),
+    ]
+    for autor in ajenos:
+        doble.add_comment(n, SECRETO, autor)
+    doble.add_comment(n, "de la App", APP)
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.comments is not None
+    assert contexto.comments["ignorados"] == len(ajenos)
+    assert contexto.comments["validos"][0] == {
+        "autor": "PDRomer0",
+        "fecha": "2026-01-02T03:04:05Z",
+        "url": primero["html_url"],
+        "texto": "del dueño\ncon CRLF",
+    }
+    assert [c["texto"] for c in contexto.comments["validos"][1:]] == ["de la App"]
+    assert SECRETO not in str(contexto)
+    _solo_lee(doble)
+
+
+def test_comentarios_en_la_segunda_pagina(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz)
+    for _ in range(100):
+        doble.add_comment(n, SECRETO, AJENO)
+    doble.add_comment(n, "en la segunda página")
+    doble.add_comment(n, SECRETO, AJENO)
+    contexto = build_context(raiz, n)
+    assert contexto.comments is not None
+    assert [c["texto"] for c in contexto.comments["validos"]] == [
+        "en la segunda página"
+    ]
+    assert contexto.comments["ignorados"] == 101
+    assert SECRETO not in str(contexto)
+
+
+def test_sin_comentarios(doble: FakeGitHub, raiz: Path) -> None:
+    contexto = build_context(raiz, _publica(doble, raiz))
+    assert contexto.comments == {"validos": [], "ignorados": 0}
+
+
+@pytest.mark.parametrize(
+    "autor", [AJENO, None, user("ghost"), user("menairos-agente[bot]")]
+)
+def test_un_issue_ajeno_para_sin_leer_nada_mas(
+    doble: FakeGitHub, raiz: Path, autor: dict[str, Any] | None
+) -> None:
+    """También con la marca de una tarea copiada en su cuerpo (P1)."""
+    cuerpo = f"{SECRETO}\n\n{_issue(raiz, 'T-01').marker}"
+    n = _publica(doble, raiz, title=SECRETO, body=cuerpo, author=autor)
+    doble.add_comment(n, "del dueño")
+    contexto = build_context(raiz, n)
+    _para(contexto, "issue-ajeno")
+    assert contexto.issue is not None and contexto.issue["titulo"] is None
+    assert contexto.task is None and contexto.dependencies is None
+    assert SECRETO not in str(contexto)
+    assert len(doble.calls) == 1
+    _solo_lee(doble)
+
+
+def test_un_issue_de_la_app_vale(doble: FakeGitHub, raiz: Path) -> None:
+    assert build_context(raiz, _publica(doble, raiz, author=APP)).ok
+
+
+def test_el_titulo_de_una_dependencia_no_sale(doble: FakeGitHub, raiz: Path) -> None:
+    ajeno = doble.add_issue(SECRETO, SECRETO, state="closed", author=AJENO)
+    n = _publica(doble, raiz)
+    doble.add_blocked_by(n, ajeno["number"])
+    otro = doble.add_foreign_blocked_by(n, foreign_number=5, state="closed")
+    otro["title"] = SECRETO
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.dependencies == [
+        {
+            "repo": REPO,
+            "numero": ajeno["number"],
+            "estado": "closed",
+            "url": ajeno["html_url"],
+        },
+        {
+            "repo": "otro/repo",
+            "numero": 5,
+            "estado": "closed",
+            "url": otro["html_url"],
+        },
+    ]
+    assert SECRETO not in str(contexto)
+
+
+def test_el_cliente_por_defecto_es_de_solo_lectura(
+    doble: FakeGitHub, raiz: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    creados: list[dict[str, Any]] = []
+
+    def cliente(**opciones: Any) -> github.GitHub:
+        creados.append(opciones)
+        return github.GitHub(**opciones)
+
+    monkeypatch.setattr(task_context, "GitHub", cliente)
+    assert build_context(raiz, _publica(doble, raiz)).ok
+    assert creados == [{"read_only": True}]
+
+
+# ── Un issue que sale bien ──────────────────────────────────────────────────
+
+
+def test_todos_los_campos(doble: FakeGitHub, raiz: Path) -> None:
+    previa = _publica(doble, raiz, "T-01", state="closed")
+    n = _publica(doble, raiz, "T-02", labels=["tipo:tarea"])
+    doble.add_blocked_by(n, previa)
+    contexto = build_context(raiz, n)
+    assert contexto.ok and contexto.warnings == []
+    assert contexto.repo == REPO
+    assert contexto.issue == {
+        "numero": n,
+        "url": f"https://github.com/{REPO}/issues/{n}",
+        "titulo": "T-02 · Lectura de los datos",
+        "estado": "open",
+        "etiquetas": ["tipo:tarea"],
+        "cuerpo": _issue(raiz, "T-02").body,
+    }
+    assert contexto.task == {
+        "hito": 0,
+        "id": "T-02",
+        "titulo": "Lectura de los datos",
+        "rama": "feat/h0-lectura",
+        "depende_de": ["T-01"],
+        "area": "datos",
+        "critica": True,
+        "motivo_critica": "Fija el formato que leen las demás tareas",
+        "donde": "cualquiera",
+        "quien": "claude",
+        "modo": None,
+        "especificacion": ["hito-0.md#12-lectura", "hito-0.md"],
+        "criterios_aceptacion": ["Lee los datos de T-01"],
+    }
+    assert contexto.dependencies is not None
+    assert [d["numero"] for d in contexto.dependencies] == [previa]
+    assert contexto.comments == {"validos": [], "ignorados": 0}
+    assert contexto.mode == {"efectivo": "manual", "origen": "defecto"}
+    assert contexto.environment == {
+        "sesion": "local",
+        "donde": "cualquiera",
+        "choca": False,
+    }
+    assert contexto.drift == {"hay": False, "cambios": [], "editado": False}
+    assert contexto.specification is not None
+    assert [s["enlace"] for s in contexto.specification] == [
+        "hito-0.md#12-lectura",
+        "hito-0.md",
+    ]
+    _solo_lee(doble)
+
+
+def test_la_tarea_se_encuentra_por_la_marca_y_no_por_el_titulo(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz, "T-01", title="T-02 · Lectura de los datos")
+    contexto = build_context(raiz, n)
+    assert contexto.task is not None and contexto.task["id"] == "T-01"
+    assert contexto.warnings == []  # un título cambiado a mano no es desfase
+
+
+# ── Paradas ─────────────────────────────────────────────────────────────────
+
+
+def test_un_issue_cerrado_para(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz, state="closed")
+    doble.add_comment(n, "del dueño")
+    _para(build_context(raiz, n), "issue-cerrado")
+    assert doble.calls_to("GET", r".*/comments") == []
+
+
+@pytest.mark.parametrize("autor", [OWNER, APP])
+def test_un_pr_para_sin_leer_nada_mas(
+    doble: FakeGitHub, raiz: Path, autor: dict[str, Any]
+) -> None:
+    n = _publica(doble, raiz, pull_request=True, author=autor)
+    _para(build_context(raiz, n), "pr")
+    assert len(doble.calls) == 1
+
+
+def test_un_pr_ajeno_para_sin_su_texto(doble: FakeGitHub, raiz: Path) -> None:
+    n = doble.add_issue(SECRETO, SECRETO, pull_request=True, author=AJENO)["number"]
+    contexto = build_context(raiz, n)
+    _para(contexto, "pr", "issue-ajeno")
+    assert SECRETO not in str(contexto)
+
+
+def test_una_dependencia_abierta_para(doble: FakeGitHub, raiz: Path) -> None:
+    cerrada = _publica(doble, raiz, "T-01", state="closed")
+    abierta = _publica(doble, raiz, "T-03")
+    n = _publica(doble, raiz, "T-04")
+    doble.add_blocked_by(n, cerrada)
+    doble.add_blocked_by(n, abierta)
+    contexto = build_context(raiz, n)
+    _para(contexto, "dependencias-abiertas")
+    assert contexto.errors[0]["mensaje"].endswith(f": {REPO}#{abierta}")
+    assert contexto.dependencies is not None
+    assert [d["estado"] for d in contexto.dependencies] == ["closed", "open"]
+
+
+def test_una_dependencia_abierta_de_otro_repo_para(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    doble.add_foreign_blocked_by(n, foreign_number=5)
+    contexto = build_context(raiz, n)
+    _para(contexto, "dependencias-abiertas")
+    assert contexto.errors[0]["mensaje"].endswith(": otro/repo#5")
+
+
+def test_una_dependencia_abierta_en_la_segunda_pagina_para(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    for i in range(100):
+        doble.add_foreign_blocked_by(n, foreign_number=i + 1, state="closed")
+    doble.add_foreign_blocked_by(n, foreign_number=101)
+    _para(build_context(raiz, n), "dependencias-abiertas")
+
+
+def test_los_motivos_salen_todos_juntos(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(
+        doble,
+        raiz,
+        "T-03",
+        state="closed",
+        labels=["modo:manual", "modo:automatico"],
+    )
+    doble.add_foreign_blocked_by(n)
+    _cambia(raiz, SPEC, "Entorno", "Otra cosa")
+    contexto = build_context(raiz, n, environ=NUBE)
+    _para(
+        contexto,
+        "issue-cerrado",
+        "modo-ambiguo",
+        "donde-local",
+        "enlace-roto",
+        "dependencias-abiertas",
+    )
+
+
+def test_un_fallo_al_leer_las_dependencias_no_oculta_lo_demas(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz, "T-03", labels=["modo:manual", "modo:automatico"])
+    ruta = f"repos/{REPO}/issues/{n}/dependencies/blocked_by"
+    doble.fail(502, path=ruta, times=None)
+    contexto = build_context(raiz, n, environ=NUBE)
+    _para(contexto, "modo-ambiguo", "donde-local", "github")
+
+
+def test_una_dependencia_del_yaml_sin_publicar_avisa(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    """spec publicar escribe las relaciones al final: pudo cortarse antes."""
+    t02 = _publica(doble, raiz, "T-02", state="closed")
+    _publica(doble, raiz, "T-03")  # abierta, sin relación
+    n = _publica(doble, raiz, "T-04")
+    doble.add_blocked_by(n, t02)
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert _codigos(contexto.warnings) == ["dependencias-sin-publicar"]
+    assert "depende de T-03, pero" in contexto.warnings[0]["mensaje"]
+
+
+@pytest.mark.parametrize("caso", ["ajeno", "otro hito", "otro repo"])
+def test_solo_cuenta_la_relacion_con_el_issue_de_la_tarea(
+    doble: FakeGitHub, raiz: Path, caso: str
+) -> None:
+    cuerpo = _issue(raiz, "T-01").body
+    n = _publica(doble, raiz, "T-02")
+    if caso == "otro repo":
+        otro = doble.add_foreign_blocked_by(n, state="closed")
+        otro.update(body=cuerpo, user=user(DUENO))
+    else:
+        if caso == "otro hito":
+            cuerpo = cuerpo.replace("hito=0", "hito=7")
+        autor = AJENO if caso == "ajeno" else user(DUENO)
+        previa = _publica(doble, raiz, body=cuerpo, author=autor, state="closed")
+        doble.add_blocked_by(n, previa)
+    contexto = build_context(raiz, n)
+    assert _codigos(contexto.warnings) == ["dependencias-sin-publicar"]
+
+
+def test_con_dos_marcas_para(doble: FakeGitHub, raiz: Path) -> None:
+    """Aunque la otra sea de otro hito: no se sabe de qué tarea es."""
+    marca = _issue(raiz, "T-01").marker
+    cuerpo = f"{_issue(raiz, 'T-02').body}\n{marca.replace('hito=0', 'hito=7')}"
+    contexto = build_context(raiz, _publica(doble, raiz, "T-02", body=cuerpo))
+    _para(contexto, "marca-repetida")
+    assert contexto.task is None
+
+
+def test_una_tarea_borrada_del_yaml_para(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz, "T-04")
+    _cambia(raiz, TAREAS, "id: T-04", "id: T-05")
+    contexto = build_context(raiz, n)
+    _para(contexto, "tarea-borrada")
+    assert contexto.task is None and contexto.drift is None
+
+
+@pytest.mark.parametrize("estado", [404, 410, 502])
+def test_un_fallo_de_github_para(doble: FakeGitHub, raiz: Path, estado: int) -> None:
+    n = _publica(doble, raiz)
+    doble.fail(estado, times=None)
+    contexto = build_context(raiz, n)
+    _para(contexto, "github")
+    assert contexto.issue is None
+    assert str(estado) in contexto.errors[0]["mensaje"]
+
+
+def test_un_fallo_al_leer_los_comentarios_tampoco_deja_textos(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    doble.fail(502, path=f"repos/{REPO}/issues/{n}/comments", times=None)
+    _para(build_context(raiz, n), "github")
+
+
+def test_un_issue_que_no_existe(doble: FakeGitHub, raiz: Path) -> None:
+    _para(build_context(raiz, 99), "github")
+    _solo_lee(doble)
+
+
+# ── Local o nube ────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("entorno", "sesion"),
+    [
+        ({}, "local"),
+        ({CLOUD_VARIABLE: ""}, "local"),
+        ({CLOUD_VARIABLE: "false"}, "local"),
+        ({CLOUD_VARIABLE: "1"}, "local"),
+        ({"CLAUDE_CODE_BRIDGE_SESSION_ID": "session_1"}, "local"),  # Remote Control
+        ({CLOUD_VARIABLE: "true"}, "nube"),
+    ],
+)
+@pytest.mark.parametrize(("tid", "donde"), [("T-01", "cualquiera"), ("T-03", "local")])
+def test_local_o_nube(
+    doble: FakeGitHub,
+    raiz: Path,
+    entorno: dict[str, str],
+    sesion: str,
+    tid: str,
+    donde: str,
+) -> None:
+    contexto = build_context(raiz, _publica(doble, raiz, tid), environ=entorno)
+    choca = sesion == "nube" and donde == "local"
+    assert contexto.environment == {"sesion": sesion, "donde": donde, "choca": choca}
+    if choca:
+        _para(contexto, "donde-local")
+    else:
+        assert contexto.ok
+
+
+def test_por_defecto_se_mira_el_entorno_del_proceso(
+    doble: FakeGitHub, raiz: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert CLOUD_VARIABLE == "CLAUDE_CODE_REMOTE"
+    n = _publica(doble, raiz, "T-03")
+    assert build_context(raiz, n).ok
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    _para(build_context(raiz, n), "donde-local")
+
+
+# ── Modo efectivo ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("tid", "etiquetas", "modo", "origen"),
+    [
+        ("T-01", [], "manual", "defecto"),
+        ("T-03", [], "didactico", "tarea"),
+        ("T-03", ["tipo:tarea", "modo:automatico"], "automatico", "etiqueta"),
+        ("T-01", ["modo:didactico"], "didactico", "etiqueta"),
+    ],
+)
+def test_modo_efectivo(
+    doble: FakeGitHub,
+    raiz: Path,
+    tid: str,
+    etiquetas: list[str],
+    modo: str,
+    origen: str,
+) -> None:
+    contexto = build_context(raiz, _publica(doble, raiz, tid, labels=etiquetas))
+    assert contexto.ok
+    assert contexto.mode == {"efectivo": modo, "origen": origen}
+
+
+def test_el_modo_por_defecto_es_el_de_menairos_toml(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    _cambia(raiz, "menairos.toml", "[stack]", '[modo]\ndefecto = "didactico"\n[stack]')
+    contexto = build_context(raiz, _publica(doble, raiz))
+    assert contexto.mode == {"efectivo": "didactico", "origen": "defecto"}
+
+
+def test_la_etiqueta_de_modo_vale_con_mayusculas(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz)
+    doble.issues[n]["labels"] = [{"name": "Modo:Didactico"}, {"name": "modo:didactico"}]
+    contexto = build_context(raiz, n)
+    assert contexto.mode == {"efectivo": "didactico", "origen": "etiqueta"}
+
+
+def test_dos_modos_distintos_paran(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz, labels=["modo:automatico", "modo:manual"])
+    contexto = build_context(raiz, n)
+    _para(contexto, "modo-ambiguo")
+    assert contexto.mode is None
+
+
+def test_un_modo_desconocido_se_ignora_con_aviso(doble: FakeGitHub, raiz: Path) -> None:
+    contexto = build_context(raiz, _publica(doble, raiz, labels=["modo:didáctico"]))
+    assert contexto.ok
+    assert _codigos(contexto.warnings) == ["modo-desconocido"]
+    assert contexto.mode == {"efectivo": "manual", "origen": "defecto"}
+
+
+# ── Marca y desfase ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("cerca", ["", "```"])
+def test_sin_marca_solo_se_usa_el_issue(
+    doble: FakeGitHub, raiz: Path, cerca: str
+) -> None:
+    """Una marca dentro de un bloque de código es una cita."""
+    marca = f"{cerca}\n{_issue(raiz, 'T-03').marker}\n{cerca}" if cerca else ""
+    n = doble.add_issue("Un bug", f"Falla\n{marca}", labels=["modo:didactico"])
+    contexto = build_context(raiz, n["number"], environ=NUBE)
+    assert contexto.ok
+    assert _codigos(contexto.warnings) == ["sin-marca"]
+    assert contexto.task is None and contexto.drift is None
+    assert contexto.specification == []
+    assert contexto.mode == {"efectivo": "didactico", "origen": "etiqueta"}
+    assert contexto.environment == {"sesion": "nube", "donde": None, "choca": False}
+
+
+def test_un_issue_sin_cuerpo(doble: FakeGitHub, raiz: Path) -> None:
+    contexto = build_context(raiz, doble.add_issue("Vacío")["number"])
+    assert contexto.ok
+    assert contexto.issue is not None and contexto.issue["cuerpo"] == ""
+
+
+def test_el_cuerpo_con_crlf_se_reconoce_igual(doble: FakeGitHub, raiz: Path) -> None:
+    """Como lo deja la web: también detrás de la marca."""
+    cuerpo = f"{_issue(raiz, 'T-01').body}\n".replace("\n", "\r\n")
+    contexto = build_context(raiz, _publica(doble, raiz, body=cuerpo))
+    assert contexto.warnings == []
+    assert contexto.task is not None and contexto.task["id"] == "T-01"
+    assert contexto.drift == {"hay": False, "cambios": [], "editado": False}
+    assert contexto.issue is not None and "\r" not in contexto.issue["cuerpo"]
+
+
+@pytest.mark.parametrize(
+    ("viejo", "nuevo", "cambios"),
+    [
+        ("Datos de ejemplo", "Datos nuevos", ["titulo"]),
+        ("Los datos de ejemplo existen", "Los datos están", ["cuerpo"]),
+        (
+            "rama: feat/h0-datos",
+            "rama: feat/h0-datos\n    modo: manual",
+            ["cuerpo", "etiquetas"],
+        ),
+    ],
+)
+def test_desfase_si_cambia_el_yaml(
+    doble: FakeGitHub, raiz: Path, viejo: str, nuevo: str, cambios: list[str]
+) -> None:
+    n = _publica(doble, raiz)
+    _cambia(raiz, TAREAS, viejo, nuevo)
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.drift == {"hay": True, "cambios": cambios, "editado": False}
+    assert _codigos(contexto.warnings) == ["desfase"]
+    assert f"({', '.join(cambios)})" in contexto.warnings[0]["mensaje"]
+
+
+def test_marcar_una_casilla_no_avisa(doble: FakeGitHub, raiz: Path) -> None:
+    cuerpo = _issue(raiz, "T-01").body.replace("- [ ]", "- [x]", 1)
+    contexto = build_context(raiz, _publica(doble, raiz, body=cuerpo))
+    assert contexto.warnings == []
+
+
+def test_un_cuerpo_editado_a_mano_avisa(doble: FakeGitHub, raiz: Path) -> None:
+    cuerpo = f"Nota de Pedro\n\n{_issue(raiz, 'T-01').body}"
+    contexto = build_context(raiz, _publica(doble, raiz, body=cuerpo))
+    assert contexto.ok
+    assert contexto.drift == {"hay": False, "cambios": [], "editado": True}
+    assert _codigos(contexto.warnings) == ["cuerpo-editado"]
+
+
+def test_una_marca_ilegible_cuenta_como_cambiada(doble: FakeGitHub, raiz: Path) -> None:
+    cuerpo = _issue(raiz, "T-01").body.replace("huella=", "huella=rota")
+    contexto = build_context(raiz, _publica(doble, raiz, body=cuerpo))
+    assert contexto.ok
+    assert contexto.task is not None and contexto.task["id"] == "T-01"
+    assert contexto.drift == {
+        "hay": True,
+        "cambios": ["titulo", "cuerpo", "etiquetas"],
+        "editado": None,
+    }
+    assert _codigos(contexto.warnings) == ["marca-ilegible"]
+
+
+# ── Especificación ──────────────────────────────────────────────────────────
+
+
+def _con_seccion(raiz: Path, *enlaces: str) -> None:
+    _cambia(
+        raiz,
+        TAREAS,
+        'especificacion: ["hito-0.md#11-datos-de-ejemplo"]',
+        f"especificacion: {json.dumps(enlaces, ensure_ascii=False)}",
+    )
+
+
+def _secciones(contexto: Context) -> list[dict[str, Any]]:
+    assert contexto.ok, contexto.errors
+    assert contexto.specification is not None
+    return contexto.specification
+
+
+def test_la_seccion_va_de_su_encabezado_al_siguiente(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    """Con una tilde en el ancla, un «#» en código y sin las líneas en blanco."""
+    (raiz / "docs/specs/otra.md").write_text(
+        "# Uno\n\n## Año\n\nhola\n```\n## No es un encabezado\n```\n\n\n## Dos\nfin\n",
+        encoding="utf-8",
+    )
+    _con_seccion(raiz, "otra.md#año", "otra.md", "../specs/otra.md#dos")
+    secciones = _secciones(build_context(raiz, _publica(doble, raiz)))
+    ano = "## Año\n\nhola\n```\n## No es un encabezado\n```"
+    assert secciones[0] == {
+        "enlace": "otra.md#año",
+        "fichero": "docs/specs/otra.md",
+        "desde": 3,
+        "hasta": 8,
+        "caracteres": len(ano),
+        "texto": ano,
+        "rangos": [],
+    }
+    assert (secciones[1]["desde"], secciones[1]["hasta"]) == (1, 12)
+    assert secciones[1]["texto"].startswith("# Uno\n\n## Año")
+    assert secciones[2]["fichero"] == "docs/specs/otra.md"
+    assert secciones[2]["texto"] == "## Dos\nfin"
+
+
+@pytest.mark.parametrize(
+    ("enlace", "motivo"),
+    [
+        ("hito-0.md#no-existe", "el ancla «#no-existe» no existe"),
+        ("no-existe.md", "no existe"),
+        ("../../../fuera.md", "apunta fuera del repo"),
+        ("enlace.md", "apunta fuera del repo"),
+        ("vacio.md", "está vacío"),
+        ("latin1.md", "no está en UTF-8"),
+    ],
+)
+def test_un_enlace_roto_para(
+    doble: FakeGitHub, raiz: Path, enlace: str, motivo: str
+) -> None:
+    (raiz.parent / "fuera.md").write_text(SECRETO, encoding="utf-8")
+    (raiz / "docs/specs/enlace.md").symlink_to(raiz.parent / "fuera.md")
+    (raiz / "docs/specs/vacio.md").write_text("\n \n", encoding="utf-8")
+    (raiz / "docs/specs/latin1.md").write_bytes("año".encode("latin-1"))
+    _con_seccion(raiz, enlace)
+    contexto = build_context(raiz, _publica(doble, raiz))
+    _para(contexto, "enlace-roto")
+    assert motivo in contexto.errors[0]["mensaje"]
+    assert SECRETO not in str(contexto)
+    assert doble.calls_to("GET", r".*/comments") == []
+
+
+@pytest.mark.parametrize(
+    ("tamanos", "caben"),
+    [
+        ((SPEC_MAX,), (True,)),
+        ((SPEC_MAX + 1,), (False,)),
+        ((12_000, 9_000, 8_000), (True, False, True)),
+        ((12_000, 9_000, 8_001), (True, False, False)),
+    ],
+)
+def test_el_umbral_es_para_todas_las_secciones(
+    doble: FakeGitHub, raiz: Path, tamanos: tuple[int, ...], caben: tuple[bool, ...]
+) -> None:
+    """Los valores a mano del plan: entra, en orden, la que cabe en lo que queda."""
+    assert SPEC_MAX == 20_000
+    nombres = [f"s{i}.md" for i in range(len(tamanos))]
+    for nombre, tamano in zip(nombres, tamanos, strict=True):
+        texto = "x" * (tamano // 2) + "\n" + "y" * (tamano - tamano // 2 - 1) + "\n"
+        (raiz / "docs/specs" / nombre).write_text(texto, encoding="utf-8")
+    _con_seccion(raiz, *nombres)
+    contexto = build_context(raiz, _publica(doble, raiz))
+    secciones = _secciones(contexto)
+    assert [s["caracteres"] for s in secciones] == list(tamanos)
+    assert tuple(s["texto"] is not None for s in secciones) == caben
+    for seccion, cabe in zip(secciones, caben, strict=True):
+        assert bool(seccion["rangos"]) is not cabe
+    if all(caben):
+        assert contexto.warnings == []
+    else:
+        assert _codigos(contexto.warnings) == ["especificacion-grande"]
+        fuera = [n for n, cabe in zip(nombres, caben, strict=True) if not cabe]
+        assert contexto.warnings[0]["mensaje"].endswith(", ".join(fuera))
+
+
+def test_los_rangos_de_una_seccion_grande(doble: FakeGitHub, raiz: Path) -> None:
+    """Dos apartados de 15 000 caracteres: cada uno en su rango."""
+    apartado = ("x" * 99 + "\n") * 149
+    texto = f"# Todo\n\n## A\n{apartado}## B\n{apartado}"
+    (raiz / "docs/specs/grande.md").write_text(texto, encoding="utf-8")
+    _con_seccion(raiz, "grande.md#todo")
+    [seccion] = _secciones(build_context(raiz, _publica(doble, raiz)))
+    assert (seccion["desde"], seccion["hasta"]) == (1, 302)
+    assert seccion["rangos"] == [
+        {"desde": 1, "hasta": 152},
+        {"desde": 153, "hasta": 302},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("largos", "encabezados", "tope", "rangos"),
+    [
+        ([9] * 10, {1, 4, 8}, 70, [(1, 7), (8, 10)]),
+        ([9] * 10, {1, 4, 8}, 69, [(1, 3), (4, 7), (8, 10)]),
+        ([9] * 10, {1}, 35, [(1, 3), (4, 6), (7, 9), (10, 10)]),
+        ([9, 99, 9], {1}, 35, [(1, 1), (2, 2), (3, 3)]),
+    ],
+)
+def test_rangos_de_valores_calculados_a_mano(
+    largos: list[int],
+    encabezados: set[int],
+    tope: int,
+    rangos: list[tuple[int, int]],
+) -> None:
+    lineas = [
+        markdown.Line(i, "x" * largo, in_code=False)
+        for i, largo in enumerate(largos, start=1)
+    ]
+    assert read_ranges(lineas, encabezados, tope) == rangos
+
+
+# ── Errores de uso ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("contenido", [None, "esto no es TOML", "[proyecto]\n"])
+def test_una_configuracion_inservible_es_de_uso_y_no_llama_a_github(
+    doble: FakeGitHub, raiz: Path, contenido: str | None
+) -> None:
+    n = _publica(doble, raiz)
+    (raiz / "menairos.toml").unlink()
+    if contenido is not None:
+        (raiz / "menairos.toml").write_text(contenido, encoding="utf-8")
+    with pytest.raises(UsageError, match=r"menairos\.toml"):
+        build_context(raiz, n)
+    assert doble.calls == []
+
+
+def test_una_raiz_que_no_existe(doble: FakeGitHub, raiz: Path) -> None:
+    with pytest.raises(UsageError, match="no existe o no es una carpeta"):
+        build_context(raiz / "no", 1)
+    assert doble.calls == []
+
+
+@pytest.mark.parametrize("contenido", [None, "hito: [", "hito: 0\n"])
+def test_un_yaml_inservible_es_de_uso(
+    doble: FakeGitHub, raiz: Path, contenido: str | None
+) -> None:
+    """El hito sale de la marca: antes hay que leer el issue, y nada más."""
+    n = _publica(doble, raiz)
+    (raiz / TAREAS).unlink()
+    if contenido is not None:
+        (raiz / TAREAS).write_text(contenido, encoding="utf-8")
+    with pytest.raises(UsageError, match=r"hito-0\.tareas\.yaml"):
+        build_context(raiz, n)
+    assert len(doble.calls) == 1
+
+
+def test_el_hito_sale_de_la_marca(doble: FakeGitHub, raiz: Path) -> None:
+    cuerpo = _issue(raiz, "T-01").body.replace("hito=0", "hito=7")
+    n = _publica(doble, raiz, body=cuerpo)
+    with pytest.raises(UsageError, match=r"hito-7\.tareas\.yaml"):
+        build_context(raiz, n)
+
+
+def test_un_yaml_que_dice_ser_de_otro_hito_es_de_uso(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    cuerpo = _issue(raiz, "T-01").body.replace("hito=0", "hito=7")
+    shutil.copy(raiz / TAREAS, raiz / "docs/specs/hito-7.tareas.yaml")
+    with pytest.raises(UsageError, match=r"hito-7\.tareas\.yaml» dice .* hito 0"):
+        build_context(raiz, _publica(doble, raiz, body=cuerpo))
+
+
+def test_una_tarea_repetida_en_el_yaml_es_de_uso(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz)
+    _cambia(raiz, TAREAS, "id: T-02", "id: T-01")
+    with pytest.raises(UsageError, match="«T-01» está repetida"):
+        build_context(raiz, n)
+
+
+# ── CLI ─────────────────────────────────────────────────────────────────────
+
+CLAVES = [
+    "ok",
+    "repo",
+    "errores",
+    "avisos",
+    "issue",
+    "tarea",
+    "dependencias",
+    "modo",
+    "entorno",
+    "desfase",
+    "comentarios",
+    "especificacion",
+]
+
+
+def _cli(
+    capsys: pytest.CaptureFixture[str], raiz: Path, *argumentos: str
+) -> tuple[int, str, str]:
+    codigo = main(["contexto", *argumentos, "--raiz", str(raiz)])
+    salida = capsys.readouterr()
+    return codigo, salida.out, salida.err
+
+
+def test_cli_json_con_todos_los_campos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    previa = _publica(doble, raiz, state="closed")
+    n = _publica(doble, raiz, "T-02")
+    doble.add_blocked_by(n, previa)
+    doble.add_comment(n, "del dueño")
+    doble.add_comment(n, SECRETO, AJENO)
+    codigo, salida, error = _cli(capsys, raiz, str(n), "--json")
+    assert (codigo, error) == (0, "")
+    datos = json.loads(salida)
+    assert list(datos) == CLAVES
+    assert datos["ok"] is True and datos["errores"] == [] and datos["avisos"] == []
+    assert all(datos[clave] is not None for clave in CLAVES)
+    assert datos["tarea"]["id"] == "T-02"
+    assert datos["comentarios"]["validos"][0]["texto"] == "del dueño"
+    assert datos["comentarios"]["ignorados"] == 1
+    assert datos["especificacion"][0]["texto"] == "### 1.2 Lectura\n\nCómo se leen."
+    assert SECRETO not in salida
+    _solo_lee(doble)
+
+
+@pytest.mark.parametrize("opciones", [[], ["--json"]])
+def test_cli_lo_ajeno_no_sale_en_ninguna_salida(
+    capsys: pytest.CaptureFixture[str],
+    doble: FakeGitHub,
+    raiz: Path,
+    opciones: list[str],
+) -> None:
+    bloquea = doble.add_issue(SECRETO, SECRETO, author=user(SECRETO))["number"]
+    pr = doble.add_issue(SECRETO, SECRETO, author=user(SECRETO), pull_request=True)[
+        "number"
+    ]
+    bien = _publica(doble, raiz)
+    bloqueado = _publica(doble, raiz, "T-02")
+    doble.add_comment(bien, SECRETO, user(SECRETO))
+    doble.add_comment(bloqueado, SECRETO, user(SECRETO))
+    doble.add_blocked_by(bloqueado, bloquea)
+    for numero, esperado in ((bloquea, 1), (pr, 1), (bien, 0), (bloqueado, 1)):
+        codigo, salida, error = _cli(capsys, raiz, str(numero), *opciones)
+        assert codigo == esperado
+        assert SECRETO not in salida + error
+    _solo_lee(doble)
+
+
+def test_cli_al_parar_la_salida_es_corta_y_empieza_por_los_motivos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    """Claude Code recorta a unos 10 000 caracteres la salida de una orden que falla."""
+    cuerpo = f"{'x' * 60_000}\n\n{_issue(raiz, 'T-02').marker}"
+    n = _publica(doble, raiz, "T-02", body=cuerpo, state="closed")
+    doble.add_comment(n, "y" * 60_000)
+    codigo, salida, _ = _cli(capsys, raiz, str(n), "--json")
+    assert codigo == 1
+    assert len(salida) < 5_000
+    datos = json.loads(salida)
+    assert list(datos) == CLAVES
+    assert list(datos).index("errores") < list(datos).index("issue")
+    assert _codigos(datos["errores"]) == ["issue-cerrado"]
+    assert datos["issue"]["cuerpo"] is None
+    assert datos["comentarios"] is None and datos["especificacion"] is None
+
+
+def test_cli_resumen_sin_textos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    previa = _publica(doble, raiz, state="closed")
+    n = _publica(doble, raiz, "T-03")
+    doble.add_blocked_by(n, previa)
+    doble.add_comment(n, "texto del comentario")
+    doble.add_comment(n, SECRETO, AJENO)
+    codigo, salida, _ = _cli(capsys, raiz, str(n))
+    assert codigo == 0
+    assert salida == (
+        f"""\
+menairos contexto · {REPO}#{n}
+
+  Issue        T-03 · Entorno local (open)
+  Tarea        T-03 del hito 0
+  Rama         chore/h0-entorno
+  Depende de   {REPO}#{previa} (closed)
+  Modo         didactico (de: tarea)
+  Sesión       local (donde: local)
+  Desfase      no
+  Comentarios  1 (ignorados: 1)
+  Sección      docs/specs/hito-0.md, líneas 17–19 (34 caracteres)
+
+Resultado: la tarea se puede hacer.
+"""
+    )
+
+
+def test_cli_resumen_de_una_parada_con_avisos(
+    capsys: pytest.CaptureFixture[str],
+    doble: FakeGitHub,
+    raiz: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(CLOUD_VARIABLE, "true")
+    previa = _publica(doble, raiz, state="closed")
+    n = _publica(doble, raiz, "T-03")
+    doble.add_blocked_by(n, previa)
+    _cambia(raiz, TAREAS, "Entorno local", "Otro título")
+    codigo, salida, _ = _cli(capsys, raiz, str(n))
+    assert codigo == 1
+    assert "  Desfase      titulo\n" in salida
+    assert "\nAvisos (1):\n  desfase\n" in salida
+    assert "\nErrores (1):\n  donde-local\n" in salida
+    assert salida.endswith("\nResultado: hay que parar.\n")
+
+
+def test_cli_resumen_con_rangos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    texto = ("x" * 9_999 + "\n") * 3
+    (raiz / "docs/specs/grande.md").write_text(texto, encoding="utf-8")
+    _con_seccion(raiz, "grande.md")
+    codigo, salida, _ = _cli(capsys, raiz, str(_publica(doble, raiz)))
+    assert codigo == 0
+    assert "líneas 1–3 (29999 caracteres, por partes: 1–2, 3–3)" in salida
+
+
+@pytest.mark.parametrize("numero", ["0", "-1", "022", "x", "#22", "1.0", "", "9" * 19])
+def test_cli_un_numero_mal_escrito_es_de_uso(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path, numero: str
+) -> None:
+    with pytest.raises(SystemExit) as salida:
+        _cli(capsys, raiz, numero)
+    assert salida.value.code == 2
+    assert "menairos contexto: error:" in capsys.readouterr().err
+    assert doble.calls == []
+
+
+def test_cli_sin_numero(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as salida:
+        main(["contexto"])
+    assert salida.value.code == 2
+    assert "falta un argumento obligatorio: N" in capsys.readouterr().err
+
+
+def test_cli_un_error_de_uso_sale_con_2(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    (raiz / "menairos.toml").unlink()
+    codigo, salida, error = _cli(capsys, raiz, "1", "--json")
+    assert (codigo, salida) == (2, "")
+    assert error.startswith("menairos contexto: error: falta «menairos.toml»")
+    assert doble.calls == []

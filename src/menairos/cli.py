@@ -30,6 +30,7 @@ from menairos.spec_validation import (
     UsageError,
     validate_spec,
 )
+from menairos.task_context import Context, build_context
 
 _ARGPARSE_ERRORS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"unrecognized arguments: (.*)"), "argumentos no reconocidos: {0}"),
@@ -106,6 +107,15 @@ def _task_id(text: str) -> str:
             f"«{text}» no es el id de una tarea (T-05, T-104…)"
         )
     return text
+
+
+def _issue_number(text: str) -> int:
+    """``N``: a positive integer written without leading zeros."""
+    if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es el número de un issue (1, 2, 3…)"
+        )
+    return int(text)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -233,6 +243,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="raíz del proyecto (por defecto, la carpeta actual)",
     )
     entorno.set_defaults(run=_entorno)
+    contexto: _Parser = commands.add_parser(
+        "contexto",
+        help="reúne lo que necesita la sesión para hacer la tarea de un issue",
+        description=(
+            "Reúne el issue, su tarea del YAML, las dependencias, los comentarios "
+            "(solo los del dueño del repo y los de la App; el resto se cuenta), la "
+            "especificación enlazada, el modo, el entorno y el desfase con el YAML. "
+            "Solo lee de GitHub. Sale con 0 si la tarea se puede hacer (aunque haya "
+            "avisos), 1 si hay que parar (el issue está cerrado, es un PR o de otra "
+            "persona, tiene dependencias abiertas, es «donde: local» en la nube…) y 2 "
+            "si no se puede ejecutar. Sin --json, da un resumen sin los textos."
+        ),
+    )
+    contexto.add_argument_group("argumentos").add_argument(
+        "numero", type=_issue_number, metavar="N", help="número del issue"
+    )
+    contexto.options.add_argument(
+        "--json", action="store_true", help="salida en JSON, con todos los textos"
+    )
+    contexto.options.add_argument(
+        "--raiz",
+        type=Path,
+        default=Path("."),
+        metavar="RUTA",
+        help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    contexto.set_defaults(run=_contexto)
     hook: _Parser = commands.add_parser(
         "hook",
         help="un hook de Claude Code (lo llama el plugin, no se usa a mano)",
@@ -643,4 +680,85 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
     if yours:
         only = _count(yours, "paso", "pasos", "")
         result += f"; {only} que solo puedes comprobar tú"
+    print(f"\nResultado: {result}.", file=out)
+
+
+# ── contexto ────────────────────────────────────────────────────────────────
+
+
+def _contexto(args: argparse.Namespace) -> int:
+    try:
+        context = build_context(args.raiz, args.numero)
+    except UsageError as error:
+        print(f"menairos contexto: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_context_json(context), ensure_ascii=False, indent=2))
+    else:
+        _print_context(context, args.numero, sys.stdout)
+    return 0 if context.ok else 1
+
+
+def _context_json(context: Context) -> dict[str, object]:
+    return {
+        "ok": context.ok,
+        "repo": context.repo,
+        "errores": context.errors,
+        "avisos": context.warnings,
+        "issue": context.issue,
+        "tarea": context.task,
+        "dependencias": context.dependencies,
+        "modo": context.mode,
+        "entorno": context.environment,
+        "desfase": context.drift,
+        "comentarios": context.comments,
+        "especificacion": context.specification,
+    }
+
+
+def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
+    """The fields of the summary, without any long text."""
+    if context.issue is not None:
+        yield "Issue", f"{context.issue['titulo'] or '—'} ({context.issue['estado']})"
+    if (task := context.task) is not None:
+        critical = ", crítica" if task["critica"] else ""
+        yield "Tarea", f"{task['id']} del hito {task['hito']}{critical}"
+        yield "Rama", task["rama"]
+    if context.dependencies is not None:
+        states = [
+            f"{item['repo']}#{item['numero']} ({item['estado']})"
+            for item in context.dependencies
+        ]
+        yield "Depende de", ", ".join(states) or "nada"
+    if context.mode is not None:
+        yield "Modo", f"{context.mode['efectivo']} (de: {context.mode['origen']})"
+    if (place := context.environment) is not None:
+        where = f" (donde: {place['donde']})" if place["donde"] else ""
+        yield "Sesión", f"{place['sesion']}{where}"
+    if context.drift is not None:
+        yield "Desfase", ", ".join(context.drift["cambios"]) or "no"
+    if context.comments is not None:
+        valid = len(context.comments["validos"])
+        yield "Comentarios", f"{valid} (ignorados: {context.comments['ignorados']})"
+    for section in context.specification or ():
+        size = f"{section['caracteres']} caracteres"
+        if section["texto"] is None:
+            parts = [f"{r['desde']}–{r['hasta']}" for r in section["rangos"]]
+            size += f", por partes: {', '.join(parts)}"
+        lines = f"{section['desde']}–{section['hasta']}"
+        yield "Sección", f"{section['fichero']}, líneas {lines} ({size})"
+
+
+def _print_context(context: Context, number: int, out: TextIO) -> None:
+    print(f"menairos contexto · {context.repo}#{number}\n", file=out)
+    for name, value in _context_lines(context):
+        print(f"  {name:<13}{value}", file=out)
+    for title, notices in (("Avisos", context.warnings), ("Errores", context.errors)):
+        if not notices:
+            continue
+        print(f"\n{title} ({len(notices)}):", file=out)
+        for item in notices:
+            print(f"  {item['codigo']}", file=out)
+            print(f"       {item['mensaje']}", file=out)
+    result = "la tarea se puede hacer" if context.ok else "hay que parar"
     print(f"\nResultado: {result}.", file=out)

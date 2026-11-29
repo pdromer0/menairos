@@ -247,11 +247,21 @@ def _too_long(value: Any, limit: int) -> bool:
 API = "https://api.github.com"
 
 
+def user(login: str, kind: str = "User") -> dict[str, Any]:
+    """The author of an issue or a comment, as GitHub gives it."""
+    return {"login": login, "type": kind}
+
+
+OWNER: Any = object()
+"""Default author of the double: the owner of its repository."""
+
+
 class FakeGitHub:
     """GitHub double: a transport for ``menairos.github.GitHub`` with a call limit.
 
     It keeps labels, milestones, issues (and pull requests, which ``/issues``
-    lists too) and «blocked by» relations in memory, records every call, and
+    lists too), their comments (only to read) and «blocked by» relations in
+    memory, records every call, and
     paginates like GitHub (``per_page`` 30 by default and 100 at most, ``page``,
     and a ``Link`` header with ``repositories/{id}`` URLs, as observed in T-07).
 
@@ -272,6 +282,10 @@ class FakeGitHub:
     accepted and listed. A blocking issue from another repository can be set up
     with ``add_foreign_blocked_by`` (its number may clash with a local one).
 
+    Issues and comments carry their author in ``user``: the owner of the
+    repository unless another is given, or ``None``, which GitHub's schema
+    allows. Comments are listed by ascending id (GitHub's documentation, T-19).
+
     Past ``limit`` calls it raises ``RunawayLoop``, and keeps raising it: the
     count only grows.
     """
@@ -289,6 +303,7 @@ class FakeGitHub:
         self.issues: dict[int, dict[str, Any]] = {}
         self.blocked_by: dict[int, list[int]] = {}
         self.foreign_blocked_by: dict[int, list[dict[str, Any]]] = {}
+        self.comments: dict[int, list[dict[str, Any]]] = {}
         self._failures: list[_Failure] = []
         self._ids = itertools.count(9001)
         self._route_table = [
@@ -343,6 +358,7 @@ class FakeGitHub:
         state: str = "open",
         milestone: int | None = None,
         pull_request: bool = False,
+        author: dict[str, Any] | None = OWNER,
     ) -> dict[str, Any]:
         """Add an issue (or a pull request) directly (no call is recorded).
 
@@ -370,16 +386,45 @@ class FakeGitHub:
             "number": number,
             "title": title,
             "body": body or None,
+            "user": self._author(author),
             "state": state,
             "labels": [self._label(name) for name in labels],
             "milestone": self._milestone(milestone),
             "url": f"{API}/repos/{self.repo}/issues/{number}",
+            "repository_url": f"{API}/repos/{self.repo}",
             "html_url": f"https://github.com/{self.repo}/{kind}/{number}",
         }
         if pull_request:
             issue["pull_request"] = {"url": f"{API}/repos/{self.repo}/pulls/{number}"}
         self.issues[number] = issue
         return issue
+
+    def add_comment(
+        self, number: int, body: str, author: dict[str, Any] | None = OWNER
+    ) -> dict[str, Any]:
+        """Add a comment to issue ``number`` directly (no call is recorded)."""
+        if number not in self.issues:
+            raise ValueError(f"add_comment: el doble no tiene el issue {number}")
+        ident = next(self._ids)
+        comment: dict[str, Any] = {
+            "id": ident,
+            "node_id": f"IC_{ident}",
+            "url": f"{API}/repos/{self.repo}/issues/comments/{ident}",
+            "html_url": (
+                f"https://github.com/{self.repo}/issues/{number}#issuecomment-{ident}"
+            ),
+            "issue_url": f"{API}/repos/{self.repo}/issues/{number}",
+            "user": self._author(author),
+            "body": body,
+            "created_at": "2026-01-02T03:04:05Z",
+            "updated_at": "2026-01-02T03:04:05Z",
+            "performed_via_github_app": None,
+        }
+        self.comments.setdefault(number, []).append(comment)
+        return comment
+
+    def _author(self, author: dict[str, Any] | None) -> dict[str, Any] | None:
+        return user(self.repo.split("/")[0]) if author is OWNER else author
 
     def add_blocked_by(self, number: int, blocking_number: int) -> None:
         """Mark issue ``number`` as blocked by ``blocking_number`` (no call)."""
@@ -522,6 +567,7 @@ class FakeGitHub:
             ),
             ("issues", {"GET": self._list_issues, "POST": self._create_issue}),
             ("issues/([0-9]+)", {"GET": self._get_issue, "PATCH": self._update_issue}),
+            ("issues/([0-9]+)/comments", {"GET": self._list_comments}),
             (
                 "issues/([0-9]+)/dependencies/blocked_by",
                 {"GET": self._list_blocked_by, "POST": self._add_blocked_by},
@@ -724,6 +770,11 @@ class FakeGitHub:
         if "milestone" in body:
             issue["milestone"] = milestone
         return Response(200, {}, copy.deepcopy(issue))
+
+    def _list_comments(self, call: Call, number: str) -> Response:
+        self._only(call)
+        self._issue(int(number))
+        return self._page(call, self.comments.get(int(number), []))
 
     def _by_id(self, ident: Any) -> int:
         for number, issue in self.issues.items():

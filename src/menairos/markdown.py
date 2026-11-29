@@ -70,6 +70,10 @@ class Document:
         """The anchors a link can point to (without the ``#``)."""
         return frozenset(h.anchor for h in self.headings if h.anchor)
 
+    def find(self, anchor: str) -> Heading | None:
+        """The heading with that anchor (without the ``#``), if there is one."""
+        return next((h for h in self.headings if anchor and h.anchor == anchor), None)
+
     def section(self, heading: Heading) -> tuple[Line, ...]:
         """The lines under ``heading``, up to the next heading of its level or above."""
         start = heading.line  # the line after the heading (lines are 1-based)

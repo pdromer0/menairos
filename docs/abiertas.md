@@ -36,6 +36,15 @@ bloqueante es Claude y Codex es segunda opinión (punto 14).
 distinto. Se cierra en **T-26**. Si no, `menairos cierre --aprobar` deja la orden para lanzarla en
 local (6.3).
 
+### ¿Cuál es el id de la App `menairos-agente`?
+
+**Justificación:** `menairos contexto` (T-19) reconoce a la App por su login,
+`menairos-agente[bot]`, y su tipo, `Bot`. Al hacer T-19, la API no la encontraba, así que falta
+comprobar los dos en un comentario real. Pedro la registra ya para reservar el nombre. Además, **el
+filtro debe comprobar también el id de la App** (`performed_via_github_app` o el id del usuario
+bot), no solo el login y el tipo (decisión de Pedro, T-19). Se cierra en **T-26**, que añade esa
+comprobación a `is_trusted` con su test.
+
 ### ¿Qué destinos de red necesita el job del agente?
 
 **Justificación:** la lista de destinos permitidos contra la exfiltración (punto 18) solo se puede
@@ -81,6 +90,14 @@ probó con el doble; habría que cambiar 6.4, la demo y el criterio de T-27. Lo 
 **Justificación:** el revisor Codex de `/validar-spec` depende de ellas y no se dan por supuestas
 de memoria. Se cierra en **T-18**. Si no hay una forma limpia, `revisores.spec` usa Claude por
 defecto.
+
+### ¿Se ve `CLAUDE_CODE_REMOTE` desde Bash en la nube?
+
+**Justificación:** `menairos contexto` (T-19) detecta la nube con esa variable. La documentación
+dice que está en el entorno de la VM de la sesión, pero sus ejemplos son de hooks y ninguno la lee
+con la herramienta Bash, que es la que lanza la orden. Si no se viera, una tarea `donde: local` no
+pararía en la nube. Además, la nube de Codex y Actions salen como sesión local; lo de Actions se
+mira en el H1. Se cierra en **T-22**, con la primera tarea en la nube.
 
 ### ¿Funciona `/implementar` de punta a punta en una sesión en la nube?
 
