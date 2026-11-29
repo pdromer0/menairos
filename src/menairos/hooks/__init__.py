@@ -15,12 +15,14 @@ answers of ``stop`` and ``anti-bucle`` stop anything).
 from collections.abc import Callable, Mapping
 
 from menairos.hooks.common import Context, Result, parse_event, project_root
+from menairos.hooks.format import on_format
 from menairos.hooks.session_start import on_session_start
 from menairos.hooks.stop import on_stop
 
 HOOKS: Mapping[str, Callable[[Context], Result]] = {
     "session-start": on_session_start,
     "stop": on_stop,
+    "format": on_format,
 }
 NAMES = tuple(HOOKS)
 
