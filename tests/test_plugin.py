@@ -32,10 +32,9 @@ def test_marketplace_es_json_valido_con_sus_campos_obligatorios() -> None:
 
 
 def test_plugin_json_es_json_valido_con_sus_campos_obligatorios() -> None:
-    """plugin.json tiene name, version, description y author.name."""
+    """plugin.json tiene name, description y author.name."""
     plugin = _leer_json(PLUGIN)
     assert plugin["name"]
-    assert plugin["version"]
     assert plugin["description"]
     assert plugin["author"]["name"]
 
@@ -55,9 +54,15 @@ def test_el_source_de_la_entrada_existe_y_contiene_el_plugin() -> None:
     assert (carpeta / ".claude-plugin" / "plugin.json").resolve() == PLUGIN
 
 
-def test_la_version_de_plugin_json_es_la_del_paquete() -> None:
-    """La version de plugin.json es la del paquete menairos."""
-    assert _leer_json(PLUGIN)["version"] == version("menairos")
+def test_el_plugin_no_fija_su_version_hasta_la_3_0_0() -> None:
+    """Sin version en ninguno de los dos, la versión es el commit (T-22).
+
+    Con una fija, Claude Code se queda con la copia de su caché aunque haya commits
+    nuevos (code.claude.com/docs/en/plugins/loading, «Versions and updates»). T-28 la
+    vuelve a fijar.
+    """
+    assert "version" not in _leer_json(PLUGIN)
+    assert "version" not in _leer_json(MARKETPLACE)["plugins"][0]
 
 
 def test_la_version_de_la_skill_es_la_del_paquete() -> None:
