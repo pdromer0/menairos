@@ -1,7 +1,7 @@
 """The GitHub labels of the method (``diseno.md`` 3.4).
 
-``spec publicar`` creates them in the repository, and the github layer of
-``menairos entorno`` (T-12) will create the same ones. A label that already
+``spec publicar`` creates them in the repository, and so does the github layer
+of ``menairos entorno`` (but the ``area:*`` ones). A label that already
 exists is never changed, so colours and descriptions only matter the first
 time.
 """

@@ -1,0 +1,306 @@
+# Registro de decisiones de T-12 (menairos entorno: capas GitHub y nube, y --comprobar). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo decidió Pedro en
+# el encargo o durante la prueba real (P14 y P15), va con decidido_por: pedro (hito-0.md 5.4); lo
+# que el agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-12
+decisiones:
+  - id: T-12-D1
+    decision: >-
+      Un paso que solo puede comprobar Pedro es manual, con lo que hay que mirar, pero lleva
+      verificable: false y no cuenta para el verde ni para la salida (P1)
+    motivo: >-
+      Con el script de la nube y la GitHub App siempre en manual, --comprobar nunca saldría con 0
+    alternativas:
+      - >-
+        Guardar en el repo que Pedro los confirmó, un estado que caduca
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D2
+    decision: >-
+      El repo se crea con POST /user/repos por menairos.github, y después git remote add y git push
+      de main con la credencial de gh; sin gh repo create ni excepción al ADR 0016 (P2)
+    motivo: >-
+      gh repo create usa GraphQL, y esos dos git ya hacían falta para completar un fallo a mitad
+    alternativas:
+      - >-
+        gh repo create --source --push, con una excepción anotada en el ADR 0016
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D3
+    decision: >-
+      menairos-prueba recibe su CI con un PR que trae la composición y que fusiona Pedro; el repo de
+      T-27 queda en abiertas.md (P3)
+    motivo: >-
+      El workflow corre en ese mismo PR, así que exigir ci no bloquea el repo, y T-26 podrá usar PR
+      normales
+    alternativas:
+      - >-
+        Aplicar solo los ajustes y dejar menairos-prueba sin CI
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D4
+    decision: >-
+      scripts/entorno-nube.sh forma parte de la composición; la capa nube lo comprueba y, si falta,
+      lo escribe (P4)
+    motivo: >-
+      Escrito solo por la capa nube, quedaría fuera de main cuando ya está protegida
+    alternativas:
+      - >-
+        Que lo escriba solo la capa nube y vaya en el primer PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D5
+    decision: >-
+      Un ruleset Proteger main distinto es manual, con sus diferencias, y nunca se reescribe. Un
+      check de más es un aviso; una regla desconocida o repetida, otra excepción o un ci ligado a
+      una app son diferencias (P5)
+    motivo: >-
+      Un PUT borraría lo que Pedro añadió, y una regla de más no siempre hace más estricta la
+      protección
+    alternativas:
+      - >-
+        Reescribirlo con PUT
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D6
+    decision: >-
+      En un repo privado, también el escaneo de secretos y el auto-merge que el plan no ofrece son
+      un aviso, con las condiciones de 3.4; el informe privado y los PR de forks no aplican (P6)
+    motivo: >-
+      Son límites del plan, como el ruleset y CodeQL; los demás errores siguen siendo errores
+    alternativas:
+      - >-
+        Aviso solo para el ruleset y CodeQL
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D7
+    decision: >-
+      Sin nombrar una capa, github y nube esperan a la de repo, y nube no espera a github; con
+      --comprobar, las dos corren siempre (P7)
+    motivo: >-
+      Publicar o cambiar ajustes sobre un repo a medias es peor que esperar; con --comprobar no se
+      escribe nada
+    alternativas:
+      - >-
+        Ejecutar siempre las cuatro
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D8
+    decision: >-
+      La capa github para en un paso previo que no queda en verde y en cualquier error; un ajuste en
+      manual no la para (P8)
+    motivo: >-
+      Los ajustes son independientes, y parar en un ruleset distinto dejaría los demás sin revisar
+    alternativas:
+      - >-
+        Parar en el primer paso que no quede en ok o hecho
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D9
+    decision: >-
+      Si la sesión de gh no es la del dueño del repo, es un error antes de escribir; los repos de
+      una organización aún no se admiten (P9)
+    motivo: >-
+      La excepción del ruleset sería para quien no es el dueño
+    alternativas:
+      - >-
+        Seguir con el usuario de la sesión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D10
+    decision: >-
+      Las actualizaciones automáticas de Dependabot ya activadas son manual, con el enlace a los
+      ajustes (P10)
+    motivo: >-
+      La API solo las desactiva con un DELETE, y el PATCH no documenta ese campo
+    alternativas:
+      - >-
+        Probar un PATCH sin documentar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D11
+    decision: >-
+      El script no se prueba en la nube en T-12. Las instrucciones añaden releases.astral.sh y piden
+      una N3 en las dos nubes; el tiempo máximo de Codex queda sin resolver en abiertas.md (P11)
+    motivo: >-
+      El agente no puede probarlo en la nube, y no encontró en la documentación de Codex cómo
+      ampliarlo
+    alternativas:
+      - >-
+        Que la prueba de Pedro sea condición para fusionar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D12
+    decision: >-
+      Cuándo valida el CI de un proyecto su especificación pasa a T-28 (P12)
+    motivo: >-
+      Sin una versión publicada, el CI instalaría main y dejaría de ser reproducible
+    alternativas:
+      - >-
+        Instalar main en el CI
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D13
+    decision: >-
+      Crear el repo y el primer push solo los hace menairos entorno github; sin nombrar la capa
+      salen como manual, con los commits y ficheros que se publicarían (P13)
+    motivo: >-
+      Si no, una sola orden haría git add -A, el primer commit y la publicación, y la CLI no puede
+      borrar lo publicado
+    alternativas:
+      - >-
+        Parar solo si el primer commit es de esa misma ejecución
+      - >-
+        No parar
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D14
+    decision: >-
+      Si la primera relectura de un ajuste no muestra el cambio, se repite solo el GET hasta 3
+      veces, con esperas de 1, 2 y 4 s; la escritura nunca se repite y, si sigue igual, vale el
+      resultado ya previsto (P14)
+    motivo: >-
+      En la prueba real, GitHub guardó la política de los PR de forks y la lectura inmediata dio la
+      anterior: la capa paró por un error falso
+    alternativas:
+      - >-
+        Dejarlo como estaba y repetir la orden
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D15
+    decision: >-
+      CodeQL y la aprobación de los PR de forks pasan a la capa github; sin GitHub Advanced
+      Security, CodeQL en un repo privado es un aviso
+    motivo: >-
+      Las dos tienen API, comprobada en T-01 y T-02 (encargo de T-12)
+    alternativas:
+      - >-
+        Dejarlos como pasos manuales
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D16
+    decision: >-
+      Lo demás que interpretó el plan aprobado: el cliente de solo lectura y la barrera de
+      escritura, CodeQL sin lenguajes fijos y sin tocar uno avanzado, los datos reales sin metadatos
+      y con identificadores sintéticos, 15 minutos de tiempo máximo, la plataforma explícita en el
+      script y /preparar-entorno con --comprobar antes de pedir permiso
+    motivo: >-
+      Son piezas del plan aprobado que no venían en el encargo
+    alternativas:
+      - >-
+        Deducir la plataforma de si el script corre como root o hay un claude instalado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D17
+    decision: >-
+      El ruleset y su comparación van en github_ruleset.py, y los pasos previos, en github_layer.py
+    motivo: >-
+      Con el ruleset dentro, github_settings.py llegaba a 595 líneas, y el plan mandaba parar en
+      unas 600
+    alternativas:
+      - >-
+        Dejarlo todo en github_settings.py
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Es la organización interna del código, sin efecto en la orden ni en su salida
+
+  - id: T-12-D18
+    decision: >-
+      Con --comprobar, el auto-merge o el escaneo de secretos que falten en un repo privado son
+      pasos no verificables, con la orden que lo comprueba al activarlos. Si solo falta una de las dos
+      opciones de secretos, el plan las tiene y el paso sí cuenta
+    motivo: >-
+      Solo la respuesta a la escritura dice si el plan los ofrece; si contaran, un repo privado sin
+      plan de pago nunca saldría en verde (revisión)
+    alternativas:
+      - >-
+        Contarlos como un manual normal, que nunca quedaría en verde
+      - >-
+        Darlos por buenos con un aviso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Aplica P1 y P6 a un caso que el plan no cubría; el paso sigue a la vista y se puede cambiar en
+      una línea
+
+  - id: T-12-D19
+    decision: >-
+      Antes de publicar, menairos.toml también tiene que estar en el commit. La orden que se da solo
+      commitea los ficheros necesarios y, si falta alguno, es menairos entorno repo
+    motivo: >-
+      Sin menairos.toml en main, un clon no es un proyecto; la orden anterior podía commitear un
+      borrado u otros ficheros ya preparados, que después se publicarían (revisión)
+    alternativas:
+      - >-
+        Exigir que todo el árbol esté limpio
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Hace más estricta la comprobación aprobada antes de publicar, sin cambiar su objetivo
+
+  - id: T-12-D20
+    decision: >-
+      El primer push no sube etiquetas ni submódulos ni usa ningún asistente de contraseñas, y no se
+      hace si una URL de origin lleva un usuario distinto del dueño. Los mensajes nunca enseñan lo que
+      va antes de la arroba en una URL
+    motivo: >-
+      El askpass de VS Code dejó git esperando en una prueba, y ese usuario puede ser un token
+      (revisión)
+    alternativas:
+      - >-
+        Confiar en la configuración de git de la máquina
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Corrige fallos de seguridad de la revisión sin cambiar lo que se publica
+
+  - id: T-12-D21
+    decision: >-
+      Las relecturas de P14 se aplican también al crear el repo y al subir main (el repo, la rama y la
+      rama por defecto): solo los GET, hasta 3 veces, con esperas de 1, 2 y 4 s, y nunca el POST ni el
+      push (P15)
+    motivo: >-
+      Si GitHub tarda en mostrar lo recién publicado, la capa pararía antes del ruleset y main
+      quedaría sin proteger hasta repetir la orden
+    alternativas:
+      - Dejarlo sin relecturas, como decía el plan, y repetir la orden
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

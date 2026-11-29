@@ -1,0 +1,271 @@
+{
+  "_nota": "Respuestas reales de los GET de la capa github sobre el repo de Menairos, leídas una vez (2026-11-29, T-12). Sin metadatos (identificadores, nombres, URL, fechas, contadores, permisos); el id del usuario es sintético.",
+  "user": {
+    "id": 1001,
+    "type": "User"
+  },
+  "repo": {
+    "private": false,
+    "fork": false,
+    "has_issues": true,
+    "has_projects": true,
+    "has_downloads": false,
+    "has_wiki": true,
+    "has_pages": false,
+    "has_discussions": false,
+    "archived": false,
+    "disabled": false,
+    "allow_forking": true,
+    "is_template": false,
+    "web_commit_signoff_required": false,
+    "has_pull_requests": true,
+    "pull_request_creation_policy": "all",
+    "topics": [],
+    "visibility": "public",
+    "default_branch": "main",
+    "allow_squash_merge": true,
+    "allow_merge_commit": false,
+    "allow_rebase_merge": false,
+    "allow_auto_merge": true,
+    "delete_branch_on_merge": true,
+    "allow_update_branch": false,
+    "use_squash_pr_title_as_default": false,
+    "squash_merge_commit_message": "COMMIT_MESSAGES",
+    "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+    "merge_commit_message": "PR_TITLE",
+    "merge_commit_title": "MERGE_MESSAGE",
+    "security_and_analysis": {
+      "secret_scanning": {
+        "status": "enabled"
+      },
+      "secret_scanning_push_protection": {
+        "status": "enabled"
+      },
+      "dependabot_security_updates": {
+        "status": "disabled"
+      },
+      "secret_scanning_non_provider_patterns": {
+        "status": "disabled"
+      },
+      "secret_scanning_validity_checks": {
+        "status": "disabled"
+      }
+    }
+  },
+  "ruleset": {
+    "name": "Proteger main",
+    "target": "branch",
+    "source_type": "Repository",
+    "enforcement": "active",
+    "conditions": {
+      "ref_name": {
+        "exclude": [],
+        "include": [
+          "~DEFAULT_BRANCH"
+        ]
+      }
+    },
+    "rules": [
+      {
+        "type": "deletion"
+      },
+      {
+        "type": "non_fast_forward"
+      },
+      {
+        "type": "pull_request",
+        "parameters": {
+          "required_approving_review_count": 0,
+          "dismiss_stale_reviews_on_push": false,
+          "required_reviewers": [],
+          "require_code_owner_review": false,
+          "require_last_push_approval": false,
+          "required_review_thread_resolution": false,
+          "require_extra_approval_for_unattributed_changes": true,
+          "allowed_merge_methods": [
+            "squash"
+          ]
+        }
+      },
+      {
+        "type": "required_status_checks",
+        "parameters": {
+          "strict_required_status_checks_policy": true,
+          "do_not_enforce_on_create": false,
+          "required_status_checks": [
+            {
+              "context": "ci"
+            }
+          ]
+        }
+      }
+    ],
+    "bypass_actors": [
+      {
+        "actor_id": 1001,
+        "actor_type": "User",
+        "bypass_mode": "pull_request"
+      }
+    ]
+  },
+  "vulnerability-alerts": 204,
+  "automated-security-fixes": {
+    "enabled": false,
+    "paused": false
+  },
+  "private-vulnerability-reporting": {
+    "enabled": true
+  },
+  "fork-pr-contributor-approval": {
+    "approval_policy": "all_external_contributors"
+  },
+  "default-setup": {
+    "state": "configured",
+    "languages": [
+      "actions",
+      "python"
+    ],
+    "query_suite": "default",
+    "threat_model": "remote",
+    "schedule": "weekly",
+    "runner_type": "standard",
+    "runner_label": ""
+  },
+  "labels": [
+    {
+      "name": "accessibility",
+      "color": "f143ab",
+      "description": "Barrier affecting people with disabilities"
+    },
+    {
+      "name": "aprobado-pedro",
+      "color": "0e8a16",
+      "description": "Aprobada por Pedro: desbloquea el check politica"
+    },
+    {
+      "name": "area:arranque",
+      "color": "c5def5",
+      "description": "Área «arranque» de las tareas"
+    },
+    {
+      "name": "area:cierre",
+      "color": "c5def5",
+      "description": "Área «cierre» de las tareas"
+    },
+    {
+      "name": "area:contratos",
+      "color": "c5def5",
+      "description": "Área «contratos» de las tareas"
+    },
+    {
+      "name": "area:entorno",
+      "color": "c5def5",
+      "description": "Área «entorno» de las tareas"
+    },
+    {
+      "name": "area:especificar",
+      "color": "c5def5",
+      "description": "Área «especificar» de las tareas"
+    },
+    {
+      "name": "area:implementar",
+      "color": "c5def5",
+      "description": "Área «implementar» de las tareas"
+    },
+    {
+      "name": "area:plantillas",
+      "color": "c5def5",
+      "description": "Área «plantillas» de las tareas"
+    },
+    {
+      "name": "bug",
+      "color": "d73a4a",
+      "description": "Something isn't working"
+    },
+    {
+      "name": "critica",
+      "color": "b60205",
+      "description": "Tarea crítica: revisión del plan y fusión con Pedro"
+    },
+    {
+      "name": "documentation",
+      "color": "0075ca",
+      "description": "Improvements or additions to documentation"
+    },
+    {
+      "name": "duplicate",
+      "color": "cfd3d7",
+      "description": "This issue or pull request already exists"
+    },
+    {
+      "name": "en-curso",
+      "color": "fbca04",
+      "description": "Alguien trabaja en la tarea ahora mismo"
+    },
+    {
+      "name": "enhancement",
+      "color": "a2eeef",
+      "description": "New feature or request"
+    },
+    {
+      "name": "good first issue",
+      "color": "7057ff",
+      "description": "Good for newcomers"
+    },
+    {
+      "name": "help wanted",
+      "color": "008672",
+      "description": "Extra attention is needed"
+    },
+    {
+      "name": "invalid",
+      "color": "e4e669",
+      "description": "This doesn't seem right"
+    },
+    {
+      "name": "modo:automatico",
+      "color": "5319e7",
+      "description": "La tarea se hace en modo automático"
+    },
+    {
+      "name": "modo:didactico",
+      "color": "5319e7",
+      "description": "La tarea se hace en modo didáctico"
+    },
+    {
+      "name": "modo:manual",
+      "color": "5319e7",
+      "description": "La tarea se hace en modo manual"
+    },
+    {
+      "name": "necesita-pedro",
+      "color": "d93f0b",
+      "description": "Escalada: espera una decisión de Pedro"
+    },
+    {
+      "name": "question",
+      "color": "d876e3",
+      "description": "Further information is requested"
+    },
+    {
+      "name": "tipo:bug",
+      "color": "d73a4a",
+      "description": "Algo no funciona como debería"
+    },
+    {
+      "name": "tipo:idea",
+      "color": "a2eeef",
+      "description": "Propuesta para más adelante"
+    },
+    {
+      "name": "tipo:tarea",
+      "color": "1d76db",
+      "description": "Unidad de trabajo planificada del método"
+    },
+    {
+      "name": "wontfix",
+      "color": "ffffff",
+      "description": "This will not be worked on"
+    }
+  ]
+}

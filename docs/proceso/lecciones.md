@@ -60,8 +60,41 @@ tareas a las que afecta.
   `PATCH` se vuelve a leer el issue, para no deshacer un `en-curso` o una edición hecha entretanto.
   *Origen:* T-08 (revisión del plan). *Afecta a:* T-23 y T-25.
 
+- **GitHub tarda unos segundos en mostrar algunos ajustes**: en la prueba real guardó la política
+  de los PR de forks, pero la lectura inmediata dio la anterior. Si tras escribir un ajuste sigue
+  saliendo como pendiente (o da un 404), se repite solo el `GET` (hasta 3 veces, con esperas de 1, 2
+  y 4 s) y nunca la escritura. Lo mismo al crear el repo y subir `main` (esto, solo probado con el doble).
+  *Origen:* T-12 (P14 y P15, decisiones de Pedro). *Afecta a:* T-13, T-14 y toda escritura que se
+  comprueba después.
+- **`gh repo create` usa GraphQL**, hace push de `HEAD`, sea cual sea la rama, y puede fallar entre
+  crear el repo y subirlo. Se usan `POST /user/repos`, `git remote add` y un push de
+  `refs/heads/main:refs/heads/main`. *Origen:* T-12 (P2, decisión de Pedro).
+- **Las actualizaciones automáticas de Dependabot solo se desactivan con un `DELETE`**: el `PATCH`
+  del repo no documenta ese campo, aunque el `GET` lo devuelva. *Origen:* T-12.
+- **Un push va a todas las URL de `origin`**, y `git remote get-url` sin `--all` solo enseña la
+  primera. Antes de publicar se miran todas, las de lectura y las de push. *Origen:* T-12 (revisión
+  del plan).
+- **Para que git use solo la sesión de `gh` por HTTPS**, se vacía antes la lista de helpers
+  (`-c credential.helper=`) y se pone `GIT_ASKPASS=""`: VS Code lo define en su terminal y git lo
+  usa aunque `GIT_TERMINAL_PROMPT` sea `0`, así que puede quedarse esperando. Solo en el push: los
+  hooks de un commit pueden necesitarlo. *Origen:* T-12 (reproducido).
+- **`push.followTags` sube también etiquetas**, y `push.recurseSubmodules`, submódulos: un push que
+  publica lleva `--no-follow-tags` y `--recurse-submodules=no`. *Origen:* T-12 (`/code-review`).
+- **CodeQL `configured` con `languages: []` aún no ha analizado nada**, y activar su configuración
+  por defecto desactiva uno avanzado. El `analysis_key` de la configuración por defecto empieza por
+  `dynamic/github-code-scanning/codeql`. Sin `languages` en el `PATCH`, GitHub los elige: en
+  `menairos-prueba`, `actions` y `python`, en unos 45 s. *Origen:* T-12.
+
 ## Comprobaciones
 
+- **Una barrera de solo lectura en el cliente de GitHub no cubre git ni el disco**: cada forma de
+  escribir necesita la suya, y el doble tiene que verla (`git -c … push`, `.git/config` y las refs).
+  *Origen:* T-12 (revisión del plan).
+- **Un test que ejecuta un script con programas falsos usa un `PATH` cerrado**: si los falsos solo
+  van delante, quitar uno deja a la vista el de verdad. Tampoco debe basarse en permisos como
+  `0555`, porque en la nube los tests corren como root. *Origen:* T-12.
+- **Una comparación con ajustes reales va en los dos sentidos y con las diferencias declaradas**: si
+  los datos solo traen lo que el código ya conoce, no detecta un ajuste olvidado. *Origen:* T-12.
 - **Una comprobación deliberada vale solo si el fallo cae dentro de lo que la herramienta
   revisa**: un error de tipos en un fichero fuera del `include` de pyright no hace fallar nada
   (lección de un proyecto anterior; repetida en T-02). *Afecta a:* T-13.
@@ -147,6 +180,11 @@ tareas a las que afecta.
 - **Los nombres de los proyectos anteriores no entran en el repo**: se citan como «el método v2»
   o «un proyecto anterior». El patrón de búsqueda no se guarda en el repo, porque haría fallar el
   propio grep. *Origen:* T-01 y T-03.
+- **Un clon es para una sola tarea a la vez**: durante T-12, el clon pasó a `main` mientras esa
+  sesión esperaba. Cada tarea en paralelo usa su `git worktree`, y antes de cada commit se comprueba
+  la rama. *Origen:* T-12.
+- **Que algo esté «hecho» en GitHub se comprueba por la API antes de seguir**: en T-12 el PR de
+  prueba seguía abierto cuando ya se daba por fusionado. *Origen:* T-12.
 - **En modo auto, Claude Code bloquea las acciones destructivas** (por ejemplo, `git reset --hard`)
   y pide autorización; es el comportamiento buscado. Las prohibiciones de
   `.claude/settings.json` son una segunda barrera; la primera es el ruleset. *Origen:* T-02.

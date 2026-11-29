@@ -156,7 +156,14 @@ def test_un_fusionable_sin_regla_o_que_no_esta(tmp_path: Path) -> None:
     assert "el fusionable «AGENTS.md» no está en ficheros/" in mensaje
 
 
-@pytest.mark.parametrize("generado", stacks.GENERATED)
+@pytest.mark.parametrize(
+    "generado",
+    [
+        ".claude/settings.json",
+        "scripts/stack/plantillas.txt",
+        "scripts/entorno-nube.sh",
+    ],
+)
 def test_una_plantilla_no_puede_traer_lo_que_genera_menairos(
     tmp_path: Path, generado: str
 ) -> None:
@@ -315,6 +322,7 @@ def test_la_composicion_de_base_y_python_uv() -> None:
         "CLAUDE.md",
         "SECURITY.md",
         "pyproject.toml",
+        "scripts/entorno-nube.sh",
         "scripts/n1.sh",
         "scripts/n2.sh",
         "scripts/n3.sh",
@@ -339,6 +347,7 @@ def test_los_sh_salen_ejecutables() -> None:
     ficheros = _compuesto("base", "python-uv")
     ejecutables = sorted(r for r, f in ficheros.items() if f.executable)
     assert ejecutables == [
+        "scripts/entorno-nube.sh",
         "scripts/n1.sh",
         "scripts/n2.sh",
         "scripts/n3.sh",

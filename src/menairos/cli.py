@@ -196,15 +196,17 @@ def build_parser() -> argparse.ArgumentParser:
     validar_decisiones.set_defaults(run=_decisiones_validar)
     entorno: _Parser = commands.add_parser(
         "entorno",
-        help="prepara el entorno del proyecto: herramientas locales y repo",
+        help="prepara el entorno del proyecto: herramientas, repo, GitHub y nube",
         description=(
-            "Comprueba la máquina (capa local) y prepara el repo (capa repo): escribe "
-            "las plantillas sin sobrescribir nunca un fichero, ejecuta uv sync y "
-            "pre-commit install, y hace el primer commit en main si el repo es nuevo, "
-            "sin push. Sin capa, ejecuta las dos. Cada paso acaba en ok, hecho, manual "
-            "(con la orden exacta) o error, y repetirla no cambia nada. Sale con 0 si "
-            "todo queda en ok o hecho, 1 si hay algún manual o error, y 2 si no se "
-            "puede ejecutar."
+            "Comprueba la máquina (capa local), prepara el repo sin sobrescribir nunca "
+            "un fichero (capa repo: plantillas, uv sync, pre-commit y el primer commit "
+            "si es nuevo), aplica los ajustes del repo de GitHub (capa github) y "
+            "escribe el script de la nube (capa nube). Sin capa, ejecuta las cuatro, "
+            "pero crear el repo de GitHub y subir main por primera vez solo lo hace "
+            "«menairos entorno github». Cada paso acaba en ok, hecho, manual o error, "
+            "y repetirla no cambia nada. Sale con 0 si todo queda en ok o hecho, 1 si "
+            "hay algún manual o error, y 2 si no se puede ejecutar; lo que solo puedes "
+            "comprobar tú sale como manual y no cuenta."
         ),
     )
     entorno.add_argument_group("argumentos").add_argument(
@@ -212,7 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="?",
         choices=environment.LAYERS,
         metavar="CAPA",
-        help=f"la capa: {' o '.join(environment.LAYERS)} (por defecto, las dos)",
+        help=f"la capa: {', '.join(environment.LAYERS)} (por defecto, las cuatro)",
     )
     entorno.options.add_argument(
         "--comprobar",
@@ -564,6 +566,7 @@ def _environment_json(report: environment.Report) -> dict[str, object]:
             "estado": item.state,
             "detalle": item.detail,
             "orden": item.order,
+            "verificable": item.verifiable,
             "avisos": item.warnings,
             **item.lists,
         }
@@ -580,7 +583,6 @@ def _environment_json(report: environment.Report) -> dict[str, object]:
             }
             for layer in report.layers
         ],
-        "despues": list(report.later),
     }
 
 
@@ -602,17 +604,15 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
                 print(f"{'':9}aviso: {warning}", file=out)
         if layer.not_run:
             print(f"  Sin ejecutar: {', '.join(layer.not_run)}.", file=out)
-    if report.later:
-        print(
-            f"\nLas capas {' y '.join(report.later)} aún no están: llegan en una "
-            "versión posterior.",
-            file=out,
-        )
-    steps = list(report.steps())
+    steps = [step for step in report.steps() if step.verifiable]
+    yours = sum(1 for step in report.steps() if not step.verifiable)
     counts = [
         _count(sum(1 for s in steps if s.state == state), state, plural, "")
         for state, plural in (("manual", "manuales"), ("error", "errores"))
     ]
     counts = [c for c in counts if c]
     result = " y ".join(counts) if counts else "todo en verde"
+    if yours:
+        only = _count(yours, "paso", "pasos", "")
+        result += f"; {only} que solo puedes comprobar tú"
     print(f"\nResultado: {result}.", file=out)

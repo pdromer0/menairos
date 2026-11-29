@@ -9,7 +9,8 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
   ``DELETE`` but one, follows the ``Link`` header to paginate, retries a ``GET``
   that gets a 5xx and turns any other failure into a :class:`GitHubError` with a
   Spanish message. With ``write_interval`` it also waits between two writes, as
-  GitHub asks to avoid its secondary rate limit.
+  GitHub asks to avoid its secondary rate limit. With ``read_only`` it refuses
+  everything but ``GET`` (``menairos entorno --comprobar``).
 
 The client knows nothing about issues or labels: callers build the REST paths.
 A path segment holding free text (a label name) must be percent-encoded by the
@@ -63,6 +64,17 @@ AUTH_STATUS: tuple[str, ...] = (PROGRAM, "auth", "status")
 AUTH_LOGIN = f"{PROGRAM} auth login"
 GH_ENV: Mapping[str, str] = {"GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
 """What every run of the GitHub CLI gets: never a prompt, never an update notice."""
+GIT_CREDENTIAL: tuple[str, ...] = (
+    "-c",
+    "credential.helper=",
+    "-c",
+    f"credential.helper=!{PROGRAM} auth git-credential",
+)
+"""``git`` options that make it use the session of the GitHub CLI over HTTPS.
+
+The empty value comes first: it drops the helpers of the machine, which could
+answer with another account (the CLI itself does the same). Over SSH the key
+decides the account and these options do nothing."""
 
 
 class GitHubError(Exception):
@@ -347,17 +359,20 @@ class GitHub:
         timeout: float = DEFAULT_TIMEOUT,
         sleep: Callable[[float], None] | None = None,
         write_interval: float = 0.0,
+        read_only: bool = False,
     ) -> None:
         """``write_interval``: seconds to wait before every write but the first.
 
         GitHub asks to wait at least one second between ``POST``, ``PATCH``,
         ``PUT`` and ``DELETE`` requests; ``spec publicar`` uses 1.0. The wait is
         always the whole interval (no clock), and ``GET`` never waits.
+        ``read_only``: anything but a ``GET`` is a :class:`ForbiddenRequest`.
         """
         self._transport = transport if transport is not None else default_transport()
         self._timeout = timeout
         self._sleep = sleep
         self._write_interval = write_interval
+        self._read_only = read_only
         self._has_written = False
 
     def request(
@@ -373,6 +388,10 @@ class GitHub:
         if method not in METHODS:
             raise ForbiddenRequest(f"Método HTTP no admitido: «{method}».")
         full = check_path(_with_params(check_path(path), params))
+        if self._read_only and method != "GET":
+            raise ForbiddenRequest(
+                f"Solo se comprueba: {method} {full} escribiría en GitHub."
+            )
         if method == "DELETE" and not _delete_allowed(full):
             raise ForbiddenRequest(
                 f"La CLI no borra nada en GitHub: DELETE {full} no está permitido. "
@@ -383,7 +402,7 @@ class GitHub:
         request = Request(method, full, body)
         if method != "GET":
             if self._has_written and self._write_interval > 0:
-                self._wait(self._write_interval)
+                self.wait(self._write_interval)
             self._has_written = True
         retries = 0
         while True:
@@ -404,7 +423,7 @@ class GitHub:
                 and response.status >= 500
                 and retries < len(RETRY_WAITS)
             ):
-                self._wait(RETRY_WAITS[retries])
+                self.wait(RETRY_WAITS[retries])
                 retries += 1
                 continue
             raise error_for(request, response, retries)
@@ -468,7 +487,8 @@ class GitHub:
         """``DELETE``, only for the routes in ``_ALLOWED_DELETES``."""
         self.request("DELETE", path)
 
-    def _wait(self, seconds: float) -> None:
+    def wait(self, seconds: float) -> None:
+        """Wait, through the ``sleep`` of the client (the tests replace it)."""
         (self._sleep or default_sleep)(seconds)
 
 

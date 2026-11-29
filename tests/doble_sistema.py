@@ -6,7 +6,9 @@
   ``uv.lock``), ``realpath`` falsos para fingir rutas como ``/mnt/c`` y su
   propio ``home``. Anota cada llamada y, ante un argv que no conoce, lanza
   ``UnknownCommand``. ``git`` es el de verdad, pero con una configuración
-  propia (sin la de la máquina) y nunca con ``push``.
+  propia (sin la de la máquina) y sin red (``GIT_ALLOW_PROTOCOL=file``). Un
+  ``push`` lanza ``ForbiddenPush``, salvo que el test lo permita con
+  ``allow_push``: entonces, y solo a la URL esperada, va a un repo ``--bare``.
 - ``RealSystemCall``: lo lanza la fixture autouse de ``conftest.py`` si un test
   llega al sistema real.
 - ``preparado``: un doble con todo lo de base + python-uv ya instalado y en
@@ -30,6 +32,8 @@ ACTING = (
     ("git", "add"),
     ("git", "commit"),
     ("git", "symbolic-ref", "HEAD"),
+    ("git", "remote", "add"),
+    ("git", "push"),
     ("uv", "sync"),
     ("uv", "lock"),
     ("uv", "python", "install"),
@@ -41,19 +45,38 @@ class RealSystemCall(AssertionError):
     """Un test llegó al sistema real de ``menairos entorno``."""
 
 
+PUSH = (
+    "git",
+    "push",
+    "--no-follow-tags",
+    "--recurse-submodules=no",
+    "-u",
+    "origin",
+    "refs/heads/main:refs/heads/main",
+)
+
+
 class UnknownCommand(AssertionError):
     """El código probado lanzó un programa que el doble no conoce."""
 
 
 class ForbiddenPush(AssertionError):
-    """El código probado intentó un ``git push``."""
+    """El código probado intentó un ``git push`` que el test no permite."""
+
+
+def without_options(argv: Sequence[str]) -> tuple[str, ...]:
+    """``argv`` de git sin sus ``-c clave=valor`` del principio."""
+    words = list(argv)
+    while words[:1] == ["git"] and words[1:2] == ["-c"]:
+        del words[1:3]
+    return tuple(words)
 
 
 def acts(argv: Sequence[str]) -> bool:
     """Si ``argv`` es una de las órdenes que escriben (``uv sync --check`` no)."""
     if "--check" in argv:
         return False
-    words = tuple(argv)
+    words = without_options(argv)
     return any(words[: len(prefix)] == prefix for prefix in ACTING)
 
 
@@ -72,8 +95,24 @@ class FakeSystem:
     calls: list[tuple[tuple[str, ...], Path | None]] = field(
         default_factory=list[tuple[tuple[str, ...], Path | None]]
     )
+    push_url: str | None = None
+    push_bare: Path | None = None
+    push_effect: Callable[[], None] | None = None
 
     # ── Preparación ──
+
+    def allow_push(self, url: str, bare: Path, effect: Callable[[], None]) -> None:
+        """Permite el push de ``main`` a ``url``, que en realidad va a ``bare``.
+
+        ``effect`` es lo que cambia en GitHub cuando el push sale bien.
+        """
+        if not bare.exists():
+            subprocess.run(
+                ["git", "init", "-q", "--bare", "-b", "main", str(bare)],
+                env=self.git_env(),
+                check=True,
+            )
+        self.push_url, self.push_bare, self.push_effect = url, bare, effect
 
     def install(self, name: str, version: str | None = None) -> None:
         """Pone ``name`` en el PATH; ``version`` es la salida de ``--version``."""
@@ -139,10 +178,13 @@ class FakeSystem:
     # ── Ayudas ──
 
     def _git(self, words: tuple[str, ...], cwd: Path | None, timeout: float) -> Result:
-        if "push" in words:
-            raise ForbiddenPush(f"git push en un test: {' '.join(words)}")
+        command = without_options(words)
         if words in self.answers:
             return self.answers[words](cwd)
+        if command in self.answers:
+            return self.answers[command](cwd)
+        if "push" in command and "get-url" not in command:
+            return self._push(words, cwd, timeout)
         done = subprocess.run(
             list(words),
             cwd=cwd,
@@ -154,13 +196,46 @@ class FakeSystem:
         )
         return Result(done.returncode, done.stdout, done.stderr)
 
+    def _push(self, words: tuple[str, ...], cwd: Path | None, timeout: float) -> Result:
+        """El push permitido: la orden y la URL exactas, y solo al ``--bare``."""
+        if self.push_bare is None or without_options(words) != PUSH:
+            raise ForbiddenPush(f"git push en un test: {' '.join(words)}")
+        urls = subprocess.run(
+            ["git", "remote", "get-url", "--push", "--all", "origin"],
+            cwd=cwd,
+            env=self.git_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.split()
+        if urls != [self.push_url]:
+            raise ForbiddenPush(f"git push a {urls} y no a {self.push_url}")
+        redirect = ("-c", f"remote.origin.pushurl={self.push_bare}")
+        done = subprocess.run(
+            ["git", *redirect, *PUSH[1:]],
+            cwd=cwd,
+            env=self.git_env(),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        if done.returncode == 0 and self.push_effect is not None:
+            self.push_effect()
+        return Result(done.returncode, done.stdout, done.stderr)
+
     def git_env(self) -> dict[str, str]:
         env = {
             key: value
             for key, value in os.environ.items()
             if not key.startswith("GIT_") and key != "VIRTUAL_ENV"
         }
-        env |= {"GIT_CONFIG_GLOBAL": str(self.git_config), "GIT_CONFIG_NOSYSTEM": "1"}
+        env |= {
+            "GIT_CONFIG_GLOBAL": str(self.git_config),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_ALLOW_PROTOCOL": "file",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
         return env
 
     def acting_calls(self) -> list[tuple[str, ...]]:

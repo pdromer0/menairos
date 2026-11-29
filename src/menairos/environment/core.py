@@ -2,8 +2,10 @@
 
 Every step ends in one of four states: ``ok`` (it was already there),
 ``hecho`` (done now), ``manual`` (it is the user's turn, with the exact order)
-or ``error``. Everything the layers ask the machine goes through a
-:class:`System`; the tests replace :func:`default_system` with a double.
+or ``error``. A ``manual`` step that nobody but the user can check (it has no
+API) is not ``verifiable``, and does not count against green. Everything the
+layers ask the machine goes through a :class:`System`; the tests replace
+:func:`default_system` with a double.
 """
 
 import os
@@ -47,6 +49,22 @@ class UsageError(Exception):
     """The order cannot run: no project root or no valid ``menairos.toml``."""
 
 
+class CheckOnlyWrite(RuntimeError):
+    """A bug: the code was about to write with ``--comprobar``."""
+
+
+def write[T](check_only: bool, action: Callable[[], T]) -> T:
+    """Run ``action``, which writes; with ``check_only`` it is a bug and it raises.
+
+    Every write of the github and nube layers that does not go through the
+    GitHub client goes through here. The client has its own barrier
+    (``read_only``).
+    """
+    if check_only:
+        raise CheckOnlyWrite("una escritura con --comprobar")
+    return action()
+
+
 @dataclass
 class Step:
     """One step of a layer; ``lists`` carries named lists for the JSON output."""
@@ -58,10 +76,18 @@ class Step:
     order: str | None = None
     warnings: list[str] = field(default_factory=list[str])
     lists: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
+    verifiable: bool = True
 
     def __post_init__(self) -> None:
         if self.state not in STATES:
             raise ValueError(f"estado desconocido: {self.state}")
+        if not self.verifiable and self.state != "manual":
+            raise ValueError(f"un paso no verificable es manual, no {self.state}")
+
+    @property
+    def green(self) -> bool:
+        """``ok`` or ``hecho``, or a ``manual`` that only the user can check."""
+        return self.state in GREEN or not self.verifiable
 
 
 StepMaker = Callable[..., Step]
@@ -76,8 +102,17 @@ def maker(layer: str, name: str) -> StepMaker:
         order: str | None = None,
         *,
         lists: dict[str, list[str]] | None = None,
+        verifiable: bool = True,
     ) -> Step:
-        return Step(layer, name, state, detail, order, lists=dict(lists or {}))
+        return Step(
+            layer,
+            name,
+            state,
+            detail,
+            order,
+            lists=dict(lists or {}),
+            verifiable=verifiable,
+        )
 
     return make
 
@@ -92,7 +127,7 @@ class Layer:
 
     @property
     def green(self) -> bool:
-        return not self.not_run and all(s.state in GREEN for s in self.steps)
+        return not self.not_run and all(step.green for step in self.steps)
 
 
 @dataclass
@@ -102,7 +137,6 @@ class Report:
     root: Path
     check_only: bool
     layers: list[Layer]
-    later: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -153,6 +187,8 @@ class RealSystem:
         self, argv: Sequence[str], cwd: Path | None = None, timeout: float = 120
     ) -> Result:
         env = environment_for_children(os.environ, Path(argv[0]).name)
+        if uses_gh_credential(argv):
+            env["GIT_ASKPASS"] = ""
         try:
             done = subprocess.run(
                 list(argv),
@@ -192,7 +228,8 @@ def environment_for_children(
     """The environment of a program: no outer venv nor outer repo, and gh quiet.
 
     git also gets ``LC_ALL=C``: its messages, which the repo layer reads (``not
-    a git repository``), are then in English whatever the user's language.
+    a git repository``), are then in English whatever the user's language. And
+    ``GIT_TERMINAL_PROMPT=0``: it never asks for a password in the terminal.
     """
     env = {
         key: value
@@ -200,8 +237,20 @@ def environment_for_children(
         if key != "VIRTUAL_ENV" and key not in GIT_LOCATION
     }
     if program == "git":
-        env["LC_ALL"] = "C"
+        env |= {"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"}
     return env | dict(github.GH_ENV)
+
+
+def uses_gh_credential(argv: Sequence[str]) -> bool:
+    """Whether a git order carries ``GIT_CREDENTIAL`` (the push).
+
+    It also gets an empty ``GIT_ASKPASS``, which turns off every helper (the one
+    VS Code sets, ``core.askPass`` and ``SSH_ASKPASS``): it could hang or answer
+    with another account. Other orders keep theirs: the hooks of a commit may
+    need it to download from a private repository.
+    """
+    size = len(github.GIT_CREDENTIAL)
+    return tuple(argv[1 : 1 + size]) == github.GIT_CREDENTIAL
 
 
 def default_system() -> System:

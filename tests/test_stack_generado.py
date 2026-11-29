@@ -110,3 +110,4 @@ def test_las_plantillas_de_stack_viajan_en_el_wheel(tmp_path: Path) -> None:
     for fichero in ficheros:
         dentro = "menairos/" + fichero.relative_to(RAIZ / "src" / "menairos").as_posix()
         assert dentro in nombres, dentro
+    assert "menairos/plantillas/nube/entorno-nube.sh" in nombres
