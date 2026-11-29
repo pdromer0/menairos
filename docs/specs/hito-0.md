@@ -3266,3 +3266,86 @@ sobre todos los comandos, sin sesión, la huella sin ficheros nuevos o con el re
 - T-22: `/implementar` puede suponer los hooks activos; el modo automático (H1) cambiará el mensaje
   del anti-bucle a «escala». T-26: probar los hooks en Actions. Pedro: la orden de instalación del
   aviso (`uv tool install git+https://github.com/pdromer0/menairos`) vale hasta que haya etiqueta.
+
+### T-22 — `/implementar` (manual y didáctico) y `revisor-plan`
+
+*Hecha el 2026-11-29, en local (WSL2), con Claude Code (Opus 5.5, esfuerzo alto, modo plan y después
+auto), a partir del issue #30 y de un encargo del chat. Tarea crítica: un subagente con contexto
+limpio revisó el plan a la contra (19 hallazgos, con su criba en el PR) y Pedro lo aprobó en el
+chat. **#30 sigue abierto:** faltan las pruebas de «Pendiente».*
+
+**Qué se hizo**
+
+- La skill `/implementar` y el subagente `revisor-plan` (5.2 y 5.7). `AGENTS.md` y su plantilla
+  tienen el mismo ciclo, sin depender de Claude Code (5.8).
+- `menairos contexto`: `--modo` y los campos `modelo`, con la orden que lanza la sesión, y
+  `revision` (`menairos.models`). Esfuerzo en `[modelos]` y `complejidad` en las tareas (2.2).
+  `task_issues.py` no cambia.
+- Tres líneas fijas en las Métricas del PR, `plugin.json` sin `version` y cotas superiores en las
+  dependencias.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-22.yaml`, de T-22-D1 a D23)
+
+- D1 a D18 (Pedro): las pruebas con T-13 y T-24, los modelos, `complejidad`, la lectura solo con
+  `contexto`, el orden anexo–N3–push, la versión y las cotas.
+- D19 a D23 (agente): qué CLI usa la skill, el permiso para el push, el esfuerzo por defecto en dos
+  sitios, la fase 4 en modo plan y ninguna orden en modo automático.
+
+**Comprobado en la documentación** (`code.claude.com/docs/en/…`, Claude Code 2.1.326)
+
+- **Skills** (`skills`): `$ARGUMENTS` es todo lo escrito; `allowed-tools` dura un turno; al compactar
+  quedan los primeros 5000 tokens; y una orden `` !`…` `` que sale con 1 impide cargar la skill, así
+  que `contexto` se llama con Bash, con la CLI instalada o como diga `AGENTS.md`.
+- **Agentes** (`sub-agents`, `plugins/components`): un plugin no puede fijar `permissionMode` ni
+  hooks; el modelo de la llamada gana al del agente, que hereda el modo plan y corre en segundo plano.
+- **Modelo y sesión** (`model-config`, `cli-reference`, `remote-control`): los niveles de esfuerzo y
+  las opciones de la orden. `/code-review` recuerda el último nivel (`code-review-local`).
+- **Actualizaciones** (`plugins/loading`, «Versions and updates»; `plugins/host-marketplace`,
+  `plugins/cli-reference` y `cloud-environments`): sin `version`, es el commit del directorio
+  instalado, y no se actualiza solo.
+  - **Local:** `uv tool install --reinstall git+https://github.com/pdromer0/menairos` y
+    `claude plugin update menairos@menairos`, y después `/reload-plugins` o una sesión nueva.
+  - **Nube:** el script de entorno instala los dos, pero su resultado se guarda unos 7 días. Para
+    renovarlo, se cambia el script (basta un comentario) y se abre una sesión nueva.
+- **Límite:** la nube trae herramientas que leen issues y PR (`cloud-environments`). Leer solo con
+  `contexto` es una regla del prompt, no un bloqueo. `revisor-plan` tampoco está aislado.
+
+**uv y el lock:** con jsonschema 4.20.0 en el lock, `uv run --frozen` usa esa versión y
+`uv tool install` instala la 4.26.0, desde una ruta y desde `git+file` (uv 0.13.10). La orden sin
+`--reinstall` también trajo un commit nuevo desde `git+file`. Las dependencias indirectas siguen
+sin cota.
+
+**Medidas:** `models.py` tiene 49 líneas, `task_context.py` crece 62 y la CLI, 42. La skill tiene
+8531 caracteres (tope, 10 000). Hay 88 tests más (1909). `spec publicar --seco` no haría ninguna
+escritura: sus 27 dependencias son las de las 13 tareas abiertas; las otras 18, hasta 45, son de las
+15 cerradas, que no toca ni cuenta.
+
+**Prueba de humo** (`claude -p`, clon desechable, solo `GET`): #17 para por `issue-cerrado`; #21, en
+didáctico, da los Conceptos antes del plan y, como pedían las notas, no pasa de ahí; y
+`revisor-plan` (Opus) cambia un 43 falso por 45, también sin la CLI en el `PATH`. No prueba el ciclo
+entero, ni que la skill lance al revisor.
+
+**Versiones incorrectas:** las 21 del plan (58 variantes) y 9 de las correcciones fallan en su test;
+un script aplica cada una, ejecuta el test y la deshace.
+
+**Revisión** (`/code-review` alto, 10 hallazgos, clasificados antes de corregir)
+
+- **Corregidos ocho:** la orden de `contexto` y el `--modo` del revisor, la copia atrasada, el
+  código 2, las mayúsculas del filtro del PR, la N3 con cambios sin commit, `en-curso` y el test de
+  las cotas.
+- **Dos, en parte:** la hora ya no se inventa al reanudar, pero con otro plan se conserva la primera;
+  y no hay orden en `automatico`, pero sí con `codex`. En `src/menairos/*.py` son 11 líneas
+  nuevas y 3 quitadas: sin segunda revisión.
+
+**Pendiente**
+
+- **Pedro, antes:** la CLI y el plugin en local (`--scope user`; el marketplace apunta a una rama
+  borrada) y renovar la caché de la nube.
+- **T-13 (local, didáctico):** llegan la skill y la CLI; la orden abre la sesión con su modelo, su
+  esfuerzo, modo plan y Remote Control; `--modo` gana; Conceptos, preguntas y «Qué vas a aprender»;
+  y el ciclo hasta el PR.
+- **T-24 (nube, manual):** el ciclo entero, con la rama del issue; el issue, solo con `contexto`; sin
+  auto-fix; modo plan, modelo y esfuerzo; y los puntos de `abiertas.md`: `gh`, el script de entorno,
+  `CLAUDE_CODE_REMOTE` y la N3 dentro del tiempo máximo. El de Codex sigue abierto.
+- **Pedro:** decidir si la prueba de humo basta para el cuarto criterio (la siguiente tarea crítica
+  es T-25) y cerrar #30; después, T-23. **T-28:** volver a fijar `version`.
