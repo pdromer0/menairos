@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
-from ayuda_entorno import proyecto
+from ayuda_entorno import estados, foto, git, paso, proyecto, proyecto_con_commit
+from doble_ajustes import CI, FakeSettingsGitHub
 from doble_sistema import FakeSystem, RealSystemCall
 
 from menairos import github
@@ -18,34 +19,168 @@ def _main(capsys: pytest.CaptureFixture[str], *argumentos: str) -> tuple[int, st
     return codigo, salida.out, salida.err
 
 
-def test_sin_capa_hace_local_y_repo_y_avisa_de_github_y_nube(
+URL = "https://github.com/ejemplo/demo-proyecto.git"
+
+
+def test_sin_capa_no_se_publica_nada(
+    doble_sistema: FakeSystem,
+    doble_ajustes: FakeSettingsGitHub,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """El primer commit lleva todo lo suelto: se mira antes de publicarlo (P13)."""
+    doble_ajustes.exists = False
+    raiz = proyecto(doble_sistema)
+    (raiz / "clientes.csv").write_text("inventado\n", encoding="utf-8")
+    doble_sistema.allow_push(
+        URL, tmp_path / "github.git", lambda: doble_ajustes.pushed(CI)
+    )
+    for _ in range(2):
+        codigo, salida, errores = _main(capsys, "--raiz", str(raiz))
+        assert codigo == 1
+        assert doble_ajustes.writes() == []
+        assert not [a for a in doble_sistema.acting_calls() if "push" in a]
+        assert "se publicaría como público" in salida
+        assert "           clientes.csv\n" in salida
+        assert "orden: menairos entorno github" in salida
+        assert "\nCapa nube\n  ok     script" in salida
+        if "primer commit" in errores:
+            assert "gitleaks se compila" in errores  # el aviso, antes del commit
+
+    codigo, salida, _ = _main(capsys, "github", "--raiz", str(raiz))
+    assert codigo == 1, salida  # CodeQL aún no ha terminado
+    assert "  hecho  main en GitHub" in salida
+    assert "CodeQL" in salida
+    doble_ajustes.finish_codeql()
+    codigo, salida, _ = _main(capsys, "--raiz", str(raiz))
+    assert codigo == 0, salida
+
+
+def test_lo_no_verificable_sale_con_0(
+    doble_sistema: FakeSystem,
+    doble_ajustes: FakeSettingsGitHub,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    doble_ajustes.load_real()
+    raiz = proyecto_con_commit(doble_sistema)
+    git(doble_sistema, raiz, "remote", "add", "origin", URL)
+    for opciones in ((), ("--comprobar",)):
+        codigo, salida, _ = _main(capsys, "--raiz", str(raiz), *opciones)
+        assert codigo == 0, salida
+        assert salida.endswith(
+            "\nResultado: todo en verde; 3 pasos que solo puedes comprobar tú.\n"
+        )
+        codigo, salida, _ = _main(capsys, "--raiz", str(raiz), "--json", *opciones)
+        datos = json.loads(salida)
+        assert (codigo, datos["ok"]) == (0, True)
+        assert "despues" not in datos
+        assert [c["capa"] for c in datos["capas"]] == [
+            "local",
+            "repo",
+            "github",
+            "nube",
+        ]
+        pasos = [p for c in datos["capas"] for p in c["pasos"]]
+        assert {p["estado"] for p in pasos if p["verificable"]} == {"ok"}
+        assert [(p["paso"], p["estado"]) for p in pasos if not p["verificable"]] == [
+            ("GitHub App", "manual"),
+            ("Claude Code", "manual"),
+            ("Codex", "manual"),
+        ]
+    assert doble_ajustes.writes() == []
+
+
+def test_un_manual_verificable_sale_con_1(
+    doble_sistema: FakeSystem,
+    doble_ajustes: FakeSettingsGitHub,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    doble_ajustes.load_real()
+    doble_ajustes.fixes = {"enabled": True}
+    raiz = proyecto_con_commit(doble_sistema)
+    git(doble_sistema, raiz, "remote", "add", "origin", URL)
+    codigo, salida, _ = _main(capsys, "--raiz", str(raiz))
+    assert codigo == 1
+    assert salida.endswith(
+        "\nResultado: 1 manual; 3 pasos que solo puedes comprobar tú.\n"
+    )
+
+
+def test_solo_un_manual_puede_no_ser_verificable() -> None:
+    for estado in ("ok", "hecho", "error"):
+        with pytest.raises(ValueError, match="no verificable"):
+            core.Step("nube", "x", estado, "", verifiable=False)
+
+
+def test_con_una_capa_solo_se_ejecuta_esa(
     doble_sistema: FakeSystem, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = str(proyecto(doble_sistema))
+    codigo, salida, _ = _main(capsys, "local", "--raiz", raiz)
+    assert codigo == 0
+    assert "Capa repo" not in salida and "Capa github" not in salida
+    codigo, salida, _ = _main(capsys, "nube", "--raiz", raiz)
+    assert codigo == 0
+    assert "Capa local" not in salida
+    assert "2 pasos que solo puedes comprobar tú" in salida
+
+
+# ── El orden de las capas (P7) ──────────────────────────────────────────────
+
+
+def test_github_espera_a_repo(
+    doble_sistema: FakeSystem, doble_ajustes: FakeSettingsGitHub
 ) -> None:
     raiz = proyecto(doble_sistema)
-    codigo, salida, errores = _main(capsys, "--raiz", str(raiz))
-    assert codigo == 0, salida
-    assert "\nCapa local\n" in salida and "\nCapa repo\n" in salida
-    assert "  hecho  primer commit" in salida
-    assert "Las capas github y nube aún no están" in salida
-    assert salida.endswith("\nResultado: todo en verde.\n")
-    assert "gitleaks se compila" in errores  # el aviso, antes del commit
-
-    codigo, salida, _ = _main(capsys, "--raiz", str(raiz), "--json")
-    datos = json.loads(salida)
-    assert codigo == 0
-    assert datos["ok"] is True and datos["comprobar"] is False
-    assert [c["capa"] for c in datos["capas"]] == ["local", "repo"]
-    assert {p["estado"] for c in datos["capas"] for p in c["pasos"]} == {"ok"}
-    assert datos["despues"] == ["github", "nube"]
+    (raiz / "AGENTS.md").write_text("mío\n", encoding="utf-8")
+    informe = run_environment(raiz)
+    for capa in ("github", "nube"):
+        unico = paso(informe, capa, capa)
+        assert unico.state == "manual"
+        assert unico.detail.endswith("quedar en verde la capa repo")
+    assert doble_ajustes.calls == []
 
 
-def test_con_una_capa_no_avisa_de_las_que_faltan(
-    doble_sistema: FakeSystem, capsys: pytest.CaptureFixture[str]
+def test_sin_local_en_verde_no_corre_ninguna_otra(
+    doble_sistema: FakeSystem, doble_ajustes: FakeSettingsGitHub
 ) -> None:
-    codigo, salida, _ = _main(capsys, "local", "--raiz", str(proyecto(doble_sistema)))
-    assert codigo == 0
-    assert "Capa repo" not in salida
-    assert "Las capas github y nube" not in salida
+    doble_sistema.remove("claude")
+    informe = run_environment(proyecto(doble_sistema))
+    assert [len(capa.steps) for capa in informe.layers[1:]] == [1, 1, 1]
+    assert doble_ajustes.calls == []
+
+
+def test_con_comprobar_github_y_nube_corren_siempre(
+    doble_sistema: FakeSystem, doble_ajustes: FakeSettingsGitHub
+) -> None:
+    doble_ajustes.load_real()
+    raiz = proyecto_con_commit(doble_sistema)
+    git(doble_sistema, raiz, "remote", "add", "origin", URL)
+    (raiz / "AGENTS.md").write_text("mío\n", encoding="utf-8")
+    doble_sistema.remove("claude")
+    antes = foto(raiz)
+    informe = run_environment(raiz, check_only=True)
+    assert not informe.ok
+    assert paso(informe, "repo", "repo").state == "manual"
+    assert paso(informe, "github", "ruleset").state == "ok"
+    assert paso(informe, "nube", "script").state == "ok"
+    assert informe == run_environment(raiz, check_only=True)
+    assert doble_ajustes.writes() == []
+    assert foto(raiz) == antes
+
+
+def test_nube_corre_con_codeql_pendiente(
+    doble_sistema: FakeSystem, doble_ajustes: FakeSettingsGitHub
+) -> None:
+    raiz = proyecto_con_commit(doble_sistema)
+    git(doble_sistema, raiz, "remote", "add", "origin", URL)
+    informe = run_environment(raiz)
+    assert estados(informe)[("github", "CodeQL")] == "manual"
+    assert estados(informe)[("nube", "script")] == "ok"
+    assert not informe.ok
+
+
+# ── El resto de la orden ────────────────────────────────────────────────────
 
 
 def test_comprobar_sale_con_1_y_da_la_orden(
@@ -70,7 +205,9 @@ def test_comprobar_sale_con_1_y_da_la_orden(
 
 
 def test_un_paso_manual_sale_con_1_aunque_no_haya_errores(
-    doble_sistema: FakeSystem, capsys: pytest.CaptureFixture[str]
+    doble_sistema: FakeSystem,
+    doble_ajustes: FakeSettingsGitHub,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     doble_sistema.answer(github.AUTH_STATUS, code=1)
     raiz = proyecto(doble_sistema)
@@ -78,8 +215,9 @@ def test_un_paso_manual_sale_con_1_aunque_no_haya_errores(
     assert codigo == 1
     assert f"orden: {github.AUTH_LOGIN}" in salida
     assert "no se ejecutó: antes tiene que quedar en verde la capa local" in salida
-    assert salida.endswith("\nResultado: 2 manuales.\n")
+    assert salida.endswith("\nResultado: 4 manuales.\n")
     assert not (raiz / ".git").exists()
+    assert doble_ajustes.calls == []
 
 
 def test_un_conflicto_se_lista_en_el_texto(
@@ -119,14 +257,15 @@ def test_una_raiz_que_no_existe_sale_con_2(
     assert "no es una carpeta" in errores
 
 
-@pytest.mark.parametrize("capa", ["github", "nube"])
-def test_las_capas_de_t12_aun_no_se_admiten(
-    capsys: pytest.CaptureFixture[str], capa: str
+def test_una_capa_que_no_existe_sale_con_2(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as salida:
-        main(["entorno", capa])
+        main(["entorno", "otra"])
     assert salida.value.code == 2
-    assert "orden no válida" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "orden no válida" in error
+    assert all(capa in error for capa in ("local", "repo", "github", "nube"))
 
 
 # ── La barrera ──────────────────────────────────────────────────────────────
@@ -164,6 +303,10 @@ def test_git_habla_en_ingles_para_que_se_lean_sus_mensajes() -> None:
     padre = {"LANG": "es_ES.UTF-8", "LANGUAGE": "es"}
     assert core.environment_for_children(padre, "git")["LC_ALL"] == "C"
     assert "LC_ALL" not in core.environment_for_children(padre, "uv")
+
+
+def test_git_nunca_pregunta_por_la_contrasena() -> None:
+    assert core.environment_for_children({}, "git")["GIT_TERMINAL_PROMPT"] == "0"
 
 
 def test_la_raiz_del_json_es_la_ruta_real(

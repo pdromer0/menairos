@@ -137,7 +137,6 @@ class Report:
     root: Path
     check_only: bool
     layers: list[Layer]
-    later: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:

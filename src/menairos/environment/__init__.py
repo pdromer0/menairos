@@ -1,15 +1,22 @@
-"""``menairos entorno``: the local and repo layers (hito-0.md 3.4).
+"""``menairos entorno``: its four layers (hito-0.md 3.4).
 
 Every step checks, acts if it has to and checks again; running the order again
 changes nothing once everything is in place. With ``check_only`` nothing is
 written: what the order would do is ``manual``, with the order that does it.
-Without a layer, both run in order, and the repo layer only runs if the local
-one is green. The github and nube layers come later (T-12).
+
+Without a layer, the four run in order. The repo layer needs the local one
+green; github and nube need the repo one (nube does not need github), but with
+``check_only`` these two always run, because they only read. Creating the
+repository on GitHub and the first push cannot be undone, so they need the
+github layer to be named.
 
 * :mod:`menairos.environment.core`: steps, report and the machine.
 * :mod:`menairos.environment.local`: tools, versions, path and ``.wslconfig``.
 * :mod:`menairos.environment.repo`: templates, ``uv sync``, pre-commit and the
   first commit.
+* :mod:`menairos.environment.github_layer`: the repository on GitHub, with its
+  settings in ``github_settings`` and its ruleset in ``github_ruleset``.
+* :mod:`menairos.environment.cloud`: the script of the cloud environments.
 """
 
 from collections.abc import Callable, Sequence
@@ -19,7 +26,9 @@ from typing import Any
 
 from menairos import stacks
 from menairos.environment import core
+from menairos.environment.cloud import cloud_layer
 from menairos.environment.core import Layer, Report, Step, System, UsageError
+from menairos.environment.github_layer import github_layer
 from menairos.environment.local import local_layer
 from menairos.environment.repo import repo_layer
 from menairos.schemas import load_document, validate
@@ -27,9 +36,7 @@ from menairos.schemas import load_document, validate
 __all__ = ["LAYERS", "Report", "Step", "UsageError", "read_config", "run_environment"]
 
 CONFIG_FILE = "menairos.toml"
-LAYERS = ("local", "repo")
-LATER_LAYERS = ("github", "nube")
-"""The layers of hito-0.md 3.4 that this version does not have yet."""
+LAYERS = ("local", "repo", "github", "nube")
 
 
 def run_environment(
@@ -41,10 +48,10 @@ def run_environment(
     roots: Sequence[Traversable] = (stacks.PACKAGE_ROOT,),
     notify: Callable[[str], None] | None = None,
 ) -> Report:
-    """Run ``layer`` (both, in order, if ``None``) on the project at ``root``.
+    """Run ``layer`` (the four, in order, if ``None``) on the project at ``root``.
 
-    ``notify`` is told before a long action (``uv sync``, the first commit).
-    Raises :class:`UsageError` if there is no project to work on.
+    ``notify`` is told before a long action (``uv sync``, the first commit, a
+    push). Raises :class:`UsageError` if there is no project to work on.
     """
     if layer is not None and layer not in LAYERS:
         raise UsageError(
@@ -52,17 +59,32 @@ def run_environment(
         )
     config = read_config(root)
     machine = system if system is not None else core.default_system()
-    layers: list[Layer] = []
-    if layer in (None, "local"):
-        layers.append(local_layer(root, config, machine, roots))
-    if layer in (None, "repo"):
-        if layers and not layers[0].green:
-            detail = "no se ejecutó: antes tiene que quedar en verde la capa local"
-            layers.append(Layer("repo", [Step("repo", "repo", "manual", detail)]))
+    run: dict[str, Callable[[], Layer]] = {
+        "local": lambda: local_layer(root, config, machine, roots),
+        "repo": lambda: repo_layer(root, config, machine, check_only, roots, notify),
+        "github": lambda: github_layer(
+            root, config, machine, check_only, layer == "github", roots, notify
+        ),
+        "nube": lambda: cloud_layer(root, config, machine, check_only, roots),
+    }
+    if layer is not None:
+        return Report(machine.resolve(root), check_only, [run[layer]()])
+    done: dict[str, Layer] = {}
+    for name in LAYERS:
+        needed = NEEDS.get(name)
+        always = check_only and name in READ_ONLY_WHEN_CHECKING
+        if needed is None or done[needed].green or always:
+            done[name] = run[name]()
         else:
-            layers.append(repo_layer(root, config, machine, check_only, roots, notify))
-    later = LATER_LAYERS if layer is None else ()
-    return Report(machine.resolve(root), check_only, layers, later)
+            detail = f"no se ejecutó: antes tiene que quedar en verde la capa {needed}"
+            done[name] = Layer(name, [Step(name, name, "manual", detail)])
+    return Report(machine.resolve(root), check_only, list(done.values()))
+
+
+NEEDS = {"repo": "local", "github": "repo", "nube": "repo"}
+"""Without a layer, the one that has to be green before each one."""
+READ_ONLY_WHEN_CHECKING = frozenset({"github", "nube"})
+"""With ``check_only``, the ones that run whatever the others say."""
 
 
 def read_config(root: Path) -> dict[str, Any]:
