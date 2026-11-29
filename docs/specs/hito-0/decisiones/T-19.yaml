@@ -182,3 +182,35 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es un caso raro que sigue la decisión D8 (sin especificación, para)
     agente: claude-opus-5-5
+
+  - id: T-19-D14
+    decision: >-
+      Si a una tarea le falta en GitHub la relación «blocked by» de un depende_de, la orden avisa
+      (dependencias-sin-publicar) y no para. El issue que bloquea se reconoce por su marca, solo en
+      este repo y con un autor que pase el filtro
+    motivo: >-
+      Lo vio /code-review: spec publicar escribe las relaciones al final y la huella no las cubre,
+      así que, si se corta, una tarea bloqueada saldría como libre y sin ningún aviso
+    alternativas:
+      - Parar, que sería lo más estricto; lo puede decidir Pedro
+      - Buscar los issues de las dependencias entre todos los del repo, con más llamadas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Un aviso no cambia las paradas que aprobó Pedro, y convertirlo en parada después es una línea
+    agente: claude-opus-5-5
+
+  - id: T-19-D15
+    decision: >-
+      Si el YAML dice ser de un hito distinto del de la marca, es un fallo de uso (2)
+    motivo: >-
+      Lo vio /code-review: con un YAML copiado de otro hito, la orden daría la tarea, la rama y la
+      especificación de ese otro hito
+    alternativas:
+      - Dejarlo solo en spec validar (E02), como hace decisiones validar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un YAML inservible más, y para esos el plan aprobado ya sale con 2 (P7)
+    agente: claude-opus-5-5
