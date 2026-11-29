@@ -1,0 +1,135 @@
+"""Tests de `menairos hook format` (T-20): formatea el fichero recién editado."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+from ayuda_hooks import TOML, ejecutar, evento, proyecto
+from ayuda_stacks import RAICES, configuracion, escribir, git
+
+from menairos import stacks
+
+
+@pytest.fixture
+def raiz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Un proyecto base + python-uv, con un ``uv`` falso primero en el PATH."""
+    carpeta = proyecto(tmp_path / "p")
+    escribir(stacks.compose(configuracion("base", "python-uv"), RAICES), carpeta)
+    falso = tmp_path / "bin"
+    falso.mkdir()
+    uv = falso / "uv"
+    uv.write_text(
+        '#!/bin/sh\necho "$@" >> "$(dirname "$0")/uv.args"\nexit "${UV_SALIDA:-0}"\n',
+        encoding="utf-8",
+    )
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{falso}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("UV_SALIDA", raising=False)
+    return carpeta
+
+
+def _llamadas(raiz: Path) -> list[str]:
+    registro = raiz.parent / "bin" / "uv.args"
+    return (
+        registro.read_text(encoding="utf-8").splitlines() if registro.exists() else []
+    )
+
+
+def _editar(raiz: Path, ruta: str, herramienta: str = "Edit"):
+    return ejecutar(
+        "format",
+        evento(
+            raiz,
+            "PostToolUse",
+            tool_name=herramienta,
+            tool_input={"file_path": ruta},
+        ),
+    )
+
+
+@pytest.mark.parametrize("herramienta", ["Edit", "Write"])
+def test_formatea_el_fichero_con_la_orden_de_su_plantilla(
+    raiz: Path, herramienta: str
+) -> None:
+    (raiz / "src").mkdir(exist_ok=True)
+    (raiz / "src" / "a.py").write_text("x=1\n", encoding="utf-8")
+    resultado = _editar(raiz, str(raiz / "src" / "a.py"), herramienta)
+    assert (resultado.code, resultado.out, resultado.err) == (0, "", "")
+    assert _llamadas(raiz) == ["run --frozen ruff format src/a.py"]
+
+
+def test_un_fichero_con_espacios_se_pasa_entero(raiz: Path) -> None:
+    (raiz / "src").mkdir(exist_ok=True)
+    (raiz / "src" / "un fichero.py").write_text("x=1\n", encoding="utf-8")
+    _editar(raiz, "src/un fichero.py")
+    assert _llamadas(raiz) == ["run --frozen ruff format src/un fichero.py"]
+
+
+@pytest.mark.parametrize("ruta", ["docs/notas.md", "pyproject.toml"])
+def test_sin_plantilla_duena_no_hace_nada(raiz: Path, ruta: str) -> None:
+    (raiz / ruta).parent.mkdir(exist_ok=True)
+    (raiz / ruta).write_text("texto\n", encoding="utf-8")
+    resultado = _editar(raiz, ruta)
+    assert (resultado.code, resultado.out) == (0, "")
+    assert _llamadas(raiz) == []
+
+
+def test_un_fichero_fuera_del_repo_o_borrado_no_hace_nada(
+    raiz: Path, tmp_path: Path
+) -> None:
+    fuera = tmp_path / "fuera.py"
+    fuera.write_text("x=1\n", encoding="utf-8")
+    assert _editar(raiz, str(fuera)).out == ""
+    assert _editar(raiz, "src/borrado.py").out == ""
+    assert _llamadas(raiz) == []
+
+
+def test_si_el_formateador_falla_lo_avisa_y_no_rompe(
+    raiz: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("UV_SALIDA", "3")
+    (raiz / "src").mkdir(exist_ok=True)
+    (raiz / "src" / "a.py").write_text("x=1\n", encoding="utf-8")
+    resultado = _editar(raiz, "src/a.py")
+    assert resultado.code == 0
+    assert "no se pudo formatear src/a.py" in json.loads(resultado.out)["systemMessage"]
+
+
+def test_si_el_formateador_se_cuelga_lo_avisa_y_no_rompe(
+    raiz: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from menairos.hooks import format as modulo
+
+    (raiz / "src").mkdir(exist_ok=True)
+    (raiz / "src" / "a.py").write_text("x=1\n", encoding="utf-8")
+    (raiz.parent / "bin" / "uv").write_text("#!/bin/sh\nsleep 20\n", encoding="utf-8")
+    monkeypatch.setattr(modulo, "FORMAT_TIMEOUT", 1)
+    resultado = _editar(raiz, "src/a.py")
+    assert resultado.code == 0
+    assert "no acabó en 1 s" in json.loads(resultado.out)["systemMessage"]
+
+
+@pytest.mark.parametrize(
+    "entrada", [{}, {"file_path": ""}, {"file_path": 3}, {"otro": "x.py"}]
+)
+def test_sin_ruta_valida_no_hace_nada(raiz: Path, entrada: dict[str, object]) -> None:
+    resultado = ejecutar(
+        "format", evento(raiz, "PostToolUse", tool_name="Edit", tool_input=entrada)
+    )
+    assert (resultado.code, resultado.out) == (0, "")
+
+
+def test_con_el_stack_roto_sale_con_1_y_no_bloquea(raiz: Path) -> None:
+    (raiz / "scripts" / "stack" / "plantillas.txt").write_text(
+        "otra .x\n", encoding="utf-8"
+    )
+    resultado = _editar(raiz, "src/a.py")
+    assert resultado.code == 1
+    assert "menairos hook format" in resultado.err
+
+
+def test_con_menairos_toml_invalido_sale_con_1(tmp_path: Path) -> None:
+    carpeta = proyecto(tmp_path / "p", TOML + "\n[desconocida]\nx = 1\n")
+    git(carpeta, "status")
+    assert _editar(carpeta, "src/a.py").code == 1

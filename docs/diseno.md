@@ -59,7 +59,7 @@ tokens.
 | --- | --- |
 | Comandos (skills) | `/crear-spec`, `/validar-spec`, `/preparar-entorno`, `/implementar`, `/cerrar-hito`, `/actualizar-menairos` |
 | Subagentes | `revisor-spec`, `revisor-plan`, `revisor-pr`, `mutante` (versiones incorrectas), `inventario-mvp` (modo MVP de `/crear-spec`) |
-| Hooks | `SessionStart` (rama, hito en curso, estado), `Stop` (N2 con sello), `PostToolUse` (formato), `PreToolUse` (anti-bucle) |
+| Hooks | `SessionStart` (rama, hito en curso, estado), `Stop` (N2 con sello), `PostToolUse` (formato), `PreToolUse`, `PostToolUse` y `PostToolUseFailure` de Bash (anti-bucle) |
 
 - Los prompts de los comandos son cortos y delegan en la CLI todo lo que se pueda calcular: el
   modelo recibe el resultado, no lo reconstruye.
