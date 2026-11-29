@@ -194,7 +194,7 @@ def test_solo_cuentan_los_yaml_de_la_carpeta(tmp_path: Path) -> None:
 
 
 def test_bom_y_crlf(tmp_path: Path) -> None:
-    texto = "﻿" + _yaml(_t01()).replace("\n", "\r\n")
+    texto = chr(0xFEFF) + _yaml(_t01()).replace("\n", "\r\n")
     informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto}))
     assert informe.ok
     assert informe.files[0].total == 4

@@ -1134,6 +1134,12 @@ partes (la lección del método v2 de leer las especificaciones grandes por secc
 - **Lo que el agente decide durante la implementación** y no estaba en el plan se registra con
   `decidido_por: agente`.
 - Con esto, el registro ya funciona en el H0 y el H1 solo añade el modo automático encima.
+- **`menairos decisiones validar [T-xx …] [--hito N] [--json] [--raiz RUTA]`** comprueba los
+  ficheros de `docs/specs/hito-N/decisiones/` (los de las tareas pedidas, o todos): el esquema y
+  la lectura (D01), las coherencias de 2.2 (D02), que el fichero se llame como su `tarea` (D03) y
+  que esa tarea esté en `hito-N.tareas.yaml` (D04). Resume las decisiones por `decidido_por` y
+  lista las marcadas, por fichero y en total. Sale con 0 sin errores, 1 con errores y 2 si no se
+  puede ejecutar.
 
 ### 5.5 Hooks
 
@@ -1811,8 +1817,7 @@ un solo sitio (commit `refactor:`) y entonces sí falló.
   - A01 tiene que mirar el documento antes de aplicar los valores por defecto;
   - `spec validar` reutiliza `load_document`, `validate`, `Issue` y `format_path`.
 - Para T-09: dónde viven las plantillas (`abiertas.md`; cerrado en T-09, T-09-D1).
-- Para T-21: el nombre del fichero de decisiones frente a su `tarea`; de momento lo comprueba el
-  test de los ficheros del repo.
+- Para T-21: el nombre del fichero de decisiones frente a su `tarea` (hecho en T-21: D03).
 - Casos conocidos que no se tratan: una `ventana_horaria` con inicio igual al fin, y las plantillas
   que no existen (E13).
 - Con `v3.0.0` (T-28) se puede fijar el `$id` de los esquemas a la etiqueta.
@@ -2825,3 +2830,53 @@ conflictos o con historia, un push, un enlace seguido y la barrera quitada.
 - T-12: las capas github y nube sobre los mismos pasos; el «repo existe en GitHub pero no en local,
   y al revés» de 3.7. T-14: `/preparar-entorno` lee `--json` y resuelve los conflictos con Pedro.
 - Cuando llegue una segunda plantilla de lenguaje, la tabla de D1 pasa al manifiesto.
+
+### T-21 — `menairos decisiones validar`
+
+*Hecha el 2026-11-29, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto), a
+partir del issue #29 y de un encargo del chat. Tarea normal y sencilla: plan corto, sin revisión a
+la contra; Pedro aprobó el plan con las cinco recomendaciones (P1–P5).*
+
+**Qué se hizo**
+
+- `menairos.decision_validation`: `validate_decisions(raíz, hito, tareas)` y su informe, con las
+  cuentas por fichero y en total.
+- `menairos decisiones validar [T-xx …] [--hito N] [--json] [--raiz RUTA]`, con la salida y los
+  códigos de `spec validar`. Los ids de tarea se validan con el patrón del propio esquema.
+- Errores D01 (lectura y esquema), D02 (`check_decisions`), D03 (el nombre del fichero es su
+  tarea) y D04 (la tarea está en el YAML del hito). §5.4 lo cuenta en una viñeta.
+- `load_validated` (antes `_load`) pasa a ser pública y la usan las dos órdenes. El test de T-05 que
+  valida el repo llama a la orden nueva, por hito: ahora comprueba también D03 y D04.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-21.yaml`, de T-21-D1 a D9)
+
+- D1 a D7 (plan): la orden, las reglas D03 y D04, el resumen, un YAML de tareas inservible como
+  fallo de uso, el fichero pedido que falta como D01, qué cuenta como «todos» y la función
+  compartida.
+- D8 (agente): los errores salen agrupados por fichero. D9 (agente): el JSON lleva `comprobados`.
+
+**Medidas**
+
+- El módulo tiene 170 líneas y la CLI crece 130. Hay 44 tests nuevos en
+  `tests/test_decisiones_validar.py`; uno de T-06 cambia, porque el mensaje de «orden no válida»
+  lista ahora `decisiones`.
+- Valores a mano: un fichero de cuatro decisiones (dos de Pedro, dos del agente; marcadas, D1
+  difícil, D3 de impacto alto y D4 difícil) da 2, 2 y 3 marcadas; con un segundo fichero de una
+  decisión de Pedro marcada, el total es 5, 3, 2 y 4.
+- En el repo: 7 ficheros, 119 decisiones (89 de Pedro, 30 del agente, 17 marcadas) y ningún error.
+
+**Versiones incorrectas**
+
+Las ocho del plan fallan en su test; un script aplica cada una, ejecuta el test y la deshace:
+contar `decidido_por` al revés, marcar solo por `dificil` o solo por `alto`, saltarse D03, D04 o
+`check_decisions`, validar todos los ficheros con tareas pedidas, salir con 0 con errores y dejar
+fuera del resumen los ficheros con errores de coherencia.
+
+**Revisión**
+
+- **`/code-review` (medio):** pendiente de anotar al abrir el PR.
+
+**Pendiente**
+
+- T-22: `/implementar` llama a esta orden tras escribir el fichero de la tarea.
+- `menairos informe` (hito 5) puede reutilizar el resumen por `decidido_por` y las marcadas.
