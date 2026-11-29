@@ -11,9 +11,10 @@ templates have no logic.
 * :func:`compose` returns, in memory, the files of a project for its
   ``stack.plantillas``: the templates in order (each after the ones it
   requires, otherwise in the order of ``stack.plantillas``), the mergeable
-  files merged, and the two files the code generates
-  (``.claude/settings.json`` and ``scripts/stack/plantillas.txt``). Writing
-  them into a repo is ``menairos entorno`` (T-11).
+  files merged, and the three files the code generates
+  (``.claude/settings.json``, ``scripts/stack/plantillas.txt`` and
+  ``scripts/entorno-nube.sh``). Writing them into a repo is
+  ``menairos entorno`` (T-11).
 * :func:`contract` returns the :class:`Contract`: who owns a file (by
   extension and, failing that, by folder), its format order and the test
   orders. The ``PostToolUse`` hook (T-20) and ``/implementar`` (T-22) use it.
@@ -48,11 +49,15 @@ CI_FILE = ".github/workflows/ci.yml"
 CI_MARKER = "      # menairos: pasos de las plantillas de lenguaje"
 SETTINGS_FILE = ".claude/settings.json"
 OWNERSHIP_FILE = "scripts/stack/plantillas.txt"
-GENERATED = (SETTINGS_FILE, OWNERSHIP_FILE)
+CLOUD_FILE = "scripts/entorno-nube.sh"
+GENERATED = (SETTINGS_FILE, OWNERSHIP_FILE, CLOUD_FILE)
 MARKETPLACE_REPO = "pdromer0/menairos"
 PLUGIN = "menairos@menairos"
 SETTINGS_SCHEMA = "https://json.schemastore.org/claude-code-settings.json"
 PACKAGE_ROOT: Traversable = files("menairos") / "plantillas" / "stacks"
+CLOUD_BODY: Traversable = files("menairos") / "plantillas" / "nube" / "entorno-nube.sh"
+CLOUD_TIMEOUT_MS = 900_000
+"""The longest command in the cloud: 15 minutes, as the CI, so that the N3 fits."""
 
 BASE_ORDERS = ("n1", "n2", "n3")
 LANGUAGE_ORDERS = ("formato", "formato_fichero", "lint", "tipos", "tests_area")
@@ -417,6 +422,7 @@ def compose(
     languages = [t for t in stack if t.kind == "lenguaje"]
     composed[OWNERSHIP_FILE] = ownership_text(languages)
     composed[SETTINGS_FILE] = claude_settings(effective, stack)
+    composed[CLOUD_FILE] = cloud_script(effective, stack)
     problems += _parse_problems(composed)
     if problems:
         raise StackError(problems)
@@ -546,6 +552,35 @@ def ownership_text(languages: Iterable[Template]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def release_ref(version: str) -> str:
+    """``v<version>``; empty for a prerelease, which has no tag yet (T-10)."""
+    return "" if "-" in version else f"v{version}"
+
+
+def cloud_script(config: Mapping[str, Any], stack: Sequence[Template]) -> str:
+    """``scripts/entorno-nube.sh``: the values of the project and the fixed body.
+
+    The user pastes it in the cloud environment (Claude Code or Codex). The CLI
+    and the plugin are both pinned to :func:`release_ref`.
+    """
+    uses_uv = any("uv" in template.tools for template in stack)
+    values = {
+        "MENAIROS": MARKETPLACE_REPO,
+        "REF": release_ref(config["menairos"]["version"]),
+        "REPO": config["proyecto"]["repo"],
+        "UV_SYNC": "si" if uses_uv else "no",
+        "ESPERA_MS": str(CLOUD_TIMEOUT_MS),
+    }
+    header = [
+        "#!/usr/bin/env bash",
+        "# Lo genera «menairos entorno» y no se edita: se pega en el entorno de la",
+        "# nube, con la plataforma en la segunda línea (export MENAIROS_NUBE=claude,",
+        "# o codex). No se ejecuta en el portátil. Con REF vacío, la rama por defecto.",
+        *(f"{name}={shlex.quote(value)}" for name, value in values.items()),
+    ]
+    return "\n".join([*header, "", CLOUD_BODY.read_text(encoding="utf-8")])
+
+
 def claude_settings(config: Mapping[str, Any], stack: Sequence[Template]) -> str:
     """``.claude/settings.json``: the rules of every template and the plugin.
 
@@ -555,10 +590,10 @@ def claude_settings(config: Mapping[str, Any], stack: Sequence[Template]) -> str
     marketplace is pinned to ``v<version>``; a prerelease (``3.0.0-dev``) has
     no tag yet and follows the default branch.
     """
-    version: str = config["menairos"]["version"]
     source: dict[str, str] = {"source": "github", "repo": MARKETPLACE_REPO}
-    if "-" not in version:
-        source["ref"] = f"v{version}"
+    ref = release_ref(config["menairos"]["version"])
+    if ref:
+        source["ref"] = ref
     settings = {
         "$schema": SETTINGS_SCHEMA,
         "permissions": {
