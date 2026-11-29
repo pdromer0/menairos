@@ -308,6 +308,7 @@ def test_todos_los_campos(doble: FakeGitHub, raiz: Path) -> None:
         "area": "datos",
         "critica": True,
         "motivo_critica": "Fija el formato que leen las demás tareas",
+        "complejidad": "normal",
         "donde": "cualquiera",
         "quien": "claude",
         "modo": None,

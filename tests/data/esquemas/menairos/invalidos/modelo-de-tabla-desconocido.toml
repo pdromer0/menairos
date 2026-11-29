@@ -1,0 +1,15 @@
+# Inválido: un modelo que no existe dentro de la tabla.
+# regla: modelos.*
+# error: modelos.crear_spec.modelo enum
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+crear_spec = { modelo = "gpt", esfuerzo = "high" }

@@ -1,0 +1,15 @@
+# Inválido: un modelo que no es ni un texto ni una tabla.
+# regla: modelos.*
+# error: modelos.plan.critica type
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+plan = { critica = 3 }

@@ -177,13 +177,19 @@ manual = "nube"                  # nube | local
 didactico = "nube"
 automatico = "actions"           # actions | tareas-programadas
 
-[modelos]
+[modelos]                        # "opus", o { modelo = "opus", esfuerzo = "high" } (por defecto, high)
 crear_spec = "opus"
-plan = { normal = "sonnet", critica = "opus" }
-implementacion = { normal = "sonnet", critica = "opus" }
 revisor_plan = "opus"
 revisor_pr = "opus"
 informe = "sonnet"
+
+[modelos.plan]                   # critica: también para las tareas delicadas
+normal = { modelo = "sonnet", esfuerzo = "high" }
+critica = { modelo = "opus", esfuerzo = "high" }
+
+[modelos.implementacion]
+normal = { modelo = "sonnet", esfuerzo = "high" }
+critica = { modelo = "opus", esfuerzo = "high" }
 
 [revisores]
 spec = "codex"                   # codex | claude

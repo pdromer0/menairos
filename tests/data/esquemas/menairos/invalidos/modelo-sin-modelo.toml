@@ -1,0 +1,15 @@
+# Inválido: una tabla con solo el esfuerzo.
+# regla: modelos.*
+# error: modelos.plan.normal.modelo required
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+plan = { normal = { esfuerzo = "high" } }

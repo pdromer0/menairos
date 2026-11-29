@@ -175,6 +175,28 @@ def test_segunda_ejecucion_no_escribe_nada(raiz: Path, doble: FakeGitHub) -> Non
     assert segunda.warnings == []
 
 
+def test_anadir_la_complejidad_a_tareas_publicadas_no_escribe_nada(
+    raiz: Path, doble: FakeGitHub
+) -> None:
+    """La complejidad no entra en la huella ni en el issue (decisión de Pedro, T-22)."""
+    assert publicar(raiz).ok
+    antes, llamadas = estado(doble), len(doble.calls)
+
+    def anadir(documento: dict[str, Any]) -> None:
+        for una, valor in zip(
+            documento["tareas"],
+            ["delicada", "delicada", "normal", "delicada"],
+            strict=True,
+        ):
+            una["complejidad"] = valor
+
+    editar(raiz, anadir)
+    segunda = publicar(raiz)
+    assert segunda.ok and segunda.warnings == []
+    assert escrituras(doble, llamadas) == []
+    assert estado(doble) == antes
+
+
 def test_tarea_nueva_crea_su_issue_y_sus_dependencias(
     raiz: Path, doble: FakeGitHub
 ) -> None:
