@@ -34,15 +34,23 @@ LAYER = github_settings.LAYER
 RERUN = github_settings.RERUN
 MAIN = repo_module.MAIN
 MAIN_REF = f"refs/heads/{MAIN}"
-PUSH = ("push", "-u", "origin", f"{MAIN_REF}:{MAIN_REF}")
+PUSH = (
+    "push",
+    "--no-follow-tags",
+    "--recurse-submodules=no",
+    "-u",
+    "origin",
+    f"{MAIN_REF}:{MAIN_REF}",
+)
+"""Only ``main``, whatever ``push.followTags`` or ``push.recurseSubmodules`` say."""
 WRITE_INTERVAL = 1.0
 EMPTY_REPO = "Git Repository is empty."
 SHOWN = 50
 """How many commits or files are listed before publishing."""
 
 _GITHUB_URL = re.compile(
-    r"(?:https://(?:[^/@:]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)"
-    r"([^/]+/[^/]+?)(?:\.git)?/?",
+    r"(?:https://(?:(?P<user>[^/@:]+)@)?github\.com/|git@github\.com:"
+    r"|ssh://git@github\.com/)(?P<repo>[^/]+/[^/]+?)(?:\.git)?/?",
     re.IGNORECASE,
 )
 _USERINFO = re.compile(r"(?<=://)[^/@]*@")
@@ -271,11 +279,23 @@ def read_origin(remote: Remote) -> str | None:
         urls += found.out.splitlines()
     for url in urls:
         match = _GITHUB_URL.fullmatch(url)
-        if match is None or match.group(1).lower() != remote.repo.lower():
-            shown = _USERINFO.sub("…@", url)
-            return f"origin apunta a «{shown}», que no es «{remote.repo}» en GitHub"
+        if match is None or match["repo"].lower() != remote.repo.lower():
+            return (
+                f"origin apunta a «{redact(url)}», que no es «{remote.repo}» en GitHub"
+            )
+        owner = remote.repo.split("/")[0]
+        if match["user"] is not None and match["user"].lower() != owner.lower():
+            return (
+                f"origin apunta a «{redact(url)}», con un usuario que no es «{owner}»: "
+                f"déjala en {origin_url(remote)}"
+            )
     remote.origin = urls
     return None
+
+
+def redact(text: str) -> str:
+    """``text`` without what its URLs have before ``@`` (it may be a token)."""
+    return _USERINFO.sub("…@", text)
 
 
 # ── main ────────────────────────────────────────────────────────────────────
@@ -339,7 +359,7 @@ def push_main(remote: Remote) -> str | None:
             lambda: remote.git("remote", "add", "origin", origin_url(remote)),
         )
         if added.code != 0:
-            return f"git remote add falló: {added.tail()}"
+            return f"git remote add falló: {redact(added.tail())}"
         problem = read_origin(remote)
     if problem is not None:
         return problem
@@ -349,7 +369,7 @@ def push_main(remote: Remote) -> str | None:
         lambda: remote.git(*github.GIT_CREDENTIAL, *PUSH, timeout=900),
     )
     if pushed.code != 0:
-        return f"git push falló (repetir la orden lo completa): {pushed.tail()}"
+        return f"git push falló (repetir la orden lo completa): {redact(pushed.tail())}"
     return None
 
 
@@ -377,23 +397,34 @@ def publication_step(remote: Remote, name: str, reason: str) -> Step | None:
         problems = "; ".join(error.problems)
         return make("error", f"no se pueden componer las plantillas: {problems}")
     if pending:
+        detail = (
+            f"{reason}, y antes de publicarlo menairos.toml y las plantillas tienen "
+            f"que estar en un commit de {MAIN}: sin ellas no hay CI, y después {MAIN} "
+            "solo cambia por un PR"
+        )
+        lists = {"sin_commit": pending}
+        # A missing file cannot be added, and adding a deleted one deletes it.
+        missing = [p for p in pending if not (remote.root / p).is_file()]
+        if missing:
+            lists["faltan"] = missing
+            detail += ". Antes, escribe los que faltan con la orden"
+            return make("manual", detail, repo_module.RERUN, lists=lists)
         paths = shlex.join(pending)
         message = shlex.quote(repo_module.FIRST_COMMIT)
-        detail = (
-            f"{reason}, y antes de publicarlo las plantillas tienen que estar en un "
-            f"commit de {MAIN}: sin ellas no hay CI, y después {MAIN} solo cambia por "
-            "un PR (si falta algún fichero, lo escribe «menairos entorno repo»)"
-        )
-        order = f"git add -- {paths} && git commit -m {message}"
-        return make("manual", detail, order, lists={"sin_commit": pending})
+        # With the paths, the commit leaves out whatever else is staged.
+        order = f"git add -- {paths} && git commit -m {message} -- {paths}"
+        return make("manual", detail, order, lists=lists)
     if remote.publish and not remote.check_only:
         return None
     return unpublished_step(remote, name, reason)
 
 
 def uncommitted(remote: Remote) -> list[str]:
-    """Template files (and ``uv.lock``) missing from HEAD or changed since."""
-    composed = list(stacks.compose(remote.config, remote.roots))
+    """What has to be on ``main`` and is missing from HEAD or changed since.
+
+    It is ``menairos.toml``, the template files and, with uv, ``uv.lock``.
+    """
+    composed = ["menairos.toml", *stacks.compose(remote.config, remote.roots)]
     if "python-uv" in remote.config["stack"]["plantillas"]:
         composed.append(repo_module.LOCK)
     committed = _paths(remote.git("ls-tree", "-r", "--name-only", "-z", "HEAD"))

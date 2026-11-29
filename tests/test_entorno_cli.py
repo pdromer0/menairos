@@ -1,6 +1,8 @@
 """La orden menairos entorno en la CLI y la barrera del sistema real (T-11)."""
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -306,7 +308,39 @@ def test_git_habla_en_ingles_para_que_se_lean_sus_mensajes() -> None:
 
 
 def test_git_nunca_pregunta_por_la_contrasena() -> None:
-    assert core.environment_for_children({}, "git")["GIT_TERMINAL_PROMPT"] == "0"
+    padre = {"GIT_ASKPASS": "/de/vscode/askpass.sh", "SSH_ASKPASS": "/otro"}
+    entorno = core.environment_for_children(padre, "git")
+    assert entorno["GIT_TERMINAL_PROMPT"] == "0"
+    assert entorno["GIT_ASKPASS"] == ""
+
+
+def test_con_el_askpass_vacio_git_no_lanza_ningun_asistente(tmp_path: Path) -> None:
+    """VS Code define GIT_ASKPASS: con él, git se quedaba esperando (T-12)."""
+    anotado = tmp_path / "lanzado"
+    asistente = tmp_path / "askpass"
+    asistente.write_text(f'#!/bin/sh\ntouch "{anotado}"\necho x\n', encoding="utf-8")
+    asistente.chmod(0o755)
+    padre = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_ASKPASS": str(asistente),
+        "SSH_ASKPASS": str(asistente),
+    }
+    asistentes = ("-c", "credential.helper=", "-c", f"core.askPass={asistente}")
+    hecho = subprocess.run(
+        ["git", *asistentes, "credential", "fill"],
+        input="protocol=https\nhost=example.invalid\n\n",
+        env=core.environment_for_children(padre, "git"),
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    assert hecho.returncode != 0
+    assert not anotado.exists()
 
 
 def test_la_raiz_del_json_es_la_ruta_real(

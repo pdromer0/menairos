@@ -483,6 +483,31 @@ def test_en_privado_sin_pro_lo_que_no_hay_es_un_aviso(sistema: FakeSystem) -> No
     assert set(estados_de(segunda).values()) == {"ok"}
 
 
+def test_en_privado_comprobar_puede_quedar_en_verde(sistema: FakeSystem) -> None:
+    """Sin escribir no se sabe si el plan lo tiene: es manual no verificable."""
+    doble = FakeSettingsGitHub(private=True)
+    raiz = enlazado(sistema, visibilidad="privado")
+    assert capa(sistema, doble, raiz).green
+    escrituras = doble.writes()
+    comprobado = capa(sistema, doble, raiz, check_only=True)
+    assert comprobado.green
+    dudosos = {p.name for p in comprobado.steps if not p.verifiable}
+    assert dudosos == {"auto-merge", "secretos", "GitHub App"}
+    assert pasos(comprobado)["secretos"].order == "menairos entorno github"
+    assert doble.writes() == escrituras
+
+
+def test_en_publico_comprobar_no_da_por_bueno_lo_que_falta(
+    sistema: FakeSystem,
+) -> None:
+    doble = FakeSettingsGitHub()
+    comprobado = capa(sistema, doble, enlazado(sistema), check_only=True)
+    for nombre in ("auto-merge", "secretos"):
+        paso = pasos(comprobado)[nombre]
+        assert (paso.state, paso.verifiable) == ("manual", True)
+    assert not comprobado.green
+
+
 def enlazado_ya(sistema: FakeSystem) -> Path:
     return sistema.home() / "proyectos" / "demo-proyecto"
 

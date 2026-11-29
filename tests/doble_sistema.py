@@ -45,7 +45,15 @@ class RealSystemCall(AssertionError):
     """Un test llegó al sistema real de ``menairos entorno``."""
 
 
-PUSH = ("git", "push", "-u", "origin", "refs/heads/main:refs/heads/main")
+PUSH = (
+    "git",
+    "push",
+    "--no-follow-tags",
+    "--recurse-submodules=no",
+    "-u",
+    "origin",
+    "refs/heads/main:refs/heads/main",
+)
 
 
 class UnknownCommand(AssertionError):

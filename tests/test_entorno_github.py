@@ -286,7 +286,43 @@ def test_la_url_de_origin_no_ensena_su_contrasena(tmp_path: Path) -> None:
     assert "«https://…@github.com/ejemplo/demo-proyecto.git»" in detalle
 
 
+@pytest.mark.parametrize("usuario", ["ghp_inventado", "otra-persona"])
+def test_un_usuario_ajeno_en_la_url_de_origin_es_un_error(
+    tmp_path: Path, usuario: str
+) -> None:
+    """Puede ser un token; y con otro usuario, gh no daría su credencial."""
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub()
+    raiz = proyecto_con_commit(sistema)
+    url = f"https://{usuario}@github.com/ejemplo/demo-proyecto.git"
+    git(sistema, raiz, "remote", "add", "origin", url)
+    paso = pasos(capa(sistema, doble, raiz))["repo"]
+    assert paso.state == "error"
+    assert usuario not in paso.detail
+    assert doble.writes() == []
+
+
+def test_el_error_del_push_no_ensena_lo_que_lleva_la_url(tmp_path: Path) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub()
+    doble.branches = []
+    fallo = "fatal: could not read Password for 'https://ghp_inventado@github.com'"
+    sistema.answer(PUSH, code=128, err=fallo)
+    paso = pasos(capa(sistema, doble, enlazado(sistema)))["main en GitHub"]
+    assert paso.state == "error"
+    assert "ghp_inventado" not in paso.detail
+    assert "could not read Password for 'https://…@github.com'" in paso.detail
+
+
 # ── Crear el repo y subir main ──────────────────────────────────────────────
+
+
+def test_el_primer_push_no_sube_etiquetas(tmp_path: Path) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    git(sistema, raiz, "config", "push.followTags", "true")
+    git(sistema, raiz, "tag", "-a", "privada", "-m", "un mensaje privado")
+    bare = permitir_push(sistema, doble, tmp_path)
+    assert pasos(capa(sistema, doble, raiz))["main en GitHub"].state == "hecho"
+    assert git(sistema, bare, "tag", "--list") == ""
 
 
 def test_crea_el_repo_y_sube_main(tmp_path: Path) -> None:
@@ -464,21 +500,60 @@ def test_tras_crear_spec_no_se_publica_sin_el_ci(tmp_path: Path) -> None:
     assert pasos(capa(sistema, doble, raiz))["main en GitHub"].state == "hecho"
 
 
-@pytest.mark.parametrize("como", ["cambiado", "preparado", "borrado"])
-def test_un_fichero_de_las_plantillas_con_cambios_no_se_publica(
-    tmp_path: Path, como: str
+@pytest.mark.parametrize("como", ["cambiado", "preparado"])
+@pytest.mark.parametrize("fichero", [CI, "menairos.toml", "uv.lock"])
+def test_un_fichero_necesario_con_cambios_no_se_publica(
+    tmp_path: Path, fichero: str, como: str
 ) -> None:
     sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
     raiz = proyecto_con_commit(sistema)
-    if como == "borrado":
-        (raiz / CI).unlink()
-    else:
-        (raiz / CI).write_text("name: otro\n", encoding="utf-8")
-        if como == "preparado":
-            git(sistema, raiz, "add", CI)
+    with (raiz / fichero).open("a", encoding="utf-8") as abierto:
+        abierto.write("# un cambio\n")
+    if como == "preparado":
+        git(sistema, raiz, "add", fichero)
     paso = pasos(capa(sistema, doble, raiz))["repo"]
-    assert (paso.state, paso.lists) == ("manual", {"sin_commit": [CI]})
+    assert (paso.state, paso.lists) == ("manual", {"sin_commit": [fichero]})
     assert doble.writes() == []
+
+
+def test_sin_menairos_toml_en_el_commit_no_se_publica(tmp_path: Path) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    git(sistema, raiz, "rm", "-q", "--cached", "menairos.toml")
+    git(sistema, raiz, "commit", "-q", "-m", "sin configuración")
+    paso = pasos(capa(sistema, doble, raiz))["repo"]
+    assert (paso.state, paso.lists) == ("manual", {"sin_commit": ["menairos.toml"]})
+    assert doble.writes() == []
+
+
+def test_un_fichero_que_falta_se_escribe_antes_del_commit(tmp_path: Path) -> None:
+    """git add de un fichero borrado commitearía su borrado."""
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    (raiz / CI).unlink()
+    paso = pasos(capa(sistema, doble, raiz))["repo"]
+    assert (paso.state, paso.order) == ("manual", "menairos entorno repo")
+    assert paso.lists == {"sin_commit": [CI], "faltan": [CI]}
+    assert doble.writes() == []
+    assert run_environment(raiz, "repo", system=sistema).ok
+    assert not git(sistema, raiz, "status", "--porcelain")
+
+
+def test_la_orden_del_commit_deja_fuera_lo_que_ya_estaba_preparado(
+    tmp_path: Path,
+) -> None:
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    (raiz / "clientes.csv").write_text("inventado\n", encoding="utf-8")
+    git(sistema, raiz, "add", "clientes.csv")
+    (raiz / CI).write_text("name: otro\n", encoding="utf-8")
+    orden = pasos(capa(sistema, doble, raiz))["repo"].order
+    assert orden is not None
+    for parte in orden.split(" && "):
+        git(sistema, raiz, *shlex.split(parte)[1:])
+    subidos = git(sistema, raiz, "show", "--name-only", "--format=", "HEAD")
+    assert subidos.split() == [CI]
+    assert git(sistema, raiz, "diff", "--cached", "--name-only") == "clientes.csv\n"
 
 
 def test_lo_que_no_es_de_las_plantillas_no_impide_publicar(tmp_path: Path) -> None:

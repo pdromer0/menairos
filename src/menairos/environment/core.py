@@ -226,8 +226,10 @@ def environment_for_children(
     """The environment of a program: no outer venv nor outer repo, and gh quiet.
 
     git also gets ``LC_ALL=C``: its messages, which the repo layer reads (``not
-    a git repository``), are then in English whatever the user's language. And
-    ``GIT_TERMINAL_PROMPT=0``: a push without a session fails, it never asks.
+    a git repository``), are then in English whatever the user's language. Over
+    HTTPS it never asks: no prompt in the terminal, and an empty
+    ``GIT_ASKPASS`` turns off every helper (VS Code sets one, ``core.askPass``
+    and ``SSH_ASKPASS`` too), which could hang or answer with another account.
     """
     env = {
         key: value
@@ -235,7 +237,7 @@ def environment_for_children(
         if key != "VIRTUAL_ENV" and key not in GIT_LOCATION
     }
     if program == "git":
-        env |= {"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"}
+        env |= {"LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": ""}
     return env | dict(github.GH_ENV)
 
 

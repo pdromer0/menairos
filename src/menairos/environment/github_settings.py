@@ -88,6 +88,8 @@ class Setting:
     ``refused`` turns a failed call into a :class:`Reading` (a plan limit, a
     configuration not ready yet); ``unsaved`` does it with what is read after a
     write that did not leave it ``ok``. Without them, both are an ``error``.
+    ``maybe_paid``: in a private repository, only the answer to the write says
+    whether the plan has it, so a check cannot tell.
     """
 
     name: str
@@ -95,6 +97,7 @@ class Setting:
     write: Callable[[Target, Reading], None] | None = None
     refused: Callable[[Target, GitHubError], Reading | None] | None = None
     unsaved: Callable[[Target, Reading], Reading | None] | None = None
+    maybe_paid: bool = False
 
 
 def run_setting(setting: Setting, target: Target) -> Step:
@@ -105,6 +108,15 @@ def run_setting(setting: Setting, target: Target) -> Step:
         reading = setting.read(target)
         if reading.state == MISSING:
             if target.check_only:
+                if setting.maybe_paid and target.private:
+                    return make(
+                        "manual",
+                        f"{reading.detail}. En un repo privado puede que tu plan no lo "
+                        "tenga, y eso solo se sabe al activarlo: con la orden, sale "
+                        "un aviso si no lo tiene",
+                        RERUN,
+                        verifiable=False,
+                    )
                 return make("manual", reading.detail, RERUN, lists=reading.lists)
             if setting.write is None:
                 return make("error", f"menairos no sabe cambiarlo: {reading.detail}")
@@ -464,8 +476,15 @@ SETTINGS: tuple[Setting, ...] = (
             plan_limit(target, error, (403, 422)) if error.method == "PATCH" else None
         ),
         unsaved=auto_merge_unsaved,
+        maybe_paid=True,
     ),
-    Setting("secretos", read_secrets, write_repo, refused=secrets_refused),
+    Setting(
+        "secretos",
+        read_secrets,
+        write_repo,
+        refused=secrets_refused,
+        maybe_paid=True,
+    ),
     Setting("alertas", read_alerts, write_alerts),
     Setting("actualizaciones", read_updates),
     Setting("informe privado", read_reporting, write_reporting),
