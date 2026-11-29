@@ -17,11 +17,13 @@ that breaks its schema has no summary, because its data is not reliable.
 """
 
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
-from menairos.schemas import check_decisions, is_marked
+from menairos.schemas import check_decisions, is_marked, load_schema
 from menairos.spec_validation import (
     SPECS_DIR,
     Finding,
@@ -80,6 +82,17 @@ class DecisionReport:
         return tuple(m for f in self.files for m in f.marked)
 
 
+@cache
+def _task_id_pattern() -> str:
+    """The pattern of a task id, taken from the ``decisiones`` schema."""
+    return load_schema("decisiones")["$defs"]["id_tarea"]["pattern"]
+
+
+def is_task_id(text: str) -> bool:
+    """True if ``text`` is a task id as the schemas write it (``T-05``, ``T-104``)."""
+    return re.fullmatch(_task_id_pattern(), text) is not None
+
+
 def validate_decisions(
     root: Path, milestone: int | None = None, tasks: Sequence[str] = ()
 ) -> DecisionReport:
@@ -89,6 +102,9 @@ def validate_decisions(
     them, every ``*.yaml`` in the folder. A folder that does not exist has no
     files, which is not an error.
     """
+    for task in tasks:
+        if not is_task_id(task):
+            raise UsageError(f"«{task}» no es el id de una tarea (T-05, T-104…)")
     if not root.is_dir():
         raise UsageError(f"la raíz «{root}» no existe o no es una carpeta")
     root = Path(os.path.normpath(root))
@@ -110,13 +126,19 @@ def validate_decisions(
     names = list(dict.fromkeys(f"{t}{_SUFFIX}" for t in tasks)) or _listed(root, folder)
     summaries: list[FileSummary] = []
     errors: list[Finding] = []
+    checked = 0
     for name in names:
         file = f"{folder}/{name}"
-        summary, found = _check_file(root, file, known, tasks_file, bool(tasks))
+        if tasks and not (root / file).is_file():
+            message = "no existe el fichero de decisiones de esta tarea"
+            errors.append(Finding("D01", message, file, ""))
+            continue
+        checked += 1
+        summary, found = _check_file(root, file, known, tasks_file)
         errors += found
         if summary is not None:
             summaries.append(summary)
-    return DecisionReport(milestone, len(names), tuple(summaries), tuple(errors))
+    return DecisionReport(milestone, checked, tuple(summaries), tuple(errors))
 
 
 def _listed(root: Path, folder: str) -> list[str]:
@@ -133,12 +155,9 @@ def _listed(root: Path, folder: str) -> list[str]:
 
 
 def _check_file(
-    root: Path, file: str, known: set[str], tasks_file: str, asked: bool
+    root: Path, file: str, known: set[str], tasks_file: str
 ) -> tuple[FileSummary | None, list[Finding]]:
-    """The summary of one file (if its schema holds) and its errors."""
-    if asked and not (root / file).is_file():
-        message = "no existe el fichero de decisiones de esta tarea"
-        return None, [Finding("D01", message, file, "")]
+    """The summary of one existing file (if its schema holds) and its errors."""
     errors: list[Finding] = []
     document, valid = load_validated(root, file, "decisiones", "D01", errors)
     if not valid:

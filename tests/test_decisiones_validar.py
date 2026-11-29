@@ -216,6 +216,14 @@ def test_el_hito_pedido_sin_tareas_es_un_error_de_uso(tmp_path: Path) -> None:
         validate_decisions(_proyecto(tmp_path), 7)
 
 
+@pytest.mark.parametrize("tarea", ["../T-01", "a/b", "T-1", "T-01\n", ""])
+def test_la_libreria_rechaza_un_id_de_tarea_mal_formado(
+    tmp_path: Path, tarea: str
+) -> None:
+    with pytest.raises(UsageError, match="no es el id de una tarea"):
+        validate_decisions(_proyecto(tmp_path), None, (tarea,))
+
+
 def test_una_raiz_que_no_existe_es_un_error_de_uso(tmp_path: Path) -> None:
     with pytest.raises(UsageError, match="no existe"):
         validate_decisions(tmp_path / "no-existe")
@@ -237,6 +245,7 @@ def test_un_yaml_de_tareas_que_no_sirve_es_un_error_de_uso(
 def test_d01_falta_el_fichero_de_una_tarea_pedida(tmp_path: Path) -> None:
     raiz = _proyecto(tmp_path, {"T-01.yaml": _t01()})
     assert _codigos(raiz, "T-02") == [("D01", f"{CARPETA}/T-02.yaml", "")]
+    assert validate_decisions(raiz, None, ("T-02",)).checked == 0
 
 
 def test_d01_clave_desconocida_y_falta_por_que_no_escalo(tmp_path: Path) -> None:
@@ -471,6 +480,14 @@ def test_cli_sin_ficheros_dice_que_no_hay_ninguno(
     codigo, salida, _ = _cli(capsys, "--raiz", str(raiz))
     assert codigo == 0
     assert salida.splitlines()[-1] == "Resultado: ningún fichero y ningún error."
+
+
+def test_cli_tarea_que_falta_no_cuenta_como_fichero_comprobado(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _proyecto(tmp_path, {"T-01.yaml": _t01()})
+    _, salida, _ = _cli(capsys, "T-02", "--raiz", str(raiz))
+    assert salida.splitlines()[-1] == "Resultado: ningún fichero y 1 error."
 
 
 @pytest.mark.parametrize("texto", ["T-9", "T-001", "t-01", "T-01\n", "uno", "../T-01"])

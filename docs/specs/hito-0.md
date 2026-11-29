@@ -2857,7 +2857,7 @@ la contra; Pedro aprobó el plan con las cinco recomendaciones (P1–P5).*
 
 **Medidas**
 
-- El módulo tiene 170 líneas y la CLI crece 130. Hay 44 tests nuevos en
+- El módulo tiene 189 líneas y la CLI crece 125. Hay 50 tests nuevos en
   `tests/test_decisiones_validar.py`; uno de T-06 cambia, porque el mensaje de «orden no válida»
   lista ahora `decisiones`.
 - Valores a mano: un fichero de cuatro decisiones (dos de Pedro, dos del agente; marcadas, D1
@@ -2874,7 +2874,16 @@ fuera del resumen los ficheros con errores de coherencia.
 
 **Revisión**
 
-- **`/code-review` (medio):** pendiente de anotar al abrir el PR.
+- **`/code-review` (medio):** 8 hallazgos. Se corrigieron 3 (unas 30 líneas de `src/`, sin segunda
+  revisión):
+  - la librería no validaba los ids de tarea y la CLI releía el esquema por cada argumento: ahora
+    los dos usan `is_task_id`, con el patrón cacheado;
+  - una tarea pedida sin fichero contaba como fichero comprobado;
+  - el test del repo, por hito, aprobaba una carpeta vacía: un test exige los ficheros del hito 0.
+
+  No se corrigieron cinco: `hito` dentro del YAML de tareas (es E02 de `spec validar`), `.yml`
+  (P4), los ficheros con D02 en el resumen (P5), el código interno `D00` y su mensaje con solo el
+  primer error.
 
 **Pendiente**
 

@@ -17,9 +17,9 @@ from menairos import __version__, environment
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
+    is_task_id,
     validate_decisions,
 )
-from menairos.schemas import load_schema
 from menairos.spec_publication import Item, Publication, publish_spec
 from menairos.spec_validation import (
     CONFIG_CHECKS,
@@ -100,8 +100,7 @@ def _milestone(text: str) -> int:
 
 def _task_id(text: str) -> str:
     """``T-xx``: an id as the schemas write it (``T-05``, ``T-104``)."""
-    pattern: str = load_schema("decisiones")["$defs"]["id_tarea"]["pattern"]
-    if not re.fullmatch(pattern, text):
+    if not is_task_id(text):
         raise argparse.ArgumentTypeError(
             f"«{text}» no es el id de una tarea (T-05, T-104…)"
         )

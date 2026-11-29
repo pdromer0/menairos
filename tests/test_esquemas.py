@@ -448,6 +448,11 @@ def test_los_ficheros_de_decisiones_del_repo_son_validos(hito: int) -> None:
     assert informe.checked == len(informe.files)
 
 
+def test_el_hito_0_tiene_sus_ficheros_de_decisiones() -> None:
+    """Sin esto, borrar la carpeta dejaría en verde el test de arriba."""
+    assert validate_decisions(RAIZ, 0).checked >= 7
+
+
 # ── Marca y coherencias de las decisiones ───────────────────────────────────
 
 
