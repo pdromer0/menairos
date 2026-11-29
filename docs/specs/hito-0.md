@@ -2869,6 +2869,84 @@ conflictos o con historia, un push, un enlace seguido y la barrera quitada.
   y al revés» de 3.7. T-14: `/preparar-entorno` lee `--json` y resuelve los conflictos con Pedro.
 - Cuando llegue una segunda plantilla de lenguaje, la tabla de D1 pasa al manifiesto.
 
+### T-12 — `menairos entorno`: capas GitHub y nube, y `--comprobar`
+
+*Hecha el 2026-11-29, en local (WSL2), con Claude Code (Opus 5.5, modo plan y después auto), a
+partir del issue #20 y de un encargo del chat. Tarea crítica: el plan pasó por una revisión a la
+contra (22 hallazgos) y por el chat. Pedro aprobó P1 y P3–P13 con la recomendación, P2 con la
+alternativa y, durante la prueba real, P14 y P15.*
+
+**Qué se hizo**
+
+- **Capa github** (`github_layer`, `github_settings` y `github_ruleset`): raíz, sesión, repo,
+  `origin` y `main`; después, los ajustes de 1.2. El repo se crea con `POST /user/repos`, y `main`
+  solo se sube a un repo vacío y con `menairos entorno github`.
+- **Capa nube** (`cloud`) y `scripts/entorno-nube.sh`, que entra en la composición.
+- **`--comprobar`:** cliente de solo lectura, barrera para git y el disco, y pasos no verificables.
+- El test de equivalencia compara en los dos sentidos con los ajustes reales de Menairos, leídos
+  una vez y guardados sin metadatos. Cambian 3.3 a 3.5, `diseno.md` 2.1, `abiertas.md` y lecciones.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-12.yaml`, de T-12-D1 a D21)
+
+- D1 a D14: P1–P14, en orden; D15 y D16: el encargo y el resto del plan; D21: P15.
+- D17 a D20 (agente): el ruleset en su módulo; lo que `--comprobar` no puede saber en un repo
+  privado; `menairos.toml` y la orden del commit antes de publicar; y un push sin etiquetas,
+  submódulos, askpass ni usuario ajeno.
+
+**Medidas**
+
+- El paquete `environment` tiene 2316 líneas (ningún módulo nuevo pasa de 600). Los cinco ficheros
+  de tests nuevos suman 273 tests.
+- **Prueba real** en `menairos-prueba`. Su PR #8 trajo el CI: `ci` corrió en el propio PR con el
+  ruleset ya activo, y Pedro lo fusionó.
+
+  | Orden | Resultado |
+  | --- | --- |
+  | `entorno github --comprobar` | 7 pasos pendientes; los ajustes, idénticos antes y después |
+  | `entorno`, 1.ª vez | 5 ajustes `hecho` y un error falso en «PR de forks» (P14) |
+  | `entorno`, 2.ª vez | todo en `ok`, salvo CodeQL: `main` aún no tenía código |
+  | `entorno`, tras fusionar el PR | activa CodeQL, que termina en unos 45 s (`actions` y `python`) |
+  | `--comprobar`, `entorno` y `--comprobar` | salida 0 las tres: 29 `ok`, ningún `hecho` y 3 no verificables; los dos `--comprobar`, idénticos, y los ajustes, sin cambios. Repetido con el código final: 20, 14 y 16 s |
+
+- **En `pdromer0/menairos`, solo `--comprobar`**, también con el código final:
+
+  | Capa | Resultado |
+  | --- | --- |
+  | local | los 9 pasos, en `ok` |
+  | repo | `manual`: 10 conflictos conocidos, y falta el script |
+  | github | los 14 pasos verificables, en `ok` y sin avisos; la App, `manual` no verificable |
+  | nube | `manual`: falta `scripts/entorno-nube.sh` |
+
+  Sale con 1, como se esperaba, y no cambia ningún ajuste.
+- Las órdenes del script terminan con 0 en local, también al repetirlas, en carpetas temporales.
+
+**Diferencias con la documentación**
+
+- `PUT …/fork-pr-contributor-approval` guarda el cambio, pero la lectura inmediata puede dar el
+  valor anterior (P14). `PATCH …/default-setup` funciona sin `languages`.
+
+**Versiones incorrectas**
+
+Las 38 del plan, las de P14 y P15 y las de las dos revisiones fallan en su test: 93 variantes,
+todas ejecutadas con el código final, antes de fusionar T-21 (que no toca los módulos que cambian).
+
+**Revisión**
+
+- **`/code-review` (alto):** 10 hallazgos. Se corrigieron 6 y, en parte, el de git esperando una
+  contraseña (no en SSH). El de las relecturas al publicar fue P15. No se corrigieron un 404
+  documentado de Dependabot ni las comillas simples en el script (`abiertas.md`).
+- **Segunda revisión (medio), sobre las correcciones:** 10 hallazgos, 6 corregidos: un 404 también
+  se relee, los secretos a medias en un repo privado, `uv lock`, ocultar credenciales, el askpass solo
+  en el push y el usuario de `origin`. Quedan sin cambiar SSH, una fusión a medias (lo dice git), la
+  rama por defecto en otra ejecución y las esperas de P14.
+
+**Pendiente**
+
+- **Pedro:** probar el script en la nube (o en T-22) y elegir el repo de T-27 (`abiertas.md`).
+- Crear el repo, el primer push y P15 solo se han probado con el doble. Las relecturas tras escribir
+  no hicieron falta en GitHub después de añadirlas. El push por SSH puede pedir la clave.
+- T-13 lee el ruleset con `ruleset_differences`; T-14 sigue el nuevo orden de 3.5.
+
 ### T-21 — `menairos decisiones validar`
 
 *Hecha el 2026-11-29, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto), a

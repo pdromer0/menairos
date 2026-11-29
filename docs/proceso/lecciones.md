@@ -82,7 +82,8 @@ tareas a las que afecta.
   publica lleva `--no-follow-tags` y `--recurse-submodules=no`. *Origen:* T-12 (`/code-review`).
 - **CodeQL `configured` con `languages: []` aún no ha analizado nada**, y activar su configuración
   por defecto desactiva uno avanzado. El `analysis_key` de la configuración por defecto empieza por
-  `dynamic/github-code-scanning/codeql`. *Origen:* T-12.
+  `dynamic/github-code-scanning/codeql`. Sin `languages` en el `PATCH`, GitHub los elige: en
+  `menairos-prueba`, `actions` y `python`, en unos 45 s. *Origen:* T-12.
 
 ## Comprobaciones
 
@@ -179,6 +180,11 @@ tareas a las que afecta.
 - **Los nombres de los proyectos anteriores no entran en el repo**: se citan como «el método v2»
   o «un proyecto anterior». El patrón de búsqueda no se guarda en el repo, porque haría fallar el
   propio grep. *Origen:* T-01 y T-03.
+- **Un clon es para una sola tarea a la vez**: durante T-12, el clon pasó a `main` mientras esa
+  sesión esperaba. Cada tarea en paralelo usa su `git worktree`, y antes de cada commit se comprueba
+  la rama. *Origen:* T-12.
+- **Que algo esté «hecho» en GitHub se comprueba por la API antes de seguir**: en T-12 el PR de
+  prueba seguía abierto cuando ya se daba por fusionado. *Origen:* T-12.
 - **En modo auto, Claude Code bloquea las acciones destructivas** (por ejemplo, `git reset --hard`)
   y pide autorización; es el comportamiento buscado. Las prohibiciones de
   `.claude/settings.json` son una segunda barrera; la primera es el ruleset. *Origen:* T-02.

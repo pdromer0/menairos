@@ -41,7 +41,7 @@ def test_lo_que_se_pega_es_manual_y_no_verificable(tmp_path: Path) -> None:
     for paso, plataforma in ((claude, "claude"), (codex, "codex")):
         pasos, mirar = paso.lists["pasos"], paso.lists["que_mirar"]
         assert any(f"export MENAIROS_NUBE={plataforma}»" in p for p in pasos)
-        assert any("releases.astral.sh" in p.split() for p in pasos)
+        assert any(cloud.PYTHON_HOST in p.split() for p in pasos)
         assert any("scripts/n3.sh" in p for p in mirar)
     assert any("BASH_MAX_TIMEOUT_MS=900000" in p for p in claude.lists["que_mirar"])
 
