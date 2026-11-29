@@ -1,0 +1,94 @@
+"""What the hooks share: the event, the project root, git and the answers.
+
+Claude Code runs a hook as a command, gives it a JSON event on stdin and reads
+its exit code and its stdout (https://code.claude.com/docs/en/hooks.md). A hook
+here never raises: its answer is a :class:`Result`.
+"""
+
+import json
+import subprocess
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+CONFIG_FILE = "menairos.toml"
+GIT_TIMEOUT = 30
+
+
+@dataclass(frozen=True)
+class Result:
+    """What a hook answers: the exit code and what goes to stdout and stderr."""
+
+    code: int = 0
+    out: str = ""
+    err: str = ""
+
+
+def answer(payload: Mapping[str, Any]) -> Result:
+    """A successful answer with a JSON body (exit code 0)."""
+    return Result(0, json.dumps(payload, ensure_ascii=False) + "\n")
+
+
+def notice(message: str) -> Result:
+    """Exit 0 with a message for the user (``systemMessage``)."""
+    return answer({"systemMessage": message})
+
+
+@dataclass(frozen=True)
+class Context:
+    """The event Claude Code sent and the root of the Menairos project."""
+
+    root: Path
+    data: Mapping[str, Any]
+
+    @property
+    def tool_input(self) -> Mapping[str, Any]:
+        value = self.data.get("tool_input")
+        return value if isinstance(value, dict) else {}
+
+    def text(self, key: str) -> str:
+        """A string field of the event ("" if missing or not a string)."""
+        value = self.data.get(key)
+        return value if isinstance(value, str) else ""
+
+
+def parse_event(raw: str) -> Mapping[str, Any]:
+    """The JSON object of stdin; ``{}`` if it is empty, not JSON or not an object."""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def project_root(data: Mapping[str, Any], env: Mapping[str, str]) -> Path | None:
+    """The folder with ``menairos.toml``: the event's ``cwd``, then the project dir.
+
+    ``None`` if neither has one: the hooks do nothing outside a Menairos project.
+    """
+    cwd = data.get("cwd")
+    candidates = [
+        cwd if isinstance(cwd, str) else "",
+        env.get("CLAUDE_PROJECT_DIR", ""),
+    ]
+    for candidate in candidates:
+        if candidate and (Path(candidate) / CONFIG_FILE).is_file():
+            return Path(candidate)
+    return None
+
+
+def git(root: Path, *args: str) -> str | None:
+    """Output of ``git args`` in ``root``; ``None`` if it fails or does not answer."""
+    try:
+        done = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=GIT_TIMEOUT,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    return done.stdout if done.returncode == 0 else None

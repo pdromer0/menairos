@@ -7,13 +7,14 @@ can produce are translated with argparse's public API and a small table.
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
-from menairos import __version__, environment
+from menairos import __version__, environment, hooks
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
@@ -232,6 +233,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="raíz del proyecto (por defecto, la carpeta actual)",
     )
     entorno.set_defaults(run=_entorno)
+    hook: _Parser = commands.add_parser(
+        "hook",
+        help="un hook de Claude Code (lo llama el plugin, no se usa a mano)",
+        description=(
+            "Ejecuta un hook de Claude Code: lee el evento en JSON por la entrada "
+            "estándar y contesta con un código de salida y, si hace falta, un JSON. "
+            "No hace nada fuera de un proyecto con menairos.toml, y un error interno "
+            "sale con 1, que no bloquea nada."
+        ),
+    )
+    hook.add_argument_group("argumentos").add_argument(
+        "nombre",
+        choices=hooks.NAMES,
+        metavar="NOMBRE",
+        help=f"el hook: {', '.join(hooks.NAMES)}",
+    )
+    hook.set_defaults(run=_hook)
     return parser
 
 
@@ -265,6 +283,16 @@ def main(argv: list[str] | None = None) -> int:
         return args.run(args)
     parser.print_help()
     return 0
+
+
+def _hook(args: argparse.Namespace) -> int:
+    raw = (
+        "" if sys.stdin.isatty() else sys.stdin.buffer.read().decode("utf-8", "replace")
+    )
+    result = hooks.run(args.nombre, raw, os.environ)
+    sys.stdout.write(result.out)
+    sys.stderr.write(result.err)
+    return result.code
 
 
 def _spec_validar(args: argparse.Namespace) -> int:
