@@ -5,6 +5,7 @@ issue lleva el cuerpo que le pondría spec publicar. GitHub es siempre el doble.
 """
 
 import json
+import shlex
 import shutil
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,8 @@ from doble_github import OWNER, FakeGitHub, user
 
 from menairos import github, markdown, task_context
 from menairos.cli import main
-from menairos.schemas import apply_defaults, load_document
+from menairos.models import DEFAULT_EFFORT, launch_command, model_choice
+from menairos.schemas import apply_defaults, load_document, load_schema
 from menairos.spec_validation import UsageError
 from menairos.task_context import (
     APP_LOGIN,
@@ -594,11 +596,254 @@ def test_dos_modos_distintos_paran(doble: FakeGitHub, raiz: Path) -> None:
     assert contexto.mode is None
 
 
+@pytest.mark.parametrize(
+    ("comando", "etiqueta", "tarea", "defecto", "modo", "origen"),
+    [
+        ("didactico", "manual", "automatico", "manual", "didactico", "comando"),
+        (None, "didactico", "automatico", "manual", "didactico", "etiqueta"),
+        (None, None, "didactico", "manual", "didactico", "tarea"),
+        (None, None, None, "didactico", "didactico", "defecto"),
+        ("manual", None, None, "didactico", "manual", "comando"),
+    ],
+)
+def test_prioridad_del_modo(
+    doble: FakeGitHub,
+    raiz: Path,
+    comando: str | None,
+    etiqueta: str | None,
+    tarea: str | None,
+    defecto: str,
+    modo: str,
+    origen: str,
+) -> None:
+    """Comando, etiqueta, tarea y defecto, en ese orden (5.2; valores a mano)."""
+    _cambia(raiz, "menairos.toml", "[stack]", f'[modo]\ndefecto = "{defecto}"\n[stack]')
+    if tarea:
+        _cambia(
+            raiz, TAREAS, "    area: datos\n", f"    area: datos\n    modo: {tarea}\n"
+        )
+    n = _publica(doble, raiz, labels=[f"modo:{etiqueta}"] if etiqueta else [])
+    contexto = build_context(raiz, n, mode=comando)
+    assert contexto.ok
+    assert contexto.mode == {"efectivo": modo, "origen": origen}
+
+
+def test_el_modo_del_comando_resuelve_dos_etiquetas(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(
+        doble, raiz, labels=["modo:automatico", "modo:manual", "modo:didáctico"]
+    )
+    contexto = build_context(raiz, n, mode="didactico")
+    assert contexto.ok
+    assert contexto.mode == {"efectivo": "didactico", "origen": "comando"}
+    assert _codigos(contexto.warnings) == ["modo-desconocido"]
+
+
 def test_un_modo_desconocido_se_ignora_con_aviso(doble: FakeGitHub, raiz: Path) -> None:
     contexto = build_context(raiz, _publica(doble, raiz, labels=["modo:didáctico"]))
     assert contexto.ok
     assert _codigos(contexto.warnings) == ["modo-desconocido"]
     assert contexto.mode == {"efectivo": "manual", "origen": "defecto"}
+
+
+# ── Modelo, esfuerzo y revisión ─────────────────────────────────────────────
+
+SONNET = {"modelo": "sonnet", "esfuerzo": "high"}
+OPUS = {"modelo": "opus", "esfuerzo": "high"}
+
+
+def _con_complejidad(raiz: Path, tid: str, complejidad: str) -> None:
+    _cambia(
+        raiz,
+        TAREAS,
+        f"  - id: {tid}\n",
+        f"  - id: {tid}\n    complejidad: {complejidad}\n",
+    )
+
+
+def _con_toml(raiz: Path, texto: str) -> None:
+    _cambia(raiz, "menairos.toml", "[stack]", f"{texto}\n[stack]")
+
+
+@pytest.mark.parametrize(
+    ("tid", "complejidad", "clave", "motivo", "modelo", "code_review", "revisor"),
+    [
+        ("T-01", "normal", "normal", "normal", SONNET, "medium", False),
+        ("T-01", "delicada", "critica", "delicada", OPUS, "medium", False),
+        ("T-02", "normal", "critica", "critica", OPUS, "high", True),
+        ("T-02", "delicada", "critica", "critica", OPUS, "high", True),
+    ],
+)
+def test_modelo_y_revision_de_cada_tarea(
+    doble: FakeGitHub,
+    raiz: Path,
+    tid: str,
+    complejidad: str,
+    clave: str,
+    motivo: str,
+    modelo: dict[str, str],
+    code_review: str,
+    revisor: bool,
+) -> None:
+    """La tabla del plan de T-22, calculada a mano. T-02 es crítica."""
+    n = _publica(doble, raiz, tid)
+    _con_complejidad(raiz, tid, complejidad)
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None and contexto.drift is not None
+    assert contexto.models["clave"] == clave
+    assert contexto.models["motivo"] == motivo
+    assert contexto.models["plan"] == modelo
+    assert contexto.models["implementacion"] == modelo
+    assert contexto.models["revisor_plan"] == OPUS
+    assert contexto.review == {
+        "critica": tid == "T-02",
+        "revisor_plan": revisor,
+        "code_review": code_review,
+    }
+    assert contexto.drift["hay"] is False
+
+
+def test_la_orden_exacta(doble: FakeGitHub, raiz: Path) -> None:
+    """Lanza con el modelo del plan, no con el de la implementación (P4)."""
+    _con_toml(
+        raiz,
+        '[modelos]\nplan = { critica = { modelo = "haiku", esfuerzo = "max" } }\n'
+        'implementacion = { critica = "sonnet" }\nrevisor_plan = "haiku"',
+    )
+    n = _publica(doble, raiz, "T-02")
+    sin_modo = build_context(raiz, n).models
+    con_modo = build_context(raiz, n, mode="didactico").models
+    assert sin_modo is not None and con_modo is not None
+    inicio = (
+        'claude --remote-control "menairos-prueba T-02" --model haiku --effort max '
+        "--permission-mode plan"
+    )
+    assert sin_modo["orden"] == f'{inicio} "/menairos:implementar {n}"'
+    assert con_modo["orden"] == (
+        f'{inicio} "/menairos:implementar {n} --modo didactico"'
+    )
+    assert sin_modo["implementacion"] == SONNET
+    assert sin_modo["revisor_plan"] == {"modelo": "haiku", "esfuerzo": "high"}
+
+
+def test_la_orden_se_lee_bien_en_un_shell() -> None:
+    orden = launch_command(
+        OPUS, repo="pdromer0/menairos", number=21, task="T-13", mode="didactico"
+    )
+    assert shlex.split(orden) == [
+        "claude",
+        "--remote-control",
+        "menairos T-13",
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--permission-mode",
+        "plan",
+        "/menairos:implementar 21 --modo didactico",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        ("opus", OPUS),
+        ({"modelo": "opus"}, OPUS),
+        (
+            {"modelo": "haiku", "esfuerzo": "low"},
+            {"modelo": "haiku", "esfuerzo": "low"},
+        ),
+    ],
+)
+def test_un_modelo_sin_esfuerzo_es_high(valor: Any, esperado: dict[str, str]) -> None:
+    assert model_choice(valor) == esperado
+
+
+def test_el_esfuerzo_por_defecto_es_el_del_esquema() -> None:
+    modelo = load_schema("menairos")["$defs"]["modelo"]
+    assert modelo["properties"]["esfuerzo"]["default"] == DEFAULT_EFFORT == "high"
+
+
+@pytest.mark.parametrize(
+    ("estado", "revisa"),
+    [("activo", True), ("piloto", True), ("inactivo", False), ("retirado", False)],
+)
+def test_el_revisor_del_plan_depende_de_su_modulo(
+    doble: FakeGitHub, raiz: Path, estado: str, revisa: bool
+) -> None:
+    _con_toml(raiz, f'[modulos]\nrevisor_plan = "{estado}"')
+    contexto = build_context(raiz, _publica(doble, raiz, "T-02"))
+    assert contexto.review == {
+        "critica": True,
+        "revisor_plan": revisa,
+        "code_review": "high",
+    }
+
+
+@pytest.mark.parametrize(
+    ("etiquetas", "motivo", "modelo", "code_review"),
+    [
+        ([], "normal", SONNET, "medium"),
+        (["Critica"], "critica", OPUS, "high"),
+    ],
+)
+def test_sin_marca_decide_la_etiqueta(
+    doble: FakeGitHub,
+    raiz: Path,
+    etiquetas: list[str],
+    motivo: str,
+    modelo: dict[str, str],
+    code_review: str,
+) -> None:
+    n = doble.add_issue("A mano", "Sin marca")["number"]
+    doble.issues[n]["labels"] = [{"name": nombre} for nombre in etiquetas]
+    contexto = build_context(raiz, n)
+    assert contexto.ok and contexto.models is not None and contexto.review is not None
+    assert contexto.models["motivo"] == motivo
+    assert contexto.models["plan"] == modelo
+    assert f'"menairos-prueba #{n}"' in contexto.models["orden"]
+    assert contexto.review["code_review"] == code_review
+    assert contexto.review["revisor_plan"] is (motivo == "critica")
+
+
+def test_con_marca_manda_el_yaml_y_no_la_etiqueta(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    doble.issues[n]["labels"] = [{"name": "critica"}]
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None and contexto.review is not None
+    assert contexto.models["motivo"] == "normal"
+    assert contexto.review["critica"] is False
+
+
+def test_al_parar_salen_el_modelo_y_la_orden(doble: FakeGitHub, raiz: Path) -> None:
+    contexto = build_context(raiz, _publica(doble, raiz, "T-02", state="closed"))
+    _para(contexto, "issue-cerrado")
+    assert contexto.models is not None and contexto.models["plan"] == OPUS
+    assert contexto.review is not None
+
+
+@pytest.mark.parametrize("caso", ["pr", "ajeno", "marca-repetida", "tarea-borrada"])
+def test_sin_saber_que_tarea_es_no_hay_modelo(
+    doble: FakeGitHub, raiz: Path, caso: str
+) -> None:
+    """Tampoco con la etiqueta critica: solo decide si no hay marca."""
+    if caso == "pr":
+        n = _publica(doble, raiz, pull_request=True)
+    elif caso == "ajeno":
+        n = _publica(doble, raiz, author=AJENO)
+    elif caso == "marca-repetida":
+        cuerpo = f"{_issue(raiz, 'T-01').body}\n{_issue(raiz, 'T-02').marker}"
+        n = _publica(doble, raiz, body=cuerpo)
+    else:
+        n = _publica(doble, raiz)
+        _cambia(raiz, TAREAS, "id: T-01", "id: T-99")
+    doble.issues[n]["labels"] = [{"name": "critica"}]
+    contexto = build_context(raiz, n)
+    assert not contexto.ok
+    assert (contexto.models, contexto.review) == (None, None)
 
 
 # ── Marca y desfase ─────────────────────────────────────────────────────────
@@ -896,6 +1141,8 @@ CLAVES = [
     "tarea",
     "dependencias",
     "modo",
+    "modelo",
+    "revision",
     "entorno",
     "desfase",
     "comentarios",
@@ -993,10 +1240,16 @@ menairos contexto · {REPO}#{n}
   Rama         chore/h0-entorno
   Depende de   {REPO}#{previa} (closed)
   Modo         didactico (de: tarea)
+  Modelo       plan, sonnet high; implementación, sonnet high
+  Revisión     /code-review medium; revisor-plan: no
   Sesión       local (donde: local)
   Desfase      no
   Comentarios  1 (ignorados: 1)
   Sección      docs/specs/hito-0.md, líneas 17–19 (34 caracteres)
+
+Lanzar la sesión:
+  claude --remote-control "menairos-prueba T-03" --model sonnet --effort high \
+--permission-mode plan "/menairos:implementar {n}"
 
 Resultado: la tarea se puede hacer.
 """
@@ -1042,6 +1295,32 @@ def test_cli_un_numero_mal_escrito_es_de_uso(
     assert salida.value.code == 2
     assert "menairos contexto: error:" in capsys.readouterr().err
     assert doble.calls == []
+
+
+@pytest.mark.parametrize("modo", ["automatico", "", "didáctico", "Manual"])
+def test_cli_un_modo_no_admitido_es_de_uso_con_su_mensaje(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path, modo: str
+) -> None:
+    with pytest.raises(SystemExit) as salida:
+        _cli(capsys, raiz, "1", "--modo", modo)
+    assert salida.value.code == 2
+    error = capsys.readouterr().err
+    assert (
+        f"«{modo}» no es un modo de /implementar (se admite: manual, didactico)"
+        in error
+    )
+    assert "orden no válida" not in error
+    assert doble.calls == []
+
+
+def test_cli_modo_del_comando(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz, labels=["modo:manual"])
+    _, salida, _ = _cli(capsys, raiz, str(n), "--modo", "didactico", "--json")
+    datos = json.loads(salida)
+    assert datos["modo"] == {"efectivo": "didactico", "origen": "comando"}
+    assert datos["modelo"]["orden"].endswith(f'implementar {n} --modo didactico"')
 
 
 def test_cli_sin_numero(capsys: pytest.CaptureFixture[str]) -> None:

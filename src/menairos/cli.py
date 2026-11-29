@@ -21,6 +21,7 @@ from menairos.decision_validation import (
     is_task_id,
     validate_decisions,
 )
+from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
 from menairos.spec_validation import (
     CONFIG_CHECKS,
@@ -116,6 +117,16 @@ def _issue_number(text: str) -> int:
             f"«{text[:20]}» no es el número de un issue (1, 2, 3…)"
         )
     return int(text)
+
+
+def _command_mode(text: str) -> str:
+    """``--modo``: a mode ``/implementar`` works in."""
+    if text not in COMMAND_MODES:
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es un modo de /implementar "
+            f"(se admite: {', '.join(COMMAND_MODES)})"
+        )
+    return text
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -249,7 +260,9 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Reúne el issue, su tarea del YAML, las dependencias, los comentarios "
             "(solo los del dueño del repo y los de la App; el resto se cuenta), la "
-            "especificación enlazada, el modo, el entorno y el desfase con el YAML. "
+            "especificación enlazada, el modo, el modelo y el esfuerzo recomendados "
+            "(con la orden para lanzar la sesión), el entorno y el desfase con el "
+            "YAML. "
             "Solo lee de GitHub. Sale con 0 si la tarea se puede hacer (aunque haya "
             "avisos), 1 si hay que parar (el issue está cerrado, es un PR o de otra "
             "persona, tiene dependencias abiertas, es «donde: local» en la nube…) y 2 "
@@ -261,6 +274,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     contexto.options.add_argument(
         "--json", action="store_true", help="salida en JSON, con todos los textos"
+    )
+    contexto.options.add_argument(
+        "--modo",
+        type=_command_mode,
+        metavar="MODO",
+        help=(
+            "manual o didactico: gana a la etiqueta del issue, a la tarea y a "
+            "menairos.toml"
+        ),
     )
     contexto.options.add_argument(
         "--raiz",
@@ -688,7 +710,7 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
 
 def _contexto(args: argparse.Namespace) -> int:
     try:
-        context = build_context(args.raiz, args.numero)
+        context = build_context(args.raiz, args.numero, mode=args.modo)
     except UsageError as error:
         print(f"menairos contexto: error: {error}", file=sys.stderr)
         return 2
@@ -709,6 +731,8 @@ def _context_json(context: Context) -> dict[str, object]:
         "tarea": context.task,
         "dependencias": context.dependencies,
         "modo": context.mode,
+        "modelo": context.models,
+        "revision": context.review,
         "entorno": context.environment,
         "desfase": context.drift,
         "comentarios": context.comments,
@@ -732,6 +756,19 @@ def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
         yield "Depende de", ", ".join(states) or "nada"
     if context.mode is not None:
         yield "Modo", f"{context.mode['efectivo']} (de: {context.mode['origen']})"
+    if (models := context.models) is not None:
+        roles = {"plan": models["plan"], "implementación": models["implementacion"]}
+        shown = {
+            role: f"{choice['modelo']} {choice['esfuerzo']}"
+            for role, choice in roles.items()
+        }
+        yield "Modelo", "; ".join(f"{role}, {text}" for role, text in shown.items())
+    if (review := context.review) is not None:
+        reviewer = "sí" if review["revisor_plan"] else "no"
+        yield (
+            "Revisión",
+            (f"/code-review {review['code_review']}; revisor-plan: {reviewer}"),
+        )
     if (place := context.environment) is not None:
         where = f" (donde: {place['donde']})" if place["donde"] else ""
         yield "Sesión", f"{place['sesion']}{where}"
@@ -760,5 +797,7 @@ def _print_context(context: Context, number: int, out: TextIO) -> None:
         for item in notices:
             print(f"  {item['codigo']}", file=out)
             print(f"       {item['mensaje']}", file=out)
+    if context.models is not None:
+        print(f"\nLanzar la sesión:\n  {context.models['orden']}", file=out)
     result = "la tarea se puede hacer" if context.ok else "hay que parar"
     print(f"\nResultado: {result}.", file=out)
