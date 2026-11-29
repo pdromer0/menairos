@@ -2,6 +2,8 @@
 
 - ``proyecto``: una carpeta en el ``~/proyectos/`` del doble con un
   ``menairos.toml`` sintético.
+- ``proyecto_con_commit``: lo mismo, con la capa repo ya hecha.
+- ``git``: una orden de git que tiene que salir bien.
 - ``estados``: los pasos de un informe como ``{(capa, paso): estado}``.
 - ``foto``: el contenido, el modo y la fecha de cada fichero de una carpeta, y
   la configuración, el HEAD y las refs de su ``.git``, para comprobar que nada
@@ -13,7 +15,7 @@ from pathlib import Path
 
 from doble_sistema import FakeSystem
 
-from menairos.environment import Report, Step
+from menairos.environment import Report, Step, run_environment
 
 _GIT = ("config", "HEAD", "packed-refs", "refs")
 
@@ -23,11 +25,15 @@ def menairos_toml(
     *,
     nombre: str = "demo-proyecto",
     extra: str = "",
+    version: str = "3.0.0",
+    repo: str | None = None,
+    visibilidad: str = "publico",
 ) -> str:
     listadas = ", ".join(f'"{p}"' for p in plantillas)
     return (
-        '[menairos]\nversion = "3.0.0"\n\n'
-        f'[proyecto]\nnombre = "{nombre}"\nrepo = "ejemplo/{nombre}"\n\n'
+        f'[menairos]\nversion = "{version}"\n\n'
+        f'[proyecto]\nnombre = "{nombre}"\nrepo = "{repo or f"ejemplo/{nombre}"}"\n'
+        f'visibilidad = "{visibilidad}"\n\n'
         f"[stack]\nplantillas = [{listadas}]\n{extra}"
     )
 
@@ -38,11 +44,36 @@ def proyecto(
     *,
     plantillas: Sequence[str] = ("base", "python-uv"),
     extra: str = "",
+    version: str = "3.0.0",
+    repo: str | None = None,
+    visibilidad: str = "publico",
 ) -> Path:
     raiz = sistema.home() / "proyectos" / nombre
     raiz.mkdir(parents=True, exist_ok=True)
-    texto = menairos_toml(plantillas, nombre=nombre, extra=extra)
+    texto = menairos_toml(
+        plantillas,
+        nombre=nombre,
+        extra=extra,
+        version=version,
+        repo=repo,
+        visibilidad=visibilidad,
+    )
     (raiz / "menairos.toml").write_text(texto, encoding="utf-8")
+    return raiz
+
+
+def git(sistema: FakeSystem, raiz: Path, *argumentos: str) -> str:
+    resultado = sistema.run(["git", *argumentos], raiz)
+    assert resultado.code == 0, resultado.err
+    return resultado.out
+
+
+def proyecto_con_commit(
+    sistema: FakeSystem, *, repo: str | None = None, visibilidad: str = "publico"
+) -> Path:
+    """Un proyecto con la capa repo hecha: todo lo compuesto, en un commit de main."""
+    raiz = proyecto(sistema, repo=repo, visibilidad=visibilidad)
+    assert run_environment(raiz, "repo", system=sistema).ok
     return raiz
 
 

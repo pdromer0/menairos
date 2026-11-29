@@ -91,30 +91,44 @@ def repo_layer(
     return layer
 
 
+def git_root(root: Path, system: System) -> tuple[bool, str | None]:
+    """Whether ``root`` is in a git repo, and the problem, if any.
+
+    The problem is that git is missing or fails, or that the top of the repo is
+    another folder: git looks for the repo upwards, so an order run in ``root``
+    would act on the outer one. The github layer checks it too, before a push.
+    """
+    if system.which("git") is None:
+        return False, "git no está instalado (lo dice la capa local)"
+    top = system.run(["git", "rev-parse", "--show-toplevel"], root, 60)
+    if top.code != 0:
+        if "not a git repository" in top.err:
+            return False, None
+        return False, f"git no reconoce la carpeta: {top.tail()}"
+    real_top = system.resolve(Path(top.out.strip()))
+    if real_top != root:
+        return True, (
+            f"«{root}» está dentro del repo «{real_top}»: la raíz del proyecto "
+            "tiene que ser la de su repo"
+        )
+    return True, None
+
+
 def git_step(repo: Repo) -> Step:
     """A git repo whose top is the root; a new one is born on ``main``."""
     make = maker(LAYER, "git")
-    if repo.system.which("git") is None:
-        return make("error", "git no está instalado (lo dice la capa local)")
-    top = repo.git("rev-parse", "--show-toplevel")
+    found, problem = git_root(repo.root, repo.system)
     state = "ok"
-    if top.code != 0 and "not a git repository" not in top.err:
-        return make("error", f"git no reconoce la carpeta: {top.tail()}")
-    if top.code != 0:
+    if not found and problem is None:
         if repo.check_only:
             return make("manual", "la carpeta no es un repo de git", RERUN)
         made = repo.git("init", "-q", "-b", MAIN)
-        top = repo.git("rev-parse", "--show-toplevel")
-        if made.code != 0 or top.code != 0:
+        found, problem = git_root(repo.root, repo.system)
+        if made.code != 0 or not found:
             return make("error", f"git init falló: {made.tail()}")
         state = "hecho"
-    real_top = repo.system.resolve(Path(top.out.strip()))
-    if real_top != repo.root:
-        return make(
-            "error",
-            f"«{repo.root}» está dentro del repo «{real_top}»: la raíz del proyecto "
-            "tiene que ser la de su repo",
-        )
+    if problem is not None:
+        return make("error", problem)
     repo.new = not repo.has_head()
     if not repo.new:
         return make(state, "repo con historia")
