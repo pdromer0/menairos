@@ -259,3 +259,77 @@ def test_la_skill_escribe_las_metricas_que_leera_el_informe() -> None:
         assert f"`{linea}`" in texto
     assert "`Closes #N`" in texto
     assert "**Si falla dos veces, para y dilo, sin push.**" in _en_una_linea(texto)
+
+
+# ── El ciclo de AGENTS.md (5.8) ─────────────────────────────────────────────
+
+AGENTES = [
+    RAIZ / "AGENTS.md",
+    RAIZ / "src/menairos/plantillas/stacks/base/ficheros/AGENTS.md.plantilla",
+]
+METRICAS = ["- Plan aprobado:", "- N3:", "- PR abierto:"]
+
+
+def _ciclo(ruta: Path) -> str:
+    """Los pasos numerados del ciclo, sin la nota sobre Claude Code."""
+    texto = ruta.read_text(encoding="utf-8")
+    seccion = texto.split("## Flujo de trabajo de una tarea\n", 1)[1]
+    pasos = seccion.split("\n## ", 1)[0].split("\nSi el issue no es de", 1)[0]
+    assert re.findall(r"^(\d+)\. ", pasos, re.MULTILINE) == [
+        str(n) for n in range(1, 11)
+    ]
+    return _en_una_linea(pasos)
+
+
+@pytest.mark.parametrize("ruta", AGENTES, ids=["repo", "plantilla"])
+def test_el_ciclo_no_depende_de_claude_code(ruta: Path) -> None:
+    ciclo = _ciclo(ruta)
+    for propio in ("Claude", "/implementar", "/code-review", "plugin", "PlanMode"):
+        assert propio not in ciclo, propio
+    assert "skill" not in ciclo and "modo plan" not in ciclo
+
+
+@pytest.mark.parametrize("ruta", AGENTES, ids=["repo", "plantilla"])
+def test_el_ciclo_tiene_sus_reglas(ruta: Path) -> None:
+    ciclo = _ciclo(ruta)
+    assert "**Pide permiso para el push.**" in ciclo
+    assert "lee el issue **solo** con" in ciclo
+    assert "(`gh`, herramientas de GitHub, MCP, la web o `curl`)" in ciclo
+    assert "`git switch --no-track -c RAMA origin/main`" in ciclo
+    assert "`git push -u origin refs/heads/RAMA:refs/heads/RAMA`" in ciclo
+    assert "Si falla dos veces, para y dilo." in ciclo
+    assert "plan aprobado, N3 y PR abierto" in ciclo
+    assert ciclo.index("entrada del anexo") < ciclo.index("`scripts/n3.sh`")
+    for orden in ("gh pr", "gh issue", "graphql", "DELETE"):
+        assert orden not in ciclo
+
+
+@pytest.mark.parametrize("ruta", AGENTES, ids=["repo", "plantilla"])
+def test_las_ordenes_de_menairos_del_ciclo_existen(ruta: Path) -> None:
+    ejemplos = {"N": "1", "H": "0", "T-xx": "T-01"}
+    ordenes: list[str] = re.findall(r"`(?:uv run )?menairos ([^`]+)`", _ciclo(ruta))
+    assert [orden.split()[0] for orden in ordenes] == ["contexto", "decisiones"]
+    for orden in ordenes:
+        build_parser().parse_args([ejemplos.get(p, p) for p in orden.split()])
+
+
+def test_el_repo_y_la_plantilla_tienen_el_mismo_ciclo() -> None:
+    """Solo cambian quién dirige y cómo se llama a la CLI."""
+    repo, plantilla = (_ciclo(ruta) for ruta in AGENTES)
+    persona = "la persona que dirige el proyecto"
+    plantilla = plantilla.replace(persona, "Pedro")
+    plantilla = plantilla.replace(persona.capitalize(), "Pedro")
+    assert plantilla == repo.replace("uv run menairos", "menairos")
+
+
+@pytest.mark.parametrize(
+    "ruta",
+    [
+        RAIZ / ".github/pull_request_template.md",
+        RAIZ / "src/menairos/plantillas/docs/pull_request_template.md",
+    ],
+    ids=["repo", "plantilla"],
+)
+def test_la_plantilla_del_pr_tiene_las_tres_lineas_de_metricas(ruta: Path) -> None:
+    metricas = ruta.read_text(encoding="utf-8").split("## Métricas\n", 1)[1]
+    assert [x for x in metricas.splitlines() if x.startswith("- ")] == METRICAS

@@ -17,4 +17,7 @@
 <!-- Lo que queda fuera del PR o necesita acción de otra persona. -->
 
 ## Métricas
-<!-- Hora de inicio y de apertura del PR, y cualquier otra medida útil. -->
+<!-- Horas en UTC (2026-01-31T09:00:00Z) y duración de la N3. Debajo, cualquier otra medida útil. -->
+- Plan aprobado:
+- N3:
+- PR abierto:
