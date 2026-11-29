@@ -13,6 +13,7 @@ import pytest
 from doble_github import OWNER, FakeGitHub, user
 
 from menairos import github, markdown, task_context
+from menairos.cli import main
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import UsageError
 from menairos.task_context import (
@@ -829,3 +830,177 @@ def test_una_tarea_repetida_en_el_yaml_es_de_uso(doble: FakeGitHub, raiz: Path) 
     _cambia(raiz, TAREAS, "id: T-02", "id: T-01")
     with pytest.raises(UsageError, match="«T-01» está repetida"):
         build_context(raiz, n)
+
+
+# ── CLI ─────────────────────────────────────────────────────────────────────
+
+CLAVES = [
+    "ok",
+    "repo",
+    "errores",
+    "avisos",
+    "issue",
+    "tarea",
+    "dependencias",
+    "modo",
+    "entorno",
+    "desfase",
+    "comentarios",
+    "especificacion",
+]
+
+
+def _cli(
+    capsys: pytest.CaptureFixture[str], raiz: Path, *argumentos: str
+) -> tuple[int, str, str]:
+    codigo = main(["contexto", *argumentos, "--raiz", str(raiz)])
+    salida = capsys.readouterr()
+    return codigo, salida.out, salida.err
+
+
+def test_cli_json_con_todos_los_campos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    previa = _publica(doble, raiz, state="closed")
+    n = _publica(doble, raiz, "T-02")
+    doble.add_blocked_by(n, previa)
+    doble.add_comment(n, "del dueño")
+    doble.add_comment(n, SECRETO, AJENO)
+    codigo, salida, error = _cli(capsys, raiz, str(n), "--json")
+    assert (codigo, error) == (0, "")
+    datos = json.loads(salida)
+    assert list(datos) == CLAVES
+    assert datos["ok"] is True and datos["errores"] == [] and datos["avisos"] == []
+    assert all(datos[clave] is not None for clave in CLAVES)
+    assert datos["tarea"]["id"] == "T-02"
+    assert datos["comentarios"]["validos"][0]["texto"] == "del dueño"
+    assert datos["comentarios"]["ignorados"] == 1
+    assert datos["especificacion"][0]["texto"] == "### 1.2 Lectura\n\nCómo se leen."
+    assert SECRETO not in salida
+    _solo_lee(doble)
+
+
+@pytest.mark.parametrize("opciones", [[], ["--json"]])
+def test_cli_lo_ajeno_no_sale_en_ninguna_salida(
+    capsys: pytest.CaptureFixture[str],
+    doble: FakeGitHub,
+    raiz: Path,
+    opciones: list[str],
+) -> None:
+    bloquea = doble.add_issue(SECRETO, SECRETO, author=user(SECRETO))["number"]
+    pr = doble.add_issue(SECRETO, SECRETO, author=user(SECRETO), pull_request=True)[
+        "number"
+    ]
+    bien = _publica(doble, raiz)
+    bloqueado = _publica(doble, raiz, "T-02")
+    doble.add_comment(bien, SECRETO, user(SECRETO))
+    doble.add_comment(bloqueado, SECRETO, user(SECRETO))
+    doble.add_blocked_by(bloqueado, bloquea)
+    for numero, esperado in ((bloquea, 1), (pr, 1), (bien, 0), (bloqueado, 1)):
+        codigo, salida, error = _cli(capsys, raiz, str(numero), *opciones)
+        assert codigo == esperado
+        assert SECRETO not in salida + error
+    _solo_lee(doble)
+
+
+def test_cli_al_parar_la_salida_es_corta_y_empieza_por_los_motivos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    """Claude Code recorta a unos 10 000 caracteres la salida de una orden que falla."""
+    cuerpo = f"{'x' * 60_000}\n\n{_issue(raiz, 'T-02').marker}"
+    n = _publica(doble, raiz, "T-02", body=cuerpo, state="closed")
+    doble.add_comment(n, "y" * 60_000)
+    codigo, salida, _ = _cli(capsys, raiz, str(n), "--json")
+    assert codigo == 1
+    assert len(salida) < 5_000
+    datos = json.loads(salida)
+    assert list(datos) == CLAVES
+    assert list(datos).index("errores") < list(datos).index("issue")
+    assert _codigos(datos["errores"]) == ["issue-cerrado"]
+    assert datos["issue"]["cuerpo"] is None
+    assert datos["comentarios"] is None and datos["especificacion"] is None
+
+
+def test_cli_resumen_sin_textos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    previa = _publica(doble, raiz, state="closed")
+    n = _publica(doble, raiz, "T-03")
+    doble.add_blocked_by(n, previa)
+    doble.add_comment(n, "texto del comentario")
+    doble.add_comment(n, SECRETO, AJENO)
+    codigo, salida, _ = _cli(capsys, raiz, str(n))
+    assert codigo == 0
+    assert salida == (
+        f"""\
+menairos contexto · {REPO}#{n}
+
+  Issue        T-03 · Entorno local (open)
+  Tarea        T-03 del hito 0
+  Rama         chore/h0-entorno
+  Depende de   {REPO}#{previa} (closed)
+  Modo         didactico (de: tarea)
+  Sesión       local (donde: local)
+  Desfase      no
+  Comentarios  1 (ignorados: 1)
+  Sección      docs/specs/hito-0.md, líneas 17–19 (34 caracteres)
+
+Resultado: la tarea se puede hacer.
+"""
+    )
+
+
+def test_cli_resumen_de_una_parada_con_avisos(
+    capsys: pytest.CaptureFixture[str],
+    doble: FakeGitHub,
+    raiz: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(CLOUD_VARIABLE, "true")
+    n = _publica(doble, raiz, "T-03")
+    _cambia(raiz, TAREAS, "Entorno local", "Otro título")
+    codigo, salida, _ = _cli(capsys, raiz, str(n))
+    assert codigo == 1
+    assert "  Desfase      titulo\n" in salida
+    assert "\nAvisos (1):\n  desfase\n" in salida
+    assert "\nErrores (1):\n  donde-local\n" in salida
+    assert salida.endswith("\nResultado: hay que parar.\n")
+
+
+def test_cli_resumen_con_rangos(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    texto = ("x" * 9_999 + "\n") * 3
+    (raiz / "docs/specs/grande.md").write_text(texto, encoding="utf-8")
+    _con_seccion(raiz, "grande.md")
+    codigo, salida, _ = _cli(capsys, raiz, str(_publica(doble, raiz)))
+    assert codigo == 0
+    assert "líneas 1–3 (29999 caracteres, por partes: 1–2, 3–3)" in salida
+
+
+@pytest.mark.parametrize("numero", ["0", "-1", "022", "x", "#22", "1.0", "", "9" * 19])
+def test_cli_un_numero_mal_escrito_es_de_uso(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path, numero: str
+) -> None:
+    with pytest.raises(SystemExit) as salida:
+        _cli(capsys, raiz, numero)
+    assert salida.value.code == 2
+    assert "menairos contexto: error:" in capsys.readouterr().err
+    assert doble.calls == []
+
+
+def test_cli_sin_numero(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as salida:
+        main(["contexto"])
+    assert salida.value.code == 2
+    assert "falta un argumento obligatorio: N" in capsys.readouterr().err
+
+
+def test_cli_un_error_de_uso_sale_con_2(
+    capsys: pytest.CaptureFixture[str], doble: FakeGitHub, raiz: Path
+) -> None:
+    (raiz / "menairos.toml").unlink()
+    codigo, salida, error = _cli(capsys, raiz, "1", "--json")
+    assert (codigo, salida) == (2, "")
+    assert error.startswith("menairos contexto: error: falta «menairos.toml»")
+    assert doble.calls == []
