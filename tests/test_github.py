@@ -366,6 +366,31 @@ def test_delete_con_parametros_se_rechaza() -> None:
     assert transporte.peticiones == []
 
 
+@pytest.mark.parametrize("metodo", ["POST", "PATCH", "PUT", "DELETE", "patch"])
+def test_un_cliente_de_solo_lectura_rechaza_toda_escritura(metodo: str) -> None:
+    transporte = Enlatado()
+    solo_lectura = GitHub(transporte, read_only=True)
+    with pytest.raises(ForbiddenRequest, match="Solo se comprueba"):
+        solo_lectura.request(metodo, QUITAR)
+    assert transporte.peticiones == []
+
+
+def test_un_cliente_de_solo_lectura_lee_y_pagina() -> None:
+    transporte = Enlatado(ok({"id": 1}), ok([{"id": 2}]))
+    solo_lectura = GitHub(transporte, read_only=True)
+    assert solo_lectura.get(REPO) == {"id": 1}
+    assert solo_lectura.get_all(f"{REPO}/labels") == [{"id": 2}]
+
+
+def test_la_credencial_de_git_vacia_antes_las_de_la_maquina() -> None:
+    assert github.GIT_CREDENTIAL == (
+        "-c",
+        "credential.helper=",
+        "-c",
+        "credential.helper=!gh auth git-credential",
+    )
+
+
 def test_la_lista_de_delete_permitidos_tiene_un_solo_patron() -> None:
     assert len(github._ALLOWED_DELETES) == 1  # pyright: ignore[reportPrivateUsage]
 
