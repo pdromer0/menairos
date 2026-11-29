@@ -7,7 +7,7 @@ T-08, T-12, T-19, T-23 y T-24. Los datos son sintéticos.
 import re
 
 import pytest
-from doble_github import Call, FakeGitHub, RunawayLoop, UnsupportedRoute
+from doble_github import Call, FakeGitHub, RunawayLoop, UnsupportedRoute, user
 
 from menairos.github import GitHub, GitHubError, RateLimited
 
@@ -541,6 +541,50 @@ def test_el_tope_cuenta_tambien_las_respuestas_de_error() -> None:
     with pytest.raises(RunawayLoop):
         _cliente(doble).get(f"{REPO}/labels")
     assert len(doble.calls) == 4
+
+
+# ── Autores y comentarios (T-19) ───────────────────────────────────────────
+
+
+def test_el_autor_es_el_dueno_si_no_se_dice_otro() -> None:
+    doble = FakeGitHub("Alguien/repo")
+    doble.add_issue("suyo")
+    doble.add_issue("ajeno", author=user("otra-persona"))
+    doble.add_issue("sin usuario", author=None)
+    cli = _cliente(doble)
+    issues = [cli.get(f"repos/Alguien/repo/issues/{n}") for n in (1, 2, 3)]
+    assert [i["user"] for i in issues] == [
+        {"login": "Alguien", "type": "User"},
+        {"login": "otra-persona", "type": "User"},
+        None,
+    ]
+    assert {i["repository_url"] for i in issues} == {
+        "https://api.github.com/repos/Alguien/repo"
+    }
+
+
+def test_los_comentarios_van_por_issue_por_id_y_paginados() -> None:
+    doble = FakeGitHub()
+    doble.add_issue("uno")
+    doble.add_issue("otro")
+    doble.add_comment(2, "de otro issue")
+    for i in range(101):
+        doble.add_comment(1, f"c{i}", user("app[bot]", "Bot") if i else None)
+    comentarios = _cliente(doble).get_all(f"{REPO}/issues/1/comments")
+    assert [c["body"] for c in comentarios] == [f"c{i}" for i in range(101)]
+    assert [c["id"] for c in comentarios] == sorted(c["id"] for c in comentarios)
+    assert comentarios[0]["user"] is None
+    assert comentarios[100]["user"] == {"login": "app[bot]", "type": "Bot"}
+    assert len(doble.calls) == 2
+
+
+def test_comentarios_de_un_issue_que_no_existe() -> None:
+    doble = FakeGitHub()
+    with pytest.raises(GitHubError) as error:
+        _cliente(doble).get_all(f"{REPO}/issues/7/comments")
+    assert error.value.status == 404
+    with pytest.raises(ValueError, match="no tiene el issue 7"):
+        doble.add_comment(7, "x")
 
 
 # ── Fixture ────────────────────────────────────────────────────────────────
