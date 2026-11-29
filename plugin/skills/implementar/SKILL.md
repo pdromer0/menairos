@@ -24,6 +24,7 @@ Argumentos: $ARGUMENTS
 - No repitas una escritura con resultado dudoso: comprueba antes si se hizo.
 - Una decisión difícil de revertir y de impacto alto que no esté en el plan: para y pregunta.
 
+`menairos` es la CLI instalada, salvo que `AGENTS.md` la llame de otra forma (`uv run menairos`).
 `REPO` es el campo `repo` de `contexto`; `DUENO`, lo que va antes de su barra; `RAMA`, la de la tarea.
 
 Buscar el PR (con `DUENO:`, o GitHub ignora el filtro y da los de otros):
