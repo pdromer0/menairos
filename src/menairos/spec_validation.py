@@ -118,8 +118,8 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
 
     errors: list[Finding] = []
     warnings: list[Finding] = []
-    config, config_ok = _load(root, CONFIG_FILE, "menairos", "E01", errors)
-    tasks, tasks_ok = _load(root, tasks_file, "tareas", "E02", errors)
+    config, config_ok = load_validated(root, CONFIG_FILE, "menairos", "E01", errors)
+    tasks, tasks_ok = load_validated(root, tasks_file, "tareas", "E02", errors)
     if tasks_ok and tasks["hito"] != milestone:
         message = (
             f"el fichero es del hito {milestone} y «hito» dice {tasks['hito']}: "
@@ -173,10 +173,15 @@ def _require(root: Path, files: Sequence[str], folder: str) -> None:
         raise UsageError(f"faltan ficheros del proyecto en «{root}»: {listed}")
 
 
-def _load(
+def load_validated(
     root: Path, name: str, schema: SchemaName, code: str, errors: list[Finding]
 ) -> tuple[Any, bool]:
-    """Load and validate a data file; return (document, valid)."""
+    """Load and validate a data file; return (document, valid).
+
+    Each problem found (unreadable file or schema issue) is appended to
+    ``errors`` as a :class:`Finding` with ``code``. Shared with
+    ``decisiones validar``.
+    """
     try:
         document = load_document(root / name)
     except (OSError, ValueError, yaml.YAMLError, RecursionError) as error:

@@ -12,6 +12,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator, validators
 
+from menairos.decision_validation import validate_decisions
 from menairos.schemas import (
     SCHEMA_NAMES,
     DuplicateKeyError,
@@ -434,15 +435,22 @@ def test_las_tareas_de_los_hitos_del_repo_son_validas(ruta: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "ruta",
-    sorted((RAIZ / "docs" / "specs").glob("hito-*/decisiones/*.yaml")),
-    ids=lambda r: f"{r.parent.parent.name}/{r.name}",
+    "hito",
+    sorted(
+        int(ruta.name.split(".")[0].removeprefix("hito-"))
+        for ruta in (RAIZ / "docs" / "specs").glob("hito-*.tareas.yaml")
+    ),
 )
-def test_los_ficheros_de_decisiones_del_repo_son_validos(ruta: Path) -> None:
-    """Cumplen el esquema y las coherencias, y se llaman como su tarea."""
-    documento = load_document(ruta)
-    assert _problemas("decisiones", documento) == []
-    assert ruta.stem == documento["tarea"]
+def test_los_ficheros_de_decisiones_del_repo_son_validos(hito: int) -> None:
+    """Con la orden `decisiones validar`: esquema, coherencias, nombre y tarea."""
+    informe = validate_decisions(RAIZ, hito)
+    assert informe.errors == ()
+    assert informe.checked == len(informe.files)
+
+
+def test_el_hito_0_tiene_sus_ficheros_de_decisiones() -> None:
+    """Sin esto, borrar la carpeta dejaría en verde el test de arriba."""
+    assert validate_decisions(RAIZ, 0).checked >= 7
 
 
 # ── Marca y coherencias de las decisiones ───────────────────────────────────

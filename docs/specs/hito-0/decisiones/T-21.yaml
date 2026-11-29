@@ -1,0 +1,130 @@
+# Registro de decisiones de T-21 (menairos decisiones validar). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo decidió Pedro en
+# el encargo, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-21
+decisiones:
+  - id: T-21-D1
+    decision: >-
+      La orden es «menairos decisiones validar [T-xx …] [--hito N] [--json] [--raiz RUTA]»: sin tareas
+      valida todos los ficheros de docs/specs/hito-N/decisiones/ y con tareas solo esos; salida y
+      códigos (0, 1, 2) como spec validar
+    motivo: >-
+      Es el encargo y lo que /implementar necesita (5.2, fase 2): validar el fichero de la tarea que
+      se acaba de escribir, y el del hito entero al cerrarlo
+    alternativas:
+      - Un fichero por argumento en vez de ids de tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D2
+    decision: >-
+      Además del esquema y check_decisions, dos reglas nuevas: el nombre del fichero es su tarea (D03)
+      y esa tarea existe en el YAML del hito (D04). Los códigos son D01 (lectura y esquema), D02
+      (coherencias), D03 y D04
+    motivo: >-
+      T-05 dejó el nombre frente a la tarea solo en un test del repo (anexo, «Para T-21»); un fichero
+      de otra tarea o de una que no existe pasaría inadvertido en un proyecto de usuario (P3)
+    alternativas:
+      - Dejar el nombre en el test del repo
+      - Usar la palabra clave de cada Issue como código, que no es estable
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D3
+    decision: >-
+      El resumen cuenta las decisiones por decidido_por (pedro o agente) y lista las marcadas
+      (is_marked), por fichero y en total, en el texto y en el JSON
+    motivo: >-
+      Es lo que Pedro revisa al cerrar el hito: cuánto decidió él, cuánto el agente y qué decisiones
+      son difíciles de revertir o de impacto alto
+    alternativas:
+      - Solo el total del hito
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D4
+    decision: >-
+      Un YAML de tareas que falta o no cumple su esquema es un fallo de uso (código 2) que remite a
+      spec validar; un id mal formado en la línea de órdenes (T-9, T-001) también es de uso (P1)
+    motivo: >-
+      Sin las tareas no se puede comprobar D04, y spec validar ya explica qué le pasa al YAML; copiar
+      aquí sus errores duplicaría esa lógica
+    alternativas:
+      - Dar los errores del YAML de tareas y saltar solo D04
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D5
+    decision: >-
+      Si se pide una tarea y no tiene fichero, es el error D01 (código 1), no un fallo de uso (P2)
+    motivo: >-
+      Es lo que pasa cuando el agente olvida escribir el registro, y /implementar tiene que verlo
+      como un fallo de la tarea y no del comando
+    alternativas:
+      - Fallo de uso (código 2)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D6
+    decision: >-
+      «Todos» son los *.yaml de la carpeta, sin recorrer subcarpetas; una carpeta que no existe es
+      cero ficheros y sin errores; un fichero que no cumple el esquema no entra en el resumen (P4 y P5)
+    motivo: >-
+      Un T-5.yaml mal nombrado tiene que verse como D03 y no quedar fuera; con el esquema roto, los
+      datos no son fiables para contarlos; un hito sin decisiones aún no es un error
+    alternativas:
+      - Aceptar también .yml
+      - Contar lo que se pueda de un fichero con el esquema roto
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D7
+    decision: >-
+      load_validated, el cargador con esquema de spec validar, pasa a ser público y lo comparten las
+      dos órdenes; el test de T-05 que valida el repo llama a la orden nueva, por hito
+    motivo: >-
+      Reutilizar sin duplicar la lectura (y sus mensajes de YAML ilegible, UTF-8 y clave repetida); el
+      test del repo cubre así también D03 y D04
+    alternativas:
+      - Copiar el cargador en el módulo nuevo
+      - Importar _load tal cual, aunque sea privado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D8
+    decision: >-
+      Los errores salen agrupados por fichero (D01 a D04 de cada uno), y no ordenados por código
+      como en spec validar
+    motivo: >-
+      Con varios ficheros, quien corrige uno quiere ver todo lo suyo junto; el orden de los ficheros
+      es el alfabético, así que sigue siendo estable
+    alternativas:
+      - Ordenar por código y fichero, igual que spec validar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es solo el orden de una salida de texto, y cambiarlo después no rompe a nadie
+    agente: claude-sonnet-5-5
+
+  - id: T-21-D9
+    decision: >-
+      El JSON lleva además «comprobados» (cuántos ficheros se miraron): con errores de esquema, los
+      ficheros del resumen son menos que los comprobados
+    motivo: >-
+      Sin ese número, un fichero roto desaparecería del resumen y quien lee el JSON no distinguiría
+      «no hay ese fichero» de «no se pudo contar»
+    alternativas:
+      - Sacar de «ficheros» también los rotos, con las cuentas a null
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un campo de más en un JSON que aún no lee nadie, y quitarlo después es barato
+    agente: claude-sonnet-5-5
