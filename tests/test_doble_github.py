@@ -355,7 +355,7 @@ def test_quitar_un_blocked_by_con_el_unico_delete_permitido() -> None:
     ("metodo", "ruta", "params", "cuerpo"),
     [
         ("GET", "repos/otro/repo/labels", None, None),
-        ("GET", f"{REPO}/pulls", None, None),
+        ("GET", f"{REPO}/branches", None, None),
         ("PATCH", f"{REPO}/labels/a", None, {"color": "000000"}),
         ("GET", f"{REPO}/issues", {"sort": "updated"}, None),
         ("POST", f"{REPO}/issues", None, {"title": "x", "assignees": ["ejemplo"]}),
@@ -585,6 +585,117 @@ def test_comentarios_de_un_issue_que_no_existe() -> None:
     assert error.value.status == 404
     with pytest.raises(ValueError, match="no tiene el issue 7"):
         doble.add_comment(7, "x")
+
+
+# ── Pull requests (T-24) ───────────────────────────────────────────────────
+
+
+def test_un_pr_comparte_numeracion_con_los_issues_y_sale_tambien_en_ellos() -> None:
+    doble = FakeGitHub()
+    doble.add_issue("un issue")
+    pr = doble.add_pull("feat/uno")
+    assert pr["number"] == 2
+    assert pr["html_url"] == "https://github.com/ejemplo/ejemplo/pull/2"
+    todos = _cliente(doble).get_all(f"{REPO}/issues", {"state": "all"})
+    assert [("pull_request" in i) for i in todos] == [True, False]
+
+
+def test_head_con_dueno_filtra_por_dueno_y_rama() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("feat/uno")
+    doble.add_pull("feat/otra")
+    doble.add_pull("feat/uno", head_repo="intruso/ejemplo")
+    pulls = _cliente(doble).get_all(
+        f"{REPO}/pulls", {"head": "ejemplo:feat/uno", "state": "all"}
+    )
+    assert [p["number"] for p in pulls] == [1]
+    assert pulls[0]["head"]["repo"]["full_name"] == "ejemplo/ejemplo"
+
+
+def test_head_sin_dueno_no_filtra_nada_como_hace_github() -> None:
+    """Lección de T-22: sin «dueño:» GitHub ignora el filtro y da los de cualquiera."""
+    doble = FakeGitHub()
+    doble.add_pull("feat/uno")
+    doble.add_pull("feat/otra", head_repo="intruso/ejemplo")
+    pulls = _cliente(doble).get_all(f"{REPO}/pulls", {"head": "feat/uno"})
+    assert [p["number"] for p in pulls] == [2, 1]
+
+
+def test_el_dueno_de_head_se_compara_sin_distinguir_mayusculas() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("feat/uno")
+    pulls = _cliente(doble).get_all(f"{REPO}/pulls", {"head": "EJEMPLO:feat/uno"})
+    assert len(pulls) == 1
+
+
+def test_estado_de_un_pr_abierto_cerrado_y_fusionado() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("a")
+    doble.add_pull("b", state="closed", merged_at="2026-01-02T05:00:00Z")
+    doble.add_pull("c", merged=True, merged_at="2026-01-03T00:00:00Z")
+    cli = _cliente(doble)
+    assert [p["number"] for p in cli.get_all(f"{REPO}/pulls")] == [1]
+    todos = {p["number"]: p for p in cli.get_all(f"{REPO}/pulls", {"state": "all"})}
+    assert todos[1]["merged_at"] is None and todos[1]["closed_at"] is None
+    assert todos[2]["state"] == "closed" and todos[2]["merged_at"] is None
+    assert todos[2]["closed_at"] == "2026-01-02T05:00:00Z"
+    assert todos[3]["state"] == "closed"
+    assert todos[3]["merged_at"] == "2026-01-03T00:00:00Z"
+
+
+def test_un_pr_trae_autor_cuerpo_y_puede_no_tener_ni_uno_ni_otro() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("a", "- N3: 4 min", author=user("app[bot]", "Bot"))
+    doble.add_pull("b", author=None)
+    por_numero = {p["number"]: p for p in _cliente(doble).get_all(f"{REPO}/pulls")}
+    assert por_numero[1]["user"] == {"login": "app[bot]", "type": "Bot"}
+    assert por_numero[1]["body"] == "- N3: 4 min"
+    assert por_numero[2]["user"] is None and por_numero[2]["body"] is None
+
+
+def test_las_reviews_van_por_pr_en_orden_y_con_su_autor() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("a")
+    doble.add_pull("b")
+    doble.add_review(1, "CHANGES_REQUESTED", "texto")
+    doble.add_review(1, "APPROVED", author=user("otra", "User"))
+    revisiones = _cliente(doble).get_all(f"{REPO}/pulls/1/reviews")
+    assert [(r["state"], r["user"]["login"]) for r in revisiones] == [
+        ("CHANGES_REQUESTED", "ejemplo"),
+        ("APPROVED", "otra"),
+    ]
+    assert _cliente(doble).get_all(f"{REPO}/pulls/2/reviews") == []
+
+
+def test_reviews_de_un_pr_que_no_existe_da_404() -> None:
+    doble = FakeGitHub()
+    with pytest.raises(GitHubError) as error:
+        _cliente(doble).get_all(f"{REPO}/pulls/7/reviews")
+    assert error.value.status == 404
+
+
+def test_los_pr_se_paginan_y_el_doble_no_modela_mas_parametros() -> None:
+    doble = FakeGitHub()
+    for i in range(101):
+        doble.add_pull(f"rama-{i}")
+    assert len(_cliente(doble).get_all(f"{REPO}/pulls")) == 101
+    with pytest.raises(UnsupportedRoute, match="sort"):
+        _cliente(doble).get_all(f"{REPO}/pulls", {"sort": "created"})
+
+
+def test_el_doble_no_modela_leer_un_pr_suelto() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("a")
+    with pytest.raises(UnsupportedRoute):
+        _cliente(doble).get(f"{REPO}/pulls/1")
+
+
+def test_add_pull_y_add_review_rechazan_datos_imposibles() -> None:
+    doble = FakeGitHub()
+    with pytest.raises(ValueError, match="estado"):
+        doble.add_pull("a", state="merged")
+    with pytest.raises(ValueError, match="no tiene el PR 3"):
+        doble.add_review(3)
 
 
 # ── Fixture ────────────────────────────────────────────────────────────────

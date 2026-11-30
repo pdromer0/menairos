@@ -654,6 +654,36 @@ def test_e10_comprobaciones_validas(tmp_path: Path, lineas: str) -> None:
     assert _e10(tmp_path, f"## Validación funcional\n\n{lineas}\n") == []
 
 
+@pytest.mark.parametrize(
+    ("texto", "orden"),
+    [
+        ("✅ Algo — `uv run pytest tests/x.py`", "uv run pytest tests/x.py"),
+        ("✅ Con espacios — `  orden  `  ", "orden"),
+        ("✅ Con acento grave — ``orden con ` dentro``", "orden con ` dentro"),
+        ("✅ Dos rayas — primero — `orden`", "orden"),
+        ("✅ La primera no vale — `a` y `b` — `c`", "c"),
+        ("✅ En varias líneas, ya unidas — `uv run pytest`", "uv run pytest"),
+    ],
+)
+def test_check_command_devuelve_la_orden_exacta(texto: str, orden: str) -> None:
+    assert spec_validation.check_command(texto) == orden
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "✅ Sin orden",
+        "✅ Sin raya `orden`",
+        "✅ Raya sin código — orden",
+        "✅ Código vacío — ` `",
+        "✅ Dos fragmentos — `a` y `b`",
+        "👁 Solo de Pedro",
+    ],
+)
+def test_check_command_sin_orden_da_none(texto: str) -> None:
+    assert spec_validation.check_command(texto) is None
+
+
 def test_e10_seccion_repetida(tmp_path: Path) -> None:
     seccion = (
         "## Validación funcional\n\n- 👁 Uno\n\n## Validación funcional\n\n- 👁 Dos\n"
@@ -1124,8 +1154,8 @@ def test_cli_falta_un_fichero_sale_con_2(
         ),
         (
             ["nada"],
-            "orden no válida: 'nada' (se admite: 'spec', 'decisiones', 'entorno', "
-            "'contexto', 'hook')",
+            "orden no válida: 'nada' (se admite: 'spec', 'decisiones', 'informe', "
+            "'entorno', 'contexto', 'hook')",
         ),
     ],
 )

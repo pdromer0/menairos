@@ -135,7 +135,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
         errors += _link_checks(root, tasks_eff["tareas"], tasks_file)
     else:
         skipped = DATA_CHECKS
-    errors += _functional_section(root, spec_file)
+    errors += check_functional_section(root, spec_file)
     errors += _open_questions(root)
     errors += _stack_adr(root)
     if config_eff is not None:
@@ -459,8 +459,11 @@ def target_problem(root: Path, real_root: Path, base: Path, name: str) -> str | 
 # ── E10–E12: Markdown documents ─────────────────────────────────────────────
 
 
-def _functional_section(root: Path, file: str) -> list[Finding]:
-    """E10: one «Validación funcional» with ✅/👁 checks; each ✅ ends in its command."""
+def check_functional_section(root: Path, file: str) -> list[Finding]:
+    """E10: one «Validación funcional» with ✅/👁 checks; each ✅ ends in its command.
+
+    Also what ``menairos informe`` asks before it runs anything.
+    """
     document = read_markdown(root / file)
     if isinstance(document, str):
         return [Finding("E10", document, file, "")]
@@ -479,11 +482,7 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
             f"{heading.line} y {repeated.line}"
         )
         found.append(Finding("E10", message, file, f"#{repeated.anchor}"))
-    checks = [
-        (line, text)
-        for line, text in _list_items(document.section(heading))
-        if text.startswith(_CHECK_MARKS)
-    ]
+    checks = section_checks(document, heading)
     if not checks:
         message = (
             f"la sección «{FUNCTIONAL_SECTION}» (línea {heading.line}) no tiene "
@@ -491,7 +490,7 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
         )
         found.append(Finding("E10", message, file, at))
     for line, text in checks:
-        if text.startswith("✅") and not _ends_with_command(text):
+        if text.startswith("✅") and check_command(text) is None:
             message = (
                 f"la comprobación ✅ de la línea {line} no termina con su orden: "
                 "« — `orden`» (6.2)"
@@ -500,7 +499,18 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
     return found
 
 
-def _list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
+def section_checks(
+    document: markdown.Document, heading: markdown.Heading
+) -> list[tuple[int, str]]:
+    """(line, text) of each ✅ or 👁 check under ``heading``, in order."""
+    return [
+        (line, text)
+        for line, text in list_items(document.section(heading))
+        if text.startswith(_CHECK_MARKS)
+    ]
+
+
+def list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
     """(line, text) of each list item, its continuation lines joined with spaces."""
     current: list[str] = []
     start = 0
@@ -520,8 +530,13 @@ def _list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
         yield start, " ".join(current)
 
 
-def _ends_with_command(text: str) -> bool:
-    """The item ends in « — » and a single non-empty code span (any « — » may be it)."""
+def check_command(text: str) -> str | None:
+    """The command a ✅ check ends with, or ``None`` if it has none.
+
+    The item ends in « — » and a single non-empty code span (any « — » may be
+    it); the command is that span's text without the spaces around it. E10 and
+    ``menairos informe`` read it with this one function.
+    """
     text = text.rstrip(" \t")
     for dash in _DASH.finditer(text):
         span = _CODE_SPAN.fullmatch(text, dash.end())
@@ -530,8 +545,8 @@ def _ends_with_command(text: str) -> bool:
         ticks, code = span[1], span[2]
         inner = re.search(rf"(?<!`)`{{{len(ticks)}}}(?!`)", code)
         if code.strip() and inner is None:
-            return True
-    return False
+            return code.strip()
+    return None
 
 
 def _open_questions(root: Path) -> list[Finding]:

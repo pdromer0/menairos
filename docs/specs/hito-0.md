@@ -1414,6 +1414,27 @@ secciones:
 las ejecuta antes de abrir el PR de cierre y deja marcadas las que pasan. E10 lo comprueba: una ✅
 sin orden es un error. Las 👁 son solo de Pedro.
 
+**Cómo lo hace la orden** (T-24; registro: `hito-0/decisiones/T-24.yaml`):
+
+- **Formato fijo**, que lee `cierre --aprobar` (T-25): cada decisión marcada es un `### T-05-D1`
+  seguido de una línea `Veredicto: …` (el `revision` del YAML, o `pendiente`); cada comprobación es
+  un `- [ ]`, y Pedro lo cambia a `[x]` o a `[!]` con `fallo: …`. Lo que escribe otra persona
+  (decisiones, anexo) va citado con `>`, y nada libre de GitHub llega al informe.
+- **Las ✅ se ejecutan** sin shell (la orden se trocea con `shlex`), en la raíz del proyecto y con
+  600 s de tope. Si sale con 0 queda `[x]`; si no, `[ ]` con una línea «No pasa: …». Se ejecutan al
+  final, después de GitHub, y de su salida solo se guarda el código.
+- **Salida:** 0 si el informe se escribió y todas las ✅ pasan; 1 si no se pudo escribir (errores
+  `D01`–`D04`, `E10`, `I01` o `I02`) o alguna ✅ falla, y en ese caso se escribe igual; 2 si no se
+  puede ejecutar.
+- **Métricas:** por `GET`, los PR de la rama de cada tarea (`head=dueño:rama`), con autor de
+  confianza y rama de este repo. El tiempo es `H:MM:SS` de abierto a fusionado; las rondas son las
+  reviews `CHANGES_REQUESTED` y «Ajustes» es si el cuerpo tiene «Ajustes de la revisión».
+- **Desviaciones:** los bloques «Pendiente», «Diferencias con…» y «Desviaci…» del anexo.
+- **Disparadores:** el estado de cada módulo y el disparador escrito (hoy solo el de `mutante`);
+  su evaluación es a mano.
+- **Un informe con marcas de Pedro** que el nuevo no llevaría no se sobrescribe (`I01`): se borra
+  para regenerarlo.
+
 ### 6.3 `menairos cierre N --aprobar`
 
 El cierre en un solo comando (punto 16), en su versión del H0:
@@ -3352,16 +3373,23 @@ un script aplica cada una, ejecuta el test y la deshace.
   y no hay orden en `automatico`, pero sí con `codex`. En `src/menairos/*.py` son 11 líneas
   nuevas y 3 quitadas: sin segunda revisión.
 
+**Pruebas de hecho cuando** (5.10; cerradas el 2026-11-30)
+
+- **T-13, en local y en didáctico:** hecha en WSL2 en modo didáctico (ver su entrada).
+- **T-24, en la nube y en manual:** el ciclo entero con la rama del issue: `contexto`, plan de 8
+  apartados, N1 por commit, `/code-review`, anexo, una N3 (101 s), push y PR (#46).
+- **Cerrado de `abiertas.md`:** `gh` 2.89.0 (vale); `CLAUDE_CODE_REMOTE=true` desde Bash; y el
+  script de entorno: CLI en `/usr/local/bin` y plugin `69a21e3d9320` (el de `main`), Python 3.14.6 de
+  uv con `releases.astral.sh` permitido, `BASH_DEFAULT_TIMEOUT_MS` y `BASH_MAX_TIMEOUT_MS` a 900 000
+  y la N3 dentro del tiempo. **Sigue abierto:** el tiempo máximo en Codex.
+- **Hallazgo:** la app de Claude para GitHub tiene que tener acceso de escritura al repo: sin ella,
+  la etiqueta `en-curso` y el push daban 403 (T-24-D20), y con ella salieron. Ahora la skill para
+  antes de implementar si la etiqueta da 403.
+
 **Pendiente**
 
 - **Pedro, antes:** la CLI y el plugin en local (`--scope user`; el marketplace apunta a una rama
   borrada) y renovar la caché de la nube.
-- **T-13 (local, didáctico):** llegan la skill y la CLI; la orden abre la sesión con su modelo, su
-  esfuerzo, modo plan y Remote Control; `--modo` gana; Conceptos, preguntas y «Qué vas a aprender»;
-  y el ciclo hasta el PR.
-- **T-24 (nube, manual):** el ciclo entero, con la rama del issue; el issue, solo con `contexto`; sin
-  auto-fix; modo plan, modelo y esfuerzo; y los puntos de `abiertas.md`: `gh`, el script de entorno,
-  `CLAUDE_CODE_REMOTE` y la N3 dentro del tiempo máximo. El de Codex sigue abierto.
 - **Pedro:** decidir si la prueba de humo basta para el cuarto criterio (la siguiente tarea crítica
   es T-25) y cerrar #30; después, T-23. **T-28:** volver a fijar `version`.
 
@@ -3433,3 +3461,86 @@ GitHub, que ahora también usan las locales): se enmendó antes de subir. Desde 
 - T-14: `/preparar-entorno` lanza `menairos entorno comprobaciones` (paso 5 de 3.5). No hay prueba de
   la N3 dentro de la copia en una nube.
 - El primer `uv sync --frozen` y el de gitleaks no se midieron en frío.
+
+### T-24 — `menairos informe`
+
+*Hecha el 2026-11-30, en la nube (sesión de Claude Code con Sonnet 5.5, modo plan y después auto), a
+partir del issue #32. Tarea normal, no crítica: plan sin revisión a la contra; Pedro aprobó el plan
+con las seis recomendaciones (P1–P6). El `en-curso` y el push dieron 403 hasta que Pedro dio acceso
+de escritura a la app de Claude; se hicieron después.*
+
+**Qué se hizo**
+
+- `menairos informe N [--json] [--raiz RUTA]` (6.2): escribe `docs/specs/hito-N/informe.md` con las
+  cinco secciones. El formato es fijo y es el contrato con T-25 (6.2 lo cuenta ahora).
+- `milestone_metrics`: los PR de la rama de cada tarea, por `GET`, con el tiempo, la hora del plan,
+  la N3 y las rondas. `milestone_report`: las decisiones marcadas, las ✅ (ejecutadas sin shell),
+  el anexo, los módulos y el texto del informe.
+- `spec_validation` hace públicas `list_items`, `check_command`, `check_functional_section` y
+  `section_checks`: E10 y el informe leen las ✅ con las mismas funciones.
+- El doble de GitHub modela los PR y sus reviews, y sin `dueño:` en `head` ignora el filtro.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-24.yaml`, de T-24-D1 a D21)
+
+- D1 a D13 (plan): la orden y sus códigos, el formato como contrato, qué llega de GitHub, la
+  ejecución de las ✅, los veredictos, los disparadores, las marcas de Pedro, las rondas, el PR de
+  cada tarea, las desviaciones, el tiempo y el doble.
+- D14 a D19 (agente): el orden (red antes que las ✅), las funciones públicas, regenerar si el YAML
+  ya tiene el veredicto, no usar `normalize_body`, el protocolo `CommandRunner` y los códigos I01 e I02.
+- D20 y D21 (Pedro, en los ajustes): la skill para si `en-curso` da 403, y cómo se cierra `abiertas.md`.
+
+**Diferencias con el plan**
+
+- La versión incorrecta 7 («no pasar CRLF a LF») no se podía hacer fallar: `markdown.parse` ya
+  trocea los CRLF. Se quitó `normalize_body` (D17) y el test de CRLF queda como guarda.
+- D8 se midió contra lo que el informe nuevo escribiría, no contra «cualquier veredicto distinto de
+  pendiente» (D16): así se puede regenerar tras `cierre --aprobar`.
+
+**Medidas**
+
+- Módulos de 204 y 532 líneas; la CLI crece 183. Hay 112 tests nuevos (`test_informe.py` y
+  `test_informe_metricas.py`), 11 en el doble y 1 de la skill; uno de T-06 cambia por la lista de órdenes.
+- Valores a mano, comprobados con la prueba real: 32 decisiones marcadas de 213 y 0 de 3 ✅ que
+  pasan; 9015 s dan `2:30:15` y 90000 s, `25:00:00`. Con T-24, el hito 0 tiene 234 y 35 marcadas.
+
+**Prueba real** (copia desechable de `docs/`, `GET` a `pdromer0/menairos`)
+
+- `menairos informe 0` sale con 1 por las 3 ✅ (`tests/demo/` y `../menairos-prueba` aún no
+  existen: códigos 4, 2 y 4) y escribe el informe: 32 `### T-xx-Dn` con su `Veredicto: pendiente`,
+  28 tareas, 16 PR fusionados y 25 bloques del anexo, todos citados. En 18 s.
+- Solo T-13 y T-22 traen la hora del plan; T-19 sale «ilegible» (no era UTC) y T-05 enseña su N3 tal
+  cual, porque no seguía la plantilla.
+
+**Versiones incorrectas**
+
+Las 12 del plan, salvo la 7, y otras que salieron al escribir los tests (27 en total: 11 de las
+métricas, 11 del informe, 3 de la orden y 2 de la revisión) fallan en su test; un script aplica cada
+una, lo ejecuta y la deshace. Dos no lo hacían al principio: la rama del PR (el doble nunca devolvía
+otra) y el CRLF (código muerto, arriba).
+
+**Revisión** (`/code-review` medio, 6 hallazgos, clasificados antes de corregir)
+
+- **Corregidos** (unas 15 líneas de `src/`, sin segunda revisión): el `OSError` al escribir, que
+  daba un traceback tras ejecutar las ✅; un párrafo que empieza en negrita cortaba un bloque del
+  anexo (un rótulo es ahora una línea en negrita sola o con un paréntesis); y el test de
+  `ForbiddenRequest`.
+- **Sin corregir:** el filtro de la N3 deja pasar texto corto que no es una duración (es un filtro
+  de seguridad, no un validador); `shlex` en modo POSIX con barras invertidas; y 124 y 127 se leen
+  siempre como tiempo y programa que falta.
+
+**Ajustes de la revisión** (de Pedro, para cerrar la prueba en la nube de T-22, #30)
+
+- `abiertas.md` se cierra con lo comprobado (D21), con una lección y el apartado «Pruebas de hecho
+  cuando» de T-22; y la skill para si `en-curso` da 403, con su test (D20). #30 lo cierra Pedro.
+- **`/code-review` medio de los ajustes** (4 nits): corregidos el aviso de Codex y Actions que se
+  perdía en `abiertas.md` y este recorte; sin corregir los otros dos, en «Pendiente».
+
+**Pendiente**
+
+- **T-25:** `cierre --aprobar` lee el formato de 6.2 (`### T-xx-Dn`, `Veredicto:`, `- [ ]`).
+- **T-27:** crear `tests/demo/` y el repo de prueba: hasta entonces, las 3 ✅ de `hito-0.md` fallan.
+- **Disparadores:** el `disparadores.sh` del método v2 no está en el repo; solo `mutante` tiene su
+  disparador escrito y ninguno se evalúa por código (D7). Decidir si hace falta.
+- **Métricas:** solo cuentan los PR de la rama del YAML (D10); un `fix/…` posterior sale «sin PR».
+- **403:** la skill atribuye cualquier 403 de `en-curso` a la app (D20), y el ciclo de `AGENTS.md`, que
+  sigue Codex, aún no para. Llevarlo ahí exige cambiar también la plantilla `base`.

@@ -230,3 +230,9 @@ tareas a las que afecta.
   como copia en `.claude/skills/`**: en la copia, la variable sale sin sustituir. *Origen:* T-04.
 - **En la nube, el `.claude/settings.json` del repo no instala plugins**: los instala el script de
   entorno. *Origen:* T-04.
+- **La app de Claude para GitHub tiene que tener acceso de escritura al repo, o la nube no puede
+  escribir**: la sesión lee y clona, pero la etiqueta `en-curso` y el push dan 403 («Claude doesn't
+  have GitHub access…»), y `add_repo` con `access: push` no lo arregla si el repo ya está adjunto.
+  Se instala la app con escritura en el repo (o se reconecta GitHub) y se repite. `/implementar`
+  para en cuanto la primera escritura da 403. *Origen:* T-24 (prueba en la nube de T-22).
+  *Afecta a:* T-26 y todo lo que escribe en GitHub desde la nube.

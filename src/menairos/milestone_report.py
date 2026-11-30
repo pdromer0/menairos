@@ -1,0 +1,532 @@
+"""``menairos informe``: the report Pedro reads and marks to close a milestone (6.2).
+
+:func:`build_report` gathers the five sections of ``docs/specs/hito-N/informe.md``
+and :func:`render_report` writes them; :func:`write_report` saves the file.
+
+The file is a contract with ``menairos cierre --aprobar``, which reads what Pedro
+marked in it, so its shape is fixed (hito-0.md 6.2):
+
+* each marked decision is a ``### T-05-D1`` heading and, after it, a
+  ``Veredicto: pendiente`` line (``aceptada``, ``corregir`` or ``elevar-a-adr``);
+* each check of «Validación funcional» is a ``- [ ]`` item: ``[x]`` when it works
+  and ``[!]`` with ``fallo: …`` when it does not.
+
+Text that somebody else wrote (a decision, an entry of the annex) goes quoted,
+so a ``Veredicto:`` or a heading inside it is not read as part of the structure.
+Nothing from GitHub is copied: see :mod:`menairos.milestone_metrics`.
+
+The order is deliberate: first what needs no network (decisions, the section of
+checks, an old report), then GitHub, and last the commands of the ✅ checks, the
+slow part.
+"""
+
+import os
+import re
+import shlex
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from menairos import markdown
+from menairos.decision_validation import validate_decisions
+from menairos.environment import core
+from menairos.github import ForbiddenRequest, GitHub, GitHubError
+from menairos.milestone_metrics import Metrics, collect_metrics
+from menairos.schemas import apply_defaults, is_marked
+from menairos.spec_validation import (
+    CONFIG_FILE,
+    FUNCTIONAL_SECTION,
+    SPECS_DIR,
+    Finding,
+    UsageError,
+    check_command,
+    check_functional_section,
+    load_required,
+    read_markdown,
+    section_checks,
+)
+
+REPORT_NAME = "informe.md"
+COMMAND_TIMEOUT = 600.0
+"""Seconds each ✅ command may take."""
+
+PENDING = "pendiente"
+TRIGGERS = {
+    "mutante": "más de 2 versiones incorrectas por tarea, o el árbol se ensucia (5.7)",
+}
+"""The triggers that are written down. The v2 script that checked them is not here."""
+NO_TRIGGER = "sin disparador definido"
+BY_HAND = "a mano"
+
+_TIMED_OUT = 124
+_NOT_FOUND = 127
+_DECISION_HEADING = re.compile(r"### (T-[0-9]{2,3}-D[1-9][0-9]*)")
+_VERDICT = re.compile(r"Veredicto: (\S+)")
+_ANNEX_ENTRY = re.compile(r"(T-[0-9]{2,3})\b")
+_LABEL = re.compile(r"\*\*([^*]+)\*\*(.*)")
+_DEVIATION_LABELS = ("Diferencias con", "Desviaci")
+_MAX_LOST = 5
+
+
+class CommandRunner(Protocol):
+    """What the ✅ checks need of the machine: ``environment.core.System`` has it."""
+
+    def run(
+        self,
+        argv: Sequence[str],
+        cwd: Path | None = None,
+        timeout: float = 120,
+        env: Mapping[str, str] | None = None,
+    ) -> core.Result: ...
+
+
+@dataclass(frozen=True)
+class MarkedDecision:
+    """A decision that is hard to revert or of high impact, with its verdict."""
+
+    id: str
+    task: str
+    decision: str
+    reason: str
+    alternatives: tuple[str, ...]
+    reversibility: str
+    impact: str
+    decided_by: str
+    verdict: str
+
+
+@dataclass(frozen=True)
+class DecisionsSummary:
+    """How many decisions the milestone has, and the marked ones in full."""
+
+    total: int
+    by_pedro: int
+    by_agent: int
+    marked: tuple[MarkedDecision, ...]
+
+
+@dataclass(frozen=True)
+class Check:
+    """A check of «Validación funcional».
+
+    ``passed`` is ``None`` for a 👁 check (Pedro's) and for a ✅ that was not run.
+    ``note`` says why a ✅ did not pass.
+    """
+
+    line: int
+    text: str
+    command: str | None
+    passed: bool | None
+    note: str | None = None
+
+    @property
+    def automatic(self) -> bool:
+        """True for a ✅ check: the agent runs it."""
+        return self.text.startswith("✅")
+
+
+@dataclass(frozen=True)
+class AnnexBlock:
+    """A block of an annex entry: its task, its label and its lines as written."""
+
+    task: str
+    label: str
+    lines: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ModuleRow:
+    """A module of ``[modulos]``: its state and its written trigger."""
+
+    name: str
+    state: str
+    trigger: str
+
+
+@dataclass(frozen=True)
+class MilestoneReport:
+    """What ``menairos informe`` found. With ``errors`` nothing is written."""
+
+    milestone: int
+    file: str
+    decisions: DecisionsSummary
+    checks: tuple[Check, ...]
+    metrics: Metrics
+    annex: tuple[AnnexBlock, ...]
+    modules: tuple[ModuleRow, ...]
+    errors: tuple[Finding, ...]
+
+    @property
+    def ok(self) -> bool:
+        """True if there are no errors (a failed ✅ check is not one)."""
+        return not self.errors
+
+    @property
+    def failed(self) -> tuple[Check, ...]:
+        """The ✅ checks that did not pass."""
+        return tuple(c for c in self.checks if c.automatic and not c.passed)
+
+
+def build_report(
+    root: Path,
+    milestone: int,
+    *,
+    client: GitHub | None = None,
+    runner: CommandRunner | None = None,
+) -> MilestoneReport:
+    """Gather the report of ``milestone`` under ``root``.
+
+    Raises :class:`UsageError` (exit code 2 in the CLI) if ``menairos.toml`` or
+    the milestone's tasks file is missing or invalid. Anything else that stops
+    the report (invalid decisions, a section of checks that breaks E10, a report
+    with marks that would be lost, GitHub failing) is one of its ``errors``.
+    """
+    if not root.is_dir():
+        raise UsageError(f"la raíz «{root}» no existe o no es una carpeta")
+    root = Path(os.path.normpath(root))
+    config = apply_defaults("menairos", load_required(root, CONFIG_FILE, "menairos"))
+    tasks_file = f"{SPECS_DIR}/hito-{milestone}.tareas.yaml"
+    tasks = load_required(root, tasks_file, "tareas")["tareas"]
+    spec_file = f"{SPECS_DIR}/hito-{milestone}.md"
+    file = f"{SPECS_DIR}/hito-{milestone}/{REPORT_NAME}"
+
+    decisions, errors = _decisions(root, milestone)
+    errors += check_functional_section(root, spec_file)
+    if not errors:
+        errors += _marks_lost(root, file, decisions)
+    modules = _modules(config)
+    nothing = Metrics((), 0)
+    if errors:
+        return MilestoneReport(
+            milestone, file, decisions, (), nothing, (), modules, tuple(errors)
+        )
+
+    pairs = [(task["id"], task["rama"]) for task in tasks]
+    try:
+        reader = client if client is not None else GitHub(read_only=True)
+        metrics = collect_metrics(reader, config["proyecto"]["repo"], pairs)
+    except GitHubError as error:
+        found = Finding("I02", error.message, "", "")
+        return MilestoneReport(
+            milestone, file, decisions, (), nothing, (), modules, (found,)
+        )
+    except ForbiddenRequest as error:
+        message = f"La CLI rechazó una petición antes de enviarla: {error}"
+        found = Finding("I02", message, "", "")
+        return MilestoneReport(
+            milestone, file, decisions, (), nothing, (), modules, (found,)
+        )
+
+    document = read_markdown(root / spec_file)
+    assert isinstance(document, markdown.Document)  # check_functional_section read it
+    checks = _run_checks(root, document, runner)
+    annex = _annex(document)
+    return MilestoneReport(
+        milestone, file, decisions, checks, metrics, annex, modules, ()
+    )
+
+
+def write_report(root: Path, report: MilestoneReport) -> Path:
+    """Save the rendered report, creating its folder. ``report`` must have no errors."""
+    path = Path(os.path.normpath(root)) / report.file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_report(report), encoding="utf-8", newline="\n")
+    return path
+
+
+# ── Decisions ───────────────────────────────────────────────────────────────
+
+
+def _decisions(root: Path, milestone: int) -> tuple[DecisionsSummary, list[Finding]]:
+    """The marked decisions of the milestone, or what ``decisiones validar`` says."""
+    validated = validate_decisions(root, milestone)
+    if not validated.ok:
+        return DecisionsSummary(0, 0, 0, ()), list(validated.errors)
+    marked: list[MarkedDecision] = []
+    for summary in validated.files:
+        document = load_required(root, summary.file, "decisiones")
+        for item in document["decisiones"]:
+            if not is_marked(item):
+                continue
+            marked.append(
+                MarkedDecision(
+                    id=item["id"],
+                    task=document["tarea"],
+                    decision=item["decision"].strip(),
+                    reason=item["motivo"].strip(),
+                    alternatives=tuple(a.strip() for a in item["alternativas"]),
+                    reversibility=item["reversibilidad"],
+                    impact=item["impacto"],
+                    decided_by=item["decidido_por"],
+                    verdict=item.get("revision", PENDING),
+                )
+            )
+    summary_of = DecisionsSummary(
+        validated.total, validated.by_pedro, validated.by_agent, tuple(marked)
+    )
+    return summary_of, []
+
+
+def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Finding]:
+    """Refuse to overwrite a report whose marks the new one would not carry.
+
+    A verdict is carried when the YAML already holds it (after ``--aprobar``);
+    a 👁 box or a ``[!]`` never is. Pedro's work is not merged in: he deletes the
+    file to regenerate it.
+    """
+    path = Path(root) / file
+    if not path.is_file():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        message = f"ya existe y no se puede leer: no se sobrescribe «{file}»"
+        return [Finding("I01", message, file, "")]
+    carried = {d.id: d.verdict for d in decisions.marked}
+    lost: list[str] = []
+    current: str | None = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        line = line.rstrip()
+        if line.startswith("## "):
+            current = None
+        if heading := _DECISION_HEADING.fullmatch(line):
+            current = heading[1]
+        elif (verdict := _VERDICT.fullmatch(line)) and current is not None:
+            if verdict[1] not in (PENDING, carried.get(current)):
+                lost.append(f"{current}: {verdict[1]}")
+        elif line.startswith("- [!]") or line.startswith("- [x] 👁"):
+            lost.append(f"la línea {number}")
+    if not lost:
+        return []
+    shown = ", ".join(lost[:_MAX_LOST]) + ("…" if len(lost) > _MAX_LOST else "")
+    message = (
+        f"«{file}» ya tiene marcas de Pedro que se perderían ({shown}): "
+        "bórralo si quieres regenerarlo"
+    )
+    return [Finding("I01", message, file, "")]
+
+
+# ── Checks ──────────────────────────────────────────────────────────────────
+
+
+def _run_checks(
+    root: Path, document: markdown.Document, runner: CommandRunner | None
+) -> tuple[Check, ...]:
+    heading = next(h for h in document.headings if h.text == FUNCTIONAL_SECTION)
+    machine = runner
+    checks: list[Check] = []
+    for line, text in section_checks(document, heading):
+        command = check_command(text) if text.startswith("✅") else None
+        if command is None:
+            checks.append(Check(line, text, None, None))
+            continue
+        machine = machine if machine is not None else core.default_system()
+        passed, note = _run(command, root, machine)
+        checks.append(Check(line, text, command, passed, note))
+    return tuple(checks)
+
+
+def _run(command: str, root: Path, machine: CommandRunner) -> tuple[bool, str | None]:
+    """Run one command with no shell: its words are the program and its arguments."""
+    try:
+        argv = shlex.split(command)
+    except ValueError as error:
+        return False, f"la orden no es válida: {error}"
+    if not argv:
+        return False, "la orden está vacía"
+    try:
+        result = machine.run(argv, cwd=root, timeout=COMMAND_TIMEOUT)
+    except OSError as error:
+        return False, f"no se pudo ejecutar: {error.strerror or error}"
+    match result.code:
+        case 0:
+            return True, None
+        case 124:
+            return False, f"no terminó en {COMMAND_TIMEOUT:g} s"
+        case 127:
+            return False, f"no se encontró el programa «{argv[0]}»"
+        case code:
+            return False, f"salió con código {code}"
+
+
+# ── The annex ───────────────────────────────────────────────────────────────
+
+
+def _annex(document: markdown.Document) -> tuple[AnnexBlock, ...]:
+    """The «Pendiente» and «Diferencias con…» / «Desviaci…» blocks of each entry.
+
+    An entry is a level-3 heading that starts with a task id; a block starts at a
+    line that opens with a bold label and runs to the next one. Lines inside code
+    never open a block.
+    """
+    found: list[AnnexBlock] = []
+    for heading in document.headings:
+        entry = _ANNEX_ENTRY.match(heading.text)
+        if heading.level != 3 or entry is None:
+            continue
+        label: str | None = None
+        lines: list[str] = []
+
+        def close(task: str, name: str | None, body: list[str]) -> None:
+            while body and not body[-1].strip():
+                body.pop()
+            while body and not body[0].strip():
+                body.pop(0)
+            if name is not None and body and _wanted(name):
+                found.append(AnnexBlock(task, name, tuple(body)))
+
+        for line in document.section(heading):
+            opens = None if line.in_code else _LABEL.fullmatch(line.text.rstrip())
+            if opens is not None and opens[2].strip() and not opens[2].startswith(" ("):
+                opens = None  # bold text that starts a paragraph, not a label
+            if opens is not None:
+                close(entry[1], label, lines)
+                label, lines = opens[1].strip(), []
+                if rest := opens[2].strip():
+                    lines.append(rest)
+            else:
+                lines.append(line.text.rstrip())
+        close(entry[1], label, lines)
+    return tuple(found)
+
+
+def _wanted(label: str) -> bool:
+    return label == "Pendiente" or label.startswith(_DEVIATION_LABELS)
+
+
+# ── Modules ─────────────────────────────────────────────────────────────────
+
+
+def _modules(config: Mapping[str, Any]) -> tuple[ModuleRow, ...]:
+    return tuple(
+        ModuleRow(name, state, TRIGGERS.get(name, NO_TRIGGER))
+        for name, state in config["modulos"].items()
+    )
+
+
+# ── The text of the report ──────────────────────────────────────────────────
+
+
+def render_report(report: MilestoneReport) -> str:
+    """The Markdown of ``informe.md``."""
+    out = [
+        f"# Informe del hito {report.milestone}",
+        "",
+        f"<!-- Lo genera `menairos informe {report.milestone}`. Marca tus veredictos "
+        "aquí mismo (6.2); `menairos cierre --aprobar` los lee. -->",
+        "",
+        *_decisions_section(report.decisions),
+        *_checks_section(report.checks),
+        *_metrics_section(report.metrics),
+        *_annex_section(report.annex),
+        *_modules_section(report.modules),
+    ]
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def _quote(text: str) -> list[str]:
+    return [f"> {line}".rstrip() for line in text.splitlines()]
+
+
+def _decisions_section(decisions: DecisionsSummary) -> list[str]:
+    out = [
+        "## Decisiones marcadas",
+        "",
+        f"{decisions.total} decisiones en el hito ({decisions.by_pedro} de Pedro, "
+        f"{decisions.by_agent} del agente); {len(decisions.marked)} marcadas, "
+        "difíciles de revertir o de impacto alto.",
+        "",
+    ]
+    if not decisions.marked:
+        return [*out, "Ninguna decisión marcada.", ""]
+    out += [
+        "Cambia cada `Veredicto: pendiente` por `aceptada`, `corregir` o "
+        "`elevar-a-adr`.",
+        "",
+    ]
+    for item in decisions.marked:
+        out += [
+            f"### {item.id}",
+            "",
+            f"- Tarea: {item.task} · Decidida por: {item.decided_by} · "
+            f"Reversibilidad: {item.reversibility} · Impacto: {item.impact}",
+            "",
+            *_quote(f"**Decisión:** {item.decision}"),
+            ">",
+            *_quote(f"**Motivo:** {item.reason}"),
+            ">",
+            "> **Alternativas:**",
+            *(line for alt in item.alternatives for line in _quote(f"- {alt}")),
+            "",
+            f"Veredicto: {item.verdict}",
+            "",
+        ]
+    return out
+
+
+def _checks_section(checks: Sequence[Check]) -> list[str]:
+    out = [
+        "## Validación funcional",
+        "",
+        "El agente ha ejecutado cada ✅: `[x]` es que su orden pasó. Las 👁 son tuyas: "
+        "marca `[x]` lo que funciona, o cambia `[ ]` por `[!]` y añade `fallo: …` con "
+        "lo que has visto.",
+        "",
+    ]
+    for check in checks:
+        box = "x" if check.passed else " "
+        out.append(f"- [{box}] {check.text}")
+        if check.automatic and not check.passed:
+            out.append(f"  No pasa: {check.note}.")
+    return [*out, ""]
+
+
+def _metrics_section(metrics: Metrics) -> list[str]:
+    with_pr = sum(1 for t in metrics.tasks if t.pulls)
+    merged = sum(1 for t in metrics.tasks for p in t.pulls if p.state == "fusionado")
+    out = [
+        "## Métricas",
+        "",
+        f"{len(metrics.tasks)} tareas; {with_pr} con PR, de ellos {merged} fusionados. "
+        f"PR descartados por su autor o su rama: {metrics.ignored}.",
+        "",
+        "| Tarea | PR | Estado | Abierto → fusionado | Plan aprobado | N3 | Rondas "
+        "| Ajustes |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for task in metrics.tasks:
+        if not task.pulls:
+            out.append(f"| {task.task} | sin PR | — | — | — | — | — | — |")
+        for pull in task.pulls:
+            out.append(
+                f"| {task.task} | [#{pull.number}]({pull.url}) | {pull.state} | "
+                f"{pull.elapsed} | {pull.plan_approved} | {pull.n3} | "
+                f"{pull.changes_requested} | {'sí' if pull.adjusted else 'no'} |"
+            )
+    return [*out, ""]
+
+
+def _annex_section(annex: Sequence[AnnexBlock]) -> list[str]:
+    out = ["## Desviaciones y pendientes", ""]
+    if not annex:
+        return [*out, "Ninguna.", ""]
+    for block in annex:
+        out += [f"**{block.task} · {block.label}**", ""]
+        out += _quote("\n".join(block.lines))
+        out.append("")
+    return out
+
+
+def _modules_section(modules: Sequence[ModuleRow]) -> list[str]:
+    return [
+        "## Disparadores del método",
+        "",
+        "Estado de cada módulo en `menairos.toml` y su disparador escrito. Los "
+        "disparadores se evalúan a mano.",
+        "",
+        "| Módulo | Estado | Disparador | Evaluación |",
+        "| --- | --- | --- | --- |",
+        *(f"| {m.name} | {m.state} | {m.trigger} | {BY_HAND} |" for m in modules),
+        "",
+    ]

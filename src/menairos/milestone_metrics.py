@@ -1,0 +1,204 @@
+"""The metrics of a milestone, read from its pull requests (hito-0.md 6.2).
+
+:func:`collect_metrics` asks GitHub, with ``GET`` only, for the pull requests
+of each task's branch and keeps the numbers the report shows: how long each
+one took from open to merged, the approval time of its plan and the duration
+of its N3 (the ``- Plan aprobado:`` and ``- N3:`` lines of its ``Métricas``,
+5.2) and its rounds of review.
+
+Everything on a pull request is written by someone, so nothing free reaches the
+report. A pull request counts only if its author passes
+:func:`menairos.task_context.is_trusted` and its branch is this repository's
+own; the links are built here, and the two values taken from the body must match
+a strict pattern, or they come out as ``ilegible``.
+"""
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from menairos import markdown
+from menairos.github import GitHub
+from menairos.task_context import is_trusted
+
+NO_DATA = "sin dato"
+UNREADABLE = "ilegible"
+NOT_MERGED = "sin fusionar"
+
+METRICS_SECTION = "Métricas"
+ADJUSTMENTS_SECTION = "Ajustes de la revisión"
+CHANGES_REQUESTED = "CHANGES_REQUESTED"
+
+_UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+_DURATION = re.compile(r"[\w .,:~()+-]{1,40}")
+_APPROVED = re.compile(r"- Plan aprobado:(.*)")
+_N3 = re.compile(r"- N3:(.*)")
+
+
+@dataclass(frozen=True)
+class PullMetrics:
+    """One pull request of a task. The text fields are final: see the constants."""
+
+    number: int
+    url: str
+    state: str
+    elapsed: str
+    plan_approved: str
+    n3: str
+    changes_requested: int
+    adjusted: bool
+
+
+@dataclass(frozen=True)
+class TaskMetrics:
+    """The pull requests of one task's branch, by ascending number."""
+
+    task: str
+    branch: str
+    pulls: tuple[PullMetrics, ...]
+
+
+@dataclass(frozen=True)
+class Metrics:
+    """The metrics of every task, and how many pull requests were left out."""
+
+    tasks: tuple[TaskMetrics, ...]
+    ignored: int
+
+
+def collect_metrics(
+    client: GitHub, repo: str, tasks: Iterable[tuple[str, str]]
+) -> Metrics:
+    """The metrics of ``tasks``, as ``(id, branch)`` pairs, in ``repo``.
+
+    Each branch is asked as ``dueño:rama``: without the owner GitHub ignores the
+    filter and answers with anybody's pull requests (T-22). The answer is
+    checked anyway. A call that fails raises ``GitHubError``.
+    """
+    owner = repo.split("/")[0]
+    collected: list[TaskMetrics] = []
+    ignored = 0
+    for task, branch in tasks:
+        found = client.get_all(
+            f"repos/{repo}/pulls", {"head": f"{owner}:{branch}", "state": "all"}
+        )
+        own = [p for p in found if _is_own(p, repo, branch)]
+        ignored += len(found) - len(own)
+        pulls = sorted(own, key=lambda p: p["number"])
+        collected.append(
+            TaskMetrics(
+                task, branch, tuple(_metrics(client, repo, owner, p) for p in pulls)
+            )
+        )
+    return Metrics(tuple(collected), ignored)
+
+
+def _is_own(pull: Any, repo: str, branch: str) -> bool:
+    """Our author, our repository's branch and the branch asked for."""
+    if not isinstance(pull, dict) or type(pull.get("number")) is not int:  # pyright: ignore[reportUnknownMemberType]
+        return False
+    head = _dig(pull, "head")
+    source = _dig(head, "repo", "full_name")
+    return (
+        is_trusted(pull.get("user"), repo.split("/")[0])  # pyright: ignore[reportUnknownMemberType]
+        and isinstance(source, str)
+        and source.lower() == repo.lower()
+        and _dig(head, "ref") == branch
+    )
+
+
+def _metrics(
+    client: GitHub, repo: str, owner: str, pull: dict[str, Any]
+) -> PullMetrics:
+    number: int = pull["number"]
+    reviews = client.get_all(f"repos/{repo}/pulls/{number}/reviews")
+    rounds = sum(
+        isinstance(r, dict)
+        and r.get("state") == CHANGES_REQUESTED  # pyright: ignore[reportUnknownMemberType]
+        and is_trusted(r.get("user"), owner)  # pyright: ignore[reportUnknownMemberType]
+        for r in reviews
+    )
+    text = pull.get("body")
+    body = markdown.parse(text if isinstance(text, str) else "")
+    return PullMetrics(
+        number=number,
+        url=f"https://github.com/{repo}/pull/{number}",
+        state=_state(pull),
+        elapsed=_elapsed(pull),
+        plan_approved=_plan_approved(body),
+        n3=_n3(body),
+        changes_requested=rounds,
+        adjusted=any(h.text == ADJUSTMENTS_SECTION for h in body.headings),
+    )
+
+
+def _state(pull: dict[str, Any]) -> str:
+    if pull.get("merged_at") is not None:
+        return "fusionado"
+    return "abierto" if pull.get("state") == "open" else "cerrado"
+
+
+def _elapsed(pull: dict[str, Any]) -> str:
+    """``H:MM:SS`` from opened to merged, with the hours in total (no days).
+
+    Not ``closed_at``: a pull request closed without merging has no time.
+    """
+    merged = pull.get("merged_at")
+    if merged is None:
+        return NOT_MERGED
+    start, end = parse_utc(pull.get("created_at")), parse_utc(merged)
+    if start is None or end is None or end < start:
+        return UNREADABLE
+    seconds = int((end - start).total_seconds())
+    return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
+def parse_utc(text: Any) -> datetime | None:
+    """A time as ``2026-01-31T09:00:00Z`` and nothing else, or ``None``."""
+    if not isinstance(text, str) or _UTC_TIME.fullmatch(text) is None:
+        return None
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+
+
+def _plan_approved(body: markdown.Document) -> str:
+    value = _metric_line(body, _APPROVED)
+    if value is None:
+        return NO_DATA
+    return value if parse_utc(value) is not None else UNREADABLE
+
+
+def _n3(body: markdown.Document) -> str:
+    value = _metric_line(body, _N3)
+    if value is None:
+        return NO_DATA
+    return value if _DURATION.fullmatch(value) else UNREADABLE
+
+
+def _metric_line(body: markdown.Document, pattern: re.Pattern[str]) -> str | None:
+    """The value of the first line of ``Métricas`` that matches, if it has one.
+
+    An empty value (the template as it comes) is no data: ``None``.
+    """
+    for heading in body.headings:
+        if heading.text != METRICS_SECTION:
+            continue
+        for line in body.section(heading):
+            found = None if line.in_code else pattern.fullmatch(line.text.rstrip())
+            if found and found[1].strip():
+                return found[1].strip()
+        return None
+    return None
+
+
+def _dig(value: Any, *keys: str) -> Any:
+    """``value[k1][k2]…``, or ``None`` as soon as one level is not an object."""
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)  # pyright: ignore[reportUnknownMemberType]
+    return value
