@@ -153,6 +153,13 @@ tareas a las que afecta.
 - **Lo que la CLI necesita en tiempo de ejecución va dentro de `src/menairos/`**: `uv tool install`
   solo instala el paquete. Se comprueba mirando el wheel. *Origen:* T-05. *Afecta a:* T-09 y T-10
   (plantillas).
+- **La CLI tiene que aceptar lo que produce nuestra propia plantilla.** El PR de T-23 buscaba una
+  línea `Closes #N`, pero la plantilla del PR tiene el apartado `## Closes #N`, que al poner el
+  número es un encabezado: `sincronizar 46` dio `sin-issue` y no quitó `en-curso` del #32, aunque
+  GitHub sí cerró el issue. Los tests usaban cuerpos escritos a mano; ahora uno parte del fichero
+  `.github/pull_request_template.md` real, rellenado y sin rellenar. *Origen:* T-23 (corrección
+  `fix/sincronizar-closes`). *Afecta a:* todo lo que lea el cuerpo de un PR o de un issue que
+  escribe una plantilla nuestra.
 
 ## Herramientas
 
