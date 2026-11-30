@@ -576,8 +576,13 @@ de Pedro, 2026-11-27):
 
 **Nunca borra ni cierra nada** (las reglas del método v2: nada de `DELETE` por la API), salvo una
 excepción (decisión de Pedro, 2026-11-27): quitar una relación «blocked by» entre dos issues, que
-borra un enlace y no datos. El envoltorio de `gh api` la permite con una lista explícita de un solo
-patrón de ruta y rechaza cualquier otro `DELETE` antes de llamar a `gh`.
+borra un enlace y no datos. El envoltorio de `gh api` la permite con una lista explícita de patrones
+de ruta y rechaza cualquier otro `DELETE` antes de llamar a `gh`. **La lista tiene dos patrones**: a
+esa excepción se suma otra (decisión de Pedro, 2026-11-30, T-23): quitar la etiqueta `en-curso` de
+un issue (`DELETE …/issues/{n}/labels/en-curso`), que borra una marca y no datos y es lo que hace
+`menairos sincronizar` (5.6). Es el patrón exacto (`fullmatch`, sin consulta, solo ese nombre de
+etiqueta: ni otra del issue ni la del repo). No cambia la regla de `.claude/settings.json` que
+prohíbe `gh api … DELETE` al agente: lo hace la CLI, no el agente.
 
 **Salida:**
 - con `--json`: `{"ok", "seco", "repo", "hito", "creados", "actualizados", "quitados",
@@ -1320,6 +1325,30 @@ es `true`; nunca da un PR por fusionado sin esa comprobación); actualiza `main`
 `git pull --ff-only`; borra la rama local solo si todos sus commits entraron; quita la etiqueta
 `en-curso`; `uv sync` (o la orden equivalente del stack) si cambiaron las dependencias; y enseña la
 siguiente tarea desbloqueada del hito.
+
+```
+menairos sincronizar [PR] [--seco] [--json] [--raiz RUTA]
+```
+
+Lo que concreta T-23 (decisiones en `hito-0/decisiones/T-23.yaml`):
+
+- **El PR:** el que se da o, sin él, el de la rama actual (`head=dueño:rama`, el de número mayor).
+  Siempre se lee suelto (`GET pulls/N`): el listado no trae `merged`. Cuenta si es de confianza, su
+  base es `main` y su rama es de este repo; si no, para sin tocar nada.
+- **Los pasos, en este orden** (si uno falla, no se hacen los siguientes, y repetirla es seguro):
+  `pr`, `arbol` (limpio), `main` (`git switch main` si hace falta y ninguna otra copia lo tiene;
+  `git pull --ff-only origin main`), `rama`, `dependencias` y `etiqueta`. `dependencias` va antes
+  que `etiqueta` (no se puede volver a ver en otra ejecución). Nunca push, merge, rebase ni reset.
+- **La rama:** «todos sus commits entraron» es que su último commit sea ascendiente de la cabeza
+  del PR, no de `main`: la fusión es un squash. Se borra con `git branch -D` tras esa comprobación;
+  si no, se queda con un aviso. La rama remota no se toca.
+- **`en-curso`:** del issue de la única línea `Closes #N` del PR, con el único `DELETE` que el
+  envoltorio permite para ello (2.4); antes se lee el issue y solo se envía si la lleva.
+- **`uv sync`:** si `main` cambió `pyproject.toml` o `uv.lock` y el stack incluye `python-uv`.
+- **La siguiente tarea:** las del hito con su issue abierto y todas sus `depende_de` cerradas,
+  contando como cerrado el issue del PR (GitHub lo cierra unos segundos después).
+- **`--seco`** no escribe en git ni en GitHub. Sale con 0 si ningún paso falló (una rama que se
+  queda es un aviso), 1 si hay que parar y 2 si no se puede ejecutar.
 
 ### 5.7 Subagentes
 
