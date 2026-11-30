@@ -167,7 +167,11 @@ class System(Protocol):
     def which(self, program: str) -> str | None: ...
 
     def run(
-        self, argv: Sequence[str], cwd: Path | None = None, timeout: float = 120
+        self,
+        argv: Sequence[str],
+        cwd: Path | None = None,
+        timeout: float = 120,
+        env: Mapping[str, str] | None = None,
     ) -> Result: ...
 
     def resolve(self, path: Path) -> Path: ...
@@ -184,16 +188,26 @@ class RealSystem:
         return shutil.which(program)
 
     def run(
-        self, argv: Sequence[str], cwd: Path | None = None, timeout: float = 120
+        self,
+        argv: Sequence[str],
+        cwd: Path | None = None,
+        timeout: float = 120,
+        env: Mapping[str, str] | None = None,
     ) -> Result:
-        env = environment_for_children(os.environ, Path(argv[0]).name)
+        """Run ``argv``; ``env`` is added on top of the cleaned environment.
+
+        That is the only way to hand a child a variable that
+        :func:`environment_for_children` removes (``GIT_OBJECT_DIRECTORY``).
+        """
+        child = environment_for_children(os.environ, Path(argv[0]).name)
         if uses_gh_credential(argv):
-            env["GIT_ASKPASS"] = ""
+            child["GIT_ASKPASS"] = ""
+        child |= env or {}
         try:
             done = subprocess.run(
                 list(argv),
                 cwd=cwd,
-                env=env,
+                env=child,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

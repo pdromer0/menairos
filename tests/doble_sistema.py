@@ -17,7 +17,7 @@
 
 import os
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -95,6 +95,9 @@ class FakeSystem:
     calls: list[tuple[tuple[str, ...], Path | None]] = field(
         default_factory=list[tuple[tuple[str, ...], Path | None]]
     )
+    envs: list[Mapping[str, str] | None] = field(
+        default_factory=list[Mapping[str, str] | None]
+    )
     push_url: str | None = None
     push_bare: Path | None = None
     push_effect: Callable[[], None] | None = None
@@ -150,14 +153,19 @@ class FakeSystem:
         return self.programs.get(program)
 
     def run(
-        self, argv: Sequence[str], cwd: Path | None = None, timeout: float = 120
+        self,
+        argv: Sequence[str],
+        cwd: Path | None = None,
+        timeout: float = 120,
+        env: Mapping[str, str] | None = None,
     ) -> Result:
         words = tuple(argv)
         self.calls.append((words, cwd))
+        self.envs.append(env)
         if words[0] not in self.programs:
             return Result(127, "", f"no se encuentra «{words[0]}»")
         if words[0] == "git":
-            return self._git(words, cwd, timeout)
+            return self._git(words, cwd, timeout, env)
         if words not in self.answers:
             raise UnknownCommand(f"el doble no conoce «{' '.join(words)}»")
         return self.answers[words](cwd)
@@ -177,7 +185,13 @@ class FakeSystem:
 
     # ── Ayudas ──
 
-    def _git(self, words: tuple[str, ...], cwd: Path | None, timeout: float) -> Result:
+    def _git(
+        self,
+        words: tuple[str, ...],
+        cwd: Path | None,
+        timeout: float,
+        extra: Mapping[str, str] | None = None,
+    ) -> Result:
         command = without_options(words)
         if words in self.answers:
             return self.answers[words](cwd)
@@ -188,7 +202,7 @@ class FakeSystem:
         done = subprocess.run(
             list(words),
             cwd=cwd,
-            env=self.git_env(),
+            env=self.git_env() | dict(extra or {}),
             capture_output=True,
             text=True,
             timeout=timeout,
