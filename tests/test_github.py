@@ -28,6 +28,7 @@ from menairos.github import (
 
 REPO = "repos/ejemplo/ejemplo"
 QUITAR = f"{REPO}/issues/3/dependencies/blocked_by/4002"
+QUITAR_ETIQUETA = f"{REPO}/issues/3/labels/en-curso"
 
 
 class Enlatado:
@@ -329,6 +330,57 @@ def test_delete_permitido_quitar_un_blocked_by(metodo: str) -> None:
     assert transporte.peticiones == [Request("DELETE", QUITAR)]
 
 
+@pytest.mark.parametrize("metodo", ["DELETE", "delete", "Delete"])
+def test_delete_permitido_quitar_la_etiqueta_en_curso_de_un_issue(metodo: str) -> None:
+    cli, transporte, _ = cliente(ok([]))
+    cli.request(metodo, QUITAR_ETIQUETA)
+    assert transporte.peticiones == [Request("DELETE", QUITAR_ETIQUETA)]
+
+
+@pytest.mark.parametrize(
+    "ruta",
+    [
+        f"{REPO}/issues/3/labels/necesita-pedro",
+        f"{REPO}/issues/3/labels/aprobado-pedro",
+        f"{REPO}/issues/3/labels/tipo%3Atarea",
+        f"{REPO}/issues/3/labels/En-Curso",
+        f"{REPO}/issues/3/labels/en%2Dcurso",
+        f"{REPO}/issues/3/labels/en-curso2",
+        f"{REPO}/issues/3/labels/en-curso-x",
+        f"{REPO}/issues/3/labels/x-en-curso",
+        f"{REPO}/issues/3/labels/en-curso/x",
+        f"{REPO}/issues/3/labels/en-curso?x=1",
+        f"{REPO}/issues/3/labels",
+        f"{REPO}/issues/03/labels/en-curso",
+        f"{REPO}/issues/0/labels/en-curso",
+        f"{REPO}/labels/en-curso",
+        f"{REPO}/issues/3/labels/x/../en-curso",
+        f"x/{QUITAR_ETIQUETA}",
+        f"{QUITAR_ETIQUETA}\n",
+    ],
+    ids=[
+        "necesita-pedro", "aprobado-pedro", "tipo", "mayusculas", "codificada",
+        "sufijo-numero", "sufijo-texto", "prefijo-texto", "tramo-de-mas", "consulta",
+        "sin-nombre", "cero-numero", "numero-cero", "la-etiqueta-del-repo", "puntos",
+        "prefijo", "salto",
+    ],
+)  # fmt: skip
+def test_ningun_otro_delete_de_etiquetas_se_envia(ruta: str) -> None:
+    """Solo la etiqueta «en-curso» de un issue: ni otra, ni la del repo."""
+    cli, transporte, _ = cliente()
+    with pytest.raises((ForbiddenRequest,), match="no borra nada|no válida"):
+        cli.request("DELETE", ruta)
+    assert transporte.peticiones == []
+
+
+def test_el_aviso_del_delete_rechazado_cita_las_dos_excepciones() -> None:
+    cli, _, _ = cliente()
+    with pytest.raises(ForbiddenRequest) as error:
+        cli.request("DELETE", f"{REPO}/issues/3")
+    assert "«blocked by»" in str(error.value)
+    assert "«en-curso»" in str(error.value)
+
+
 @pytest.mark.parametrize(
     "ruta",
     [
@@ -391,8 +443,9 @@ def test_la_credencial_de_git_vacia_antes_las_de_la_maquina() -> None:
     )
 
 
-def test_la_lista_de_delete_permitidos_tiene_un_solo_patron() -> None:
-    assert len(github._ALLOWED_DELETES) == 1  # pyright: ignore[reportPrivateUsage]
+def test_la_lista_de_delete_permitidos_tiene_dos_patrones() -> None:
+    """Quitar un «blocked by» y quitar «en-curso»: uno más es una decisión de Pedro."""
+    assert len(github._ALLOWED_DELETES) == 2  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.parametrize("metodo", ["HEAD", "OPTIONS", "TRACE", "GETX"])
@@ -642,6 +695,20 @@ def test_el_delete_permitido_no_se_reintenta() -> None:
     with pytest.raises(GitHubError):
         cli.delete(QUITAR)
     assert len(transporte.peticiones) == 1
+
+
+def test_el_delete_de_la_etiqueta_tampoco_se_reintenta() -> None:
+    cli, transporte, _ = cliente(fallo(502), ok([]))
+    with pytest.raises(GitHubError):
+        cli.delete(QUITAR_ETIQUETA)
+    assert len(transporte.peticiones) == 1
+
+
+def test_un_cliente_de_solo_lectura_no_quita_la_etiqueta() -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="Solo se comprueba"):
+        GitHub(transporte, read_only=True).delete(QUITAR_ETIQUETA)
+    assert transporte.peticiones == []
 
 
 @pytest.mark.parametrize("status", [404, 422, 429, 403, 401])

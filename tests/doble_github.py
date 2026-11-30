@@ -282,6 +282,12 @@ class FakeGitHub:
     accepted and listed. A blocking issue from another repository can be set up
     with ``add_foreign_blocked_by`` (its number may clash with a local one).
 
+    ``GET pulls/{n}`` has ``merged`` and ``head.sha``; the list of pulls has
+    neither ``merged`` (as on GitHub: only ``merged_at``). Taking a label off an
+    issue (``DELETE issues/{n}/labels/{name}``, T-23) answers 200 with the labels
+    that remain and 404 if the issue lacks it; both come from GitHub's
+    documentation and the real test of T-23.
+
     Issues and comments carry their author in ``user``: the owner of the
     repository unless another is given, or ``None``, which GitHub's schema
     allows. Comments are listed by ascending id (GitHub's documentation, T-19).
@@ -440,6 +446,7 @@ class FakeGitHub:
         merged_at: str = "2026-01-02T04:05:06Z",
         author: dict[str, Any] | None = OWNER,
         head_repo: str | None = None,
+        head_sha: str | None = None,
     ) -> dict[str, Any]:
         """Add a pull request directly (no call is recorded).
 
@@ -447,7 +454,9 @@ class FakeGitHub:
         among them with ``pull_request``. A merged one is ``closed`` with
         ``merged_at``; a closed one that was not merged has ``closed_at`` and
         no ``merged_at``. ``head_repo`` is the repository of its branch (a
-        fork), by default this one.
+        fork), by default this one. Like GitHub's single-pull answer (not its
+        list), it carries ``merged`` (a boolean, ``True`` only if merged) and the
+        ``sha`` of its head, ``head_sha`` or the number as 40 hex digits (T-23).
         """
         if merged:
             state = "closed"
@@ -469,8 +478,10 @@ class FakeGitHub:
             "created_at": created_at,
             "closed_at": merged_at if state == "closed" else None,
             "merged_at": merged_at if merged else None,
+            "merged": merged,
             "head": {
                 "ref": branch,
+                "sha": head_sha or f"{number:040x}",
                 "label": f"{source.split('/')[0]}:{branch}",
                 "repo": {"full_name": source, "owner": user(source.split("/")[0])},
             },
@@ -641,7 +652,9 @@ class FakeGitHub:
             ("issues", {"GET": self._list_issues, "POST": self._create_issue}),
             ("issues/([0-9]+)", {"GET": self._get_issue, "PATCH": self._update_issue}),
             ("issues/([0-9]+)/comments", {"GET": self._list_comments}),
+            ("issues/([0-9]+)/labels/([^/]+)", {"DELETE": self._remove_issue_label}),
             ("pulls", {"GET": self._list_pulls}),
+            ("pulls/([0-9]+)", {"GET": self._get_pull}),
             ("pulls/([0-9]+)/reviews", {"GET": self._list_reviews}),
             (
                 "issues/([0-9]+)/dependencies/blocked_by",
@@ -862,7 +875,27 @@ class FakeGitHub:
             # ``label`` survives a deleted fork, whose ``repo`` is null
             wanted = f"{owner.lower()}:{branch}"
             pulls = [p for p in pulls if p["head"]["label"].lower() == wanted]
-        return self._page(call, pulls)
+        # GitHub's list has no ``merged``, only the single-pull answer has (T-23).
+        return self._page(
+            call, [{k: v for k, v in p.items() if k != "merged"} for p in pulls]
+        )
+
+    def _get_pull(self, call: Call, number: str) -> Response:
+        self._only(call)
+        if int(number) not in self.pulls:
+            raise _Reply(404)
+        return Response(200, {}, copy.deepcopy(self.pulls[int(number)]))
+
+    def _remove_issue_label(self, call: Call, number: str, name: str) -> Response:
+        """Answers 200 with the labels that remain; 404 if the issue lacks the label."""
+        self._only(call)
+        issue = self._issue(int(number))
+        wanted = unquote(name).lower()
+        kept = [label for label in issue["labels"] if label["name"].lower() != wanted]
+        if len(kept) == len(issue["labels"]):
+            raise _Reply(404)
+        issue["labels"] = kept
+        return Response(200, {}, copy.deepcopy(kept))
 
     def _list_reviews(self, call: Call, number: str) -> Response:
         self._only(call)

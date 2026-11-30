@@ -683,13 +683,6 @@ def test_los_pr_se_paginan_y_el_doble_no_modela_mas_parametros() -> None:
         _cliente(doble).get_all(f"{REPO}/pulls", {"sort": "created"})
 
 
-def test_el_doble_no_modela_leer_un_pr_suelto() -> None:
-    doble = FakeGitHub()
-    doble.add_pull("a")
-    with pytest.raises(UnsupportedRoute):
-        _cliente(doble).get(f"{REPO}/pulls/1")
-
-
 def test_add_pull_y_add_review_rechazan_datos_imposibles() -> None:
     doble = FakeGitHub()
     with pytest.raises(ValueError, match="estado"):
@@ -721,3 +714,55 @@ def test_la_fixture_permite_cambiar_el_repo(doble_github: FakeGitHub) -> None:
     doble_github.repo = "otro/prueba"
     doble_github.add_label("a")
     assert len(GitHub().get_all("repos/otro/prueba/labels")) == 1
+
+
+# ── Un PR suelto y quitar una etiqueta (T-23) ──────────────────────────────
+
+
+def test_un_pr_suelto_trae_merged_y_su_head_pero_el_listado_no_trae_merged() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("a")
+    doble.add_pull("b", merged=True)
+    doble.add_pull("c", state="closed")
+    cli = _cliente(doble)
+    sueltos = {n: cli.get(f"{REPO}/pulls/{n}") for n in (1, 2, 3)}
+    assert [sueltos[n]["merged"] for n in (1, 2, 3)] == [False, True, False]
+    assert sueltos[3]["state"] == "closed" and sueltos[3]["merged_at"] is None
+    assert sueltos[2]["base"]["ref"] == "main"
+    assert re.fullmatch(r"[0-9a-f]{40}", sueltos[2]["head"]["sha"])
+    listados = cli.get_all(f"{REPO}/pulls", {"state": "all"})
+    assert all("merged" not in pull for pull in listados)
+
+
+def test_el_head_sha_de_un_pr_se_puede_fijar() -> None:
+    doble = FakeGitHub()
+    doble.add_pull("a", head_sha="ab" * 20)
+    assert _cliente(doble).get(f"{REPO}/pulls/1")["head"]["sha"] == "ab" * 20
+
+
+def test_un_pr_que_no_existe_es_un_404() -> None:
+    with pytest.raises(GitHubError) as error:
+        _cliente(FakeGitHub()).get(f"{REPO}/pulls/7")
+    assert error.value.status == 404
+
+
+def test_quitar_la_etiqueta_en_curso_da_las_que_quedan_y_repetirlo_es_un_404() -> None:
+    doble = FakeGitHub()
+    for nombre in ("en-curso", "tipo:tarea"):
+        doble.add_label(nombre)
+    doble.add_issue("T-01", labels=["tipo:tarea", "en-curso"])
+    cli = _cliente(doble)
+    ruta = f"{REPO}/issues/1/labels/en-curso"
+    respuesta = cli.request("DELETE", ruta)
+    assert [e["name"] for e in respuesta.data] == ["tipo:tarea"]
+    assert [e["name"] for e in doble.issues[1]["labels"]] == ["tipo:tarea"]
+    with pytest.raises(GitHubError) as error:
+        cli.delete(ruta)
+    assert error.value.status == 404
+    assert [c.method for c in doble.calls] == ["DELETE", "DELETE"]
+
+
+def test_quitar_la_etiqueta_de_un_issue_que_no_existe_es_un_404() -> None:
+    with pytest.raises(GitHubError) as error:
+        _cliente(FakeGitHub()).delete(f"{REPO}/issues/9/labels/en-curso")
+    assert error.value.status == 404
