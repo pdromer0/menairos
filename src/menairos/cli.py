@@ -14,7 +14,14 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
-from menairos import __version__, environment, hooks, spec_phases, spec_state
+from menairos import (
+    __version__,
+    environment,
+    hooks,
+    spec_new,
+    spec_phases,
+    spec_state,
+)
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
@@ -209,6 +216,34 @@ def build_parser() -> argparse.ArgumentParser:
         "errores",
     )
     publicar.set_defaults(run=_spec_publicar)
+    nuevo: _Parser = spec_commands.add_parser(
+        "nuevo",
+        help="crea la carpeta de una especificación nueva, con git y su esqueleto",
+        description=(
+            "Crea NOMBRE como carpeta de git (rama main) con el esqueleto de los "
+            "documentos (producto, diseño, hitos, abiertas y el hito 1), un borrador "
+            "de menairos.toml, .menairos/estado-spec.toml y el primer commit. No toca "
+            "GitHub: el repo lo crea /preparar-entorno. Después, dentro de la carpeta, "
+            "/crear-spec recorre las ocho fases. Sale con 0, con 1 si la carpeta se "
+            "creó pero falló el primer commit y con 2 si no se puede ejecutar."
+        ),
+    )
+    nuevo.add_argument_group("argumentos").add_argument(
+        "nombre", metavar="NOMBRE", help="el nombre del proyecto y de su carpeta"
+    )
+    nuevo.options.add_argument(
+        "--repo",
+        metavar="DUENO/REPO",
+        help="el repo de GitHub (por defecto, pendiente/NOMBRE: la fase 6 lo cambia)",
+    )
+    nuevo.options.add_argument(
+        "--en",
+        type=Path,
+        default=Path("."),
+        metavar="CARPETA",
+        help="la carpeta donde crear NOMBRE (por defecto, la actual)",
+    )
+    nuevo.set_defaults(run=_spec_nuevo)
     estado: _Parser = spec_commands.add_parser(
         "estado",
         help="dónde se quedó /crear-spec: fase actual, cerradas y a revisar",
@@ -805,6 +840,21 @@ def _describe(item: Item, *, removed: bool = False) -> str:
 
 
 # ── spec estado y spec fase ─────────────────────────────────────────────────
+
+
+def _spec_nuevo(args: argparse.Namespace) -> int:
+    try:
+        created = spec_new.create(args.nombre, args.en, repo=args.repo)
+    except spec_new.UsageError as error:
+        print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
+        return 2
+    except spec_new.IncompleteError as error:
+        print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
+        return 1
+    print(f"Creada la especificación «{args.nombre}» en {created.folder}")
+    print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    print(f"\nSigue: entra en la carpeta (cd {created.folder}) y lanza /crear-spec.")
+    return 0
 
 
 def _phase_name(number: int) -> str:

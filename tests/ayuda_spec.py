@@ -9,7 +9,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from menairos import spec_phases, spec_state, templates
+from menairos import spec_new, spec_phases, spec_state, templates
 
 TOML = """\
 [menairos]
@@ -69,6 +69,9 @@ def proyecto(raiz: Path) -> Path:
         ruta = raiz / destino
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(templates.render(plantilla, valores), encoding="utf-8")
+    indice = raiz / spec_new.ADR_DIR_README
+    indice.parent.mkdir(parents=True, exist_ok=True)
+    indice.write_text(spec_new.ADR_INDEX, encoding="utf-8")
     spec_state.write(raiz, spec_state.new_state())
     return raiz
 

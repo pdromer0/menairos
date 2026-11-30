@@ -274,6 +274,7 @@ def test_la_fase_4_pide_un_adr_de_stack(raiz: Path) -> None:
 def test_la_fase_4_sin_la_carpeta_de_adrs_lo_dice(raiz: Path) -> None:
     rellenar(raiz, 4)
     (raiz / "docs/decisiones/0001-pila.md").unlink()
+    (raiz / "docs/decisiones/README.md").unlink()
     (raiz / "docs/decisiones").rmdir()
     assert any("docs/decisiones" in p for p in spec_phases.check_phase(raiz, 4))
 
