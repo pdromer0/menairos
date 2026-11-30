@@ -1151,7 +1151,7 @@ def test_cli_falta_un_fichero_sale_con_2(
         (
             ["spec", "nada"],
             "orden no válida: 'nada' (se admite: 'validar', 'publicar', 'nuevo', "
-            "'estado', 'fase')",
+            "'secretos', 'estado', 'fase')",
         ),
         (
             ["nada"],

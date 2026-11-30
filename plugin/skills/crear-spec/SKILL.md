@@ -2,15 +2,15 @@
 name: crear-spec
 description: Especifica un producto nuevo por fases (lluvia de ideas), con preguntas cerradas, un commit por fase y el progreso en ficheros para retomarlo tras un /clear.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
 
 Argumentos: $ARGUMENTS
 
 Es una capa fina sobre `menairos spec` (4.2 y 4.4 de la especificación del hito 0): la CLI guarda el
 estado y comprueba el formato; tú llevas la conversación. **La lleva Opus** (`modelos.crear_spec`):
-si no lo eres, dilo a Pedro al empezar. `--mvp` y `--siguiente` aún no existen: si vienen en los
-argumentos, dilo y para.
+si no lo eres, dilo a Pedro al empezar. `--siguiente` aún no existe: si viene en los argumentos,
+dilo y para. Con `--mvp RUTA`, antes del paso 1 de «Empezar o reanudar», sigue «Modo MVP».
 
 ## Siempre
 
@@ -32,7 +32,7 @@ argumentos, dilo y para.
 
 1. Si en la carpeta no existe `.menairos/estado-spec.toml`, para: pide a Pedro que cree la carpeta
    con `menairos spec nuevo NOMBRE` (desde donde guarde sus proyectos, por ejemplo `~/proyectos`),
-   entre en ella y lance `/crear-spec` de nuevo.
+   entre en ella y lance `/crear-spec` de nuevo. Con `--mvp`, esto lo hace la fase 0.
 2. `menairos spec estado --json`. Si sale con 2, da su error y para.
 3. Según el estado:
    - `completa` es true: las ocho fases están cerradas; ve a «Al terminar».
@@ -46,6 +46,31 @@ argumentos, dilo y para.
 5. Di en tres o cuatro líneas dónde se quedó el trabajo y sigue por la `fase_actual`. En la fase 1, con
    nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar cuando
    quiera.
+
+### Modo MVP
+
+Con `--mvp RUTA` (la carpeta de git del MVP; un repo remoto, que se clone antes). Si el estado ya
+trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
+
+1. **Fase 0** (no es una de las ocho, no se cierra con `spec fase`). `menairos spec secretos RUTA`
+   pasa gitleaks por toda la historia. Sale con 1: lista los hallazgos (regla, fichero, commit) y
+   di que borrar el fichero no basta; nunca busques ni repitas la clave. Sale con 2: su error y para.
+2. Pregunta a Pedro: **evolucionar** el repo del MVP (el esqueleto va dentro, un commit encima, con
+   el árbol limpio) o **empezar uno nuevo** (el MVP solo se lee), y si el resultado será público.
+   Con hallazgos recomienda uno nuevo y no hay nada público hasta limpiar la historia. Lanza
+   `menairos spec nuevo NOMBRE --mvp RUTA` o `menairos spec nuevo --mvp RUTA --evolucionar`
+   (`--sin-secretos` solo si será privado). Con uno nuevo, pide a Pedro que entre en su carpeta y
+   relance `/crear-spec` sin `--mvp`.
+3. Sin `docs/inventario-mvp.md` rellenado, lanza el subagente `inventario-mvp` (`mvp.origen`; en uno
+   grande, una carpeta cada vez). Escribe su texto, sin la línea «Leído», bajo los seis encabezados
+   de `docs/inventario-mvp.md`, añade como riesgo lo que diga `mvp.secretos`, y haz el commit
+   `docs: inventario del MVP`.
+4. Las fases 1 a 8 son las mismas, pero **cada una empieza por lo que dice el inventario**: la 1 por
+   Funcionalidades (sin decidir ninguna); la 3 decide Funcionalidades; la 4, Stack detectado; la 5,
+   Estructura y Datos; la 6, Calidad y Riesgos. Pedro decide cada elemento y tú escribes en su hueco
+   `mantener`, `cambiar: motivo` o `descartar: motivo` (sustituye `pendiente`). Con
+   `mvp.secretos` en `con_hallazgos`, la fase 6 no deja `proyecto.visibilidad = "publico"`.
+   `menairos spec validar` da E14 por cada elemento sin decidir y la fase 8 no cierra con alguno.
 
 ## Cada fase
 
