@@ -56,8 +56,10 @@ modo solo registro.
 **Justificación:** en **Codex no se encontró en la documentación cómo ampliar el tiempo máximo** de
 los comandos: hay que ver si cabe una N3, y eso no se ve desde una sesión de Claude. El script
 tampoco reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
-sesión. Lo de Claude Code está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con
-la primera tarea con Codex en la nube.
+sesión. Además, `menairos contexto` ve la nube de Codex y las de Actions como sesión local
+(`CLAUDE_CODE_REMOTE` solo está en la de Claude): lo de Actions se mira en el H1. Lo de Claude Code
+está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con la primera tarea con
+Codex en la nube.
 
 ### ¿Qué responde GitHub en un repo privado sin plan de pago y en uno vacío?
 

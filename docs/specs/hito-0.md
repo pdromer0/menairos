@@ -3495,23 +3495,21 @@ de escritura a la app de Claude; se hicieron después.*
   trocea los CRLF. Se quitó `normalize_body` (D17) y el test de CRLF queda como guarda.
 - D8 se midió contra lo que el informe nuevo escribiría, no contra «cualquier veredicto distinto de
   pendiente» (D16): así se puede regenerar tras `cierre --aprobar`.
-- El doble filtraba `head` por el repo del PR y reventaba con un fork borrado; ahora usa su etiqueta.
 
 **Medidas**
 
 - Módulos de 204 y 532 líneas; la CLI crece 183. Hay 112 tests nuevos (`test_informe.py` y
   `test_informe_metricas.py`), 11 en el doble y 1 de la skill; uno de T-06 cambia por la lista de órdenes.
-- Valores a mano, comprobados con la prueba real: 32 decisiones marcadas de 213 (158 de Pedro y 55
-  del agente) y 0 de 3 ✅ que pasan; 9015 s dan `2:30:15` y 90000 s, `25:00:00`.
-- Con las 21 decisiones de T-24, el hito 0 tiene 234 y 35 marcadas.
+- Valores a mano, comprobados con la prueba real: 32 decisiones marcadas de 213 y 0 de 3 ✅ que
+  pasan; 9015 s dan `2:30:15` y 90000 s, `25:00:00`. Con T-24, el hito 0 tiene 234 y 35 marcadas.
 
 **Prueba real** (copia desechable de `docs/`, `GET` a `pdromer0/menairos`)
 
 - `menairos informe 0` sale con 1 por las 3 ✅ (`tests/demo/` y `../menairos-prueba` aún no
   existen: códigos 4, 2 y 4) y escribe el informe: 32 `### T-xx-Dn` con su `Veredicto: pendiente`,
   28 tareas, 16 PR fusionados y 25 bloques del anexo, todos citados. En 18 s.
-- Solo T-13 y T-22 traen la hora del plan; T-19 sale «ilegible» (no era UTC) y T-14 a T-18 y T-23 a
-  T-28 no tienen PR. Un PR cuyo `Métricas` no sigue la plantilla (T-05) enseña su texto corto tal cual.
+- Solo T-13 y T-22 traen la hora del plan; T-19 sale «ilegible» (no era UTC) y T-05 enseña su N3 tal
+  cual, porque no seguía la plantilla.
 
 **Versiones incorrectas**
 
@@ -3532,10 +3530,10 @@ otra) y el CRLF (código muerto, arriba).
 
 **Ajustes de la revisión** (de Pedro, para cerrar la prueba en la nube de T-22, #30)
 
-- `abiertas.md`: se cierran `gh`, `CLAUDE_CODE_REMOTE` y `/implementar` en la nube, y el script de
-  entorno queda solo con Codex; el resultado va al anexo de T-22 (D21).
-- Una lección y el apartado «Pruebas de hecho cuando» de T-22: la app de Claude necesita escritura.
-- La skill para antes de implementar si `en-curso` da 403, con su test (D20). #30 lo cierra Pedro.
+- `abiertas.md` se cierra con lo comprobado (D21), con una lección y el apartado «Pruebas de hecho
+  cuando» de T-22; y la skill para si `en-curso` da 403, con su test (D20). #30 lo cierra Pedro.
+- **`/code-review` medio de los ajustes** (4 nits): corregidos el aviso de Codex y Actions que se
+  perdía en `abiertas.md` y este recorte; sin corregir los otros dos, en «Pendiente».
 
 **Pendiente**
 
@@ -3543,5 +3541,6 @@ otra) y el CRLF (código muerto, arriba).
 - **T-27:** crear `tests/demo/` y el repo de prueba: hasta entonces, las 3 ✅ de `hito-0.md` fallan.
 - **Disparadores:** el `disparadores.sh` del método v2 no está en el repo; solo `mutante` tiene su
   disparador escrito y ninguno se evalúa por código (D7). Decidir si hace falta.
-- **Métricas:** solo cuentan los PR de la rama del YAML (D10); un `fix/…` posterior de la tarea sale
-  como «sin PR». Las líneas de Métricas de los PR anteriores a `/implementar` salen «sin dato».
+- **Métricas:** solo cuentan los PR de la rama del YAML (D10); un `fix/…` posterior sale «sin PR».
+- **403:** la skill atribuye cualquier 403 de `en-curso` a la app (D20), y el ciclo de `AGENTS.md`, que
+  sigue Codex, aún no para. Llevarlo ahí exige cambiar también la plantilla `base`.
