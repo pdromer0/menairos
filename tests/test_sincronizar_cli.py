@@ -47,10 +47,11 @@ def test_sincroniza_el_pr_de_la_rama_y_lo_cuenta(
         "etiqueta     hecho       «en-curso» quitada de #1",
     ):
         assert linea in salida
-    assert "siguiente" in salida and "T-02  Lectura de los datos (feat/h0-lectura)" in (
-        salida
+    assert (
+        "siguiente" in salida
+        and "T-02  #2  Lectura de los datos (feat/h0-lectura)" in (salida)
     )
-    assert "también" in salida and "T-03  Entorno local" in salida
+    assert "también" in salida and "T-03  #3  Entorno local" in salida
     assert salida.rstrip().endswith("Resultado: sincronizado.")
     assert "En seco" not in salida
 

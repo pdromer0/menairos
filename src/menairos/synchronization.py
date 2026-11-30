@@ -621,6 +621,7 @@ class _Runner:
             self._warn("sin-yaml", f"no se puede leer las tareas del hito: {error}")
             return
         state: dict[str, str] = {}
+        numbers: dict[str, int] = {}
         in_progress: set[str] = set()
         for found in self.client.get_all(
             f"repos/{self.repo}/issues",
@@ -636,6 +637,7 @@ class _Runner:
                 # Two issues for a task: it is open if either is.
                 if state.get(other.task) != "open":
                     state[other.task] = found["state"]
+                    numbers[other.task] = found["number"]
                 if any(
                     label["name"] == labels.IN_PROGRESS for label in found["labels"]
                 ):
@@ -646,6 +648,7 @@ class _Runner:
         self.out.next_tasks = [
             {
                 "tarea": task["id"],
+                "issue": numbers[task["id"]],
                 "titulo": task["titulo"],
                 "rama": task["rama"],
                 "en_curso": task["id"] in in_progress,

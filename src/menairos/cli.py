@@ -1103,7 +1103,8 @@ def _print_synchronization(result: Synchronization, out: TextIO) -> None:
             lead = "siguiente" if index == 0 else "también"
             busy = " (ya en curso)" if task["en_curso"] else ""
             print(
-                f"  {lead:<10}{task['tarea']}  {task['titulo']} ({task['rama']}){busy}",
+                f"  {lead:<10}{task['tarea']}  #{task['issue']}  {task['titulo']} "
+                f"({task['rama']}){busy}",
                 file=out,
             )
         if not result.next_tasks:

@@ -711,12 +711,14 @@ def test_las_tareas_desbloqueadas_cuentan_el_issue_del_propio_pr(
     assert asi.next_tasks == [
         {
             "tarea": "T-02",
+            "issue": 2,
             "titulo": "Lectura de los datos",
             "rama": "feat/h0-lectura",
             "en_curso": False,
         },
         {
             "tarea": "T-03",
+            "issue": 3,
             "titulo": "Entorno local",
             "rama": "chore/h0-entorno",
             "en_curso": False,
@@ -743,6 +745,7 @@ def test_con_t02_y_t03_cerradas_sale_t04_y_una_en_curso_se_marca(
     assert asi.next_tasks == [
         {
             "tarea": "T-04",
+            "issue": 4,
             "titulo": "Revisión con Codex",
             "rama": "test/h0-revision",
             "en_curso": True,
