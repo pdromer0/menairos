@@ -48,16 +48,17 @@ def test_lo_que_se_pega_es_manual_y_no_verificable(tmp_path: Path) -> None:
 
 def test_la_app_de_claude_es_manual_y_no_verificable(tmp_path: Path) -> None:
     """Hallazgo de T-24: sin la app de Claude en el repo, la nube da 403 al escribir."""
-    capa = _nube(proyecto(preparado(tmp_path)), tmp_path)
+    raiz = proyecto(preparado(tmp_path))
+    capa = _nube(raiz, tmp_path)
     assert [p.name for p in capa.steps] == [
         "script",
-        "App de Claude",
+        cloud.CLAUDE_APP,
         "Claude Code",
         "Codex",
     ]
     app = capa.steps[1]
     assert (app.state, app.verifiable) == ("manual", False)
-    repo = read_config(proyecto(preparado(tmp_path)))["proyecto"]["repo"]
+    repo = read_config(raiz)["proyecto"]["repo"]
     pasos = " ".join(app.lists["pasos"])
     mirar = " ".join(app.lists["que_mirar"])
     assert cloud.CLAUDE_APP_URL == "https://github.com/apps/claude"
@@ -78,7 +79,7 @@ def test_el_paso_de_claude_code_sigue_lo_visto_en_la_prueba_real(
     texto = " ".join(pasos)
     assert "«Custom»" in texto and "«Limited»" not in texto
     assert "deja marcada la lista por defecto" in texto
-    assert "segunda línea es «export MENAIROS_NUBE=claude»" in texto
+    assert "segunda línea tiene que ser «export MENAIROS_NUBE=claude»" in texto
 
 
 @pytest.mark.parametrize("bit", [True, False])

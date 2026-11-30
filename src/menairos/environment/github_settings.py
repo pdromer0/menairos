@@ -520,15 +520,16 @@ def app_step(repo: str) -> Step:
     owner = repo.split("/")[0]
     return make(
         "manual",
-        f"crea la GitHub App «{APP_NAME}» e instálala en la cuenta {owner} (se usa "
-        "desde el hito 1). La API no deja verlo con tu sesión",
+        f"crea la GitHub App «{APP_NAME}» e instálala en la cuenta u organización "
+        f"{owner} (se usa desde el hito 1). La API no deja verlo con tu sesión",
         lists={
             "que_mirar": [
                 f"https://github.com/settings/apps: la App es de {owner}",
-                "https://github.com/settings/installations: está instalada en la "
-                "cuenta. Sin permisos, GitHub no deja elegir repos (solo «Install on "
-                f"your personal account {owner}», con lectura de recursos públicos): "
-                f"la elección de {repo} aparecerá cuando la App tenga permisos (T-26)",
+                "https://github.com/settings/installations: está instalada en "
+                f"{owner}. Sin permisos, en la prueba real de T-14 (cuenta personal) "
+                "GitHub no dejó elegir repos y solo ofreció instalarla en la cuenta, "
+                f"con lectura de recursos públicos: la elección de {repo} aparecerá "
+                "cuando la App tenga permisos (T-26)",
             ]
         },
         verifiable=False,

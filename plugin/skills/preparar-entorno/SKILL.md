@@ -2,7 +2,7 @@
 name: preparar-entorno
 description: Prepara el entorno de un proyecto de Menairos (repo, plantillas, ajustes de GitHub, script de la nube y comprobaciones) con la CLI, pidiendo permiso antes de escribir en GitHub.
 disable-model-invocation: true
-allowed-tools: Bash(menairos entorno --comprobar *) Bash(menairos entorno comprobaciones *) Bash(menairos spec publicar --seco *)
+allowed-tools: Bash(menairos entorno --comprobar *) Bash(menairos entorno comprobaciones *) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *)
 ---
 
 Es una capa fina sobre `menairos entorno` (3.4 y 3.5 de la especificación del hito 0): la CLI hace el
@@ -12,7 +12,7 @@ puede.
 ## Siempre
 
 - **Antes de escribir en GitHub, pide permiso a Pedro y espera su OK**, en cualquier modo: crear el
-  repo, subir `main`, cambiar ajustes, publicar issues. Con `--comprobar` nada se escribe. Sin OK, no
+  repo, subir `main`, cambiar ajustes, publicar issues. Con `--comprobar` nada se escribe. Las órdenes que escriben (`entorno repo`, `github` y `nube`, `git commit`, `gh api`) piden además el permiso normal de Claude Code: es lo esperado, no un fallo. Sin OK, no
   escribas en GitHub y deja lo hecho en local: repetir la orden es seguro.
 - GitHub, solo con `gh api` por REST. Nunca fusiones, cierres issues, borres por la API, hagas push a
   `main` o forzado, ni uses `--no-verify`. No uses `gh repo create` (usa GraphQL): crear el repo lo
@@ -36,12 +36,12 @@ puede.
    (`manual`, con `pasos[].orden`) y los pasos con `pasos[].verificable` en false, que solo comprueba Pedro.
 3. **Con su OK, prepara y publica.** Pide permiso una vez, diciendo qué se escribirá en GitHub
    (repo `proyecto.repo`, su visibilidad, ruleset, ajustes, etiquetas y CodeQL). Con el OK, por este
-   orden y parando en el primer `error` o `manual` que no sea de Pedro:
+   orden y parando en el primer `error`, o `manual` con `pasos[].verificable` en true (los que tienen false son de Pedro: siguen al paso 6):
    1. `menairos entorno repo`: escribe las plantillas sin sobrescribir, hace `uv sync` y
       `pre-commit install` y, si el repo es nuevo, el primer commit en `main` (la primera vez gitleaks
       se compila: tarda minutos; dilo).
    2. **Si el repo aún no está publicado** y quedan ficheros sin commit, enseña `git status`, propone
-      el mensaje `chore: plantillas de Menairos` y commitea con el OK de Pedro. `menairos.toml`, las
+      el mensaje `chore: plantillas de Menairos` y commitea con el OK de Pedro, con las normas de commits y ramas del `AGENTS.md` del proyecto. `menairos.toml`, las
       plantillas y `uv.lock` tienen que estar en un commit de `main` antes de publicar.
       **Si ya está publicado** y `main` está protegida, no commitees en `main`: propón una rama
       `chore/entorno-menairos` y un PR por REST, y espera su OK en cada paso (rama, push, PR).

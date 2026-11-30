@@ -27,6 +27,7 @@ TOPE = 10_000
 SOLO_LECTURA = {
     "Bash(menairos entorno --comprobar *)",
     "Bash(menairos entorno comprobaciones *)",
+    "Bash(menairos spec publicar --seco)",
     "Bash(menairos spec publicar --seco *)",
 }
 
@@ -187,6 +188,9 @@ def test_el_paso_3_sigue_el_orden_repo_commit_github_nube() -> None:
     ]
     assert posiciones == sorted(posiciones)
     assert "chore: plantillas de Menairos" in tres
+    # Para en un `manual` verificable, no en los de Pedro (los que tienen false).
+    assert "`manual` con `pasos[].verificable` en true" in tres
+    assert "`AGENTS.md` del proyecto" in tres
     assert "no commitees en `main`" in tres and "PR por REST" in tres
 
 

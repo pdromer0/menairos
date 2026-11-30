@@ -19,6 +19,8 @@ LAYER = "nube"
 RERUN = "menairos entorno nube"
 PYTHON_HOST = "releases.astral.sh"
 """Where uv downloads Python 3.14 from; neither cloud allows it by default."""
+CLAUDE_APP = "App de Claude"
+"""The name of the manual step that gives the Claude app access to the repo."""
 CLAUDE_APP_URL = "https://github.com/apps/claude"
 """The Claude app for GitHub: without access to the repo, a cloud session gets a 403."""
 
@@ -36,7 +38,7 @@ def cloud_layer(
         repo = str(config["proyecto"]["repo"])
         layer.steps += [claude_app_step(repo), claude_step(), codex_step()]
     else:
-        layer.not_run = ["App de Claude", "Claude Code", "Codex"]
+        layer.not_run = [CLAUDE_APP, "Claude Code", "Codex"]
     return layer
 
 
@@ -90,7 +92,7 @@ def claude_app_step(repo: str) -> Step:
     labels when the app has no access. The API of the user's session cannot read the
     installations of an App, so it is not verifiable.
     """
-    return maker(LAYER, "App de Claude")(
+    return maker(LAYER, CLAUDE_APP)(
         "manual",
         f"da acceso a {repo} a la app de Claude para GitHub: sin él, una sesión en la "
         "nube da 403 al hacer push y al poner etiquetas (la API no deja verlo con tu "
@@ -124,9 +126,9 @@ def claude_step() -> Step:
             "pasos": [
                 "en https://claude.ai/code, abre el selector de entorno y crea o "
                 "edita el del proyecto",
-                f"en «Setup script», pega {stacks.CLOUD_FILE} y comprueba que su "
-                "segunda línea es «export MENAIROS_NUBE=claude» (si no, añádela: sin "
-                "ella el script no hace nada)",
+                f"en «Setup script», pega {stacks.CLOUD_FILE}: su segunda línea tiene "
+                "que ser «export MENAIROS_NUBE=claude» (si el script no la trae, "
+                "añádela justo después de la primera; sin ella no hace nada)",
                 "en «Network access», elige «Custom», deja marcada la lista por "
                 f"defecto y añade {PYTHON_HOST} a «Allowed domains»",
                 "guarda y abre una sesión nueva",
