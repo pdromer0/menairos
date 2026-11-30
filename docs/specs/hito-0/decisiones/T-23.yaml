@@ -1,0 +1,277 @@
+# Registro de decisiones de T-23 (menairos sincronizar, /sincronizar y mutante). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado va con
+# decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la implementación sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-23
+decisiones:
+  - id: T-23-D1
+    decision: >-
+      El envoltorio de GitHub permite un segundo DELETE: quitar la etiqueta «en-curso» de un issue
+      (DELETE repos/DUEÑO/REPO/issues/N/labels/en-curso, con fullmatch, sin consulta y sin otro
+      nombre de etiqueta). Es la segunda excepción, como la de «blocked by» de T-07. La regla de
+      .claude/settings.json que prohíbe gh api DELETE al agente y AGENTS.md no cambian
+    motivo: >-
+      Quitar una marca no borra datos, y 5.6 pide que sincronizar la quite. El agente sigue sin
+      poder lanzar un DELETE por su cuenta: solo lo hace la CLI, con un patrón exacto y su test
+    alternativas:
+      - Que Pedro quite la etiqueta a mano tras cada fusión
+      - Un PATCH de las etiquetas del issue (reescribe todas y puede pisar un cambio hecho a la vez)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-23-D2
+    decision: >-
+      Un PR solo cuenta como fusionado si GET pulls/N da merged igual a true (el listado de PR no
+      trae merged), su autor es de confianza, su base es main y su rama es de este repo. Si no, la
+      orden para con un error y no toca nada: ni git ni GitHub
+    motivo: >-
+      5.6 prohíbe dar un PR por fusionado sin esa comprobación. state o merged_at no bastan (un PR
+      cerrado sin fusionar tiene state closed), y el texto y la rama de un PR ajeno no se usan
+    alternativas:
+      - Decidir por state o por merged_at del listado
+      - Fiarse del número del PR sin leer su autor ni su rama
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-23-D3
+    decision: >-
+      «Todos sus commits entraron» es que el último commit de la rama local sea ascendiente del
+      head.sha del PR (git merge-base --is-ancestor). Si falta ese commit en local, se pide
+      refs/pull/N/head. Se borra con git branch -D solo tras esa comprobación, y el mensaje da el
+      comando para recuperarla. La rama remota no se toca
+    motivo: >-
+      Pedro fusiona por squash: la rama nunca es ascendiente de main y git branch -d siempre se
+      negaría. El head del PR es lo que se fusionó
+    alternativas:
+      - Comparar con origin/main (nunca da que entró)
+      - Comparar el árbol con el de main tras el squash
+      - No borrar nunca la rama
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-23-D4
+    decision: >-
+      El issue que pierde «en-curso» es el de la única línea «Closes #N» del cuerpo del PR (el autor
+      es de confianza). Sin línea, o con varias de números distintos, no se quita nada y se avisa.
+      Antes se lee el issue (de confianza, no un PR) y el DELETE solo sale si lleva la etiqueta
+    motivo: >-
+      La plantilla del PR exige «Closes #N». Leer antes evita un 404 en la segunda ejecución y que
+      un PR o un issue ajeno reciba un DELETE
+    alternativas:
+      - Buscar el issue por la marca de la tarea y el YAML
+      - Quitar la etiqueta de todos los issues con en-curso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D5
+    decision: >-
+      Con el árbol limpio, si no está en main hace git switch main (solo si ninguna otra copia lo
+      tiene; si lo tiene, para y dice dónde) y luego git pull --ff-only origin main. Con cabeza
+      suelta, para. Nunca push, merge, rebase ni reset
+    motivo: >-
+      Es lo que hacía el método v2. El remoto va explícito para no depender de la configuración de
+      seguimiento, y las prohibiciones de la skill y de AGENTS.md se cumplen también en la CLI
+    alternativas:
+      - Exigir que ya esté en main
+      - Cambiar a main en otra copia con git -C
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D6
+    decision: >-
+      --seco hace las mismas lecturas sin escribir en git ni en GitHub: el cliente es de solo
+      lectura, no hay switch, pull, fetch ni branch -D, y cada paso dice lo que haría
+    motivo: >-
+      Es lo que hace segura la prueba real con PR fusionados de este repo, y lo que ya tiene spec
+      publicar
+    alternativas:
+      - No tener modo seco
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D7
+    decision: >-
+      uv sync se ejecuta si main cambió pyproject.toml o uv.lock y el stack incluye python-uv. El
+      mapa de stack a ficheros y orden está en el código, no en los manifiestos de plantilla
+    motivo: >-
+      Los manifiestos de stack no tienen un campo para esto y añadirlo cambia su esquema, que es
+      otra tarea. Para otros stacks no hay paso de dependencias
+    alternativas:
+      - Un campo nuevo en plantilla.schema.json
+      - Ejecutar uv sync siempre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D8
+    decision: >-
+      Las tareas desbloqueadas salen del YAML del hito (que da la marca del issue) y del estado de
+      los issues con la etiqueta tipo:tarea, contando como cerrado el issue del propio PR. Salen
+      todas (la primera es la siguiente), con su título del YAML, y las que ya llevan «en-curso» se
+      marcan
+    motivo: >-
+      GitHub cierra el issue del PR unos segundos después de la fusión. Los títulos de los issues
+      puede escribirlos cualquiera; los del YAML no
+    alternativas:
+      - Leer las relaciones «blocked by» de cada issue (muchas llamadas)
+      - Esperar a que el issue esté cerrado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D9
+    decision: >-
+      mutante es solo plugin/agents/mutante.md, con model sonnet, isolation worktree y la descripción
+      «INACTIVO» con el disparador de 5.7. /implementar no se toca y menairos.toml sigue con
+      mutante = "inactivo"
+    motivo: >-
+      5.7 lo pide como módulo inactivo y el disparador no se evalúa por código (T-24-D7)
+    alternativas:
+      - Que /implementar lo lance cuando el módulo esté activo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D10
+    decision: >-
+      Antes de la N3, la rama se pone al día con origin/main con git rebase (sus commits no están
+      subidos, así que no hace falta forzar), resolviendo cli.py y el anexo conservando los dos
+      lados, porque T-15 corre a la vez y toca los mismos ficheros
+    motivo: >-
+      La N3 tiene que probar el árbol que se sube. Aprobar el plan autoriza el rebase que la skill
+      prohíbe «por tu cuenta»
+    alternativas:
+      - git merge origin/main
+      - Dejar los conflictos al fusionar el PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D11
+    decision: >-
+      La prueba real del DELETE se hace en pdromer0/menairos-prueba con un issue de prueba y la
+      etiqueta; el issue se deja abierto para que Pedro lo cierre. Lo demás se prueba con --seco en
+      este repo y con un clon desechable, sin fusionar nada
+    motivo: >-
+      Es lo que pidió Pedro: PR ya fusionados o abiertos, y menairos-prueba para la etiqueta
+    alternativas:
+      - Solo el doble de GitHub
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-23-D12
+    decision: >-
+      El paso de dependencias va antes que el de la etiqueta (la especificación los nombra al revés)
+    motivo: >-
+      Es el único paso que no se puede volver a ver en una segunda ejecución: tras un fallo, main ya
+      está al día y no se sabría que cambiaron las dependencias. Si falla lo que va después, uv sync
+      ya está hecho
+    alternativas:
+      - Ir en el orden de 5.6 y repetir uv sync siempre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el orden interno de una orden nueva y no cambia lo que hace
+    agente: claude-sonnet-5-5
+
+  - id: T-23-D13
+    decision: >-
+      Los nombres de rama que se le dan a git han de seguir el formato de AGENTS.md (prefijo y luego
+      minúsculas, dígitos, punto, «_» y guion; sin «..», sin «.lock» ni punto final), distintos de
+      main. Si no, la rama del PR no se borra y se avisa con rama-no-valida
+    motivo: >-
+      El nombre viene de GitHub y acabaría en un argumento de git; una rama con «-» delante o «..»
+      no puede llegar ahí
+    alternativas:
+      - Pasar el nombre tal cual con «--»
+      - git check-ref-format
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una validación de entrada sin efecto sobre las ramas con el formato del método
+    agente: claude-sonnet-5-5
+
+  - id: T-23-D14
+    decision: >-
+      Cada paso termina en ok, hecho, sin cambios, haría (en seco), aviso, error u omitido; la salida
+      JSON es ok, seco, repo, pr, pasos, siguientes, avisos y errores. Sale con 0 si ningún paso
+      falló (una rama que se queda es un aviso), 1 si hay que parar y 2 si no se puede ejecutar
+    motivo: >-
+      Es el vocabulario de menairos entorno y de spec publicar, y la skill lo lee sin interpretar
+      texto
+    alternativas:
+      - Salir con 1 si la rama se queda
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Sigue la forma de las órdenes que ya existen
+    agente: claude-sonnet-5-5
+
+  - id: T-23-D15
+    decision: >-
+      La etiqueta se llama labels.IN_PROGRESS y la lista de etiquetas base la usa. El patrón de
+      github.py sigue escrito a mano (no puede importar labels) y un test comprueba que casan
+    motivo: >-
+      Un solo nombre en el código, sin ciclo de importación entre el envoltorio y los módulos que lo
+      usan
+    alternativas:
+      - Construir el patrón con la constante
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una constante nueva sin cambio de comportamiento
+    agente: claude-sonnet-5-5
+
+  - id: T-23-D16
+    decision: >-
+      El doble de GitHub modela GET pulls/N (con merged y head.sha, que el listado no trae) y el
+      DELETE de una etiqueta de un issue (200 con las que quedan, 404 si no la tiene). Quita el test
+      que fijaba que no modelaba el PR suelto
+    motivo: >-
+      Sin ello no se puede probar que se decide por el PR suelto. El DELETE sigue la documentación y
+      la prueba real de esta tarea
+    alternativas:
+      - Un doble propio de sincronizar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es código de tests, sin efecto fuera de ellos
+    agente: claude-sonnet-5-5
+
+  - id: T-23-D17
+    decision: >-
+      Los tests de synchronize usan git de verdad (un repo con su origen y un squash en carpetas
+      temporales) y una máquina que solo anota uv; el doble de GitHub hace lo demás
+    motivo: >-
+      Lo que importa es lo que git hace con un squash; un doble de git daría por bueno cualquier
+      comando. Ninguno de los tests lanza gh ni toca el repo real
+    alternativas:
+      - Un doble de System que responda a cada comando de git
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la forma de los tests, sin efecto en el código de la orden
+    agente: claude-sonnet-5-5
+
+  - id: T-23-D18
+    decision: >-
+      El agente mutante empieza con git switch --detach SHA (el commit de la rama de la tarea), lleva
+      Edit pero no Write y no llama a GitHub; la skill sincronizar solo permite Bash(menairos
+      sincronizar *)
+    motivo: >-
+      La documentación dice que la copia aislada sale de la rama por defecto, no de la sesión.
+      Aplicar una versión incorrecta es editar, no crear ficheros
+    alternativas:
+      - Dejar que el agente trabaje en la copia de la sesión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Está dentro del módulo, inactivo, y se ve al activarlo
+    agente: claude-sonnet-5-5

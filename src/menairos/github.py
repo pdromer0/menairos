@@ -6,7 +6,7 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
   The real one is :class:`GhCli`, which runs ``gh api --include``; the tests use
   a double with the same protocol (``tests/doble_github.py``);
 - the *client* :class:`GitHub` checks the path, refuses GraphQL and every
-  ``DELETE`` but one, follows the ``Link`` header to paginate, retries a ``GET``
+  ``DELETE`` but two, follows the ``Link`` header to paginate, retries a ``GET``
   that gets a 5xx and turns any other failure into a :class:`GitHubError` with a
   Spanish message. With ``write_interval`` it also waits between two writes, as
   GitHub asks to avoid its secondary rate limit. With ``read_only`` it refuses
@@ -47,6 +47,12 @@ _ALLOWED_DELETES: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/issues/[1-9][0-9]*"
         r"/dependencies/blocked_by/[1-9][0-9]*"
+    ),
+    # Taking the «en-curso» label off an issue removes a mark, not data
+    # (Pedro's decision, 2026-11-30, T-23: ``menairos sincronizar`` does it once
+    # the pull request is merged). Only this label: any other name is refused.
+    re.compile(
+        r"repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/issues/[1-9][0-9]*/labels/en-curso"
     ),
 )
 """The only ``DELETE`` requests the client sends (``fullmatch``, no query)."""
@@ -395,7 +401,8 @@ class GitHub:
         if method == "DELETE" and not _delete_allowed(full):
             raise ForbiddenRequest(
                 f"La CLI no borra nada en GitHub: DELETE {full} no está permitido. "
-                "La única excepción es quitar una relación «blocked by» entre issues."
+                "Las únicas excepciones son quitar una relación «blocked by» entre "
+                "issues y quitar la etiqueta «en-curso» de un issue."
             )
         if method in ("GET", "DELETE") and body is not None:
             raise ForbiddenRequest(f"Un {method} no lleva cuerpo ({full}).")
