@@ -1,0 +1,286 @@
+# Registro de decisiones de T-24 (menairos informe). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado va con
+# decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la implementación sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-24
+decisiones:
+  - id: T-24-D1
+    decision: >-
+      La orden es «menairos informe N [--json] [--raiz RUTA]», con N posicional y obligatorio.
+      Siempre escribe docs/specs/hito-N/informe.md (crea la carpeta si falta); --json solo cambia lo
+      que se enseña por pantalla
+    motivo: >-
+      Es la firma de 6.2. Que --json no decida si se escribe evita dos comportamientos distintos
+      según cómo se llame
+    alternativas:
+      - Que --json no escriba el fichero
+      - N como --hito, igual que spec validar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D2
+    decision: >-
+      Sale con 0 si el informe se escribió y todas las ✅ pasan; con 1 si no se pudo escribir
+      (errores) o si alguna ✅ falla, en cuyo caso el informe se escribe igual; y con 2 si la orden
+      no se puede ejecutar (falta menairos.toml o el YAML del hito)
+    motivo: >-
+      6.7 pide avisar de una ✅ que falla antes de abrir el PR de cierre: con el código 1 y el
+      fichero escrito, el agente lo ve sin perder el informe
+    alternativas:
+      - Salir con 0 y solo avisar en el texto
+      - No escribir el informe si una ✅ falla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D3
+    decision: >-
+      El formato del informe es fijo y es el contrato con «cierre --aprobar» (T-25): cada decisión
+      marcada es un «### T-05-D1» seguido de una línea «Veredicto: pendiente»; cada comprobación es
+      un elemento «- [ ]», marcado con «[x]» si funciona y con «[!]» y «fallo: …» si no
+    motivo: >-
+      T-25 lee lo que Pedro marca: si el formato se mueve después, cada informe antiguo deja de
+      leerse. Fijarlo ahora, con lo que ya se imprime, es lo barato
+    alternativas:
+      - Un YAML o un JSON aparte para los veredictos
+      - Un formato libre que T-25 interprete
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-24-D4
+    decision: >-
+      Nada libre de GitHub llega al informe. Los PR solo cuentan si su autor pasa is_trusted y su
+      rama es de este repo; los enlaces los construye la CLI; la hora del plan debe ser un UTC
+      estricto y la duración de la N3 una línea corta de letras, cifras y «. , : ~ ( ) + -»,
+      o salen «ilegible». Lo que escribe otra persona en el repo (decisiones, anexo) va citado
+    motivo: >-
+      El informe lo leen Pedro y T-25, y lo que se cuela como un encabezado o una línea «Veredicto:»
+      cambiaría lo que se cierra (lección de T-19: un solo filtro para lo ajeno)
+    alternativas:
+      - Copiar el cuerpo de los PR y confiar en su autor
+      - Escapar el Markdown en vez de citarlo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-24-D5
+    decision: >-
+      Las órdenes de las ✅ se trocean con shlex, sin shell, y se ejecutan con System.run en la raíz
+      del proyecto y con 600 s de tope. Pasa si sale con 0; si no, queda «[ ]» con una nota (código,
+      127, 124 u orden inválida). De la salida de la orden solo se guarda su código
+    motivo: >-
+      Las órdenes vienen de hito-N.md, que escribe una persona: sin shell, un «;» o un «&&» no
+      lanza un segundo programa. La salida no entra para no copiar logs al informe
+    alternativas:
+      - Ejecutarlas con shell, para admitir tuberías
+      - Copiar las últimas líneas de la salida de las que fallan
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-24-D6
+    decision: >-
+      La línea «Veredicto:» de cada decisión toma el campo revision de su YAML y, si no lo tiene,
+      «pendiente»
+    motivo: >-
+      Así regenerar el informe después de «cierre --aprobar», que vuelca los veredictos a los YAML,
+      no los deshace
+    alternativas:
+      - Poner siempre «pendiente»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D7
+    decision: >-
+      La sección de disparadores lista los cuatro módulos de [modulos] con su estado y su disparador
+      escrito (solo mutante lo tiene, de 5.7; los demás, «sin disparador definido»), y la
+      evaluación es «a mano»: ningún disparador se evalúa por código
+    motivo: >-
+      El disparadores.sh del método v2 no está en el repo y «más de 2 versiones incorrectas por
+      tarea» no se puede contar de forma fiable desde el anexo (P1)
+    alternativas:
+      - Evaluar por código los que se puedan contar
+      - Dejar la sección vacía hasta que haya módulos activos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D8
+    decision: >-
+      Si docs/specs/hito-N/informe.md ya existe y tiene marcas de Pedro que el nuevo no llevaría
+      (un veredicto que el YAML no tiene, una casilla 👁 marcada o un «[!]»), la orden para con el
+      error I01 y pide borrar el fichero. No hay --forzar ni se fusionan las marcas
+    motivo: >-
+      Fusionar suma código y casos (lección de la auditoría de T-08: una defensa ante ediciones a
+      mano se pregunta, no se incorpora); perder el trabajo de Pedro sin avisar es peor (P2)
+    alternativas:
+      - Un --forzar que sobrescribe
+      - Fusionar las marcas por id de decisión y por texto de la comprobación
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D9
+    decision: >-
+      Las rondas de revisión son las reviews CHANGES_REQUESTED de un autor de confianza (solo se
+      cuentan; no se lee su texto), y la columna «Ajustes» es sí o no según el cuerpo del PR tenga el
+      encabezado «Ajustes de la revisión»
+    motivo: >-
+      Pedro da los ajustes en la sesión, no como reviews de GitHub (5.2, fase 4): dos datos baratos y
+      sin ambigüedad en vez de una cifra que no mide nada (P3)
+    alternativas:
+      - Contar todas las reviews
+      - Contar los commits posteriores a abrir el PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D10
+    decision: >-
+      Los PR de cada tarea son los de su rama del YAML (head=dueño:rama, state=all), como hace
+      /implementar. Un PR con otra rama (un fix/… posterior) sale como «sin PR» en esa tarea
+    motivo: >-
+      Es la limitación aceptada de P4: leer «Closes #N» pide el número del issue de cada tarea y otra
+      llamada por tarea
+    alternativas:
+      - Leer «Closes #N» del cuerpo de los PR
+      - Listar todos los PR del milestone
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D11
+    decision: >-
+      De las entradas del anexo (### T-xx) salen los bloques «Pendiente» y los de rótulo «Diferencias
+      con…» o «Desviaci…», citados literales. Un bloque empieza en una línea que abre con un rótulo en
+      negrita, fuera de código, y llega hasta el siguiente
+    motivo: >-
+      6.2 no define las «desviaciones» del anexo: son las que cuentan las entradas con ese rótulo, y
+      citarlas literales es lo que Pedro necesita ver (P5)
+    alternativas:
+      - Resumirlas
+      - Incluir todos los bloques de cada entrada
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D12
+    decision: >-
+      El tiempo de un PR es H:MM:SS, con las horas en total (25 h es 25:00:00), de created_at a
+      merged_at; un PR abierto o cerrado sin fusionar no tiene tiempo
+    motivo: >-
+      «De abierto a fusionado» (6.2): closed_at contaría un PR cerrado sin fusionar, y los días no
+      se pueden perder
+    alternativas:
+      - Hasta closed_at
+      - Un formato con días
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D13
+    decision: >-
+      El doble de GitHub modela los PR (con numeración compartida con los issues, state y head) y
+      sus reviews. Sin «dueño:» en head ignora el filtro, y con él filtra por la etiqueta del head,
+      que sobrevive a un fork borrado
+    motivo: >-
+      La lección de T-22: sin dueño, GitHub da los PR de cualquiera. El doble tiene que reproducirlo
+      para que un olvido así falle en un test
+    alternativas:
+      - Un doble que filtre siempre por la rama
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D14
+    decision: >-
+      Primero lo que no necesita red (decisiones, sección funcional, informe previo), después GitHub
+      y al final las órdenes de las ✅, que son lo lento. Si algo falla antes, no se ejecuta ninguna
+    motivo: >-
+      Un fallo de GitHub o un YAML roto no deben costar los minutos de una N3 ejecutada para nada
+    alternativas:
+      - Ejecutar las ✅ primero
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el orden interno de una orden nueva, y cambiarlo después no cambia el resultado
+    agente: claude-sonnet-5-5
+
+  - id: T-24-D15
+    decision: >-
+      spec_validation hace públicas list_items, check_command (que da la orden, no solo si hay) y
+      check_functional_section/section_checks, y E10 las usa: el informe y E10 leen las ✅ con las
+      mismas funciones
+    motivo: >-
+      Dos lectores de la misma línea acabarían discrepando; es el mismo paso que dieron T-19 y T-21
+      con read_markdown y load_required
+    alternativas:
+      - Copiar la lectura en el módulo del informe
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un cambio de visibilidad sin cambio de comportamiento, y los tests de E10 lo cubren
+    agente: claude-sonnet-5-5
+
+  - id: T-24-D16
+    decision: >-
+      Se puede regenerar un informe con marcas si cada veredicto ya lo tiene el YAML (D8 se mide
+      contra lo que el informe nuevo escribiría), y el fichero que no se puede leer no se sobrescribe
+    motivo: >-
+      El plan decía «cualquier veredicto distinto de pendiente»; con D6 eso rechazaría un informe
+      regenerado tras «cierre --aprobar» sin que se pierda nada
+    alternativas:
+      - Rechazar cualquier veredicto distinto de pendiente, como decía el plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Afina una regla del plan para que no choque con otra del plan, y no pierde marcas
+    agente: claude-sonnet-5-5
+
+  - id: T-24-D17
+    decision: >-
+      El módulo de métricas no usa normalize_body: markdown.parse ya trocea los CRLF, y quitar la
+      normalización no cambia nada (el test del CRLF queda como guarda). La versión incorrecta 7 del
+      plan, «no pasar CRLF a LF», no es aplicable
+    motivo: >-
+      Código que no se puede hacer fallar con ninguna versión incorrecta es código muerto
+    alternativas:
+      - Mantener normalize_body por si parse cambia
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es quitar una llamada redundante, con un test de CRLF que lo vigila
+    agente: claude-sonnet-5-5
+
+  - id: T-24-D18
+    decision: >-
+      Las ✅ se piden a un CommandRunner, un protocolo con solo run, que environment.core.System
+      cumple por estructura, y por defecto se usa core.default_system(), que los tests ya sustituyen
+    motivo: >-
+      El módulo solo necesita run; pedir System entero obligaría a cada test a montar una máquina con
+      which, resolve, home y wsl
+    alternativas:
+      - Pedir System y usar FakeSystem, que exige instalar cada programa y falla con órdenes sin respuesta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el tipo de un parámetro interno, que cualquier test nuevo puede ampliar
+    agente: claude-sonnet-5-5
+
+  - id: T-24-D19
+    decision: >-
+      Los errores nuevos son I01 (el informe que ya existe tiene marcas que se perderían, o no se
+      puede leer) e I02 (GitHub falló o la CLI rechazó una petición); los de decisiones y de la
+      sección funcional se dan con sus códigos D01–D04 y E10
+    motivo: >-
+      Reutilizar los códigos de lo que ya se comprueba y dar uno propio a lo que solo existe aquí
+    alternativas:
+      - Un solo código para todo lo del informe
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son nombres de errores de una orden nueva que nadie más lee todavía
+    agente: claude-sonnet-5-5

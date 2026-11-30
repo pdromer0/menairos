@@ -1414,6 +1414,27 @@ secciones:
 las ejecuta antes de abrir el PR de cierre y deja marcadas las que pasan. E10 lo comprueba: una ✅
 sin orden es un error. Las 👁 son solo de Pedro.
 
+**Cómo lo hace la orden** (T-24; registro: `hito-0/decisiones/T-24.yaml`):
+
+- **Formato fijo**, que lee `cierre --aprobar` (T-25): cada decisión marcada es un `### T-05-D1`
+  seguido de una línea `Veredicto: …` (el `revision` del YAML, o `pendiente`); cada comprobación es
+  un `- [ ]`, y Pedro lo cambia a `[x]` o a `[!]` con `fallo: …`. Lo que escribe otra persona
+  (decisiones, anexo) va citado con `>`, y nada libre de GitHub llega al informe.
+- **Las ✅ se ejecutan** sin shell (la orden se trocea con `shlex`), en la raíz del proyecto y con
+  600 s de tope. Si sale con 0 queda `[x]`; si no, `[ ]` con una línea «No pasa: …». Se ejecutan al
+  final, después de GitHub, y de su salida solo se guarda el código.
+- **Salida:** 0 si el informe se escribió y todas las ✅ pasan; 1 si no se pudo escribir (errores
+  `D01`–`D04`, `E10`, `I01` o `I02`) o alguna ✅ falla, y en ese caso se escribe igual; 2 si no se
+  puede ejecutar.
+- **Métricas:** por `GET`, los PR de la rama de cada tarea (`head=dueño:rama`), con autor de
+  confianza y rama de este repo. El tiempo es `H:MM:SS` de abierto a fusionado; las rondas son las
+  reviews `CHANGES_REQUESTED` y «Ajustes» es si el cuerpo tiene «Ajustes de la revisión».
+- **Desviaciones:** los bloques «Pendiente», «Diferencias con…» y «Desviaci…» del anexo.
+- **Disparadores:** el estado de cada módulo y el disparador escrito (hoy solo el de `mutante`);
+  su evaluación es a mano.
+- **Un informe con marcas de Pedro** que el nuevo no llevaría no se sobrescribe (`I01`): se borra
+  para regenerarlo.
+
 ### 6.3 `menairos cierre N --aprobar`
 
 El cierre en un solo comando (punto 16), en su versión del H0:
