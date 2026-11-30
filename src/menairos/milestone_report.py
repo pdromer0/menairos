@@ -1,15 +1,19 @@
 """``menairos informe``: the report Pedro reads and marks to close a milestone (6.2).
 
-:func:`build_report` gathers the five sections of ``docs/specs/hito-N/informe.md``
+:func:`build_report` gathers the six sections of ``docs/specs/hito-N/informe.md``
 and :func:`render_report` writes them; :func:`write_report` saves the file.
 
 The file is a contract with ``menairos cierre --aprobar``, which reads what Pedro
 marked in it, so its shape is fixed (hito-0.md 6.2):
 
+* before the first section, a ``Versión: pendiente`` line, which Pedro changes to
+  the version to publish (``3.0.0``);
 * each marked decision is a ``### T-05-D1`` heading and, after it, a
   ``Veredicto: pendiente`` line (``aceptada``, ``corregir`` or ``elevar-a-adr``);
 * each check of «Validación funcional» is a ``- [ ]`` item: ``[x]`` when it works
-  and ``[!]`` with ``fallo: …`` when it does not.
+  and ``[!]`` with ``fallo: …`` when it does not;
+* the last section, «Lecciones del método», says «Ninguna.» until Pedro writes a
+  list, one item for each lesson about Menairos.
 
 Text that somebody else wrote (a decision, an entry of the annex) goes quoted,
 so a ``Veredicto:`` or a heading inside it is not read as part of the structure.
@@ -52,6 +56,14 @@ COMMAND_TIMEOUT = 600.0
 """Seconds each ✅ command may take."""
 
 PENDING = "pendiente"
+VERSION_LABEL = "Versión:"
+LESSONS_SECTION = "Lecciones del método"
+NO_LESSONS = "Ninguna."
+LESSONS_HELP = (
+    "Cambia «Ninguna.» por una lista, con un elemento `- …` por lección sobre "
+    "Menairos: `menairos cierre --aprobar` abre un issue por cada una en el repo de "
+    "Menairos."
+)
 TRIGGERS = {
     "mutante": "más de 2 versiones incorrectas por tarea, o el árbol se ensucia (5.7)",
 }
@@ -272,8 +284,8 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
     """Refuse to overwrite a report whose marks the new one would not carry.
 
     A verdict is carried when the YAML already holds it (after ``--aprobar``);
-    a 👁 box or a ``[!]`` never is. Pedro's work is not merged in: he deletes the
-    file to regenerate it.
+    the version, a 👁 box, a ``[!]`` and a lesson never are. Pedro's work is not
+    merged in: he deletes the file to regenerate it.
     """
     path = Path(root) / file
     if not path.is_file():
@@ -286,10 +298,19 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
     carried = {d.id: d.verdict for d in decisions.marked}
     lost: list[str] = []
     current: str | None = None
+    section: str | None = None
     for number, line in enumerate(text.splitlines(), start=1):
         line = line.rstrip()
         if line.startswith("## "):
-            current = None
+            current, section = None, line.removeprefix("## ").strip()
+        elif section is None and line.startswith(VERSION_LABEL):
+            version = line.removeprefix(VERSION_LABEL).strip()
+            if version not in ("", PENDING):
+                lost.append(f"la versión {version}")
+        elif section == LESSONS_SECTION:
+            if line not in ("", LESSONS_HELP, NO_LESSONS):
+                lost.append(f"la línea {number}")
+            continue
         if heading := _DECISION_HEADING.fullmatch(line):
             current = heading[1]
         elif (verdict := _VERDICT.fullmatch(line)) and current is not None:
@@ -416,11 +437,17 @@ def render_report(report: MilestoneReport) -> str:
         f"<!-- Lo genera `menairos informe {report.milestone}`. Marca tus veredictos "
         "aquí mismo (6.2); `menairos cierre --aprobar` los lee. -->",
         "",
+        f"Cambia `{VERSION_LABEL} {PENDING}` por la versión que se publica "
+        "(`X.Y.Z`): la etiqueta y la Release serán `vX.Y.Z`.",
+        "",
+        f"{VERSION_LABEL} {PENDING}",
+        "",
         *_decisions_section(report.decisions),
         *_checks_section(report.checks),
         *_metrics_section(report.metrics),
         *_annex_section(report.annex),
         *_modules_section(report.modules),
+        *_lessons_section(),
     ]
     return "\n".join(out).rstrip("\n") + "\n"
 
@@ -530,3 +557,7 @@ def _modules_section(modules: Sequence[ModuleRow]) -> list[str]:
         *(f"| {m.name} | {m.state} | {m.trigger} | {BY_HAND} |" for m in modules),
         "",
     ]
+
+
+def _lessons_section() -> list[str]:
+    return [f"## {LESSONS_SECTION}", "", LESSONS_HELP, "", NO_LESSONS, ""]

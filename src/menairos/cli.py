@@ -418,14 +418,15 @@ def build_parser() -> argparse.ArgumentParser:
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
         description=(
-            "Genera docs/specs/hito-N/informe.md con cinco secciones: las decisiones "
-            "marcadas (cada una con su «Veredicto: pendiente»), la validación "
-            "funcional (ejecuta la orden de cada ✅ y deja marcadas las que pasan), "
-            "las métricas (por GET a GitHub: PR, tiempos, plan aprobado, N3 y rondas), "
-            "las desviaciones y pendientes del anexo y los disparadores de los "
-            "módulos. No sobrescribe un informe con marcas de Pedro que se "
-            "perderían. Sale con 0 si el informe se escribió y todas las ✅ pasan, "
-            "1 si no se pudo escribir o alguna ✅ falla (el informe se escribe igual) "
+            "Genera docs/specs/hito-N/informe.md con una línea «Versión: pendiente» y "
+            "seis secciones: las decisiones marcadas (cada una con su «Veredicto: "
+            "pendiente»), la validación funcional (ejecuta la orden de cada ✅ y deja "
+            "marcadas las que pasan), las métricas (por GET a GitHub: PR, tiempos, "
+            "plan aprobado, N3 y rondas), las desviaciones y pendientes del anexo, "
+            "los disparadores de los módulos y las lecciones del método, que escribe "
+            "Pedro. No sobrescribe un informe con marcas de Pedro que se perderían. "
+            "Sale con 0 si el informe se escribió y todas las ✅ pasan, 1 si no se "
+            "pudo escribir o alguna ✅ falla (el informe se escribe igual) "
             "y 2 si no se puede ejecutar."
         ),
     )
