@@ -203,7 +203,7 @@ def build_report(
     spec_file = f"{SPECS_DIR}/hito-{milestone}.md"
     file = f"{SPECS_DIR}/hito-{milestone}/{REPORT_NAME}"
 
-    decisions, errors = _decisions(root, milestone)
+    decisions, errors = read_decisions(root, milestone)
     errors += check_functional_section(root, spec_file)
     if not errors:
         errors += _marks_lost(root, file, decisions)
@@ -250,7 +250,9 @@ def write_report(root: Path, report: MilestoneReport) -> Path:
 # ── Decisions ───────────────────────────────────────────────────────────────
 
 
-def _decisions(root: Path, milestone: int) -> tuple[DecisionsSummary, list[Finding]]:
+def read_decisions(
+    root: Path, milestone: int
+) -> tuple[DecisionsSummary, list[Finding]]:
     """The marked decisions of the milestone, or what ``decisiones validar`` says."""
     validated = validate_decisions(root, milestone)
     if not validated.ok:
