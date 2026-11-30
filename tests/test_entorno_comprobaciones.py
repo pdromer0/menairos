@@ -20,12 +20,20 @@ from ayuda_entorno import (
     paso,
     proyecto_con_commit,
 )
+from doble_ajustes import FakeSettingsGitHub
 from doble_sistema import FakeSystem
 
 from menairos.environment import UsageError, provocations, run_checks
 from menairos.environment.worktree import GUARD
 
 LOCALES = ("formato", "tipos", "clave-falsa", "test-que-falla")
+REMOTAS = ("check-obligatorio", "push-a-main")
+
+
+@pytest.fixture(autouse=True)
+def _github_con_su_ruleset(doble_ajustes: FakeSettingsGitHub) -> None:
+    """Las remotas también corren: GitHub, con los ajustes reales de Menairos."""
+    doble_ajustes.load_real()
 
 
 @pytest.fixture
@@ -53,6 +61,7 @@ def test_con_todo_en_orden_las_cuatro_locales_saltan(
     assert {n: e for (_, n), e in estados(informe).items()} == {
         "worktree": "ok",
         **dict.fromkeys(LOCALES, "ok"),
+        **dict.fromkeys(REMOTAS, "ok"),
     }
     assert paso(informe, "comprobaciones", "formato").detail == (
         "saltó en pre-commit con «hook id: ruff-format»"
@@ -164,10 +173,13 @@ def test_sin_ningun_commit_son_manuales_con_su_orden(
     (vacio / "menairos.toml").write_text(menairos_toml(), encoding="utf-8")
     git(doble_sistema, vacio, "init", "-q", "-b", "main")
     informe = run_checks(vacio, system=doble_sistema, parent=temporal)
-    assert {n: e for (_, n), e in estados(informe).items()} == dict.fromkeys(
-        LOCALES, "manual"
+    assert {n: e for (_, n), e in estados(informe).items()} == {
+        **dict.fromkeys(LOCALES, "manual"),
+        **dict.fromkeys(REMOTAS, "ok"),
+    }
+    assert all(
+        p.order == "menairos entorno repo" for p in informe.steps() if p.name in LOCALES
     )
-    assert all(p.order == "menairos entorno repo" for p in informe.steps())
     assert not informe.ok
 
 
@@ -188,7 +200,7 @@ def test_si_la_preparacion_falla_no_se_prueba_nada(
 ) -> None:
     herramientas = herramientas_falsas(doble_sistema, sync_falla=True)
     informe = run_checks(raiz, system=doble_sistema, parent=temporal)
-    assert [p.name for p in informe.steps()] == ["worktree"]
+    assert [p.name for p in informe.steps() if p.name not in REMOTAS] == ["worktree"]
     assert "falta uv.lock" in paso(informe, "comprobaciones", "worktree").detail
     assert sorted(informe.layers[0].not_run) == sorted(LOCALES)
     assert herramientas.lanzadas == []

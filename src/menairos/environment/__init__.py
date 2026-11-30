@@ -34,6 +34,7 @@ from menairos.environment.github_layer import github_layer
 from menairos.environment.local import local_layer
 from menairos.environment.repo import repo_layer
 from menairos.environment.worktree import GUARD
+from menairos.github import GitHub
 from menairos.schemas import apply_defaults, load_document, validate
 
 __all__ = [
@@ -101,6 +102,7 @@ def run_checks(
     system: System | None = None,
     roots: Sequence[Traversable] = (stacks.PACKAGE_ROOT,),
     notify: Callable[[str], None] | None = None,
+    client: GitHub | None = None,
     parent: Path | None = None,
 ) -> Report:
     """Provoke the deliberate checks of the manifests (hito-0.md 3.6).
@@ -117,10 +119,17 @@ def run_checks(
     config = read_config(root)
     machine = system if system is not None else core.default_system()
     stack = stacks.resolve(apply_defaults("menairos", config), roots)
+    where = machine.resolve(root)
     layer = deliberate_layer(
-        machine.resolve(root), stack, machine, notify or (lambda _: None), parent
+        where,
+        config["proyecto"]["repo"],
+        stack,
+        machine,
+        notify or (lambda _: None),
+        client,
+        parent,
     )
-    return Report(machine.resolve(root), True, [layer])
+    return Report(where, True, [layer])
 
 
 NEEDS = {"repo": "local", "github": "repo", "nube": "repo"}

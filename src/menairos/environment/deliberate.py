@@ -20,6 +20,7 @@ from pathlib import Path
 from menairos.environment import provocations
 from menairos.environment.core import Layer, Result, Step, System, maker
 from menairos.environment.provocations import RUNNERS, Fault, Runner
+from menairos.environment.remote_checks import reader, remote_steps
 from menairos.environment.worktree import (
     Copy,
     CopyError,
@@ -27,6 +28,7 @@ from menairos.environment.worktree import (
     temporary_worktree,
     uncommitted,
 )
+from menairos.github import GitHub
 from menairos.stacks import Check, Template
 
 LAYER = "comprobaciones"
@@ -185,11 +187,17 @@ def _tail(result: Result) -> str:
 
 def deliberate_layer(
     root: Path,
+    repo: str,
     stack: Sequence[Template],
     system: System,
     say: Callable[[str], None],
+    client: GitHub | None = None,
     parent: Path | None = None,
 ) -> Layer:
-    """The layer of the deliberate checks of ``stack``."""
+    """The layer of the deliberate checks of ``stack``: the local ones, then the
+    ones GitHub catches, which are read with a client that cannot write."""
     steps, not_run = local_steps(root, system, stack, say, parent)
+    remote = [c for t in stack for c in t.checks if c.caught_by == "github"]
+    api = client if client is not None else reader()
+    steps += remote_steps(repo, remote, system, api)
     return Layer(LAYER, steps, not_run)
