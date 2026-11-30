@@ -434,6 +434,67 @@ def test_un_cliente_de_solo_lectura_lee_y_pagina() -> None:
     assert solo_lectura.get_all(f"{REPO}/labels") == [{"id": 2}]
 
 
+FUSION = f"{REPO}/pulls/7/merge"
+SHA = "0123456789abcdef0123456789abcdef01234567"
+SQUASH = {"merge_method": "squash", "sha": SHA, "commit_title": "título"}
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta"),
+    [
+        ("PUT", FUSION),
+        ("put", FUSION),
+        ("PUT", f"{REPO}/pulls/7/merge-async"),
+        ("PUT", f"{REPO}/pulls/7/MERGE"),
+        ("PUT", f"{REPO}/pulls/7/m%65rge"),
+        ("PUT", "repositories/1234/pulls/7/merge"),
+        ("POST", f"{REPO}/merges"),
+    ],
+)
+def test_el_cliente_no_fusiona_por_defecto(metodo: str, ruta: str) -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="La CLI no fusiona"):
+        GitHub(transporte).request(metodo, ruta, body=SQUASH)
+    assert transporte.peticiones == []
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cuerpo"),
+    [
+        ("PUT", FUSION, None),
+        ("PUT", FUSION, {"merge_method": "squash"}),
+        ("PUT", FUSION, SQUASH | {"sha": "abc"}),
+        ("PUT", FUSION, SQUASH | {"merge_method": "merge"}),
+        ("PUT", FUSION, {"sha": SHA}),
+        ("POST", FUSION, SQUASH),
+        ("PUT", f"{REPO}/pulls/7/merge-async", SQUASH),
+        ("PUT", f"{FUSION}?x=1", SQUASH),
+        ("POST", f"{REPO}/merges", {"base": "main", "head": "rama"}),
+    ],
+)
+def test_con_permiso_solo_se_fusiona_por_squash_y_con_su_commit(
+    metodo: str, ruta: str, cuerpo: Any
+) -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="La CLI no fusiona"):
+        GitHub(transporte, allow_merge=True).request(metodo, ruta, body=cuerpo)
+    assert transporte.peticiones == []
+
+
+def test_con_permiso_se_envia_el_squash_y_leer_nunca_se_rechaza() -> None:
+    transporte = Enlatado(ok({"merged": True}), ok({}))
+    assert GitHub(transporte, allow_merge=True).put(FUSION, SQUASH) == {"merged": True}
+    GitHub(transporte).get(FUSION)
+    assert [p.method for p in transporte.peticiones] == ["PUT", "GET"]
+
+
+def test_con_solo_lectura_el_permiso_de_fusion_no_vale() -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="Solo se comprueba"):
+        GitHub(transporte, read_only=True, allow_merge=True).put(FUSION, SQUASH)
+    assert transporte.peticiones == []
+
+
 def test_la_credencial_de_git_vacia_antes_las_de_la_maquina() -> None:
     assert github.GIT_CREDENTIAL == (
         "-c",

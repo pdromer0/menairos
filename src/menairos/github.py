@@ -10,7 +10,9 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
   that gets a 5xx and turns any other failure into a :class:`GitHubError` with a
   Spanish message. With ``write_interval`` it also waits between two writes, as
   GitHub asks to avoid its secondary rate limit. With ``read_only`` it refuses
-  everything but ``GET`` (``menairos entorno --comprobar``).
+  everything but ``GET`` (``menairos entorno --comprobar``). It also refuses
+  every merge, unless ``allow_merge`` is set, and then only a squash merge of a
+  pull request at a given commit (``menairos cierre --aprobar``).
 
 The client knows nothing about issues or labels: callers build the REST paths.
 A path segment holding free text (a label name) must be percent-encoded by the
@@ -29,7 +31,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
 API_VERSION = "2022-11-28"
 ACCEPT = "application/vnd.github+json"
@@ -56,6 +58,13 @@ _ALLOWED_DELETES: tuple[re.Pattern[str], ...] = (
     ),
 )
 """The only ``DELETE`` requests the client sends (``fullmatch``, no query)."""
+
+_MERGES = re.compile(r"(?:.*/)?(?:pulls/[^/]+/merge(?:-async)?|merges)", re.IGNORECASE)
+"""Whatever merges: a pull request (also asynchronously) or a branch."""
+_ALLOWED_MERGE = re.compile(
+    r"repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pulls/[1-9][0-9]*/merge"
+)
+_SHA = re.compile(r"[0-9a-f]{40}")
 
 _STATUS_LINE = re.compile(r"HTTP/[0-9.]+ ([0-9]{3})(?: .*)?")
 _LINK = re.compile(r'<([^>]*)>\s*;\s*rel="([^"]*)"')
@@ -355,6 +364,24 @@ def _delete_allowed(path: str) -> bool:
     return any(pattern.fullmatch(path) for pattern in _ALLOWED_DELETES)
 
 
+def _merges(path: str) -> bool:
+    return _MERGES.fullmatch(unquote(path.partition("?")[0])) is not None
+
+
+def _merge_allowed(method: str, path: str, body: Any) -> bool:
+    """A squash merge of a pull request whose head must be a given commit."""
+    if method != "PUT" or _ALLOWED_MERGE.fullmatch(path) is None:
+        return False
+    if not isinstance(body, dict):
+        return False
+    sha: Any = body.get("sha")  # pyright: ignore[reportUnknownMemberType]
+    return (
+        body.get("merge_method") == "squash"  # pyright: ignore[reportUnknownMemberType]
+        and isinstance(sha, str)
+        and _SHA.fullmatch(sha) is not None
+    )
+
+
 class GitHub:
     """Client for GitHub's REST API through a transport (``gh api`` by default)."""
 
@@ -366,6 +393,7 @@ class GitHub:
         sleep: Callable[[float], None] | None = None,
         write_interval: float = 0.0,
         read_only: bool = False,
+        allow_merge: bool = False,
     ) -> None:
         """``write_interval``: seconds to wait before every write but the first.
 
@@ -373,12 +401,17 @@ class GitHub:
         ``PUT`` and ``DELETE`` requests; ``spec publicar`` uses 1.0. The wait is
         always the whole interval (no clock), and ``GET`` never waits.
         ``read_only``: anything but a ``GET`` is a :class:`ForbiddenRequest`.
+        ``allow_merge``: a squash merge of a pull request at a given ``sha`` is
+        allowed. Only ``menairos cierre --aprobar`` sets it (a test checks it);
+        without it, and for any other way of merging, it is a
+        :class:`ForbiddenRequest`.
         """
         self._transport = transport if transport is not None else default_transport()
         self._timeout = timeout
         self._sleep = sleep
         self._write_interval = write_interval
         self._read_only = read_only
+        self._allow_merge = allow_merge
         self._has_written = False
 
     def request(
@@ -406,6 +439,15 @@ class GitHub:
             )
         if method in ("GET", "DELETE") and body is not None:
             raise ForbiddenRequest(f"Un {method} no lleva cuerpo ({full}).")
+        if (
+            method != "GET"
+            and _merges(full)
+            and not (self._allow_merge and _merge_allowed(method, full, body))
+        ):
+            raise ForbiddenRequest(
+                f"La CLI no fusiona: {method} {full} no está permitido. Solo lo hace "
+                "«menairos cierre --aprobar», por squash y con el commit del PR."
+            )
         request = Request(method, full, body)
         if method != "GET":
             if self._has_written and self._write_interval > 0:

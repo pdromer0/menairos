@@ -7,7 +7,14 @@ T-08, T-12, T-19, T-23 y T-24. Los datos son sintéticos.
 import re
 
 import pytest
-from doble_github import Call, FakeGitHub, RunawayLoop, UnsupportedRoute, user
+from doble_github import (
+    MAIN_SHA,
+    Call,
+    FakeGitHub,
+    RunawayLoop,
+    UnsupportedRoute,
+    user,
+)
 
 from menairos.github import GitHub, GitHubError, RateLimited
 
@@ -766,3 +773,100 @@ def test_quitar_la_etiqueta_de_un_issue_que_no_existe_es_un_404() -> None:
     with pytest.raises(GitHubError) as error:
         _cliente(FakeGitHub()).delete(f"{REPO}/issues/9/labels/en-curso")
     assert error.value.status == 404
+
+
+# ── El cierre (T-25) ────────────────────────────────────────────────────────
+
+SHA = "b" * 40
+
+
+def _fusiona(doble: FakeGitHub, numero: int, **cambios: object) -> object:
+    cuerpo = {"merge_method": "squash", "sha": SHA, **cambios}
+    cliente = GitHub(doble, sleep=doble.sleeps.append, allow_merge=True)
+    return cliente.put(f"{REPO}/pulls/{numero}/merge", cuerpo)
+
+
+def test_fusionar_no_mira_los_checks_y_deja_el_commit_de_la_fusion() -> None:
+    doble = FakeGitHub()
+    doble.add_check(conclusion="failure")
+    numero = doble.add_pull("chore/h1-cierre", head_sha=SHA)["number"]
+    prueba = doble.pulls[numero]["merge_commit_sha"]
+    hecho = _fusiona(doble, numero)
+    leido = _cliente(doble).get(f"{REPO}/pulls/{numero}")
+    assert isinstance(hecho, dict) and hecho["merged"] is True
+    assert leido["merged"] is True and leido["state"] == "closed"
+    assert leido["merge_commit_sha"] == hecho["sha"] != prueba
+
+
+def test_fusionar_da_405_y_409_como_github() -> None:
+    doble = FakeGitHub()
+    borrador = doble.add_pull("a", head_sha=SHA, draft=True)["number"]
+    cerrado = doble.add_pull("b", head_sha=SHA, state="closed")["number"]
+    otro = doble.add_pull("c", head_sha="c" * 40)["number"]
+    for numero, codigo in ((borrador, 405), (cerrado, 405), (otro, 409)):
+        with pytest.raises(GitHubError) as error:
+            _fusiona(doble, numero)
+        assert error.value.status == codigo
+    assert not any(pr["merged"] for pr in doble.pulls.values())
+
+
+def test_tras_fusionar_puede_dar_la_lectura_anterior() -> None:
+    doble = FakeGitHub()
+    numero = doble.add_pull("a", head_sha=SHA)["number"]
+    doble.stale_reads = 1
+    _fusiona(doble, numero)
+    leidos = [_cliente(doble).get(f"{REPO}/pulls/{numero}") for _ in range(2)]
+    assert [pr["merged"] for pr in leidos] == [False, True]
+
+
+def test_la_cabeza_de_un_pr_abierto_sigue_a_su_rama() -> None:
+    doble = FakeGitHub()
+    numero = doble.add_pull("a", head_sha=SHA)["number"]
+    doble.heads = {"a": "d" * 40}.get
+    assert _cliente(doble).get(f"{REPO}/pulls/{numero}")["head"]["sha"] == "d" * 40
+
+
+def test_una_release_sin_etiqueta_la_crea_en_main() -> None:
+    """El peligro que evita el cierre: sin etiqueta no se intenta la Release."""
+    doble = FakeGitHub()
+    cliente = _cliente(doble)
+    cliente.post(f"{REPO}/releases", {"tag_name": "v0.1.0"})
+    ref = cliente.get(f"{REPO}/git/ref/tags/v0.1.0")
+    assert ref["object"] == {"type": "commit", "sha": MAIN_SHA}
+    with pytest.raises(GitHubError, match="already_exists"):
+        cliente.post(f"{REPO}/releases", {"tag_name": "v0.1.0"})
+
+
+def test_una_etiqueta_repetida_da_422_y_la_anotada_apunta_a_su_objeto() -> None:
+    doble = FakeGitHub()
+    cliente = _cliente(doble)
+    cliente.post(f"{REPO}/git/refs", {"ref": "refs/tags/v1.0.0", "sha": SHA})
+    with pytest.raises(GitHubError) as error:
+        cliente.post(f"{REPO}/git/refs", {"ref": "refs/tags/v1.0.0", "sha": SHA})
+    assert error.value.status == 422
+    doble.add_tag("v2.0.0", SHA, annotated=True)
+    objeto = cliente.get(f"{REPO}/git/ref/tags/v2.0.0")["object"]
+    assert objeto["type"] == "tag" and objeto["sha"] != SHA
+    assert cliente.get(f"{REPO}/git/tags/{objeto['sha']}")["object"]["sha"] == SHA
+    nombres = {t["name"]: t["commit"]["sha"] for t in cliente.get_all(f"{REPO}/tags")}
+    assert nombres == {"v1.0.0": SHA, "v2.0.0": SHA}
+
+
+def test_los_checks_son_los_ultimos_de_cada_nombre_en_su_commit() -> None:
+    doble = FakeGitHub()
+    doble.add_check(conclusion="failure", sha=SHA)
+    doble.add_check(conclusion=None, sha=SHA)
+    doble.add_check("otro")
+    ruta = f"{REPO}/commits/{SHA}/check-runs"
+    [ci] = _cliente(doble).get(ruta, {"check_name": "ci"})["check_runs"]
+    assert (ci["status"], ci["conclusion"]) == ("in_progress", None)
+    otro_commit = f"{REPO}/commits/{'c' * 40}/check-runs"
+    assert _cliente(doble).get(otro_commit)["total_count"] == 1
+
+
+def test_el_segundo_repo_contesta_y_sus_llamadas_se_anotan_en_el_primero() -> None:
+    doble = FakeGitHub()
+    otro = doble.add_repo("ejemplo/metodo")
+    creado = _cliente(doble).post("repos/ejemplo/metodo/issues", {"title": "uno"})
+    assert otro.issues[creado["number"]]["title"] == "uno"
+    assert doble.issues == {} and len(doble.calls) == 1
