@@ -1,0 +1,340 @@
+"""The state of ``/crear-spec``: which of its eight phases are closed (hito-0.md 4.2).
+
+The state lives in ``.menairos/estado-spec.toml``, versioned with the rest of the
+specification, so a conversation can resume from the files after a ``/clear``::
+
+    version = 1
+    fase_actual = 3
+
+    [fase.1]
+    estado = "cerrada"
+    resumen = "lo decidido, en una línea"
+
+    [fase.5]
+    estado = "a_revisar"      # a phase it depends on was reopened
+    resumen = "…"
+    por = [4]
+
+A phase is ``pendiente``, ``cerrada`` or ``a_revisar``. The current phase is the
+first one that is not ``cerrada`` (9 when the eight are). Only the CLI writes the
+file; it reads it back with the same checks, so a hand edit that breaks a rule is
+reported instead of trusted.
+
+Messages are in Spanish, because they are shown to the user.
+"""
+
+import json
+import os
+import tomllib
+import unicodedata
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, cast
+
+STATE_FILE = ".menairos/estado-spec.toml"
+VERSION = 1
+LAST = 8
+DONE = LAST + 1
+"""``fase_actual`` once the eight phases are closed."""
+
+PENDING = "pendiente"
+CLOSED = "cerrada"
+TO_REVIEW = "a_revisar"
+STATES = (PENDING, CLOSED, TO_REVIEW)
+
+NAMES: Mapping[int, str] = {
+    1: "Visión y problema",
+    2: "Usuarios y casos de uso",
+    3: "Alcance y restricciones",
+    4: "Stack y coste",
+    5: "Arquitectura y datos",
+    6: "Entornos y modo",
+    7: "Hitos",
+    8: "Primer hito y tareas",
+}
+
+DEPENDS_ON: Mapping[int, tuple[int, ...]] = {
+    1: (),
+    2: (1,),
+    3: (1, 2),
+    4: (3,),
+    5: (2, 4),
+    6: (4, 5),
+    7: (3, 5),
+    8: (4, 5, 6, 7),
+}
+"""The phases whose decisions a phase builds on (direct dependencies)."""
+
+_PHASE_KEYS = {"estado", "resumen", "por", "resumen_previo", "motivo"}
+
+
+class StateError(Exception):
+    """The state cannot be read, is not valid or cannot be changed; Spanish message."""
+
+
+def dependents(phase: int) -> tuple[int, ...]:
+    """The phases that depend on ``phase``, directly or through others, in order."""
+    found: set[int] = set()
+    changed = True
+    while changed:
+        changed = False
+        for number, needs in DEPENDS_ON.items():
+            if number not in found and (phase in needs or found.intersection(needs)):
+                found.add(number)
+                changed = True
+    return tuple(sorted(found))
+
+
+@dataclass(frozen=True)
+class Phase:
+    """One phase: its state, what was decided and, if it is to review, why."""
+
+    number: int
+    state: str = PENDING
+    summary: str = ""
+    because: tuple[int, ...] = ()
+    previous_summary: str = ""
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class State:
+    """The eight phases, by number."""
+
+    phases: Mapping[int, Phase] = field(
+        default_factory=lambda: {n: Phase(n) for n in NAMES}
+    )
+
+    @property
+    def current(self) -> int:
+        """The first phase that is not closed, or :data:`DONE`."""
+        return next(
+            (n for n in sorted(self.phases) if self.phases[n].state != CLOSED), DONE
+        )
+
+    def numbers(self, state: str) -> tuple[int, ...]:
+        """The phases in ``state``, in order."""
+        return tuple(n for n in sorted(self.phases) if self.phases[n].state == state)
+
+
+def new_state() -> State:
+    """The state of a specification just created: phase 1, nothing closed."""
+    return State()
+
+
+def close(state: State, phase: int, summary: str) -> State:
+    """``phase`` closed with ``summary``; it has to be the current one.
+
+    A phase to review is closed the same way, which clears its mark.
+    """
+    _known(phase)
+    text = _clean(summary, "el resumen")
+    if state.phases[phase].state == CLOSED:
+        raise StateError(f"la fase {phase} ya está cerrada")
+    if phase != state.current:
+        raise StateError(
+            f"no se puede cerrar la fase {phase}: la actual es la {state.current} "
+            f"({NAMES[state.current]})"
+        )
+    return _with(state, Phase(phase, CLOSED, text))
+
+
+def reopen(state: State, phase: int, reason: str = "") -> State:
+    """``phase`` back to pending and the closed phases that depend on it to review.
+
+    Only the named phase is reopened. A dependent that was pending stays pending;
+    one already to review keeps its mark and adds this phase to ``por``.
+    """
+    _known(phase)
+    current = state.phases[phase]
+    if current.state == PENDING:
+        raise StateError(f"la fase {phase} no está cerrada: no hay nada que reabrir")
+    note = _clean(reason, "el motivo") if reason else ""
+    phases = dict(state.phases)
+    phases[phase] = Phase(phase, PENDING, previous_summary=current.summary, reason=note)
+    for number in dependents(phase):
+        other = phases[number]
+        if other.state == CLOSED:
+            phases[number] = replace(other, state=TO_REVIEW, because=(phase,))
+        elif other.state == TO_REVIEW:
+            because = tuple(sorted({*other.because, phase}))
+            phases[number] = replace(other, because=because)
+    return State(phases)
+
+
+def _known(phase: int) -> None:
+    if phase not in NAMES:
+        raise StateError(f"la fase {phase} no existe: son de la 1 a la {LAST}")
+
+
+def _with(state: State, phase: Phase) -> State:
+    phases = dict(state.phases)
+    phases[phase.number] = phase
+    return State(phases)
+
+
+def _clean(text: str, what: str) -> str:
+    """``text`` as a one-line, printable, non-blank value (TOML and JSON safe)."""
+    if not text.strip():
+        raise StateError(f"{what} está vacío o solo tiene espacios")
+    if text.splitlines() != [text]:
+        raise StateError(f"{what} tiene saltos de línea: una sola línea")
+    if any(unicodedata.category(c) in ("Cc", "Cs") for c in text):
+        raise StateError(f"{what} tiene caracteres de control")
+    return text
+
+
+# ── Reading and writing ─────────────────────────────────────────────────────
+
+
+def read(root: Path) -> State:
+    """The state of the project at ``root``; :class:`StateError` if it is not valid."""
+    path = root / STATE_FILE
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        raise StateError(
+            f"no existe {STATE_FILE}: lo crea «menairos spec nuevo»"
+        ) from None
+    except (OSError, UnicodeDecodeError) as error:
+        raise StateError(f"no se puede leer {STATE_FILE}: {_why(error)}") from None
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise StateError(f"{STATE_FILE} no es un TOML válido: {error}") from None
+    return parse(data)
+
+
+def exists(root: Path) -> bool:
+    """Whether the project has a state file (without ``/crear-spec``, it has none)."""
+    return (root / STATE_FILE).is_file()
+
+
+def parse(data: Mapping[str, Any]) -> State:
+    """The state a document describes, checking every rule of the format."""
+    unknown = set(data) - {"version", "fase_actual", "fase"}
+    if unknown:
+        raise StateError(f"clave desconocida: {_names(unknown)}")
+    if data.get("version") != VERSION or isinstance(data.get("version"), bool):
+        raise StateError(f"«version» tiene que ser {VERSION}")
+    table = data.get("fase")
+    if not isinstance(table, dict) or set(table) != {str(n) for n in NAMES}:
+        raise StateError(f"«fase» tiene que tener las fases 1 a {LAST}, y solo esas")
+    phases = {n: _phase(n, table[str(n)]) for n in NAMES}
+    for number, phase in phases.items():
+        if phase.state == TO_REVIEW:
+            _check_because(number, phase)
+    state = State(phases)
+    given = data.get("fase_actual")
+    if given != state.current or isinstance(given, bool):
+        raise StateError(
+            f"«fase_actual» es {given!r} y por las fases tendría que ser "
+            f"{state.current}"
+        )
+    return state
+
+
+def _phase(number: int, raw: object) -> Phase:
+    where = f"fase.{number}"
+    if not isinstance(raw, dict):
+        raise StateError(f"«{where}» tiene que ser una tabla")
+    unknown = set(raw) - _PHASE_KEYS
+    if unknown:
+        raise StateError(f"«{where}»: clave desconocida: {_names(unknown)}")
+    state = raw.get("estado")
+    if state not in STATES:
+        raise StateError(f"«{where}.estado» tiene que ser uno de {', '.join(STATES)}")
+
+    def text(key: str) -> str:
+        if key not in raw:
+            return ""
+        value = raw[key]
+        if not isinstance(value, str):
+            raise StateError(f"«{where}.{key}» tiene que ser un texto")
+        return _clean(value, f"«{where}.{key}»")
+
+    summary = text("resumen")
+    previous = text("resumen_previo")
+    reason = text("motivo")
+    because = _because(where, raw.get("por"))
+    if state == PENDING and (summary or because):
+        raise StateError(f"«{where}» está pendiente y no lleva «resumen» ni «por»")
+    if state != PENDING and not summary:
+        raise StateError(f"«{where}» no tiene «resumen»")
+    if state != PENDING and (previous or reason):
+        raise StateError(f"«{where}» no lleva «resumen_previo» ni «motivo»")
+    if state == CLOSED and because:
+        raise StateError(f"«{where}» está cerrada y no lleva «por»")
+    if state == TO_REVIEW and not because:
+        raise StateError(f"«{where}» está a revisar y le falta «por»")
+    return Phase(number, state, summary, because, previous, reason)
+
+
+def _because(where: str, raw: object) -> tuple[int, ...]:
+    if raw is None:
+        return ()
+    if isinstance(raw, list):
+        items = cast(list[object], raw)
+        numbers = [n for n in items if type(n) is int and n in NAMES]
+        if items and len(numbers) == len(items) and numbers == sorted(set(numbers)):
+            return tuple(numbers)
+    raise StateError(
+        f"«{where}.por» tiene que ser una lista de fases, ordenada y sin repetir"
+    )
+
+
+def _check_because(number: int, phase: Phase) -> None:
+    for cause in phase.because:
+        if number not in dependents(cause):
+            raise StateError(
+                f"«fase.{number}.por» cita la fase {cause}, de la que no depende"
+            )
+
+
+def _names(keys: set[str]) -> str:
+    return ", ".join(f"«{key}»" for key in sorted(keys))
+
+
+def _why(error: BaseException) -> str:
+    if isinstance(error, UnicodeDecodeError):
+        return "no es UTF-8"
+    return getattr(error, "strerror", None) or str(error)
+
+
+def dump(state: State) -> str:
+    """The text of the state file (TOML; texts as JSON strings, which TOML accepts)."""
+    lines = [
+        "# Lo escribe «menairos spec fase»: no se edita a mano.",
+        f"version = {VERSION}",
+        f"fase_actual = {state.current}",
+    ]
+    for number in sorted(state.phases):
+        phase = state.phases[number]
+        lines += ["", f"[fase.{number}]", f"estado = {_quote(phase.state)}"]
+        if phase.summary:
+            lines.append(f"resumen = {_quote(phase.summary)}")
+        if phase.because:
+            lines.append(f"por = [{', '.join(str(n) for n in phase.because)}]")
+        if phase.previous_summary:
+            lines.append(f"resumen_previo = {_quote(phase.previous_summary)}")
+        if phase.reason:
+            lines.append(f"motivo = {_quote(phase.reason)}")
+    return "\n".join(lines) + "\n"
+
+
+def _quote(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)
+
+
+def write(root: Path, state: State) -> None:
+    """Write the state atomically: a failure leaves the previous file as it was."""
+    path = root / STATE_FILE
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(dump(state), encoding="utf-8", newline="\n")
+        os.replace(temporary, path)
+    except OSError as error:
+        temporary.unlink(missing_ok=True)
+        raise StateError(f"no se puede escribir {STATE_FILE}: {_why(error)}") from None
