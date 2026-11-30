@@ -97,10 +97,11 @@ def claude_app_step(repo: str) -> Step:
         "sesión)",
         lists={
             "pasos": [
-                f"abre {CLAUDE_APP_URL} y pulsa «Configure» en la cuenta de "
-                f"{repo.split('/')[0]}",
-                f"en «Repository access», añade {repo} (o elige todos los repos)",
-                "guarda",
+                f"abre {CLAUDE_APP_URL} e instala la app, o configura su instalación, "
+                f"en la cuenta de {repo.split('/')[0]}",
+                f"en el acceso a repositorios, da acceso a {repo} (o a todos) y guarda",
+                "los nombres exactos de los botones de GitHub no están verificados: "
+                "si no coinciden, vale lo que ofrezca la página",
             ],
             "que_mirar": [
                 "https://github.com/settings/installations: «Claude» está instalada "
@@ -123,10 +124,11 @@ def claude_step() -> Step:
             "pasos": [
                 "en https://claude.ai/code, abre el selector de entorno y crea o "
                 "edita el del proyecto",
-                f"en «Setup script», pega {stacks.CLOUD_FILE} y pon «export "
-                "MENAIROS_NUBE=claude» en la segunda línea",
-                "en «Network access», elige «Limited» con «Allow package managers» y "
-                f"añade {PYTHON_HOST} a «Allowed domains»",
+                f"en «Setup script», pega {stacks.CLOUD_FILE} y comprueba que su "
+                "segunda línea es «export MENAIROS_NUBE=claude» (si no, añádela: sin "
+                "ella el script no hace nada)",
+                "en «Network access», elige «Custom», deja marcada la lista por "
+                f"defecto y añade {PYTHON_HOST} a «Allowed domains»",
                 "guarda y abre una sesión nueva",
             ],
             "que_mirar": [

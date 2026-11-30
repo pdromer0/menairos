@@ -65,6 +65,20 @@ def test_la_app_de_claude_es_manual_y_no_verificable(tmp_path: Path) -> None:
     assert "403" in app.detail and repo in app.detail
     assert "https://github.com/settings/installations" in mirar and repo in mirar
     assert "en-curso" in mirar
+    # Los textos de la web de GitHub no están verificados: no se citan como ciertos.
+    assert "«Configure»" not in pasos and "«Repository access»" not in pasos
+    assert "no están verificados" in pasos
+
+
+def test_el_paso_de_claude_code_sigue_lo_visto_en_la_prueba_real(
+    tmp_path: Path,
+) -> None:
+    """T-14: red en «Custom» con la lista por defecto; y la línea de la plataforma."""
+    pasos = _nube(proyecto(preparado(tmp_path)), tmp_path).steps[2].lists["pasos"]
+    texto = " ".join(pasos)
+    assert "«Custom»" in texto and "«Limited»" not in texto
+    assert "deja marcada la lista por defecto" in texto
+    assert "segunda línea es «export MENAIROS_NUBE=claude»" in texto
 
 
 @pytest.mark.parametrize("bit", [True, False])
