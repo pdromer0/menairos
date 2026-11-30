@@ -1,0 +1,169 @@
+# Registro de decisiones de T-15 (/crear-spec, spec nuevo, estado y fase). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo que Pedro dijo
+# después en la sesión, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-15
+decisiones:
+  - id: T-15-D1
+    decision: >-
+      `spec nuevo` escribe `proyecto.repo = pendiente/NOMBRE` si no se pasa `--repo DUENO/REPO`; la
+      fase 6 de `/crear-spec` lo cambia por el real (P1)
+    motivo: >-
+      El esquema exige `repo` y la CLI no conoce la cuenta de nadie; el valor cumple el esquema y se
+      reconoce a simple vista
+    alternativas:
+      - Exigir `--repo` siempre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D2
+    decision: >-
+      Dependencias entre fases `2←1; 3←1,2; 4←3; 5←2,4; 6←4,5; 7←3,5; 8←4,5,6,7`, con su cierre
+      transitivo: reabrir la 4 marca «a revisar» la 5, 6, 7 y 8. Solo se reabre la nombrada, y 4.6
+      se corrige para decir «se marcan» y no «se reabren» (P2)
+    motivo: >-
+      4.2 y el encargo piden marcar las que dependen; 4.6 decía reabrir la 5, que chocaba con 4.2
+    alternativas:
+      - Mapa mínimo, cada fase solo de la anterior, que marca menos
+      - Reabrir también las dependientes, como decía 4.6
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D3
+    decision: >-
+      El estado de las fases se valida en código (`spec_state.parse`), sin un JSON Schema nuevo (P3)
+    motivo: >-
+      Es un fichero interno que solo escribe la CLI; un esquema más obliga a tocar `SchemaName`, los
+      tests de esquemas y el ADR 0018
+    alternativas:
+      - "`estado-spec.schema.json` con casos válidos e inválidos"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D4
+    decision: >-
+      Un estado ilegible o roto es un aviso A05 en `spec validar`, no un error; sin fichero de estado
+      no hay aviso (P4)
+    motivo: >-
+      El estado no impide publicar, y un proyecto que no viene de `/crear-spec`, como el propio
+      Menairos, no lo tiene
+    alternativas:
+      - Error en vez de aviso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D5
+    decision: >-
+      `allowed-tools` de `/crear-spec` preautoriza la CLI de `spec` y los commits locales
+      (`git add`, `git commit`, `status`, `diff`, `log`); nunca un push (P5)
+    motivo: >-
+      La carpeta aún no está en GitHub y cada fase lleva su commit: sin esto serían unos 24 permisos a
+      mano en una sola conversación
+    alternativas:
+      - Solo lectura, como `/preparar-entorno`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D6
+    decision: >-
+      La CLI se restaura al acabar la prueba real con `uv tool install --reinstall
+      git+https://github.com/pdromer0/menairos`, tras mirar qué trae `main` (P6)
+    motivo: >-
+      Es lo que usa la skill de `/implementar` y deja la CLI como la instalaría cualquier persona
+    alternativas:
+      - "`uv tool install --reinstall .` desde un checkout en `main`"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D7
+    decision: >-
+      `spec nuevo NOMBRE` crea `./NOMBRE`, con `--en CARPETA` para otro sitio; la convención
+      `~/proyectos/<nombre>` se sigue lanzándolo desde `~/proyectos` (P7)
+    motivo: Es predecible y se puede probar en una carpeta temporal
+    alternativas:
+      - Crear siempre en `~/proyectos`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D8
+    decision: >-
+      La prueba real es en `~/proyectos/spec-prueba`, creada con `spec nuevo`, sin GitHub ni push,
+      con un producto de juguete y respuestas cortas de Pedro en una sesión aparte con Opus; a mitad
+      un `/clear`, y después se reabre la fase 4 desde la propia conversación de `/crear-spec`
+    motivo: Es la decisión de Pedro en el encargo de la tarea
+    alternativas:
+      - Probar en el repo de prueba de GitHub
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D9
+    decision: >-
+      `spec nuevo` crea también `docs/decisiones/README.md`, un índice breve de los ADR
+    motivo: >-
+      Git no guarda carpetas vacías y `spec validar` sale con 2 si falta `docs/decisiones/`; sin él,
+      el esqueleto recién creado ni se podía validar
+    alternativas:
+      - Un `.gitkeep`
+      - Que `spec validar` acepte que falte la carpeta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un fichero de texto del esqueleto y un test comprueba que el esqueleto valida
+    agente: claude-sonnet-5-5
+
+  - id: T-15-D10
+    decision: >-
+      La fase actual es la primera que no está cerrada, también si está «a revisar», y `spec fase
+      cerrar N` solo cierra esa; las fases «a revisar» se repasan en orden
+    motivo: >-
+      Así `fase_actual` se calcula de las fases y un estado a mano que no cuadre se detecta; evita
+      cerrar la 8 antes de revisar la 5
+    alternativas:
+      - Dejar cerrar cualquier fase «a revisar» sin orden
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo ordena el repaso y se cambia en una función de spec_state.py, con tests
+    agente: claude-sonnet-5-5
+
+  - id: T-15-D11
+    decision: >-
+      Si falla el commit del esqueleto (por ejemplo, sin `user.name` de git), `spec nuevo` sale con 1,
+      deja la carpeta con sus ficheros y dice qué commit hacer a mano; repetir la orden no es posible
+      porque la carpeta ya existe
+    motivo: >-
+      El plan decía «repetir es seguro», y no lo es: nunca se sobrescribe una carpeta, y borrar la que
+      se acaba de crear sería peor que dejarla
+    alternativas:
+      - Borrar la carpeta si falla el commit
+      - Permitir repetir sobre una carpeta sin commits
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un caso de error poco frecuente y un test fija el mensaje y que los ficheros quedan
+    agente: claude-sonnet-5-5
+
+  - id: T-15-D12
+    decision: >-
+      `allowed-tools` incluye también `menairos spec validar` (lee y no escribe); y `stack_adr` y
+      `stack_templates` de `spec_validation.py` pasan a ser públicas para que `fase cerrar` las
+      reutilice
+    motivo: >-
+      La fase 8 manda correr `spec validar` y E12 y E13 son las comprobaciones de la fase 4: duplicarlas
+      las separaría
+    alternativas:
+      - Copiar las dos funciones en `spec_phases.py`
+      - Importar las privadas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Un renombre sin cambio de comportamiento y una orden de solo lectura
+    agente: claude-sonnet-5-5

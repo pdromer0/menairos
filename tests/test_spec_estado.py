@@ -283,12 +283,90 @@ def test_un_fallo_al_escribir_deja_el_fichero_anterior_y_sin_temporales(
     ]
 
 
-def _datos(estado: State | None = None) -> dict[str, Any]:
-    return tomllib.loads(spec_state.dump(estado or _cerradas(3)))
+# Dos ficheros escritos a mano, sin pasar por el código que se prueba: así una versión
+# incorrecta de `spec_state` falla en un test y no al reunir los casos.
+TRES_CERRADAS = """\
+version = 1
+fase_actual = 4
+
+[fase.1]
+estado = "cerrada"
+resumen = "decidido en la fase 1"
+
+[fase.2]
+estado = "cerrada"
+resumen = "decidido en la fase 2"
+
+[fase.3]
+estado = "cerrada"
+resumen = "decidido en la fase 3"
+
+[fase.4]
+estado = "pendiente"
+
+[fase.5]
+estado = "pendiente"
+
+[fase.6]
+estado = "pendiente"
+
+[fase.7]
+estado = "pendiente"
+
+[fase.8]
+estado = "pendiente"
+"""
+
+CUATRO_REABIERTA = """\
+version = 1
+fase_actual = 4
+
+[fase.1]
+estado = "cerrada"
+resumen = "decidido en la fase 1"
+
+[fase.2]
+estado = "cerrada"
+resumen = "decidido en la fase 2"
+
+[fase.3]
+estado = "cerrada"
+resumen = "decidido en la fase 3"
+
+[fase.4]
+estado = "pendiente"
+resumen_previo = "decidido en la fase 4"
+
+[fase.5]
+estado = "a_revisar"
+resumen = "decidido en la fase 5"
+por = [4]
+
+[fase.6]
+estado = "a_revisar"
+resumen = "decidido en la fase 6"
+por = [4]
+
+[fase.7]
+estado = "a_revisar"
+resumen = "decidido en la fase 7"
+por = [4]
+
+[fase.8]
+estado = "a_revisar"
+resumen = "decidido en la fase 8"
+por = [4]
+"""
+
+
+def _datos(texto: str = TRES_CERRADAS) -> dict[str, Any]:
+    return tomllib.loads(texto)
 
 
 def test_los_datos_de_un_estado_valido_se_aceptan() -> None:
     assert spec_state.parse(_datos()).current == 4
+    reabierta = spec_state.parse(_datos(CUATRO_REABIERTA))
+    assert reabierta.numbers(TO_REVIEW) == (5, 6, 7, 8)
 
 
 def _sin(clave: str) -> dict[str, Any]:
@@ -304,13 +382,13 @@ def _con(cambio: dict[str, Any]) -> dict[str, Any]:
 
 
 def _fase(numero: int, **cambios: Any) -> dict[str, Any]:
-    datos = _datos(spec_state.reopen(_cerradas(), 4))
+    datos = _datos(CUATRO_REABIERTA)
     datos["fase"][str(numero)].update(cambios)
     return datos
 
 
 def _sin_clave_de_fase(numero: int, clave: str) -> dict[str, Any]:
-    datos = _datos(spec_state.reopen(_cerradas(), 4))
+    datos = _datos(CUATRO_REABIERTA)
     del datos["fase"][str(numero)][clave]
     return datos
 
