@@ -108,7 +108,7 @@ def test_una_fase_que_no_existe_es_un_error(fase: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "resumen", ["", "   ", "dos\nlíneas", "con\x00nul", "con\tpestaña", "a b"]
+    "resumen", ["", "   ", "dos\nlíneas", "con\x00nul", "con\tpestaña", "a\u2028b"]
 )
 def test_el_resumen_tiene_que_ser_una_linea_con_texto(resumen: str) -> None:
     with pytest.raises(StateError):
