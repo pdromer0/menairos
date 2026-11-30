@@ -15,6 +15,7 @@ DESCRIPTION_MAX = 100
 """GitHub's limit for a label description."""
 
 TASK = "tipo:tarea"
+IN_PROGRESS = "en-curso"
 CRITICAL = "critica"
 AREA_PREFIX = "area:"
 MODE_PREFIX = "modo:"
@@ -41,7 +42,7 @@ BASE_LABELS: tuple[Label, ...] = (
     Label("modo:manual", "5319e7", "La tarea se hace en modo manual"),
     Label("modo:didactico", "5319e7", "La tarea se hace en modo didáctico"),
     Label("modo:automatico", "5319e7", "La tarea se hace en modo automático"),
-    Label("en-curso", "fbca04", "Alguien trabaja en la tarea ahora mismo"),
+    Label(IN_PROGRESS, "fbca04", "Alguien trabaja en la tarea ahora mismo"),
     Label("necesita-pedro", "d93f0b", "Escalada: espera una decisión de Pedro"),
     Label(
         "aprobado-pedro", "0e8a16", "Aprobada por Pedro: desbloquea el check politica"
