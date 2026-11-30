@@ -3657,3 +3657,83 @@ commit y el clasificador lo paró. Antes, leí las etiquetas del issue con `gh` 
 - **Criterio 3** (publicar la especificación) solo está probado con el texto y sus tests: la demo no
   tiene especificación. **Criterio 2:** los 8 minutos son un total, sin desglose.
 - **Paso 7 y «aprobada»:** hoy lo dice Pedro; lo sustituirá la marca de T-15/T-16.
+
+### T-23 — `/sincronizar` y `mutante`
+
+*Hecha el 2026-11-30, en local (WSL2, un worktree), con Claude Code (Sonnet 5.5, modo plan y después
+auto), a partir del issue #31. Tarea normal, no crítica: plan sin revisión a la contra (así lo pidió
+Pedro); Pedro lo aprobó y fijó la excepción del `DELETE`. T-15 corría a la vez en otra carpeta.*
+
+**Qué se hizo**
+
+- `menairos sincronizar [PR] [--seco] [--json] [--raiz RUTA]` (5.6, `synchronization.py`): comprueba por
+  `GET pulls/N` que el PR está fusionado y solo entonces actualiza `main`, borra la rama local, hace
+  `uv sync` si cambian las dependencias, quita `en-curso` y da las tareas desbloqueadas. La skill
+  `/sincronizar` lo lanza y cuenta los pasos.
+- **Segundo `DELETE` permitido** en `menairos.github` (decisión de Pedro): solo
+  `…/issues/N/labels/en-curso`, con `fullmatch`. 2.4 lo dice ahora. `.claude/settings.json` no cambia
+  (el agente sigue sin poder lanzar un `DELETE`) y `AGENTS.md` tampoco, como en T-07: su «nunca borrar
+  nada por la API» sigue valiendo para el agente; la CLI tiene su excepción escrita en 2.4.
+- `mutante`: `plugin/agents/mutante.md`, módulo inactivo, con su disparador (5.7).
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-23.yaml`, de T-23-D1 a D18)
+
+- D1 a D11 (Pedro, en el plan): el `DELETE`, merged por el PR suelto, «entró» como ascendiente del
+  head del PR (la fusión es un squash), el issue por `Closes #N`, `git switch`/`pull --ff-only`,
+  `--seco`, `uv sync`, las tareas desbloqueadas, `mutante`, el rebase y la prueba real.
+- D12 a D18 (agente): `dependencias` antes que `etiqueta` (es lo único que no se ve en una segunda
+  ejecución), el nombre de la rama, los estados y códigos, la constante `IN_PROGRESS`, el doble, los
+  tests con git de verdad y el agente.
+
+**Diferencias con el plan y con la especificación**
+
+- 5.6 nombra `uv sync` después de la etiqueta; va antes (D12). Si `uv sync` falla, repetir no lo
+  reintenta (`main` ya está al día): el error dice que lo ejecute a mano.
+- `abiertas.md` no tenía una entrada de la excepción de «blocked by»; se actualizan 2.4 y este anexo.
+- **La copia aislada de un agente sale de la rama por defecto**, no de la sesión que lo lanza (documentación
+  de Claude Code, «Configure subagents»): `mutante` empieza con `git switch --detach SHA`. No se ha
+  lanzado un subagente real para verlo.
+
+**Medidas**
+
+- `synchronization.py` de 677 líneas; la CLI crece 119. 135 tests nuevos (104 de los pasos, con git de
+  verdad; 17 de la orden; 14 del plugin) y 12 del `DELETE` y del doble.
+- Valores a mano, ejecutados antes: el patrón del `DELETE` casa 1 de 12 rutas; con el PR #47, la rama
+  local es ascendiente del `head.sha` (entró) y no de `origin/main`.
+
+**Prueba real**
+
+- `sincronizar 47 --seco` en este repo: enseña los 6 pasos y 4 tareas desbloqueadas, y que **#22
+  (T-14) aún lleva `en-curso`**. Revisados los PR 1 a 8 y 37 a 47 (todos fusionados); no hay ninguno
+  abierto ni cerrado sin fusionar, así que ese caso solo está probado con el doble y con el PR de
+  esta tarea.
+- Un clon desechable de GitHub, con `main` 5 commits atrás: `sincronizar` (PR #43) lo avanza, borra la
+  rama (que apuntaba a `02e8822`) y ejecuta `uv sync`; repetirla da todo «sin cambios». Con el PR #41 y
+  un commit de más en su rama, la rama se queda con aviso y sale con 0.
+- **El `DELETE`** en `pdromer0/menairos-prueba`, con un issue de prueba (#9): 200 con la lista de las
+  etiquetas que quedan (vacía), 404 la segunda vez, y rechazado antes de enviar el de otra etiqueta y
+  el de la etiqueta del repo. Coincide con el doble. **#9 queda abierto para cerrarlo a mano.**
+
+**Versiones incorrectas**
+
+Las 13 del plan, y otras 15 que salieron al escribir los tests (28 en total), fallan en su test; un
+script las aplicaba, ejecutaba sus tests y las deshacía (ninguna se quedó sin detectar).
+
+**Revisión** (`/code-review` medio, 10 hallazgos, clasificados antes de corregir)
+
+- **Corregidos** (unas 25 líneas de `src/`, sin segunda revisión): el mensaje de `uv sync`, el error del
+  `git fetch` que se perdía, el nombre exacto de la etiqueta y un validador de número duplicado; y el
+  texto de la skill.
+- **Sin corregir:** salen todas las tareas desbloqueadas (D8); `AGENTS.md` no cambia (arriba);
+  `allowed-tools` sin `uv run` (igual que `/implementar`); dos llamadas repetidas a `git`; y un
+  duplicado de issue con la etiqueta en el otro.
+
+**Pendiente**
+
+- **#22 y otros issues de tareas ya fusionadas** pueden llevar todavía `en-curso`: `sincronizar N` lo
+  quita al lanzarlo (sin hacerlo aquí: no era el encargo).
+- **Caso real de PR abierto:** probar `sincronizar` con el PR de esta tarea mientras esté abierto
+  (debe parar con `pr-sin-fusionar`).
+- **`mutante`:** la prueba real del agente (la copia aislada y su `switch --detach`) se hará al activar
+  el módulo.
+- **Otros stacks:** solo `python-uv` tiene paso de dependencias (D7).
