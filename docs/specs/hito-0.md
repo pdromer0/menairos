@@ -3546,3 +3546,85 @@ otra) y el CRLF (código muerto, arriba).
 - **Métricas:** solo cuentan los PR de la rama del YAML (D10); un `fix/…` posterior sale «sin PR».
 - **403:** la skill atribuye cualquier 403 de `en-curso` a la app (D20), y el ciclo de `AGENTS.md`, que
   sigue Codex, aún no para. Llevarlo ahí exige cambiar también la plantilla `base`.
+
+### T-14 — `/preparar-entorno`
+
+*Hecha el 2026-11-30, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto, modo
+manual), a partir del issue #22 y de un encargo del chat. Tarea normal, no crítica: plan sin revisión
+a la contra; Pedro aprobó el plan (P1–P7 con la recomendación) y añadió después el paso «App de
+Claude» y los ajustes de la prueba real.*
+
+**Qué se hizo**
+
+- La skill `/menairos:preparar-entorno` (3.5): los siete pasos sobre `menairos entorno`, con permiso
+  de Pedro antes de escribir en GitHub en cualquier modo, los conflictos uno a uno, las
+  comprobaciones deliberadas y el `--seco` delante al publicar. 5647 caracteres (tope, 10 000).
+- **Paso manual nuevo «App de Claude»** en la capa nube de la CLI (`cloud.py`), no verificable:
+  hallazgo de T-24, sin acceso de la app de Claude al repo la nube da 403 al hacer push y al poner
+  etiquetas. Sube a 4 los «pasos que solo puedes comprobar tú». 3.4 y tres lecciones lo cuentan.
+- Textos de los pasos manuales corregidos con la prueba real (abajo). Se actualizan 3.4,
+  `abiertas.md` (candidato de T-27) y `lecciones.md`.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-14.yaml`, de T-14-D1 a D11)
+
+- D1 a D8 (Pedro): P1–P6 del plan, el paso «App de Claude» y los textos tras la prueba real.
+- D9 a D11 (agente): `allowed-tools` solo de lectura, la frase del `export` y el rebase sobre T-24.
+
+**Prueba real** (`pdromer0/menairos-demo`, público y desechable; carpeta `~/proyectos/menairos-demo`
+con un `menairos.toml` escrito a mano; CLI de la rama y plugin con `--plugin-dir` más `--settings`
+con `menairos@menairos` en false; la sesión la lanzó Pedro)
+
+- **Antes:** `entorno --comprobar --json` sobre la carpeta con solo el toml: salida 1, nada escrito;
+  repo, github y nube en `manual`, con 14 pasos de github sin ejecutar.
+- **Después** (yo, solo lectura): `menairos entorno --comprobar` sale con 0, «todo en verde; 4 pasos
+  que solo puedes comprobar tú». Local, repo (18 plantillas iguales, `uv sync`, pre-commit y
+  commit `chore: estructura inicial (menairos entorno)`) y github (14 pasos, con CodeQL en `actions` y
+  `python`), todos `ok`; en la nube, el script `ok` y los 4 manuales. El árbol de la demo no cambió.
+  `entorno comprobaciones` (la 5 de 3.5): las 7 `ok` en 14 s.
+- **Tiempos de Pedro: unos 8 minutos en total** para los pasos manuales (GitHub App, app de Claude
+  y entorno de la nube), **sin cronometrar por separado**: cabe en los 15 del criterio. Codex no se usó.
+- **Lo que vio Pedro y cambió los textos:** (A) la App sin permisos no deja elegir repos: solo
+  «Install on your personal account» con lectura de recursos públicos (llegará con T-26); (B) no
+  apuntó los nombres de la página de la app de Claude, así que el texto no los afirma y lo dice;
+  (C) la red del entorno va en «Custom» con la lista por defecto y `releases.astral.sh`.
+- **Discrepancia sin resolver:** Pedro dijo que el script ya traía `export MENAIROS_NUBE=claude` en
+  la segunda línea. El `scripts/entorno-nube.sh` de la demo no la tiene (su segunda línea es un
+  comentario, que explica que hay que poner ahí el `export`; `git status` limpio). El texto dice ahora
+  «tiene que ser…, y si no la trae, añádela» y no «pega tal cual».
+- **No se vio, porque la sesión era de Pedro:** lo que respondió la skill paso a paso, ni la salida
+  de `claude --plugin-dir … plugin list` ni la ruta de `/menairos:hola`. Lo único comprobado es el
+  estado final de la demo. El reemplazo del plugin instalado es lo que dice la documentación
+  (`plugins/loading`).
+
+**Medidas**
+
+- `cloud.py` crece 37 líneas (43 añadidas, 6 quitadas) y `github_settings.py` cambia 11; 20 tests nuevos (18 de la skill y 2 de la
+  capa nube) y 2144 en total. La CLI instalada pasó de `55420f8` (T-22) a la de `main`, `f7fb060`.
+
+**Versiones incorrectas**
+
+Las 21 que apliqué (17 del plan y 4 de los textos) fallan en su test; un script aplica cada una, la
+ejecuta y la deshace. No se mutaron las frases añadidas tras la revisión (la regla del `verificable`
+y la cita de `AGENTS.md`); las vigila un `assert` sin comprobarlo con una versión incorrecta.
+
+**Revisión** (`/code-review` medio, 10 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 6**, 24 líneas de `src/` y de la skill, sin segunda revisión: la frase del `export`, la
+  regla de dónde para la skill, «cuenta u organización», la cita de `AGENTS.md`, la constante del
+  nombre del paso y un test que repetía `preparado`. **En parte 2:** `allowed-tools` (es a propósito;
+  se documenta que los avisos de escritura son esperados) y el patrón sin argumentos (solo
+  `spec publicar --seco`). **Sin corregir 2:** «Custom» sin aviso (lo vio Pedro, y el test lo fija)
+  y el nombre propio en `abiertas.md` (la regla es sobre otros proyectos).
+
+**Lección del camino:** un script de versiones incorrectas con `git checkout` se lanzó con cambios sin
+commit y el clasificador lo paró. Antes, leí las etiquetas del issue con `gh` (la regla es solo
+`contexto`).
+
+**Pendiente**
+
+- **Pedro:** borrar `pdromer0/menairos-demo` a mano si no se usa en T-27; no queda nada por la API.
+- **T-27:** decidir el repo (`abiertas.md`); la demo ya tiene el ruleset, y la especificación de
+  `/crear-spec` tiene que estar en `main` antes de crearlo.
+- **Criterio 3** (publicar la especificación) solo está probado con el texto y sus tests: la demo no
+  tiene especificación. **Criterio 2:** los 8 minutos son un total, sin desglose.
+- **Paso 7 y «aprobada»:** hoy lo dice Pedro; lo sustituirá la marca de T-15/T-16.
