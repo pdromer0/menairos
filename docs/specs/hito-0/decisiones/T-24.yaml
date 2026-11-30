@@ -285,3 +285,34 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Son nombres de errores de una orden nueva que nadie más lee todavía
     agente: claude-sonnet-5-5
+
+  - id: T-24-D20
+    decision: >-
+      /implementar, fase 2: si poner la etiqueta en-curso da 403, para antes de implementar y dice que
+      la app de Claude para GitHub no tiene acceso de escritura al repo (en local, que gh no tiene
+      permiso para escribir). Lo vigila un test de contrato de la skill
+    motivo: >-
+      En la prueba en la nube de T-22, la etiqueta y el push dieron 403 por falta de acceso de
+      escritura de la app: seguir implementando habría dejado commits que no se pueden subir. La
+      etiqueta es la primera escritura del ciclo, así que es donde se ve
+    alternativas:
+      - Seguir y avisar al hacer el push
+      - Comprobar el acceso con una llamada propia antes de la etiqueta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-24-D21
+    decision: >-
+      Lo comprobado en la nube cierra los puntos de docs/abiertas.md de gh, CLAUDE_CODE_REMOTE y
+      /implementar de punta a punta, que se borran; el del script de entorno se queda solo con lo de
+      Codex. El resultado va al anexo de T-22 («Pruebas de hecho cuando») y el hallazgo de la app,
+      a las lecciones
+    motivo: >-
+      Es la regla del propio abiertas.md: un punto resuelto se borra y su resultado va al anexo de la
+      tarea. Lo de Codex no se puede ver desde una sesión de Claude
+    alternativas:
+      - Dejar los puntos con una nota de «hecho»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

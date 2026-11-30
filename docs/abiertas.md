@@ -51,25 +51,13 @@ comprobación a `is_trusted` con su test.
 hacer observando un job real. Se cierra en **T-26**, con una herramienta de control de salida en
 modo solo registro.
 
-### ¿Qué versión de `gh` hay en las sesiones en la nube?
+### ¿Cabe una N3 en el tiempo máximo de Codex, y qué hace el script con un `proyecto.repo` entre comillas?
 
-**Justificación:** el envoltorio de T-07 solo usa opciones de `gh api` que existen desde gh 1.0.0
-(`--method`, `--include`, `--input` y `--header`, comprobado en el código fuente de `gh`), y en
-WSL2 (2.103.3) y Actions (2.105.0) está verificado; en la nube no se pudo mirar desde la sesión
-local. Se cierra con la prueba en la nube de T-22, hecha con **T-24**, o antes si Pedro lanza
-`gh --version` en una sesión en la nube.
-
-### ¿Funciona el script de entorno en la nube?
-
-**Justificación:** T-12 lo probó con programas falsos y sus órdenes, en local, pero no en la nube.
-Falta ver que Python 3.14 se descarga con `releases.astral.sh` permitido (no está en los dominios
-por defecto de Claude Code ni de Codex), que el script encuentra el clon y que la sesión de Claude
-Code lee el tiempo máximo de `~/.claude/settings.json`. En **Codex no se encontró en la
-documentación cómo ampliar el tiempo máximo**: hay que ver si cabe una N3. El script tampoco
-reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
-sesión. Lo de Claude Code se cierra con la prueba en la nube de T-22, hecha con **T-24**, o antes si
-Pedro lo prueba. El tiempo máximo en Codex no se ve en una sesión de Claude: sigue abierto hasta la
-primera tarea con Codex en la nube.
+**Justificación:** en **Codex no se encontró en la documentación cómo ampliar el tiempo máximo** de
+los comandos: hay que ver si cabe una N3, y eso no se ve desde una sesión de Claude. El script
+tampoco reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
+sesión. Lo de Claude Code está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con
+la primera tarea con Codex en la nube.
 
 ### ¿Qué responde GitHub en un repo privado sin plan de pago y en uno vacío?
 
@@ -92,20 +80,6 @@ probó con el doble; habría que cambiar 6.4, la demo y el criterio de T-27. Lo 
 **Justificación:** el revisor Codex de `/validar-spec` depende de ellas y no se dan por supuestas
 de memoria. Se cierra en **T-18**. Si no hay una forma limpia, `revisores.spec` usa Claude por
 defecto.
-
-### ¿Se ve `CLAUDE_CODE_REMOTE` desde Bash en la nube?
-
-**Justificación:** `menairos contexto` (T-19) detecta la nube con esa variable. La documentación
-dice que está en el entorno de la VM de la sesión, pero sus ejemplos son de hooks y ninguno la lee
-con la herramienta Bash, que es la que lanza la orden. Si no se viera, una tarea `donde: local` no
-pararía en la nube. Además, la nube de Codex y Actions salen como sesión local; lo de Actions se
-mira en el H1. Se cierra con la prueba en la nube de T-22, hecha con **T-24**.
-
-### ¿Funciona `/implementar` de punta a punta en una sesión en la nube?
-
-**Justificación:** es el entorno por defecto de los modos manual y didáctico (punto 13) y combina
-varias piezas (REST, rama del issue, script de entorno, N3 dentro del tiempo máximo). Se cierra con
-la prueba en la nube de T-22, hecha con **T-24**.
 
 ## Repo de Menairos
 

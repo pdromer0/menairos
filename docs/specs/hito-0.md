@@ -3373,16 +3373,23 @@ un script aplica cada una, ejecuta el test y la deshace.
   y no hay orden en `automatico`, pero sí con `codex`. En `src/menairos/*.py` son 11 líneas
   nuevas y 3 quitadas: sin segunda revisión.
 
+**Pruebas de hecho cuando** (5.10; cerradas el 2026-11-30)
+
+- **T-13, en local y en didáctico:** hecha en WSL2 en modo didáctico (ver su entrada).
+- **T-24, en la nube y en manual:** el ciclo entero con la rama del issue: `contexto`, plan de 8
+  apartados, N1 por commit, `/code-review`, anexo, una N3 (101 s), push y PR (#46).
+- **Cerrado de `abiertas.md`:** `gh` 2.89.0 (vale); `CLAUDE_CODE_REMOTE=true` desde Bash; y el
+  script de entorno: CLI en `/usr/local/bin` y plugin `69a21e3d9320` (el de `main`), Python 3.14.6 de
+  uv con `releases.astral.sh` permitido, `BASH_DEFAULT_TIMEOUT_MS` y `BASH_MAX_TIMEOUT_MS` a 900 000
+  y la N3 dentro del tiempo. **Sigue abierto:** el tiempo máximo en Codex.
+- **Hallazgo:** la app de Claude para GitHub tiene que tener acceso de escritura al repo: sin ella,
+  la etiqueta `en-curso` y el push daban 403 (T-24-D20), y con ella salieron. Ahora la skill para
+  antes de implementar si la etiqueta da 403.
+
 **Pendiente**
 
 - **Pedro, antes:** la CLI y el plugin en local (`--scope user`; el marketplace apunta a una rama
   borrada) y renovar la caché de la nube.
-- **T-13 (local, didáctico):** llegan la skill y la CLI; la orden abre la sesión con su modelo, su
-  esfuerzo, modo plan y Remote Control; `--modo` gana; Conceptos, preguntas y «Qué vas a aprender»;
-  y el ciclo hasta el PR.
-- **T-24 (nube, manual):** el ciclo entero, con la rama del issue; el issue, solo con `contexto`; sin
-  auto-fix; modo plan, modelo y esfuerzo; y los puntos de `abiertas.md`: `gh`, el script de entorno,
-  `CLAUDE_CODE_REMOTE` y la N3 dentro del tiempo máximo. El de Codex sigue abierto.
 - **Pedro:** decidir si la prueba de humo basta para el cuarto criterio (la siguiente tarea crítica
   es T-25) y cerrar #30; después, T-23. **T-28:** volver a fijar `version`.
 
@@ -3459,8 +3466,8 @@ GitHub, que ahora también usan las locales): se enmendó antes de subir. Desde 
 
 *Hecha el 2026-11-30, en la nube (sesión de Claude Code con Sonnet 5.5, modo plan y después auto), a
 partir del issue #32. Tarea normal, no crítica: plan sin revisión a la contra; Pedro aprobó el plan
-con las seis recomendaciones (P1–P6). El `en-curso` no se pudo poner: el token de la sesión da 403
-en la escritura de etiquetas.*
+con las seis recomendaciones (P1–P6). El `en-curso` y el push dieron 403 hasta que Pedro dio acceso
+de escritura a la app de Claude; se hicieron después.*
 
 **Qué se hizo**
 
@@ -3473,13 +3480,14 @@ en la escritura de etiquetas.*
   `section_checks`: E10 y el informe leen las ✅ con las mismas funciones.
 - El doble de GitHub modela los PR y sus reviews, y sin `dueño:` en `head` ignora el filtro.
 
-**Decisiones del diff** (registro: `hito-0/decisiones/T-24.yaml`, de T-24-D1 a D19)
+**Decisiones del diff** (registro: `hito-0/decisiones/T-24.yaml`, de T-24-D1 a D21)
 
 - D1 a D13 (plan): la orden y sus códigos, el formato como contrato, qué llega de GitHub, la
   ejecución de las ✅, los veredictos, los disparadores, las marcas de Pedro, las rondas, el PR de
   cada tarea, las desviaciones, el tiempo y el doble.
 - D14 a D19 (agente): el orden (red antes que las ✅), las funciones públicas, regenerar si el YAML
   ya tiene el veredicto, no usar `normalize_body`, el protocolo `CommandRunner` y los códigos I01 e I02.
+- D20 y D21 (Pedro, en los ajustes): la skill para si `en-curso` da 403, y cómo se cierra `abiertas.md`.
 
 **Diferencias con el plan**
 
@@ -3492,10 +3500,10 @@ en la escritura de etiquetas.*
 **Medidas**
 
 - Módulos de 204 y 532 líneas; la CLI crece 183. Hay 112 tests nuevos (`test_informe.py` y
-  `test_informe_metricas.py`) y 11 en el doble; uno de T-06 cambia por la lista de órdenes.
+  `test_informe_metricas.py`), 11 en el doble y 1 de la skill; uno de T-06 cambia por la lista de órdenes.
 - Valores a mano, comprobados con la prueba real: 32 decisiones marcadas de 213 (158 de Pedro y 55
   del agente) y 0 de 3 ✅ que pasan; 9015 s dan `2:30:15` y 90000 s, `25:00:00`.
-- Con las 19 decisiones de T-24, el hito 0 tiene 232 y 35 marcadas.
+- Con las 21 decisiones de T-24, el hito 0 tiene 234 y 35 marcadas.
 
 **Prueba real** (copia desechable de `docs/`, `GET` a `pdromer0/menairos`)
 
@@ -3522,6 +3530,13 @@ otra) y el CRLF (código muerto, arriba).
   de seguridad, no un validador); `shlex` en modo POSIX con barras invertidas; y 124 y 127 se leen
   siempre como tiempo y programa que falta.
 
+**Ajustes de la revisión** (de Pedro, para cerrar la prueba en la nube de T-22, #30)
+
+- `abiertas.md`: se cierran `gh`, `CLAUDE_CODE_REMOTE` y `/implementar` en la nube, y el script de
+  entorno queda solo con Codex; el resultado va al anexo de T-22 (D21).
+- Una lección y el apartado «Pruebas de hecho cuando» de T-22: la app de Claude necesita escritura.
+- La skill para antes de implementar si `en-curso` da 403, con su test (D20). #30 lo cierra Pedro.
+
 **Pendiente**
 
 - **T-25:** `cierre --aprobar` lee el formato de 6.2 (`### T-xx-Dn`, `Veredicto:`, `- [ ]`).
@@ -3530,5 +3545,3 @@ otra) y el CRLF (código muerto, arriba).
   disparador escrito y ninguno se evalúa por código (D7). Decidir si hace falta.
 - **Métricas:** solo cuentan los PR de la rama del YAML (D10); un `fix/…` posterior de la tarea sale
   como «sin PR». Las líneas de Métricas de los PR anteriores a `/implementar` salen «sin dato».
-- **Etiquetas:** el token de la sesión en la nube no puede escribir en issues (403 al poner
-  `en-curso`); `/implementar` debería avisarlo y seguir.
