@@ -20,6 +20,7 @@ from menairos import (
     hooks,
     spec_new,
     spec_phases,
+    spec_secrets,
     spec_state,
 )
 from menairos.decision_validation import (
@@ -244,6 +245,32 @@ def build_parser() -> argparse.ArgumentParser:
         help="la carpeta donde crear NOMBRE (por defecto, la actual)",
     )
     nuevo.set_defaults(run=_spec_nuevo)
+    secretos: _Parser = spec_commands.add_parser(
+        "secretos",
+        help="pasa gitleaks por toda la historia de un MVP (fase 0 del modo MVP)",
+        description=(
+            "Escanea con gitleaks todos los commits de todas las ramas del repo RUTA "
+            "(no solo su árbol actual): una clave borrada después sigue en la historia "
+            "y se publica con ella. Busca gitleaks en el PATH y en la caché de "
+            "pre-commit. Nunca muestra la clave: solo la regla, el fichero, la línea "
+            "y el commit. Sale con 0 sin hallazgos, 1 con hallazgos y 2 si no se "
+            "puede ejecutar (sin git, sin gitleaks)."
+        ),
+    )
+    secretos.add_argument_group("argumentos").add_argument(
+        "ruta",
+        nargs="?",
+        type=Path,
+        default=Path("."),
+        metavar="RUTA",
+        help="la raíz del repo del MVP (por defecto, la carpeta actual)",
+    )
+    secretos.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, commits, hallazgos y avisos",
+    )
+    secretos.set_defaults(run=_spec_secretos)
     estado: _Parser = spec_commands.add_parser(
         "estado",
         help="dónde se quedó /crear-spec: fase actual, cerradas y a revisar",
@@ -836,6 +863,65 @@ def _describe(item: Item, *, removed: bool = False) -> str:
     return (
         f"dependencia  {_number(item['numero'])} {item['tarea']} {verb} "
         f"{_number(item['bloqueado_por'])} {item['depende_de']}"
+    )
+
+
+# ── spec secretos ───────────────────────────────────────────────────────────
+
+
+def _spec_secretos(args: argparse.Namespace) -> int:
+    try:
+        result = spec_secrets.scan(args.ruta)
+    except spec_secrets.UsageError as error:
+        print(f"menairos spec secretos: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_secrets_json(result), ensure_ascii=False, indent=2))
+    else:
+        _print_secrets(result, sys.stdout)
+    return 0 if result.clean else 1
+
+
+def _secrets_json(result: spec_secrets.Scan) -> dict[str, object]:
+    return {
+        "ok": result.clean,
+        "ruta": str(result.root),
+        "gitleaks": result.program,
+        "commits": result.commits,
+        "hallazgos": [
+            {
+                "regla": leak.rule,
+                "fichero": leak.file,
+                "linea": leak.line,
+                "commit": leak.commit,
+            }
+            for leak in result.leaks
+        ],
+        "avisos": list(result.warnings),
+    }
+
+
+def _print_secrets(result: spec_secrets.Scan, out: TextIO) -> None:
+    print(
+        f"spec secretos · {result.root} · {result.commits} commits, todas las ramas",
+        file=out,
+    )
+    for warning in result.warnings:
+        print(f"Aviso: {warning}", file=out)
+    if result.clean:
+        if result.program is None:
+            print("\nSin commits: no hay historia que escanear.", file=out)
+        else:
+            print(f"\nSin hallazgos (gitleaks: {result.program}).", file=out)
+        return
+    print(f"\nHallazgos ({len(result.leaks)}):", file=out)
+    for leak in result.leaks:
+        print(f"  {leak.rule}  {leak.file}:{leak.line}  commit {leak.commit}", file=out)
+    print(
+        "\nBorrar el fichero no quita la clave de la historia: si el resultado va a "
+        "ser público, hay que reescribir la historia o empezar un repo nuevo, y "
+        "revocar la clave.",
+        file=out,
     )
 
 
