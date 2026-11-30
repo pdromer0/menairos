@@ -14,7 +14,14 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
-from menairos import __version__, environment, hooks
+from menairos import (
+    __version__,
+    environment,
+    hooks,
+    spec_new,
+    spec_phases,
+    spec_state,
+)
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
@@ -24,6 +31,7 @@ from menairos.decision_validation import (
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
+from menairos.spec_state import State, StateError
 from menairos.spec_validation import (
     CONFIG_CHECKS,
     DATA_CHECKS,
@@ -112,6 +120,15 @@ def _task_id(text: str) -> str:
     return text
 
 
+def _phase(text: str) -> int:
+    """``N``: a phase of ``/crear-spec``, from 1 to 8."""
+    if not re.fullmatch(r"[1-8]", text):
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es una fase de /crear-spec (1 a {spec_state.LAST})"
+        )
+    return int(text)
+
+
 def _positive_number(text: str, noun: str) -> int:
     """A positive integer written without leading zeros; ``noun`` is for the error."""
     if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
@@ -168,7 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validar: _Parser = spec_commands.add_parser(
         "validar",
-        help="comprueba la especificación (errores E01–E13 y avisos A01–A04)",
+        help="comprueba la especificación (errores E01–E13 y avisos A01–A05)",
         description=(
             "Comprueba menairos.toml, docs/specs/hito-N.md y hito-N.tareas.yaml, "
             "docs/abiertas.md y docs/decisiones/. Sale con 0 sin errores (aunque "
@@ -199,6 +216,98 @@ def build_parser() -> argparse.ArgumentParser:
         "errores",
     )
     publicar.set_defaults(run=_spec_publicar)
+    nuevo: _Parser = spec_commands.add_parser(
+        "nuevo",
+        help="crea la carpeta de una especificación nueva, con git y su esqueleto",
+        description=(
+            "Crea NOMBRE como carpeta de git (rama main) con el esqueleto de los "
+            "documentos (producto, diseño, hitos, abiertas y el hito 1), un borrador "
+            "de menairos.toml, .menairos/estado-spec.toml y el primer commit. No toca "
+            "GitHub: el repo lo crea /preparar-entorno. Después, dentro de la carpeta, "
+            "/crear-spec recorre las ocho fases. Sale con 0, con 1 si la carpeta se "
+            "creó pero falló el primer commit y con 2 si no se puede ejecutar."
+        ),
+    )
+    nuevo.add_argument_group("argumentos").add_argument(
+        "nombre", metavar="NOMBRE", help="el nombre del proyecto y de su carpeta"
+    )
+    nuevo.options.add_argument(
+        "--repo",
+        metavar="DUENO/REPO",
+        help="el repo de GitHub (por defecto, pendiente/NOMBRE: la fase 6 lo cambia)",
+    )
+    nuevo.options.add_argument(
+        "--en",
+        type=Path,
+        default=Path("."),
+        metavar="CARPETA",
+        help="la carpeta donde crear NOMBRE (por defecto, la actual)",
+    )
+    nuevo.set_defaults(run=_spec_nuevo)
+    estado: _Parser = spec_commands.add_parser(
+        "estado",
+        help="dónde se quedó /crear-spec: fase actual, cerradas y a revisar",
+        description=(
+            "Lee .menairos/estado-spec.toml y dice la fase actual, las fases cerradas "
+            "con su resumen y las que están a revisar porque otra se reabrió. Tras un "
+            "/clear, la conversación de /crear-spec sigue desde aquí y desde los "
+            "documentos. Sale con 0 y con 2 si no se puede leer el estado."
+        ),
+    )
+    estado.options.add_argument(
+        "--json", action="store_true", help="salida en JSON: la fase actual y las fases"
+    )
+    _root_option(estado)
+    estado.set_defaults(run=_spec_estado)
+    fase: _Parser = spec_commands.add_parser(
+        "fase",
+        help="cierra o reabre una fase de /crear-spec",
+        description="Cambia .menairos/estado-spec.toml; no hace commits.",
+    )
+    fase_commands = fase.add_subparsers(
+        title="órdenes", dest="accion", metavar="ORDEN", required=True
+    )
+    cerrar: _Parser = fase_commands.add_parser(
+        "cerrar",
+        help="cierra la fase actual si lo que escribió cumple el formato",
+        description=(
+            "Comprueba que la fase escribió donde dice hito-0.md 4.2 (las secciones "
+            "existen y dicen algo; la fase 4, además, un ADR de stack y las plantillas "
+            "de menairos.toml; la 8, que spec validar no da errores) y la cierra con "
+            "su resumen. Tiene que ser la fase actual. Sale con 0 si queda cerrada "
+            "(o ya "
+            "lo estaba), 1 si el formato falla (no cambia nada) y 2 si no se puede "
+            "ejecutar."
+        ),
+    )
+    cerrar.add_argument_group("argumentos").add_argument(
+        "numero", type=_phase, metavar="N", help="la fase (1 a 8)"
+    )
+    cerrar.options.add_argument(
+        "--resumen",
+        required=True,
+        metavar="TEXTO",
+        help="lo decidido en la fase, en una línea",
+    )
+    _root_option(cerrar)
+    cerrar.set_defaults(run=_fase_cerrar)
+    reabrir: _Parser = fase_commands.add_parser(
+        "reabrir",
+        help="reabre una fase cerrada y marca a revisar las que dependen de ella",
+        description=(
+            "La fase pasa a pendiente y pasa a «a revisar» cada fase posterior ya "
+            "cerrada que depende de ella (A05 lo avisa en spec validar). Solo se "
+            "reabre la nombrada. Sale con 0 y con 2 si no se puede ejecutar."
+        ),
+    )
+    reabrir.add_argument_group("argumentos").add_argument(
+        "numero", type=_phase, metavar="N", help="la fase (1 a 8)"
+    )
+    reabrir.options.add_argument(
+        "--motivo", metavar="TEXTO", default="", help="por qué se reabre, en una línea"
+    )
+    _root_option(reabrir)
+    reabrir.set_defaults(run=_fase_reabrir)
     decisiones = commands.add_parser(
         "decisiones",
         help="los ficheros de decisiones de un hito",
@@ -404,6 +513,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hook.set_defaults(run=_hook)
     return parser
+
+
+def _root_option(parser: _Parser) -> None:
+    """``--raiz``, the project root."""
+    parser.options.add_argument(
+        "--raiz",
+        type=Path,
+        default=Path("."),
+        metavar="RUTA",
+        help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
 
 
 def _spec_options(parser: _Parser, json_help: str) -> None:
@@ -717,6 +837,162 @@ def _describe(item: Item, *, removed: bool = False) -> str:
         f"dependencia  {_number(item['numero'])} {item['tarea']} {verb} "
         f"{_number(item['bloqueado_por'])} {item['depende_de']}"
     )
+
+
+# ── spec estado y spec fase ─────────────────────────────────────────────────
+
+
+def _spec_nuevo(args: argparse.Namespace) -> int:
+    try:
+        created = spec_new.create(args.nombre, args.en, repo=args.repo)
+    except spec_new.UsageError as error:
+        print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
+        return 2
+    except spec_new.IncompleteError as error:
+        print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
+        return 1
+    folder = created.folder.resolve()
+    print(f"Creada la especificación «{args.nombre}» en {folder}")
+    print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    print(f"\nSigue: entra en la carpeta (cd {folder}) y lanza /crear-spec.")
+    return 0
+
+
+def _phase_name(number: int) -> str:
+    return spec_state.NAMES[number]
+
+
+def _spec_estado(args: argparse.Namespace) -> int:
+    try:
+        state = spec_state.read(args.raiz)
+    except StateError as error:
+        print(f"menairos spec estado: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_state_json(state), ensure_ascii=False, indent=2))
+    else:
+        _print_state(state, sys.stdout)
+    return 0
+
+
+def _state_json(state: State) -> dict[str, object]:
+    def phase(number: int) -> dict[str, object]:
+        item = state.phases[number]
+        return {
+            "fase": number,
+            "nombre": _phase_name(number),
+            "estado": item.state,
+            "resumen": item.summary,
+            "por": list(item.because),
+            "resumen_previo": item.previous_summary,
+            "motivo": item.reason,
+        }
+
+    current = state.current
+    return {
+        "fase_actual": current,
+        "nombre": None if current == spec_state.DONE else _phase_name(current),
+        "completa": current == spec_state.DONE
+        and not state.numbers(spec_state.TO_REVIEW),
+        "cerradas": list(state.numbers(spec_state.CLOSED)),
+        "a_revisar": list(state.numbers(spec_state.TO_REVIEW)),
+        "fases": [phase(n) for n in sorted(state.phases)],
+        "aprobada": None,  # sin marca hasta /validar-spec (T-18)
+        "publicada": None,
+    }
+
+
+def _print_state(state: State, out: TextIO) -> None:
+    current = state.current
+    print("spec estado · /crear-spec", file=out)
+    if current == spec_state.DONE:
+        print("\nFase actual: ninguna, las ocho están cerradas.", file=out)
+    else:
+        print(f"\nFase actual: {current} · {_phase_name(current)}", file=out)
+        previous = state.phases[current].previous_summary
+        if state.phases[current].state == spec_state.PENDING and previous:
+            note = state.phases[current].reason
+            print(f"  reabierta ({note or 'sin motivo'}); antes: {previous}", file=out)
+    for title, kind in (
+        ("Cerradas", spec_state.CLOSED),
+        ("A revisar", spec_state.TO_REVIEW),
+    ):
+        numbers = state.numbers(kind)
+        if not numbers:
+            continue
+        print(f"\n{title} ({len(numbers)}):", file=out)
+        for number in numbers:
+            item = state.phases[number]
+            because = ""
+            if item.because:
+                because = f"  [por la fase {', '.join(str(n) for n in item.because)}]"
+            print(
+                f"  {number} · {_phase_name(number)}: {item.summary}{because}", file=out
+            )
+    pending = [n for n in state.numbers(spec_state.PENDING) if n != current]
+    if pending:
+        print(f"\nPendientes: {', '.join(str(n) for n in pending)}.", file=out)
+    print(
+        "\nAprobada: no · Publicada: no (aún sin marca; la pondrá /validar-spec).",
+        file=out,
+    )
+
+
+def _fase_cerrar(args: argparse.Namespace) -> int:
+    try:
+        state = spec_state.read(args.raiz)
+        number = args.numero
+        if state.phases[number].state == spec_state.CLOSED:
+            print(f"La fase {number} ya está cerrada: no cambia nada.")
+            return 0
+        closed = spec_state.close(state, number, args.resumen)
+        problems = spec_phases.check_phase(args.raiz, number)
+        if problems:
+            print(
+                f"La fase {number} · {_phase_name(number)} no se puede cerrar todavía "
+                f"({len(problems)}):",
+                file=sys.stderr,
+            )
+            for problem in problems:
+                print(f"  {problem}", file=sys.stderr)
+            return 1
+        spec_state.write(args.raiz, closed)
+    except StateError as error:
+        print(f"menairos spec fase cerrar: error: {error}", file=sys.stderr)
+        return 2
+    print(f"Fase {number} · {_phase_name(number)} cerrada.")
+    print(_next_phase(closed))
+    return 0
+
+
+def _next_phase(state: State) -> str:
+    current = state.current
+    if current == spec_state.DONE:
+        return "Las ocho fases están cerradas."
+    verb = (
+        "A revisar" if state.phases[current].state == spec_state.TO_REVIEW else "Sigue"
+    )
+    return f"{verb} la fase {current} · {_phase_name(current)}."
+
+
+def _fase_reabrir(args: argparse.Namespace) -> int:
+    try:
+        state = spec_state.read(args.raiz)
+        reopened = spec_state.reopen(state, args.numero, args.motivo)
+        spec_state.write(args.raiz, reopened)
+    except StateError as error:
+        print(f"menairos spec fase reabrir: error: {error}", file=sys.stderr)
+        return 2
+    number = args.numero
+    print(f"Fase {number} · {_phase_name(number)} reabierta.")
+    marked = [
+        n
+        for n in spec_state.dependents(number)
+        if reopened.phases[n].state == spec_state.TO_REVIEW
+    ]
+    if marked:
+        print(f"A revisar: {', '.join(str(n) for n in marked)}.")
+    return 0
 
 
 # ── entorno ─────────────────────────────────────────────────────────────────

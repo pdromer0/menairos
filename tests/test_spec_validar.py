@@ -1150,7 +1150,8 @@ def test_cli_falta_un_fichero_sale_con_2(
         (["spec"], "falta un argumento obligatorio: ORDEN"),
         (
             ["spec", "nada"],
-            "orden no válida: 'nada' (se admite: 'validar', 'publicar')",
+            "orden no válida: 'nada' (se admite: 'validar', 'publicar', 'nuevo', "
+            "'estado', 'fase')",
         ),
         (
             ["nada"],

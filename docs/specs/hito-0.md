@@ -1013,8 +1013,10 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
   `menairos spec estado` dice dónde se quedó y la conversación sigue desde los ficheros, no desde
   el historial.
 - **Volver atrás:** si Pedro cambia una decisión de una fase cerrada, esa fase se reabre y las
-  posteriores que dependen de ella se marcan «a revisar» (por ejemplo, cambiar el stack reabre la
-  fase 5).
+  posteriores que dependen de ella se marcan «a revisar» (por ejemplo, cambiar el stack marca la
+  5, la 6, la 7 y la 8). Las dependencias son `2←1; 3←1,2; 4←3; 5←2,4; 6←4,5; 7←3,5; 8←4,5,6,7`,
+  con su cierre transitivo. Solo se reabre la nombrada: las marcadas se repasan en orden y se
+  vuelven a cerrar.
 - **Tokens:** la conversación la lleva Opus (punto 17); las lecturas grandes (un MVP, documentos
   largos) las hace un subagente que devuelve un resumen.
 
@@ -1072,9 +1074,10 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 
 | Orden | Qué hace |
 | --- | --- |
-| `menairos spec nuevo NOMBRE [--mvp RUTA]` | Crea la carpeta, `git init`, el esqueleto de documentos y el borrador de `menairos.toml` y de `.menairos/estado-spec.toml` |
-| `menairos spec estado [--json]` | Fase actual, fases cerradas, fases «a revisar», y si el hito está aprobado o publicado |
-| `menairos spec fase cerrar N` / `reabrir N` | Actualiza `.menairos/estado-spec.toml` y marca las fases posteriores que dependen de ella |
+| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` (`--mvp RUTA`, en T-16) | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
+| `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
+| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido; la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
+| `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). No hace commits: los hace `/crear-spec` |
 
 ### 4.5 Comprobaciones nuevas de `spec validar`
 
@@ -1082,14 +1085,14 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | --- | --- |
 | E14 | Un elemento de `inventario-mvp.md` sin decisión (solo en modo MVP) |
 | E15 | `revision-hito-N.md` con bloqueantes en estado `abierto`: no se puede publicar |
-| A05 | Fases marcadas «a revisar» en `.menairos/estado-spec.toml` |
+| A05 | Fases marcadas «a revisar» en `.menairos/estado-spec.toml` (un aviso por fase, con la ruta `fase.N`; un estado ilegible también es un aviso; sin fichero de estado, ninguno) |
 
 ### 4.6 Casos límite
 
 - La sesión se corta a mitad de una fase: se retoma desde la última fase cerrada, sin perder las
   anteriores.
-- Pedro cambia el stack cuando ya está en la fase 8: se reabren las fases 4 y 5, y la 8 queda «a
-  revisar».
+- Pedro cambia el stack cuando ya está en la fase 8: se reabre la 4 y quedan «a revisar» la 5, la
+  6, la 7 y la 8.
 - Un stack sin plantilla: aviso en la fase 4, y `abiertas.md` y el hito 0 lo recogen.
 - Un MVP grande: el inventario se hace por carpetas y el subagente devuelve un resumen por carpeta.
 - Un MVP sin tests, sin CI o con claves en la historia: lo recoge el inventario como riesgo; las
@@ -3737,3 +3740,87 @@ script las aplicaba, ejecutaba sus tests y las deshacía (ninguna se quedó sin 
 - **`mutante`:** la prueba real del agente (la copia aislada y su `switch --detach`) se hará al activar
   el módulo.
 - **Otros stacks:** solo `python-uv` tiene paso de dependencias (D7).
+
+### T-15 — `/crear-spec` (lluvia de ideas), `spec nuevo`, `spec estado` y `spec fase`
+
+*Hecha el 2026-11-30, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto, modo
+manual), a partir del issue #23 y de un encargo del chat que fijó la prueba real. Tarea normal, no
+crítica: plan sin revisión a la contra; Pedro aprobó el plan con P1–P7 como se recomendaban. La rama
+se rebasó sobre T-23 (`a420060`) con un conflicto trivial en `cli.py`.*
+
+**Qué se hizo**
+
+- **`spec_state.py`:** el estado de las ocho fases en `.menairos/estado-spec.toml` (`pendiente`,
+  `cerrada`, `a_revisar`; la fase actual es la primera no cerrada), sus dependencias y su cierre,
+  con escritura atómica y las mismas comprobaciones al leer. **`spec_phases.py`:** dónde escribe cada
+  fase (4.2) y la comprobación de formato al cerrarla.
+- **`spec nuevo`, `spec estado`, `spec fase cerrar` y `reabrir`** (4.4 corregida), **A05** en
+  `spec validar` y la skill **`/menairos:crear-spec`** (7498 caracteres; tope 10 000): las ocho
+  fases con preguntas cerradas, un commit por fase y reanudar desde `spec estado` y los ficheros.
+- 4.2, 4.4, 4.5 y 4.6 reescritas donde chocaban. El formato del estado, que no estaba fijado, va en
+  el docstring de `spec_state.py`.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-15.yaml`, de T-15-D1 a D12)
+
+- D1 a D8 (Pedro): P1–P7 del plan y la prueba real. D9 a D12 (agente): el `README.md` de
+  `docs/decisiones/`, que la fase actual incluya las «a revisar», el commit del esqueleto que falla
+  (el plan decía «repetir es seguro» y no lo es: la carpeta existe) y los permisos de la skill.
+- **4.2 contra 4.6:** reabrir la 4 **marca** la 5 a 8, no reabre la 5 (D2); 4.6 se corrigió.
+
+**Prueba real** (`~/proyectos/spec-prueba`, sin GitHub ni push; CLI de la rama con
+`uv tool install`, plugin con `--plugin-dir` más `--settings` con `menairos@menairos` en false, Opus; la
+sesión la llevó Pedro con un producto de juguete, `agua`, una orden de terminal para apuntar vasos)
+
+- **`spec nuevo`:** 9 ficheros y 1 commit; `spec estado` en la fase 1; `spec validar` da E02, E10 y E12,
+  lo que las fases tienen que escribir.
+- **A mitad (criterio 3):** cerrada la 4, `/clear` y relanzar `/crear-spec`. Mi comprobación (solo
+  lectura): `spec estado` en la fase 5 con las cuatro cerradas y su resumen, 5 commits, árbol limpio,
+  ADR con `- **Tipo:** stack` y `stack.plantillas = ["base", "python-uv"]`. **Pedro:** no repitió nada
+  de las fases 1 a 4.
+- **Final (criterio 2):** 10 commits = esqueleto + una por fase + la reapertura. Cada commit de fase
+  toca solo lo suyo y el estado (la 4 también el ADR y `menairos.toml`; la 6, `menairos.toml`);
+  el de la reapertura, solo el estado. Los documentos suman 408 líneas más (8 ficheros): 163 de
+  `hito-1.md` y 4 tareas. Del esqueleto (16:56) a la fase 8 (17:59) pasó una hora, con el `/clear` y
+  mis comprobaciones en medio; **no se cronometró cada fase**.
+- **Reabrir la 4 (criterio 4)**, pedido por Pedro desde `/crear-spec` (yo no la reabrí): fase actual 4
+  «reabierta (…)» con su resumen anterior, 5, 6, 7 y 8 «a revisar [por la fase 4]», y `spec validar` con
+  0 errores y 4 avisos A05 (`fase.5` a `fase.8`).
+- **CLI restaurada desde `main`** (`a420060`): `uv tool install --reinstall git+https://…`, y la ayuda
+  de `spec` ya no trae `nuevo`, `estado` ni `fase`. La carpeta de prueba se deja para Pedro.
+- **Notas de Pedro:** (a) en la fase 7 propuso un solo hito; (b) al cerrar la 8 enumeró lo que decidió
+  sin preguntar, y le parece bien; (c) en VS Code el formulario de preguntas perdió el foco del
+  teclado una vez y parecía colgado (no es de Menairos y no se pudo reproducir).
+- **Lo que no vi:** la conversación ni el tiempo por fase. Los commits de las fases 1 a 3 salen con
+  16 s entre sí: se cerraron una tras otra.
+- **Hallazgo:** tras la fase 7, `hito-1.md` seguía con «Primer hito» y la skill no lo decía. Está
+  corregido, pero **la sesión usó el texto anterior**, como los permisos más estrechos.
+
+**Medidas**
+
+- 1057 líneas de `src/` y plugin (`spec_state.py` 340, `spec_new.py` 173, `spec_phases.py` 134 y la CLI
+  +278) y 224 tests nuevos en 5 ficheros; 2530 en total.
+- Valores a mano, ejecutados antes: los dependientes de cada fase y `3.0.0.dev0` → `3.0.0-dev`.
+
+**Versiones incorrectas**
+
+19 (las 11 del plan, algunas en dos variantes) fallan en su test; un script las aplica, ejecuta y
+restaura el fichero desde una copia en memoria, sin `git checkout`. Dos fallaban solo al reunir los
+tests, porque los casos se construían con el código que se prueba: ahora son TOML literal.
+
+**Revisión** (`/code-review` medio, 9 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 4 y 1 en parte** (unas 30 líneas, sin segunda revisión): `aprobada` y `publicada` a `null`
+  hasta T-18, el título de `hito-1.md` en la skill, el mensaje de un `spec nuevo` a medias, `reabrir`
+  cuenta todas las marcadas, y los permisos de la skill más estrechos (la regla `deny` de
+  `--no-verify` no existe en esa carpeta).
+- **Sin corregir 4:** cerrar una fase ya cerrada sale 0 (lo planeado); reabrir una «a revisar» borra su
+  causa (diseño, con test); los `###` repetidos de `hitos.md` exigen contenido en cada hito (formato
+  fijo); y un `OSError` sin capturar que no logro provocar.
+
+**Pendiente**
+
+- **Pedro:** borrar `~/proyectos/spec-prueba` a mano.
+- **T-16, T-17 y T-18:** `--mvp`, `--siguiente` y la marca «aprobada/publicada» (hoy `null`).
+- **Por decidir:** si la skill debe pedir que la fase 8 enumere lo decidido sin preguntar (nota b), y
+  si guía el número de hitos en la fase 7 (nota a).
+- **Si se repite la prueba real:** con el texto corregido de la skill.

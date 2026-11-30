@@ -1,0 +1,134 @@
+"""What each phase of ``/crear-spec`` writes, and the check made when it closes.
+
+hito-0.md 4.2 says where every phase writes; ``diseno.md`` adds a format check
+when a phase closes. That check is deterministic and small: the sections of the
+phase must exist and say something (a template comment does not count), and
+phases 4, 6 and 8 add the rule of the file they also write.
+
+Messages are in Spanish, because they are shown to the user.
+"""
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from menairos import markdown
+from menairos.schemas import apply_defaults
+from menairos.spec_validation import (
+    CONFIG_FILE,
+    SPECS_DIR,
+    Finding,
+    UsageError,
+    load_validated,
+    read_markdown,
+    stack_adr,
+    stack_templates,
+    validate_spec,
+)
+
+FIRST_MILESTONE = 1
+"""The first milestone a new project specifies (hito-0.md 4.2)."""
+
+_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", flags=re.DOTALL)
+
+
+@dataclass(frozen=True)
+class Sections:
+    """Headings of one document that a phase fills in."""
+
+    file: str
+    headings: tuple[str, ...]
+
+
+SECTIONS: Mapping[int, tuple[Sections, ...]] = {
+    1: (Sections("docs/producto.md", ("Visión", "Problema")),),
+    2: (Sections("docs/producto.md", ("Usuarios", "Casos de uso")),),
+    3: (
+        Sections(
+            "docs/producto.md", ("Alcance", "Restricciones", "Criterios de éxito")
+        ),
+    ),
+    4: (Sections("docs/diseno.md", ("Stack", "Coste")),),
+    5: (
+        Sections("docs/diseno.md", ("Arquitectura", "Componentes", "Datos", "Riesgos")),
+    ),
+    6: (Sections("docs/diseno.md", ("Entornos",)),),
+    7: (
+        Sections(
+            "docs/hitos.md",
+            (
+                "Vista general",
+                "Objetivo",
+                "Contenido",
+                "Criterios de salida",
+                "Demo funcional",
+            ),
+        ),
+    ),
+    8: (
+        Sections(
+            f"{SPECS_DIR}/hito-{FIRST_MILESTONE}.md",
+            ("Objetivo", "Validación funcional"),
+        ),
+    ),
+}
+"""Where each phase writes (the table of hito-0.md 4.2), by phase number."""
+
+
+def check_phase(root: Path, phase: int) -> list[str]:
+    """The problems that keep ``phase`` from closing; none means it can close."""
+    problems: list[str] = []
+    for sections in SECTIONS[phase]:
+        problems += _check_sections(root, sections)
+    if phase in (4, 6):
+        problems += _check_config(root, with_stack=phase == 4)
+    if phase == 4:
+        problems += [f"{f.file}: {f.message}" for f in stack_adr(root)]
+    if phase == 8:
+        problems += _check_milestone(root)
+    return problems
+
+
+def has_content(lines: tuple[markdown.Line, ...]) -> bool:
+    """Whether the lines say something besides blanks and HTML comments."""
+    text = "\n".join(line.text for line in lines)
+    return bool(_COMMENT.sub("", text).strip())
+
+
+def _check_sections(root: Path, sections: Sections) -> list[str]:
+    document = read_markdown(root / sections.file)
+    if isinstance(document, str):
+        return [f"{sections.file}: {document}"]
+    problems: list[str] = []
+    for name in sections.headings:
+        found = [h for h in document.headings if h.text == name]
+        if not found:
+            problems.append(f"{sections.file}: falta la sección «{name}»")
+        for heading in found:
+            if not has_content(document.section(heading)):
+                problems.append(
+                    f"{sections.file}: la sección «{name}» (línea {heading.line}) "
+                    "está vacía o solo tiene comentarios"
+                )
+    return problems
+
+
+def _check_config(root: Path, *, with_stack: bool) -> list[str]:
+    if not (root / CONFIG_FILE).is_file():
+        return [f"falta {CONFIG_FILE}"]
+    found: list[Finding] = []
+    config, valid = load_validated(root, CONFIG_FILE, "menairos", "E01", found)
+    if valid and with_stack:
+        found += stack_templates(apply_defaults("menairos", config))
+    return [f"{CONFIG_FILE}: {f.path or 'raíz'}: {f.message}" for f in found]
+
+
+def _check_milestone(root: Path) -> list[str]:
+    try:
+        report = validate_spec(root, FIRST_MILESTONE)
+    except UsageError as error:
+        return [str(error)]
+    return [
+        f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}" for e in report.errors
+    ]

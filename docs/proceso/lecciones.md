@@ -181,6 +181,10 @@ tareas a las que afecta.
   `Cf`, `Mn`, `Zl`, `Zp` y `Zs` (salvo el espacio) y se dejan como escapes; en el código nuevo,
   mejor `chr(0x…)`. *Origen:* T-06; en T-09 pasó con U+2028, que es `Zl`.
 
+- **Git no guarda carpetas vacías, y `spec validar` sale con 2 si falta `docs/decisiones/`**: el
+  esqueleto de `spec nuevo` lleva un `README.md` en ella, y cualquier esqueleto nuevo lleva un
+  fichero en cada carpeta que algo exija. *Origen:* T-15. *Afecta a:* T-16, T-17 y T-27.
+
 ## Forma de trabajar
 
 - **El plan de una tarea crítica se revisa a la contra antes de enseñarlo**, con un subagente de
@@ -210,6 +214,14 @@ tareas a las que afecta.
 - **En modo auto, Claude Code bloquea las acciones destructivas** (por ejemplo, `git reset --hard`)
   y pide autorización; es el comportamiento buscado. Las prohibiciones de
   `.claude/settings.json` son una segunda barrera; la primera es el ruleset. *Origen:* T-02.
+
+- **Los casos de un test parametrizado no se construyen con el código que se prueba**: si ese código
+  falla, el fichero entero deja de reunirse y el fallo no apunta a ningún test. Los datos van
+  literales. *Origen:* T-15 (versiones incorrectas). *Afecta a:* todos los tests con casos
+  parametrizados.
+- **Un script de versiones incorrectas restaura cada fichero desde una copia en memoria, no con
+  `git checkout`**: así no depende de lo que haya sin commit y no pide permiso. *Origen:* T-14 y
+  T-15.
 
 ## Plugins y Claude Code
 
