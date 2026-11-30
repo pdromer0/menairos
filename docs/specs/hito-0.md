@@ -3841,3 +3841,92 @@ tests, porque los casos se construían con el código que se prueba: ahora son T
 - **Por decidir:** si la skill debe pedir que la fase 8 enumere lo decidido sin preguntar (nota b), y
   si guía el número de hitos en la fase 7 (nota a).
 - **Si se repite la prueba real:** con el texto corregido de la skill.
+
+### T-16 — Modo MVP, `inventario-mvp` y E14
+
+*Hecha el 2026-11-30, en local (WSL2, worktree), con Claude Code (Sonnet 5.5, modo plan y después
+auto, modo manual), a partir del issue #24 y de un encargo del chat que fijó la prueba real. Tarea
+normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó tal cual (2026-11-30T18:09:26Z),
+con P1–P8 como se recomendaban.*
+
+**Qué se hizo**
+
+- **`spec_mvp.py` y E14:** el formato del inventario (un elemento es un punto de lista de primer nivel
+  de una de las seis secciones, con su `**Decisión:**` al final; `mantener`, `cambiar: motivo` o
+  `descartar: motivo`) y su comprobación. **`spec_state.py`:** tabla opcional `[mvp]` (`origen`,
+  `destino`, `secretos`), que `spec estado` muestra.
+- **`spec_secrets.py` y `menairos spec secretos`:** gitleaks sobre todos los commits de todas las
+  ramas, con `--redact`; solo regla, fichero, línea y commit. **`spec nuevo --mvp [--evolucionar]
+  [--sin-secretos]`:** escanea antes de escribir nada; con `--evolucionar` no sobrescribe, exige árbol
+  limpio y deshace si falla una escritura.
+- **El subagente `inventario-mvp`** (`Read`, `Grep`, `Glob`) y el modo MVP de la skill `crear-spec`
+  (9536 de 10 000 caracteres). 4.2, 4.4 y 4.5 reescritas donde decían menos o chocaban.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-16.yaml`, de T-16-D1 a D16)
+
+- D1 a D10 (Pedro): P1–P8 del plan, la prueba real, el formato del elemento y cuándo corre E14.
+  D11 a D16 (agente): `--exit-code 42` e informe por la salida estándar, `--sin-secretos`, los
+  argumentos de `--evolucionar`, resolver la ruta, los permisos de la skill y el origen sin usuario.
+- **4.2 contra sí misma:** el subagente era «de solo lectura» y «escribía» el fichero; ahora devuelve el
+  texto y lo escribe la skill (D3). `spec_state` guardaba la ruta absoluta del MVP: la revisión propia
+  vio que el estado se publica y la cambió a `.` / `~/…` (D16).
+
+**Prueba real** (MVP de juguete en el scratchpad de la sesión, fuera de los repos y sin GitHub: 3 ficheros
+y 3 commits, con una clave falsa `ghp_` hecha al ejecutar en el segundo y borrada en el tercero; CLI de la
+rama con `uv tool install` desde el worktree, plugin con `--plugin-dir` y `menairos@menairos` en false, Opus;
+la sesión la llevó Pedro hasta la fase 1)
+
+- **Antes de dársela:** `spec secretos` da 1 hallazgo (`github-pat`, `config.py:3`, commit del medio) y el
+  árbol actual no tiene la clave. Un ensayo sobre copias encontró un fallo real (una ruta relativa dejaba
+  de existir dentro del repo, D14) que los tests con doble no veían.
+- **Fase 0 (Pedro):** eligió evolucionar el repo y público; gitleaks encontró la clave. Mi comprobación
+  (solo lectura): el estado dice `evolucionar` y `con_hallazgos` (lo escribe la CLI desde el resultado del
+  escaneo); la clave no está en ningún fichero del árbol ni en los 3 commits de la sesión (solo en los dos
+  originales, que son la historia probada); el inventario cita regla, fichero, línea y commit. Los 8
+  comandos que registró el anti-bucle no muestran la clave. **Lo que no vi:** la conversación ni lo que
+  se imprimió en pantalla; los comandos anteriores a `spec nuevo` no se registran.
+- **Inventario:** 26 elementos (Estructura 4, Stack 3, Funcionalidades 4, Datos 2, Calidad 5, Riesgos 8),
+  cada uno con su hueco; `spec validar` daba 29 errores: 26 E14 y 3 de fases pendientes (E02, E10 y E12).
+  Coincide con lo que dijo Pedro.
+- **Fase 1:** empezó por el inventario («hoy solo suma vasos en terminal, sin guardar nada»); 3 commits de la
+  sesión (esqueleto, inventario, fase 1) y fase actual 2.
+- **E14 con un elemento sin decidir** (copia, no la carpeta de Pedro): 25 decididos y «Sin CI» pendiente →
+  un solo E14, en `#calidad`, con su línea; con `cambiar: motivo`, ninguno; con `descartar` a secas, E14
+  «sin motivo»; borrado el inventario con `[mvp]`, E14 «falta el inventario».
+- **CLI restaurada desde `main`:** `uv tool install --reinstall git+https://github.com/pdromer0/menairos`;
+  la ayuda de `spec` vuelve a E01–E13 y ya no trae `secretos` ni `--mvp`.
+- **Observaciones:** el MVP evolucionado tiene `.cache/` sin ignorar (no tenía `.gitignore`; lo trae la
+  plantilla `base` con `/preparar-entorno`); el anti-bucle solo escribe su log cuando ya existe
+  `menairos.toml`, así que no sucia el árbol antes de `--evolucionar`.
+
+**Medidas**
+
+- 1036 líneas más en `src/` y plugin (`spec_mvp.py` 183, `spec_secrets.py` 188, `spec_new.py` 375,
+  `spec_state.py` 408, el agente 59, la CLI +217) y 154 tests más (2684 en total) en 5 ficheros nuevos y 3
+  tocados.
+- Valores a mano, ejecutados antes: clave `ghp_` + 36 = 40 caracteres, entropía mínima 4,141 en 20 000 claves
+  (umbral 3); 1 hallazgo esperado en el MVP de juguete, y salió 1.
+
+**Versiones incorrectas**
+
+19 (las 15 del plan y 4 de la revisión) fallan en su test; un script las aplica, ejecuta y restaura el
+fichero desde una copia en memoria, sin `git checkout`, y comprueba que el árbol queda limpio. Incluye
+las del gitleaks real: escanear solo el árbol, o sin `--redact`, o con una ruta relativa. El primer
+intento paró en la 16 porque `ruff format` había partido la línea que buscaba: se rehízo desde ahí.
+
+**Revisión** (revisión propia de todo el diff, clasificada antes de corregir; sin `/code-review`)
+
+- **Corregidos 4 (unas 40 líneas):** el origen con el nombre de usuario en un fichero que se publica
+  (D16), un `int()` sin proteger, una comprensión redundante y la pista de `NOMBRE` en `--evolucionar`.
+- **Sin corregir 3:** una línea `* * *` contaría como elemento y daría un E14 falso; `find_gitleaks` elige
+  el más reciente de la caché sin poder comprobar su versión (gitleaks no la da); 26 elementos para 3
+  ficheros, con riesgos que repiten lo de Calidad.
+
+**Pendiente**
+
+- **Pedro:** borrar el MVP de juguete (`…/scratchpad/mvp-juguete`, ya evolucionado) a mano.
+- **Por decidir:** si el agente debe tener un tope de elementos por sección y no repetir en Riesgos lo de
+  Calidad; si `spec validar` debe avisar de un MVP con claves en la historia que se marca público.
+- **No probado en la prueba real:** de la fase 2 en adelante, que la fase 6 no deje `visibilidad = publico`
+  con `con_hallazgos` (Pedro eligió público en la fase 0) y E14 al cerrar la fase 8.
+- **T-17 y T-18:** `--siguiente` y la marca «aprobada/publicada» (hoy `null`).

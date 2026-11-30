@@ -101,9 +101,8 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
     machine = system if system is not None else core.default_system()
     if not root.is_dir():
         raise UsageError(f"«{root}» no existe o no es una carpeta")
-    root = machine.resolve(
-        root
-    )  # gitleaks runs inside the repo: a relative path breaks
+    # gitleaks runs inside the repo, so a relative path would no longer exist there
+    root = machine.resolve(root)
     top = machine.run(["git", "rev-parse", "--show-toplevel"], root)
     if top.code != 0:
         raise UsageError(
