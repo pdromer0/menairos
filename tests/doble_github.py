@@ -859,12 +859,9 @@ class FakeGitHub:
         )
         owner, colon, branch = call.query.get("head", "").partition(":")
         if colon:
-            pulls = [
-                pull
-                for pull in pulls
-                if pull["head"]["repo"]["owner"]["login"].lower() == owner.lower()
-                and pull["head"]["ref"] == branch
-            ]
+            # ``label`` survives a deleted fork, whose ``repo`` is null
+            wanted = f"{owner.lower()}:{branch}"
+            pulls = [p for p in pulls if p["head"]["label"].lower() == wanted]
         return self._page(call, pulls)
 
     def _list_reviews(self, call: Call, number: str) -> Response:
