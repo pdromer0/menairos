@@ -282,3 +282,22 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Son los bordes de una regla que Pedro fijó, y cada uno tiene su test; la orden que anota queda como pendiente
     agente: claude-sonnet-5-5
+
+  - id: T-16-D20
+    decision: >-
+      Tras `/code-review`: `spec nuevo --mvp` hace antes del escaneo lo barato (nombre, carpeta y estado
+      válidos) y no deja crear la carpeta nueva dentro del MVP; `--evolucionar` mira el `.gitignore` del MVP
+      antes de escribir; el origen también sustituye otras carpetas de usuario (`/mnt/c/Users/<n>`,
+      `/Users/<n>`, `/home/<n>`); una lista numerada cuenta como elemento del inventario; y `spec secretos`
+      avisa de un clon superficial
+    motivo: >-
+      El escaneo puede tardar minutos y no debe ir antes de un error de nombre; una carpeta dentro del MVP
+      lo deja sucio; un `.gitignore` que excluye `docs/` rompía el commit a medias; en WSL la ruta del MVP
+      suele ser `/mnt/c/Users/<nombre>`, que se publicaría
+    alternativas:
+      - Dejarlo, que la skill avise
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son comprobaciones de una orden nueva que no cambian ningún contrato, cada una con su test y su versión incorrecta
+    agente: claude-sonnet-5-5

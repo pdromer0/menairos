@@ -305,3 +305,20 @@ def test_el_propio_repo_de_menairos_no_tiene_inventario_ni_e14() -> None:
     raiz = Path(__file__).resolve().parents[1]
     assert not (raiz / INVENTARIO).exists()
     assert not [e for e in validate_spec(raiz, 0).errors if e.code == "E14"]
+
+
+def test_una_lista_numerada_tambien_son_elementos() -> None:
+    """Un `1.` al principio de línea no se cuela dentro del elemento anterior."""
+    texto = (
+        "1. **Apuntar** — suma. **Decisión:** pendiente\n"
+        "2) **Guardar** — x. **Decisión:** mantener\n"
+    )
+    elementos = spec_mvp.elements(_documento(texto))
+    assert [e.holes for e in elementos] == [("pendiente",), ("mantener",)]
+    assert len(_problemas(texto)) == 1
+    assert "sin decidir" in _problemas(texto)[0]
+
+
+def test_un_numerado_tras_un_punto_no_le_da_un_segundo_hueco() -> None:
+    texto = _elemento("mantener") + "1. **Otro** — x. **Decisión:** mantener\n"
+    assert _problemas(texto) == []

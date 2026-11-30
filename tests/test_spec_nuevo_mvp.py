@@ -541,3 +541,106 @@ def test_evolucionar_un_repo_con_nombre_no_valido_pide_nombre(
     assert "«mi mvp» no es un nombre válido" in error
     assert error.rstrip().endswith("; dalo con NOMBRE")
     assert _nuevo(capsys, "mi-mvp", "--mvp", str(carpeta), "--evolucionar")[0] == 0
+
+
+# ── Lo que se comprueba antes del escaneo y lo que dijo la revisión ─────────
+
+
+def test_la_carpeta_nueva_no_puede_ir_dentro_del_mvp(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, mvp: Path
+) -> None:
+    """Dejaría el repo del MVP sucio, con otro repo dentro; y no se escanea antes."""
+    antes = foto(mvp)
+    codigo, fuera, error = _nuevo(
+        capsys, "producto", "--mvp", str(mvp), "--en", str(mvp)
+    )
+    assert (codigo, fuera) == (2, "")
+    assert "quedaría dentro del MVP" in error
+    assert _llamadas_a_gitleaks(gitleaks) == []
+    assert foto(mvp) == antes and not (mvp / "producto").exists()
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "frase"),
+    [
+        (["mal nombre"], "no es un nombre válido"),
+        (["otro", "--en", "no-existe"], "no existe"),
+    ],
+)
+def test_lo_barato_se_comprueba_antes_del_escaneo(
+    capsys: pytest.CaptureFixture[str],
+    gitleaks: FakeSystem,
+    mvp: Path,
+    argumentos: list[str],
+    frase: str,
+) -> None:
+    codigo, _, error = _nuevo(capsys, *argumentos, "--mvp", str(mvp))
+    assert codigo == 2 and frase in error
+    assert _llamadas_a_gitleaks(gitleaks) == []
+
+
+def test_la_carpeta_que_ya_existe_no_lanza_el_escaneo(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, mvp: Path, destino: Path
+) -> None:
+    (destino / "producto").mkdir()
+    assert _nuevo(capsys, "producto", "--mvp", str(mvp), "--en", str(destino))[0] == 2
+    assert _llamadas_a_gitleaks(gitleaks) == []
+
+
+def test_un_origen_que_el_estado_no_acepta_se_dice_antes_de_crear_nada(
+    capsys: pytest.CaptureFixture[str],
+    doble_sistema: FakeSystem,
+    tmp_path: Path,
+    destino: Path,
+) -> None:
+    raro = tmp_path / "a\nb"
+    shutil.copytree(DATOS / "mvp", raro)
+    codigo, _, error = _nuevo(
+        capsys, "producto", "--mvp", str(raro), "--en", str(destino)
+    )
+    assert codigo == 2
+    assert "el estado del modo MVP no vale" in error and "saltos de línea" in error
+    assert not (destino / "producto").exists()
+
+
+@pytest.mark.parametrize(
+    ("ruta", "esperado"),
+    [
+        ("/mnt/c/Users/ana/mvp", "~/mvp"),
+        ("/mnt/d/Users/ana", "~"),
+        ("/Users/ana/proyectos/mvp", "~/proyectos/mvp"),
+        ("/home/otra/mvp", "~/mvp"),
+        ("/srv/mvp", "/srv/mvp"),
+        ("/mnt/c/datos/mvp", "/mnt/c/datos/mvp"),
+    ],
+)
+def test_el_origen_fuera_de_mi_carpeta_tampoco_lleva_un_nombre_de_usuario(
+    ruta: str, esperado: str, tmp_path: Path
+) -> None:
+    casa = tmp_path / "casa"
+    assert spec_new._shown_origin(Path(ruta), casa) == esperado  # pyright: ignore[reportPrivateUsage]
+
+
+def test_evolucionar_con_el_esqueleto_en_el_gitignore_no_escribe_nada(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, mvp: Path
+) -> None:
+    (mvp / ".gitignore").write_text("docs/\n.menairos/\n", encoding="utf-8")
+    _git(gitleaks, mvp, "add", "--", ".gitignore")
+    _git(gitleaks, mvp, "commit", "-q", "-m", "ignora docs")
+    _limpio(gitleaks, mvp)
+    antes = foto(mvp)
+    codigo, fuera, error = _nuevo(capsys, "--mvp", str(mvp), "--evolucionar")
+    assert (codigo, fuera) == (2, "")
+    assert "el .gitignore del MVP excluye" in error
+    assert "«.menairos/estado-spec.toml»" in error and "«docs/producto.md»" in error
+    assert foto(mvp) == antes
+
+
+def test_create_valida_el_estado_antes_de_crear_la_carpeta(
+    doble_sistema: FakeSystem, destino: Path
+) -> None:
+    """También llamado directamente: un estado malo no deja una carpeta a medias."""
+    malo = spec_state.Mvp("a\nb", spec_state.NEW, spec_state.CLEAN)
+    with pytest.raises(spec_new.UsageError, match="el estado del modo MVP no vale"):
+        spec_new.create("producto", destino, mvp=malo)
+    assert not (destino / "producto").exists()

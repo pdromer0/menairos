@@ -450,3 +450,26 @@ def test_una_salida_rara_de_rev_list_no_rompe_el_escaneo(
     gitleaks.answer(["git", "rev-list", "--all", "--count"], out="raro\n")
     resultado = spec_secrets.scan(raiz, gitleaks)
     assert resultado.clean and resultado.commits == 0
+
+
+def test_un_clon_superficial_avisa_de_que_la_historia_puede_estar_incompleta(
+    gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    origen = _repo(gitleaks, tmp_path / "origen", commits=3)
+    clon = tmp_path / "clon"
+    _git(
+        gitleaks, tmp_path, "clone", "-q", "--depth", "1", f"file://{origen}", str(clon)
+    )
+    _con_respuesta(gitleaks, clon, 0)
+    resultado = spec_secrets.scan(clon, gitleaks)
+    assert resultado.commits == 1
+    assert len(resultado.warnings) == 1
+    assert resultado.warnings[0].startswith("el MVP es un clon superficial")
+
+
+def test_un_repo_completo_no_avisa_de_clon_superficial(
+    gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    assert spec_secrets.scan(raiz, gitleaks).warnings == ()

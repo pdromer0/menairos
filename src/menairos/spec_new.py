@@ -45,6 +45,7 @@ _INVENTORY = ("inventario-mvp.md", spec_mvp.INVENTORY_FILE)
 MVP_FIRST_COMMIT = (
     "chore: esqueleto de la especificación desde un MVP (menairos spec nuevo)"
 )
+_USER_FOLDER = re.compile(r"^(?:/mnt/[a-z]/Users|/Users|/home)/[^/]+")
 _REMOTE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|git@[^/\s]+:")
 
 ADR_DIR_README = "docs/decisiones/README.md"
@@ -196,6 +197,10 @@ def create(
     machine = system if system is not None else core.default_system()
     if machine.which("git") is None:
         raise UsageError("git no está instalado")
+    try:
+        state = spec_state.new_state(mvp)  # validated before anything is created
+    except spec_state.StateError as error:
+        raise UsageError(f"el estado del modo MVP no vale: {error}") from None
 
     try:
         folder.mkdir()
@@ -209,9 +214,7 @@ def create(
         )
     files = ("menairos.toml", *rendered, ADR_DIR_README, spec_state.STATE_FILE)
     try:
-        _write_skeleton(
-            folder, config_text, rendered, spec_state.new_state(mvp), created=[]
-        )
+        _write_skeleton(folder, config_text, rendered, state, created=[])
     except (OSError, spec_state.StateError) as error:
         raise IncompleteError(
             f"«{folder}» quedó creada, pero no se pudo escribir un fichero: {error}. "
@@ -257,6 +260,14 @@ def from_mvp(
         raise UsageError(f"el MVP «{source}» no existe o no es una carpeta")
     if machine.which("git") is None:
         raise UsageError("git no está instalado")
+    origin = "." if evolve else _shown_origin(machine.resolve(source), machine.home())
+    target = spec_state.EVOLVE if evolve else spec_state.NEW
+    try:
+        spec_state.new_state(spec_state.Mvp(origin, target))  # before the slow scan
+    except spec_state.StateError as error:
+        raise UsageError(f"el estado del modo MVP no vale: {error}") from None
+    if not evolve:
+        _check_new_folder(name, parent, source, repo, today, machine)
     scan: spec_secrets.Scan | None = None
     secrets = spec_state.NOT_CHECKED
     if check_secrets:
@@ -265,19 +276,40 @@ def from_mvp(
         except spec_secrets.UsageError as error:
             raise UsageError(str(error)) from None
         secrets = spec_state.CLEAN if scan.clean else spec_state.WITH_FINDINGS
-    origin = "." if evolve else _shown_origin(machine.resolve(source), machine.home())
-    mvp = spec_state.Mvp(
-        origin, spec_state.EVOLVE if evolve else spec_state.NEW, secrets
-    )
+    mvp = spec_state.Mvp(origin, target, secrets)
     if evolve:
         created = _evolve(
             source, name or machine.resolve(source).name, repo, machine, today, mvp
         )
     else:
-        if name is None:
-            raise UsageError("falta NOMBRE: la carpeta nueva de la especificación")
+        assert name is not None  # _check_new_folder said so
         created = create(name, parent, repo=repo, system=machine, today=today, mvp=mvp)
     return Created(created.folder, created.files, scan)
+
+
+def _check_new_folder(
+    name: str | None,
+    parent: Path,
+    source: Path,
+    repo: str | None,
+    today: date | None,
+    machine: System,
+) -> None:
+    """What ``create`` would refuse, asked before the scan, which can take minutes;
+    and the folder cannot go inside the MVP, which it would leave dirty."""
+    if name is None:
+        raise UsageError("falta NOMBRE: la carpeta nueva de la especificación")
+    _documents(name, repo, today, mvp=True)
+    if not parent.is_dir():
+        raise UsageError(f"la carpeta «{parent}» no existe")
+    folder = parent / name
+    if folder.exists() or folder.is_symlink():
+        raise UsageError(f"«{folder}» ya existe: no se sobrescribe")
+    if machine.resolve(folder).is_relative_to(machine.resolve(source)):
+        raise UsageError(
+            f"«{folder}» quedaría dentro del MVP, y su repo lo dejaría sucio: usa --en "
+            "con la carpeta que lo contiene, o --evolucionar para añadirle el esqueleto"
+        )
 
 
 def _shown_origin(path: Path, home: Path) -> str:
@@ -287,7 +319,8 @@ def _shown_origin(path: Path, home: Path) -> str:
         return "~"
     if path.is_relative_to(home):
         return f"~/{path.relative_to(home).as_posix()}"
-    return str(path)
+    # Another user's folder (/mnt/c/Users/ana in WSL, /Users/ana, /home/ana) too.
+    return _USER_FOLDER.sub("~", str(path), count=1)
 
 
 def _evolve(
@@ -321,6 +354,13 @@ def _evolve(
         raise UsageError(
             f"«{folder}» ya tiene {', '.join(f'«{c}»' for c in clashes)}: "
             "no se sobrescribe nada"
+        )
+    ignored = machine.run(["git", "check-ignore", "--", *files], folder)
+    if ignored.code == 0 and ignored.out.strip():
+        listed = ", ".join(f"«{line}»" for line in ignored.out.splitlines())
+        raise UsageError(
+            f"el .gitignore del MVP excluye {listed}: el esqueleto no se podría añadir "
+            "a su commit. Quita esa regla o empieza uno nuevo (sin --evolucionar)"
         )
     dirty = machine.run(
         ["git", "status", "--porcelain", "--untracked-files=all"], folder

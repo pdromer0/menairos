@@ -41,7 +41,7 @@ KEEP = "mantener"
 CHANGE = "cambiar"
 DISCARD = "descartar"
 
-_ITEM = re.compile(r"[-*+](?:[ \t]+(.*))?")
+_ITEM = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+(.*))?")
 _NESTED = re.compile(r"[ \t]+(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)")
 _VALUE = re.compile(rf"({KEEP}|{CHANGE}|{DISCARD})(?::[ \t]*(.*))?", re.DOTALL)
 _COMMENT = re.compile(r"<!--.*?-->")

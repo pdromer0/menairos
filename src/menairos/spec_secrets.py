@@ -120,6 +120,12 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
         for name in IGNORE_FILES
         if (root / name).is_file()
     )
+    shallow = machine.run(["git", "rev-parse", "--is-shallow-repository"], root)
+    if shallow.out.strip() == "true":
+        warnings += (
+            "el MVP es un clon superficial: gitleaks solo ve los commits que hay, y "
+            "la historia completa puede tener claves que no ve",
+        )
     counted = machine.run(["git", "rev-list", "--all", "--count"], root)
     commits = (
         int(counted.out) if counted.code == 0 and counted.out.strip().isdigit() else 0
