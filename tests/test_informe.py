@@ -19,7 +19,7 @@ from doble_github import FakeGitHub
 from menairos.cli import main
 from menairos.environment import core
 from menairos.environment.core import Result
-from menairos.github import GitHub
+from menairos.github import ForbiddenRequest, GitHub
 from menairos.milestone_report import (
     COMMAND_TIMEOUT,
     MilestoneReport,
@@ -70,7 +70,7 @@ ANEXO = """\
 - esto es código
 ```
 
-**Desviaciones** que no estaban en el plan
+**Desviaciones** (que no estaban en el plan)
 
 - Se cambió un orden.
 """
@@ -466,7 +466,7 @@ def test_las_desviaciones_y_los_pendientes_del_anexo_salen_citados(
     )
     assert "**T-01 · Pendiente**\n\n> - Una cosa pendiente de T-01." in seccion
     assert "**T-02 · Desviaciones**\n\n> - Se cambió un orden." not in seccion
-    assert "> que no estaban en el plan\n>\n> - Se cambió un orden." in seccion
+    assert "> (que no estaban en el plan)\n>\n> - Se cambió un orden." in seccion
     assert "Qué se hizo" not in seccion and "no va al informe" not in seccion
 
 
@@ -807,3 +807,54 @@ def test_los_argumentos_mal_escritos_dan_2_en_español(
         main(["informe", *argumentos])
     assert salida.value.code == 2
     assert mensaje in capsys.readouterr().err
+
+
+# ── Correcciones de la revisión ─────────────────────────────────────────────
+
+
+def test_un_parrafo_que_empieza_en_negrita_no_corta_un_bloque_del_anexo(
+    tmp_path: Path,
+) -> None:
+    md = HITO_MD.replace(
+        "- Una cosa pendiente de T-01.",
+        "- Una cosa pendiente de T-01.\n\n**Nota:** y esto sigue siendo del pendiente.",
+    )
+    texto = _texto(_proyecto(tmp_path, hito_md=md))
+    assert "> **Nota:** y esto sigue siendo del pendiente." in texto
+    assert "**T-01 · Nota:**" not in texto
+
+
+def test_un_rotulo_con_parentesis_sigue_abriendo_bloque(tmp_path: Path) -> None:
+    md = HITO_MD.replace(
+        "**Pendiente**\n\n- Una cosa", "**Pendiente** (para Pedro)\n\n- Una cosa"
+    )
+    texto = _texto(_proyecto(tmp_path, hito_md=md))
+    assert "**T-01 · Pendiente**\n\n> (para Pedro)\n>\n> - Una cosa" in texto
+
+
+def test_si_no_se_puede_escribir_sale_con_2_y_no_hay_traceback(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    del doble_github, maquina
+    raiz = _proyecto(tmp_path)
+    (raiz / INFORME).mkdir()
+    codigo, salida, error = _cli(capsys, "1", "--raiz", str(raiz))
+    assert (codigo, salida) == (2, "")
+    assert error.startswith("menairos informe: error: no se puede escribir el informe")
+
+
+def test_una_peticion_rechazada_por_la_cli_es_un_error_i02_y_no_ejecuta_nada(
+    tmp_path: Path,
+) -> None:
+    class _Rechaza(GitHub):
+        def get_all(self, path: str, params: Mapping[str, Any] | None = None):  # type: ignore[override]
+            raise ForbiddenRequest("Solo se comprueba: POST escribiría en GitHub.")
+
+    maquina = _Maquina()
+    informe = build_report(_proyecto(tmp_path), 1, client=_Rechaza(), runner=maquina)
+    assert [e.code for e in informe.errors] == ["I02"]
+    assert "La CLI rechazó una petición" in informe.errors[0].message
+    assert maquina.llamadas == []

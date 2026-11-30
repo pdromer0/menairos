@@ -760,7 +760,17 @@ def _informe(args: argparse.Namespace) -> int:
     except UsageError as error:
         print(f"menairos informe: error: {error}", file=sys.stderr)
         return 2
-    written = write_report(args.raiz, report) if report.ok else None
+    written = None
+    if report.ok:
+        try:
+            written = write_report(args.raiz, report)
+        except OSError as error:
+            reason = error.strerror or str(error)
+            print(
+                f"menairos informe: error: no se puede escribir el informe: {reason}",
+                file=sys.stderr,
+            )
+            return 2
     if args.json:
         print(
             json.dumps(

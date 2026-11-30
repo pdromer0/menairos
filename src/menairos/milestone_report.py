@@ -378,6 +378,8 @@ def _annex(document: markdown.Document) -> tuple[AnnexBlock, ...]:
 
         for line in document.section(heading):
             opens = None if line.in_code else _LABEL.fullmatch(line.text.rstrip())
+            if opens is not None and opens[2].strip() and not opens[2].startswith(" ("):
+                opens = None  # bold text that starts a paragraph, not a label
             if opens is not None:
                 close(entry[1], label, lines)
                 label, lines = opens[1].strip(), []
