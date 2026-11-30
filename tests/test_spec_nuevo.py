@@ -330,16 +330,12 @@ def test_dentro_de_otro_repo_crea_el_suyo(
 def test_sin_argumentos_la_cli_pide_el_nombre(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with pytest.raises(SystemExit) as salida:
-        main(["spec", "nuevo"])
-    assert salida.value.code == 2
-    assert "falta un argumento obligatorio: NOMBRE" in capsys.readouterr().err
-
-
-def test_mvp_no_existe_todavia(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit):
-        main(["spec", "nuevo", "x", "--mvp", "ruta"])
-    assert "argumentos no reconocidos: --mvp" in capsys.readouterr().err
+    codigo, fuera, error = _nuevo(capsys)
+    assert (codigo, fuera) == (2, "")
+    assert error == (
+        "menairos spec nuevo: error: falta NOMBRE: el nombre del proyecto y de su "
+        "carpeta\n"
+    )
 
 
 # ── De punta a punta ────────────────────────────────────────────────────────

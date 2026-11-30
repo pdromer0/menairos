@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from menairos import __version__, spec_state, templates
+from menairos import __version__, spec_mvp, spec_secrets, spec_state, templates
 from menairos.environment import core
 from menairos.environment.core import System
 from menairos.schemas import validate
@@ -38,7 +38,14 @@ _DOCUMENTS: tuple[tuple[str, str], ...] = (
     ("hito-N.tareas.yaml", f"docs/specs/hito-{FIRST_MILESTONE}.tareas.yaml"),
 )
 """Template and destination of each document of the skeleton."""
+_INVENTORY = ("inventario-mvp.md", spec_mvp.INVENTORY_FILE)
+"""The inventory template, which only the MVP mode adds."""
 
+
+MVP_FIRST_COMMIT = (
+    "chore: esqueleto de la especificación desde un MVP (menairos spec nuevo)"
+)
+_REMOTE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|git@[^/\s]+:")
 
 ADR_DIR_README = "docs/decisiones/README.md"
 ADR_INDEX = """\
@@ -62,10 +69,11 @@ class IncompleteError(Exception):
 
 @dataclass(frozen=True)
 class Created:
-    """What ``spec nuevo`` made."""
+    """What ``spec nuevo`` made; ``scan`` is what gitleaks found (MVP mode)."""
 
     folder: Path
     files: tuple[str, ...]
+    scan: spec_secrets.Scan | None = None
 
 
 def semver(version: str) -> str:
@@ -93,25 +101,15 @@ def draft_config(name: str, repo: str | None = None) -> str:
     )
 
 
-def create(
-    name: str,
-    parent: Path,
-    *,
-    repo: str | None = None,
-    system: System | None = None,
-    today: date | None = None,
-) -> Created:
-    """Create ``parent/name`` as a new specification and commit its skeleton."""
+def _documents(
+    name: str, repo: str | None, today: date | None, *, mvp: bool
+) -> tuple[str, dict[str, str]]:
+    """The text of ``menairos.toml`` and the rendered documents of the skeleton."""
     if not _NAME.fullmatch(name):
         raise UsageError(
             f"«{name[:40]}» no es un nombre válido: letras, cifras, «.», «_» y «-», "
             "y empieza por una letra o una cifra"
         )
-    if not parent.is_dir():
-        raise UsageError(f"la carpeta «{parent}» no existe")
-    folder = parent / name
-    if folder.exists() or folder.is_symlink():
-        raise UsageError(f"«{folder}» ya existe: no se sobrescribe")
     config_text = draft_config(name, repo)
     config = tomllib.loads(config_text)
     issues = validate("menairos", config)
@@ -120,9 +118,6 @@ def create(
             "el borrador de menairos.toml no es válido: "
             + "; ".join(f"{i.path or 'la raíz'}: {i.message}" for i in issues)
         )
-    machine = system if system is not None else core.default_system()
-    if machine.which("git") is None:
-        raise UsageError("git no está instalado")
     values = templates.values(
         config,
         {
@@ -131,7 +126,76 @@ def create(
             "hito.titulo": MILESTONE_TITLE,
         },
     )
-    rendered = {dest: templates.render(src, values) for src, dest in _DOCUMENTS}
+    documents = _DOCUMENTS + ((_INVENTORY,) if mvp else ())
+    return config_text, {dest: templates.render(src, values) for src, dest in documents}
+
+
+def _write_skeleton(
+    folder: Path,
+    config_text: str,
+    rendered: dict[str, str],
+    state: spec_state.State,
+    created: list[Path],
+) -> None:
+    """Write every file of the skeleton; ``created`` collects what was written."""
+    plan = {
+        "menairos.toml": config_text,
+        **rendered,
+        ADR_DIR_README: ADR_INDEX,
+    }
+    for path, text in plan.items():
+        target = folder / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        created.append(target)
+    spec_state.write(folder, state)
+    created.append(folder / spec_state.STATE_FILE)
+
+
+def _commit(
+    machine: System,
+    folder: Path,
+    files: tuple[str, ...],
+    message: str,
+    state: str,
+    redo: str,
+) -> None:
+    """Add and commit ``files``; ``state`` and ``redo`` say, in a failure, what was
+    left and what to do by hand."""
+    for argv in (["git", "add", "--", *files], ["git", "commit", "-q", "-m", message]):
+        done = machine.run(argv, folder)
+        if done.code != 0:
+            step = " ".join(argv[:2])
+            raise IncompleteError(
+                f"«{folder}» {state}, pero «{step}» falló: {done.tail()}. "
+                f"Arréglalo (por ejemplo, git config user.name y user.email) y "
+                f"{redo} a mano: {message}"
+            )
+
+
+def create(
+    name: str,
+    parent: Path,
+    *,
+    repo: str | None = None,
+    system: System | None = None,
+    today: date | None = None,
+    mvp: spec_state.Mvp | None = None,
+) -> Created:
+    """Create ``parent/name`` as a new specification and commit its skeleton.
+
+    With ``mvp`` (the MVP mode, hito-0.md 4.2) it also writes the template of the
+    inventory and records what phase 0 decided in the state.
+    """
+    if not parent.is_dir():
+        raise UsageError(f"la carpeta «{parent}» no existe")
+    folder = parent / name
+    config_text, rendered = _documents(name, repo, today, mvp=mvp is not None)
+    if folder.exists() or folder.is_symlink():
+        raise UsageError(f"«{folder}» ya existe: no se sobrescribe")
+    machine = system if system is not None else core.default_system()
+    if machine.which("git") is None:
+        raise UsageError("git no está instalado")
 
     try:
         folder.mkdir()
@@ -145,29 +209,154 @@ def create(
         )
     files = ("menairos.toml", *rendered, ADR_DIR_README, spec_state.STATE_FILE)
     try:
-        (folder / "menairos.toml").write_text(config_text, encoding="utf-8")
-        for path, text in rendered.items():
-            target = folder / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8", newline="\n")
-        (folder / ADR_DIR_README).parent.mkdir(parents=True, exist_ok=True)
-        (folder / ADR_DIR_README).write_text(ADR_INDEX, encoding="utf-8", newline="\n")
-        spec_state.write(folder, spec_state.new_state())
+        _write_skeleton(
+            folder, config_text, rendered, spec_state.new_state(mvp), created=[]
+        )
     except (OSError, spec_state.StateError) as error:
         raise IncompleteError(
             f"«{folder}» quedó creada, pero no se pudo escribir un fichero: {error}. "
             "Bórrala a mano y repite la orden"
         ) from None
-    for argv in (
-        ["git", "add", "--", *files],
-        ["git", "commit", "-q", "-m", FIRST_COMMIT],
-    ):
-        done = machine.run(argv, folder)
-        if done.code != 0:
-            step = " ".join(argv[:2])
-            raise IncompleteError(
-                f"«{folder}» quedó creada con sus ficheros, pero «{step}» falló: "
-                f"{done.tail()}. Arréglalo (por ejemplo, git config user.name y "
-                f"user.email) y haz el primer commit a mano: {FIRST_COMMIT}"
-            )
+    message = FIRST_COMMIT if mvp is None else MVP_FIRST_COMMIT
+    _commit(
+        machine,
+        folder,
+        files,
+        message,
+        "quedó creada con sus ficheros",
+        "haz el primer commit",
+    )
     return Created(folder, files)
+
+
+def from_mvp(
+    where: str | Path,
+    name: str | None,
+    parent: Path,
+    *,
+    evolve: bool,
+    check_secrets: bool = True,
+    repo: str | None = None,
+    system: System | None = None,
+    today: date | None = None,
+) -> Created:
+    """The MVP mode of ``spec nuevo``: the specification of a product that starts from
+    the MVP at ``source``, in a new folder or, with ``evolve``, inside its repo.
+
+    gitleaks goes over the whole history first and nothing is written if it cannot
+    run (unless ``check_secrets`` is false: then the state says «no comprobado»).
+    The MVP is never changed, except for the skeleton that ``evolve`` adds.
+    """
+    machine = system if system is not None else core.default_system()
+    if _REMOTE.match(str(where)):
+        raise UsageError(
+            f"«{str(where)[:60]}» es un repo remoto: clónalo antes y da la carpeta"
+        )
+    source = Path(where)
+    if not source.is_dir():
+        raise UsageError(f"el MVP «{source}» no existe o no es una carpeta")
+    if machine.which("git") is None:
+        raise UsageError("git no está instalado")
+    scan: spec_secrets.Scan | None = None
+    secrets = spec_state.NOT_CHECKED
+    if check_secrets:
+        try:
+            scan = spec_secrets.scan(source, machine)
+        except spec_secrets.UsageError as error:
+            raise UsageError(str(error)) from None
+        secrets = spec_state.CLEAN if scan.clean else spec_state.WITH_FINDINGS
+    origin = str(machine.resolve(source))
+    mvp = spec_state.Mvp(
+        origin, spec_state.EVOLVE if evolve else spec_state.NEW, secrets
+    )
+    if evolve:
+        created = _evolve(
+            source, name or machine.resolve(source).name, repo, machine, today, mvp
+        )
+    else:
+        if name is None:
+            raise UsageError("falta NOMBRE: la carpeta nueva de la especificación")
+        created = create(name, parent, repo=repo, system=machine, today=today, mvp=mvp)
+    return Created(created.folder, created.files, scan)
+
+
+def _evolve(
+    folder: Path,
+    name: str,
+    repo: str | None,
+    machine: System,
+    today: date | None,
+    mvp: spec_state.Mvp,
+) -> Created:
+    """Add the skeleton to the repo of the MVP, without overwriting anything."""
+    top = machine.run(["git", "rev-parse", "--show-toplevel"], folder)
+    if top.code != 0 or machine.resolve(Path(top.out.strip())) != machine.resolve(
+        folder
+    ):
+        raise UsageError(
+            f"«{folder}» no es la raíz de un repo de git: para evolucionarlo hace "
+            "falta un repo; si no, empieza uno nuevo (sin --evolucionar)"
+        )
+    if machine.run(["git", "rev-parse", "--verify", "-q", "HEAD"], folder).code != 0:
+        raise UsageError(f"el repo «{folder}» no tiene ningún commit")
+    if machine.run(["git", "symbolic-ref", "-q", "HEAD"], folder).code != 0:
+        raise UsageError(f"el repo «{folder}» tiene la HEAD suelta: ponte en una rama")
+    config_text, rendered = _documents(name, repo, today, mvp=True)
+    files = ("menairos.toml", *rendered, ADR_DIR_README, spec_state.STATE_FILE)
+    clashes = [f for f in files if (folder / f).exists() or (folder / f).is_symlink()]
+    if clashes:
+        raise UsageError(
+            f"«{folder}» ya tiene {', '.join(f'«{c}»' for c in clashes)}: "
+            "no se sobrescribe nada"
+        )
+    dirty = machine.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"], folder
+    )
+    if dirty.code != 0 or dirty.out.strip():
+        shown = ", ".join(line[3:] for line in dirty.out.splitlines()[:5])
+        raise UsageError(
+            f"el repo «{folder}» tiene cambios sin commit ({shown}): haz commit o "
+            "guárdalos antes de añadirle la especificación"
+        )
+    written: list[Path] = []
+    made_dirs = [d for d in _new_dirs(folder, files)]
+    try:
+        _write_skeleton(
+            folder, config_text, rendered, spec_state.new_state(mvp), written
+        )
+    except (OSError, spec_state.StateError) as error:
+        _undo(written, made_dirs)
+        raise UsageError(
+            f"no se pudo escribir un fichero en «{folder}» ({error}): se deshizo "
+            "lo escrito y el repo queda como estaba"
+        ) from None
+    _commit(
+        machine,
+        folder,
+        files,
+        MVP_FIRST_COMMIT,
+        "tiene los ficheros del esqueleto sin commit",
+        "haz el commit",
+    )
+    return Created(folder, files)
+
+
+def _new_dirs(folder: Path, files: tuple[str, ...]) -> list[Path]:
+    """The folders of ``files`` that do not exist yet, outermost first."""
+    found: list[Path] = []
+    for file in files:
+        for parent in reversed((folder / file).relative_to(folder).parents):
+            path = folder / parent
+            if parent != Path(".") and not path.exists() and path not in found:
+                found.append(path)
+    return found
+
+
+def _undo(written: list[Path], folders: list[Path]) -> None:
+    for path in written:
+        path.unlink(missing_ok=True)
+    for path in reversed(folders):
+        try:
+            path.rmdir()
+        except OSError:
+            pass

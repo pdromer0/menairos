@@ -225,12 +225,20 @@ def build_parser() -> argparse.ArgumentParser:
             "documentos (producto, diseño, hitos, abiertas y el hito 1), un borrador "
             "de menairos.toml, .menairos/estado-spec.toml y el primer commit. No toca "
             "GitHub: el repo lo crea /preparar-entorno. Después, dentro de la carpeta, "
-            "/crear-spec recorre las ocho fases. Sale con 0, con 1 si la carpeta se "
-            "creó pero falló el primer commit y con 2 si no se puede ejecutar."
+            "/crear-spec recorre las ocho fases. Con --mvp parte de un MVP (también "
+            "deja el inventario por rellenar); con --mvp --evolucionar el esqueleto "
+            "va dentro del repo del MVP. Sale con 0, con 1 si se escribieron los "
+            "ficheros pero falló el commit y con 2 si no se puede ejecutar."
         ),
     )
     nuevo.add_argument_group("argumentos").add_argument(
-        "nombre", metavar="NOMBRE", help="el nombre del proyecto y de su carpeta"
+        "nombre",
+        nargs="?",
+        metavar="NOMBRE",
+        help=(
+            "el nombre del proyecto y de su carpeta (con --evolucionar es opcional: "
+            "por defecto, el de la carpeta del MVP)"
+        ),
     )
     nuevo.options.add_argument(
         "--repo",
@@ -240,9 +248,34 @@ def build_parser() -> argparse.ArgumentParser:
     nuevo.options.add_argument(
         "--en",
         type=Path,
-        default=Path("."),
+        default=None,
         metavar="CARPETA",
         help="la carpeta donde crear NOMBRE (por defecto, la actual)",
+    )
+    nuevo.options.add_argument(
+        "--mvp",
+        metavar="RUTA",
+        help=(
+            "modo MVP: parte del MVP que hay en RUTA (una carpeta de git). Pasa "
+            "gitleaks por toda su historia antes de escribir nada, deja "
+            "docs/inventario-mvp.md y anota en el estado lo que decidió la fase 0"
+        ),
+    )
+    nuevo.options.add_argument(
+        "--evolucionar",
+        action="store_true",
+        help=(
+            "con --mvp: añade el esqueleto dentro del repo del MVP (con el árbol "
+            "limpio y sin sobrescribir nada) en vez de crear una carpeta nueva"
+        ),
+    )
+    nuevo.options.add_argument(
+        "--sin-secretos",
+        action="store_true",
+        help=(
+            "con --mvp: no pasa gitleaks (solo si el resultado va a ser privado); "
+            "el estado lo anota como «sin comprobar»"
+        ),
     )
     nuevo.set_defaults(run=_spec_nuevo)
     secretos: _Parser = spec_commands.add_parser(
@@ -929,8 +962,23 @@ def _print_secrets(result: spec_secrets.Scan, out: TextIO) -> None:
 
 
 def _spec_nuevo(args: argparse.Namespace) -> int:
+    problem = _nuevo_usage(args)
+    if problem:
+        print(f"menairos spec nuevo: error: {problem}", file=sys.stderr)
+        return 2
+    parent = args.en if args.en is not None else Path(".")
     try:
-        created = spec_new.create(args.nombre, args.en, repo=args.repo)
+        if args.mvp is None:
+            created = spec_new.create(args.nombre, parent, repo=args.repo)
+        else:
+            created = spec_new.from_mvp(
+                args.mvp,
+                args.nombre,
+                parent,
+                evolve=args.evolucionar,
+                check_secrets=not args.sin_secretos,
+                repo=args.repo,
+            )
     except spec_new.UsageError as error:
         print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
         return 2
@@ -938,10 +986,61 @@ def _spec_nuevo(args: argparse.Namespace) -> int:
         print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
         return 1
     folder = created.folder.resolve()
-    print(f"Creada la especificación «{args.nombre}» en {folder}")
-    print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    if args.mvp is None:
+        print(f"Creada la especificación «{args.nombre}» en {folder}")
+        print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    elif args.evolucionar:
+        print(f"Añadido el esqueleto de la especificación al repo del MVP, {folder}")
+        print(f"  {len(created.files)} ficheros y un commit en su rama actual.")
+    else:
+        print(f"Creada la especificación desde el MVP {args.mvp} en {folder}")
+        print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    if created.scan is not None:
+        _print_scan_line(created.scan)
+    elif args.mvp is not None:
+        print("  gitleaks: sin comprobar (--sin-secretos).")
+    if args.mvp is not None:
+        print(
+            "  docs/inventario-mvp.md está por rellenar: lo hace el subagente "
+            "inventario-mvp, desde /crear-spec."
+        )
     print(f"\nSigue: entra en la carpeta (cd {folder}) y lanza /crear-spec.")
     return 0
+
+
+def _nuevo_usage(args: argparse.Namespace) -> str | None:
+    """What is wrong with the arguments of ``spec nuevo``, if anything."""
+    if args.mvp is None:
+        for flag, used in (
+            ("--evolucionar", args.evolucionar),
+            ("--sin-secretos", args.sin_secretos),
+        ):
+            if used:
+                return f"{flag} solo va con --mvp"
+        if args.nombre is None:
+            return "falta NOMBRE: el nombre del proyecto y de su carpeta"
+        return None
+    if args.evolucionar and args.en is not None:
+        return "--en no va con --evolucionar: el esqueleto va dentro del repo del MVP"
+    if args.nombre is None and not args.evolucionar:
+        return "falta NOMBRE: la carpeta nueva de la especificación"
+    return None
+
+
+def _print_scan_line(scan: spec_secrets.Scan) -> None:
+    if scan.commits == 0:
+        print("  gitleaks: el MVP no tiene commits, no hay historia que escanear.")
+    elif scan.clean:
+        print(
+            f"  gitleaks: sin hallazgos en toda la historia ({scan.commits} commits)."
+        )
+    else:
+        print(
+            f"  gitleaks: {len(scan.leaks)} hallazgo(s) en la historia (spec secretos "
+            "los lista): hay que limpiarla antes de hacerlo público."
+        )
+    for warning in scan.warnings:
+        print(f"  Aviso: {warning}")
 
 
 def _phase_name(number: int) -> str:
