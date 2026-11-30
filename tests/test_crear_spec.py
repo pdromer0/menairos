@@ -35,8 +35,8 @@ PERMITIDAS = {
     "Bash(menairos spec fase *)",
     "Bash(menairos spec validar)",
     "Bash(menairos spec validar *)",
-    "Bash(git add *)",
-    "Bash(git commit *)",
+    "Bash(git add -A)",
+    "Bash(git commit -m *)",
     "Bash(git status *)",
     "Bash(git diff *)",
     "Bash(git log *)",
@@ -211,6 +211,15 @@ def test_la_fase_6_deja_el_dueno_pendiente_si_no_hay_github() -> None:
 
 def test_el_primer_hito_es_el_1() -> None:
     assert "El hito 1 es el primero que se especifica" in _texto()
+
+
+def test_el_titulo_del_hito_se_cambia_en_los_tres_sitios_donde_lo_pone_spec_nuevo() -> (
+    None
+):
+    fase = _texto().split("**Fase 7.**", 1)[1].split("**Fase 8.**", 1)[0]
+    assert "«Primer hito»" in fase
+    for sitio in ("`hitos.md`", "`hito-1.md`", "`hito-1.tareas.yaml`"):
+        assert sitio in fase, sitio
 
 
 # ── El ciclo de cada fase ───────────────────────────────────────────────────

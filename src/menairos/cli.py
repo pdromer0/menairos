@@ -897,8 +897,8 @@ def _state_json(state: State) -> dict[str, object]:
         "cerradas": list(state.numbers(spec_state.CLOSED)),
         "a_revisar": list(state.numbers(spec_state.TO_REVIEW)),
         "fases": [phase(n) for n in sorted(state.phases)],
-        "aprobada": False,
-        "publicada": False,
+        "aprobada": None,  # sin marca hasta /validar-spec (T-18)
+        "publicada": None,
     }
 
 
@@ -985,10 +985,13 @@ def _fase_reabrir(args: argparse.Namespace) -> int:
         return 2
     number = args.numero
     print(f"Fase {number} · {_phase_name(number)} reabierta.")
-    marked = reopened.numbers(spec_state.TO_REVIEW)
-    newly = [n for n in marked if state.phases[n].state != spec_state.TO_REVIEW]
-    if newly:
-        print(f"A revisar: {', '.join(str(n) for n in newly)}.")
+    marked = [
+        n
+        for n in spec_state.dependents(number)
+        if reopened.phases[n].state == spec_state.TO_REVIEW
+    ]
+    if marked:
+        print(f"A revisar: {', '.join(str(n) for n in marked)}.")
     return 0
 
 

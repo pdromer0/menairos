@@ -65,7 +65,7 @@ def test_estado_en_json(capsys: pytest.CaptureFixture[str], raiz: Path) -> None:
     assert datos["cerradas"] == [1, 2]
     assert datos["a_revisar"] == []
     assert datos["completa"] is False
-    assert (datos["aprobada"], datos["publicada"]) == (False, False)
+    assert (datos["aprobada"], datos["publicada"]) == (None, None)
     assert [f["estado"] for f in datos["fases"]] == [CLOSED] * 2 + [PENDING] * 6
     assert datos["fases"][0]["resumen"] == "f1"
 
@@ -405,3 +405,14 @@ def test_el_ciclo_completo_cerrar_reabrir_y_volver_a_cerrar(
     _, fuera, _ = _cerrar(capsys, raiz, 8)
     assert "Las ocho fases están cerradas." in fuera
     assert spec_state.read(raiz).numbers(TO_REVIEW) == ()
+
+
+def test_reabrir_cuenta_tambien_las_que_ya_estaban_a_revisar(
+    capsys: pytest.CaptureFixture[str], raiz: Path
+) -> None:
+    _hasta(raiz, capsys, 8)
+    _cli(capsys, raiz, "spec", "fase", "reabrir", "4")
+    _cerrar(capsys, raiz, 4)
+    capsys.readouterr()
+    _, fuera, _ = _cli(capsys, raiz, "spec", "fase", "reabrir", "3")
+    assert "A revisar: 4, 5, 6, 7, 8." in fuera

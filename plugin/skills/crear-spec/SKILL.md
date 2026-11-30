@@ -2,7 +2,7 @@
 name: crear-spec
 description: Especifica un producto nuevo por fases (lluvia de ideas), con preguntas cerradas, un commit por fase y el progreso en ficheros para retomarlo tras un /clear.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add *) Bash(git commit *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
 
 Argumentos: $ARGUMENTS
@@ -78,7 +78,8 @@ argumentos, dilo y para.
 - **Fase 6.** Si Pedro aún no quiere GitHub, deja `pendiente/NOMBRE` en `proyecto.repo`; sin dueño real,
   `/preparar-entorno` no puede crear el repo.
 - **Fase 7.** El hito 1 es el primero que se especifica (el 0 es el entorno, de `/preparar-entorno`).
-  Cambia «Primer hito» por su título en `hitos.md` y en `hito-1.tareas.yaml` (`titulo`).
+  Cambia «Primer hito» por su título en `hitos.md`, en el encabezado de `hito-1.md` y en
+  `hito-1.tareas.yaml` (`titulo`).
 - **Fase 8.** Sigue los comentarios de las plantillas: cada ✅ de la validación acaba en ` — ` y su orden
   entre comillas invertidas; cada tarea lleva `id` (`T-01`…), `rama`, `depende_de`, `area`,
   `especificacion` (enlaces a anclas de `hito-1.md`) y `criterios_aceptacion` comprobables. Al cerrarla,

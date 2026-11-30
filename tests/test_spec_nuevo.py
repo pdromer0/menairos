@@ -294,6 +294,7 @@ def test_si_git_init_falla_lo_dice_y_deja_la_carpeta(
     codigo, _, error = _nuevo(capsys, "mi-app", "--en", str(donde))
     assert codigo == 1
     assert "git init falló: boom" in error
+    assert "Bórrala a mano y repite la orden" in error
     assert _ficheros(donde / "mi-app") == set()
 
 

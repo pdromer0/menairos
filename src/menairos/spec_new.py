@@ -140,7 +140,8 @@ def create(
     started = machine.run(["git", "init", "-q", "-b", "main"], folder)
     if started.code != 0:
         raise IncompleteError(
-            f"«{folder}» quedó creada, pero git init falló: {started.tail()}"
+            f"«{folder}» quedó creada, pero git init falló: {started.tail()}. "
+            "Bórrala a mano y repite la orden"
         )
     files = ("menairos.toml", *rendered, ADR_DIR_README, spec_state.STATE_FILE)
     try:
@@ -154,7 +155,8 @@ def create(
         spec_state.write(folder, spec_state.new_state())
     except (OSError, spec_state.StateError) as error:
         raise IncompleteError(
-            f"«{folder}» quedó creada, pero no se pudo escribir un fichero: {error}"
+            f"«{folder}» quedó creada, pero no se pudo escribir un fichero: {error}. "
+            "Bórrala a mano y repite la orden"
         ) from None
     for argv in (
         ["git", "add", "--", *files],
