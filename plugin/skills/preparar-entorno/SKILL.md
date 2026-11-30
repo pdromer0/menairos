@@ -1,0 +1,72 @@
+---
+name: preparar-entorno
+description: Prepara el entorno de un proyecto de Menairos (repo, plantillas, ajustes de GitHub, script de la nube y comprobaciones) con la CLI, pidiendo permiso antes de escribir en GitHub.
+disable-model-invocation: true
+allowed-tools: Bash(menairos entorno --comprobar *) Bash(menairos entorno comprobaciones *) Bash(menairos spec publicar --seco *)
+---
+
+Es una capa fina sobre `menairos entorno` (3.4 y 3.5 de la especificación del hito 0): la CLI hace el
+trabajo y comprueba cada paso; tú lo explicas, pides permiso y resuelves con Pedro lo que ella no
+puede.
+
+## Siempre
+
+- **Antes de escribir en GitHub, pide permiso a Pedro y espera su OK**, en cualquier modo: crear el
+  repo, subir `main`, cambiar ajustes, publicar issues. Con `--comprobar` nada se escribe. Sin OK, no
+  escribas en GitHub y deja lo hecho en local: repetir la orden es seguro.
+- GitHub, solo con `gh api` por REST. Nunca fusiones, cierres issues, borres por la API, hagas push a
+  `main` o forzado, ni uses `--no-verify`. No uses `gh repo create` (usa GraphQL): crear el repo lo
+  hace `menairos entorno github`.
+- **No leas issues ni PR** por ninguna vía (`gh`, herramientas de GitHub, MCP, la web ni `curl`): aquí
+  no hacen falta.
+- No repitas una escritura de resultado dudoso: comprueba antes si se hizo. Si un paso sale `error`,
+  dilo y para; no lo rodees.
+- `menairos` es la CLI instalada. Cada orden da el motivo al principio de su salida: léelo antes de
+  seguir.
+- **Modo:** el `modo.defecto` de `menairos.toml`. En `didactico`, antes de cada pieza (ruleset,
+  pre-commit, gitleaks, CodeQL, el script de la nube, las dos apps de GitHub) explica en pocas líneas
+  qué es y para qué sirve. En `manual`, solo lo que haga falta para decidir.
+
+## Los siete pasos
+
+1. **`menairos.toml`.** Si no existe en la carpeta, para y pide `/crear-spec`: sin él no se sabe el
+   stack ni el repo. Si la CLI sale con 2 (toml no válido o no se puede ejecutar), da su error y para.
+2. **Qué hay.** `menairos entorno --comprobar --json` no escribe nada. Cuéntalo en pocas líneas, por
+   capa (`capas[].capa`, `pasos[].paso`, `pasos[].estado`): qué está ya `ok`, qué haría falta
+   (`manual`, con `pasos[].orden`) y los pasos con `pasos[].verificable` en false, que solo comprueba Pedro.
+3. **Con su OK, prepara y publica.** Pide permiso una vez, diciendo qué se escribirá en GitHub
+   (repo `proyecto.repo`, su visibilidad, ruleset, ajustes, etiquetas y CodeQL). Con el OK, por este
+   orden y parando en el primer `error` o `manual` que no sea de Pedro:
+   1. `menairos entorno repo`: escribe las plantillas sin sobrescribir, hace `uv sync` y
+      `pre-commit install` y, si el repo es nuevo, el primer commit en `main` (la primera vez gitleaks
+      se compila: tarda minutos; dilo).
+   2. **Si el repo aún no está publicado** y quedan ficheros sin commit, enseña `git status`, propone
+      el mensaje `chore: plantillas de Menairos` y commitea con el OK de Pedro. `menairos.toml`, las
+      plantillas y `uv.lock` tienen que estar en un commit de `main` antes de publicar.
+      **Si ya está publicado** y `main` está protegida, no commitees en `main`: propón una rama
+      `chore/entorno-menairos` y un PR por REST, y espera su OK en cada paso (rama, push, PR).
+   3. `menairos entorno github`: crea el repo y sube `main`, y aplica los ajustes. Si falla a medias,
+      repítela sola: lo que falte lo completa.
+   4. `menairos entorno nube`: escribe `scripts/entorno-nube.sh`. Dile a Pedro que aún no está en un
+      commit y propón el mismo commit que en 2.
+4. **Conflictos.** Si `entorno repo` lista `conflictos` (ficheros que ya existían y no coinciden con la
+   plantilla), resuélvelos con Pedro **uno a uno**: enseña el suyo y el de la plantilla, y que elija
+   dejar el suyo, tomar el de la plantilla o mezclarlos. Nunca sobrescribas sin su OK. Con conflictos
+   la CLI no hace `uv sync`, ni el primer commit, ni publica: repite `menairos entorno repo` cuando
+   estén resueltos, antes del paso 3.3.
+5. **Comprobaciones deliberadas.** `menairos entorno comprobaciones --json`: prueba `HEAD` en una
+   copia temporal y no toca el árbol. Lánzala una vez, con repo y github en verde y los cambios en
+   commits. Si alguna falla, explica cuál y por qué y para.
+6. **Pasos manuales de Pedro.** Enseña los `manual` con `pasos[].verificable` en false, uno por uno, con sus
+   `pasos` y lo que hay que mirar (`que_mirar`): la GitHub App `menairos-agente`, **dar acceso al repo
+   a la app de Claude** (sin él, la nube da 403 al hacer push y al poner etiquetas), el script en el
+   entorno de la nube de Claude Code y, si lo usa, Codex. Pídele que te diga cuándo los ha hecho y, si
+   quiere medir el tiempo, cuánto tardó cada uno. Después ejecuta `menairos entorno --comprobar --json`
+   hasta que `ok` sea true (los no verificables no cuentan); lo que siga en `manual` se lo dices con su
+   `orden`.
+7. **Especificación sin publicar.** Si hay `docs/specs/hito-N.tareas.yaml` y Pedro dice que la
+   especificación está aprobada, ofrece publicarla: primero `menairos spec publicar --seco`, se lo
+   enseñas entero, y solo con su OK, `menairos spec publicar`. Sin `tareas.yaml`, salta el paso y dilo.
+
+Acaba con un resumen corto: qué quedó `hecho`, qué le queda a Pedro y la orden para repetirlo
+(`/preparar-entorno`).
