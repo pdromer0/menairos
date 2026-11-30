@@ -356,3 +356,36 @@ def test_el_sistema_real_no_lanza_lo_que_no_existe(tmp_path: Path) -> None:
     resultado = sistema.run(["programa-que-no-existe-en-ninguna-parte"], tmp_path)
     assert resultado.code == 127
     assert sistema.which("programa-que-no-existe-en-ninguna-parte") is None
+
+
+def test_el_sistema_real_anade_el_entorno_que_se_le_pide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``env`` llega al hijo aunque el padre tenga otro valor de una variable de git."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    sistema = core.RealSystem()
+    assert sistema.run(["git", "init", "-q", str(tmp_path)]).code == 0
+    orden = ["git", "rev-parse", "--git-path", "objects"]
+
+    # El de un padre dentro de un repo ajeno (GIT_OBJECT_DIRECTORY) no llega al hijo…
+    monkeypatch.setenv("GIT_OBJECT_DIRECTORY", str(tmp_path / "del-padre"))
+    assert sistema.run(orden, tmp_path).out.strip() == ".git/objects"
+    # …y el que se pide expresamente, sí.
+    (tmp_path / "pedido").mkdir()  # sin la carpeta, git no reconoce el repo
+    pedido = {"GIT_OBJECT_DIRECTORY": str(tmp_path / "pedido")}
+    hecho = sistema.run(orden, tmp_path, env=pedido)
+    assert hecho.out.strip() == pedido["GIT_OBJECT_DIRECTORY"], hecho
+
+
+def test_el_doble_pasa_el_entorno_pedido_a_git(doble_sistema: FakeSystem) -> None:
+    carpeta = doble_sistema.home() / "r"
+    carpeta.mkdir()
+    doble_sistema.run(["git", "init", "-q", str(carpeta)])
+    (carpeta / "otros").mkdir()
+    pedido = {"GIT_OBJECT_DIRECTORY": str(carpeta / "otros")}
+    hecho = doble_sistema.run(
+        ["git", "rev-parse", "--git-path", "objects"], carpeta, env=pedido
+    )
+    assert hecho.out.strip() == pedido["GIT_OBJECT_DIRECTORY"]
+    assert doble_sistema.envs[-1] == pedido

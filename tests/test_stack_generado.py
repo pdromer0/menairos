@@ -4,8 +4,8 @@
   propia N3, con un ``uv sync`` de verdad (necesita red la primera vez).
 - Las comprobaciones deliberadas de 3.6 que ve la N3 (formato, tipos y un test
   que falla) hacen fallar su paso, y cada paso nombra el fichero de su falta.
-  Provocarlas a través de los hooks de pre-commit, la clave falsa con gitleaks
-  y las remotas son de T-13.
+  Provocarlas a través de los hooks de pre-commit y la clave falsa con gitleaks
+  es de T-13 (``test_entorno_comprobaciones_real.py``).
 - Las plantillas viajan en el wheel, con sus ficheros ocultos.
 """
 

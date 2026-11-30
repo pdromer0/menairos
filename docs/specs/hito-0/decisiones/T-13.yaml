@@ -1,0 +1,196 @@
+# Registro de decisiones de T-13 (menairos entorno comprobaciones). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado va con
+# decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió durante la implementación sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-13
+decisiones:
+  - id: T-13-D1
+    decision: >-
+      Las comprobaciones locales se provocan en un worktree temporal de HEAD con los objetos nuevos
+      redirigidos a una carpeta temporal (GIT_OBJECT_DIRECTORY) y el .git real como alternativa de
+      solo lectura (GIT_ALTERNATE_OBJECT_DIRECTORIES) (P1)
+    motivo: >-
+      Un worktree comparte la base de objetos: un git add de la clave falsa dejaría un objeto suelto en
+      el .git real, contra el criterio 3. Comprobado antes con un repo de juguete, pre-commit y
+      gitleaks reales: el .git queda idéntico y .git/worktrees desaparece
+    alternativas:
+      - Worktree sin redirigir (deja la clave suelta hasta un gc)
+      - Un clon --shared en vez de un worktree (cambia la palabra de la especificación)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D2
+    decision: >-
+      Se prueba lo que está en HEAD; si el árbol tiene cambios sin commit, un aviso lo dice, y sin
+      ningún commit las locales son manual con «menairos entorno repo» (P2)
+    motivo: >-
+      Copiar también lo no commiteado añade código y puede arrastrar ficheros ajenos a la prueba
+    alternativas:
+      - Copiar también lo no commiteado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D3
+    decision: >-
+      Las tres de pre-commit se lanzan primero con la versión buena del fichero (control, tiene que
+      pasar) y después con la mala (tiene que fallar con el mensaje); la N3 no tiene control y exige
+      que su salida nombre el test provocado (P3)
+    motivo: >-
+      Sin control, un hook que ya estaba en rojo parecería haber atrapado el fallo; el control de la
+      N3 duplicaría una N3 entera (2 min 9 s en total en Menairos)
+    alternativas:
+      - Control también en la N3
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D4
+    decision: >-
+      Las provocaciones (fichero, texto malo y bueno) y cómo se prepara y lanza pre-commit viven en
+      una tabla del código por plantilla, no en el manifiesto (P4)
+    motivo: >-
+      El esquema del manifiesto es estricto y endurecerlo después es una versión mayor; es el mismo
+      patrón que la tabla D1 de T-11
+    alternativas:
+      - Campos nuevos en [[comprobaciones]]
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D5
+    decision: >-
+      En un repo privado sin GitHub Pro, las dos remotas salen manual con «verificable: false»: no
+      cuentan para el verde ni para la salida (P5)
+    motivo: >-
+      Un ok con aviso diría «verificado» sin haber verificado nada; no verificable ya existe en T-11
+    alternativas:
+      - ok con aviso, como los ajustes de T-12
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D6
+    decision: >-
+      Un test lento ejecuta las cuatro locales con las herramientas de verdad (git, uv, pre-commit,
+      ruff, pyright, gitleaks y pytest) en un proyecto generado (P6)
+    motivo: >-
+      Es lo único que demuestra que de verdad saltan con el mensaje del manifiesto; tarda unos 16 s con
+      la caché caliente y la primera vez necesita red y compilar gitleaks
+    alternativas:
+      - Solo tests con dobles
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D7
+    decision: >-
+      «comprobaciones» es un quinto valor de CAPA que no entra en LAYERS (las cuatro capas no la
+      lanzan); --comprobar se acepta y no cambia nada; MENAIROS_COMPROBACIONES=1 en los hijos evita
+      que se encadene (salida 2)
+    motivo: >-
+      Las lanza /preparar-entorno (3.5, paso 5) y nunca escriben en el proyecto ni en GitHub; la guarda
+      evita una recursión si una N3 la llamara
+    alternativas:
+      - Rechazar --comprobar con ella
+      - Una orden aparte fuera de entorno
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D8
+    decision: >-
+      Remotas: se lee el ruleset «Proteger main» con el cliente de solo lectura. check-obligatorio
+      exige un ruleset único, activo, de la rama por defecto y sin exclusiones, con un solo
+      required_status_checks con «ci» sin app; push-a-main, además, pull_request, non_fast_forward y
+      deletion y solo excepciones en modo pull_request. Otras diferencias de ruleset_differences son
+      un aviso
+    motivo: >-
+      Leer demuestra que el ajuste está puesto, no lo que hace GitHub; provocar un push directo sería
+      una escritura en main (el paso lo dice: «leído, no provocado»)
+    alternativas:
+      - Provocar un push a una rama de prueba
+      - Exigir un ruleset idéntico al de Menairos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D9
+    decision: >-
+      System.run admite env opcional, que se suma al entorno limpio de los hijos
+    motivo: >-
+      Sin él no se pueden dar a git GIT_OBJECT_DIRECTORY ni la guarda: environment_for_children quita
+      las variables GIT_* del padre
+    alternativas:
+      - «env VAR=… git …» en el argv
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D10
+    decision: >-
+      El directorio de objetos real se pregunta a git (--path-format=absolute --git-path objects) y se
+      le suman los de su info/alternates; el de objetos propio se crea antes del worktree
+    motivo: >-
+      Con GIT_OBJECT_DIRECTORY, git deja de leer el info/alternates del repo (un clon --shared no se
+      vería) y sin la carpeta de objetos no reconoce el repo (comprobado: «not a git repository»)
+    alternativas:
+      - Suponer .git/objects
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un detalle de cómo cumplir el D1 aprobado, y un test cubre el clon compartido
+    agente: claude-sonnet-5-5
+
+  - id: T-13-D11
+    decision: >-
+      Si el ruleset difiere del de Menairos pero protege, cada paso remoto lleva un solo aviso con el
+      recuento y la orden que lo detalla (menairos entorno github --comprobar)
+    motivo: >-
+      Copiar la lista en los dos pasos la duplicaría, y la capa github ya sabe explicarla
+    alternativas:
+      - La lista de diferencias en cada paso
+      - Un paso aparte para el ruleset
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia cuánto texto sale en un aviso, y no afecta al estado de ningún paso
+    agente: claude-sonnet-5-5
+
+  - id: T-13-D12
+    decision: >-
+      Toda salida de una herramienta se enseña sin colores (gitleaks los imprime aunque vaya a una
+      tubería), con la clave falsa sustituida por «clave falsa»; entre una comprobación y la
+      siguiente, la copia vuelve a HEAD con git reset --hard y git clean (si alguna falla, la
+      comprobación es un error)
+    motivo: >-
+      El mensaje esperado se busca en texto plano, y el criterio 3 pide que la clave no salga de la
+      copia; la copia es una sola para no repetir el uv sync, y un reset también deshace lo que un
+      formateador toque fuera del fichero provocado (hallazgo de /code-review)
+    alternativas:
+      - Una copia por comprobación
+      - Confiar en la opción --redact de gitleaks
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es interno de la orden, y un test mira que la clave no salga en ningún texto
+    agente: claude-sonnet-5-5
+
+  - id: T-13-D13
+    decision: >-
+      La N3 tiene que fallar con «FAILED tests/test_comprobacion.py::test_comprobacion» y no solo
+      nombrar el fichero; un git add que falla es un error de esa comprobación, y la clave falsa se
+      rehace si su entropía no llega al umbral de gitleaks
+    motivo: >-
+      Sin control en la N3 (P3), la evidencia es lo que ata el fallo a lo provocado; un fichero que no
+      entra en el índice no lo ve gitleaks, y un «no saltó» por eso engañaría (hallazgos de
+      /code-review)
+    alternativas:
+      - Dejar el nombre del fichero como evidencia
+      - Un control también en la N3
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Aprieta lo que ya aprobó el plan (P3 y D1) sin cambiar su forma, y los tests lo cubren
+    agente: claude-sonnet-5-5

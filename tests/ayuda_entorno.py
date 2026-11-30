@@ -5,11 +5,14 @@
 - ``proyecto_con_commit``: lo mismo, con la capa repo ya hecha.
 - ``git``: una orden de git que tiene que salir bien.
 - ``estados``: los pasos de un informe como ``{(capa, paso): estado}``.
+- ``foto_git``: lo que hay en ``.git``, carpetas incluidas, con su huella.
 - ``foto``: el contenido, el modo y la fecha de cada fichero de una carpeta, y
   la configuración, el HEAD y las refs de su ``.git``, para comprobar que nada
   cambió.
 """
 
+import hashlib
+import stat
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -104,4 +107,20 @@ def foto(raiz: Path) -> dict[str, tuple[bytes, int, int]]:
             datos.st_mode,
             datos.st_mtime_ns,
         )
+    return resultado
+
+
+def foto_git(raiz: Path) -> dict[str, tuple[int, str]]:
+    """Todo lo que hay en ``.git``: carpetas y ficheros, con su modo y su huella.
+
+    Es más estricta que ``foto``: ve un objeto suelto nuevo o la carpeta
+    ``worktrees`` que deja un worktree, que ``foto`` no mira.
+    """
+    resultado: dict[str, tuple[int, str]] = {}
+    for ruta in sorted((raiz / ".git").rglob("*")):
+        datos = ruta.lstat()
+        huella = ""
+        if stat.S_ISREG(datos.st_mode):
+            huella = hashlib.sha256(ruta.read_bytes()).hexdigest()
+        resultado[ruta.relative_to(raiz).as_posix()] = (datos.st_mode, huella)
     return resultado

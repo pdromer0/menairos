@@ -910,6 +910,21 @@ menairos entorno comprobaciones [--json]
 - La clave falsa se inventa en cada ejecución con el formato de un proveedor real y nunca se
   escribe fuera del worktree temporal.
 
+Decisiones de T-13 (Pedro):
+
+- **El worktree comparte `.git`**, así que un `git add` dejaría la clave como objeto suelto en el
+  repo real. Los objetos nuevos van a una carpeta temporal (`GIT_OBJECT_DIRECTORY`) y el `.git` real
+  se ve solo para leer (`GIT_ALTERNATE_OBJECT_DIRECTORIES`): al acabar, `.git` queda idéntico.
+- **Se prueba `HEAD`**: los cambios sin commit se avisan y no entran; sin ningún commit, las locales
+  son `manual`.
+- **Las de pre-commit llevan control** (la misma orden con la versión buena del fichero, que tiene
+  que pasar); la N3 no, pero su salida tiene que nombrar el test provocado.
+- **Las provocaciones están en una tabla del código** por plantilla, no en el manifiesto.
+- **Las remotas se leen, no se provocan**, y el paso lo dice. En un repo privado sin GitHub Pro son
+  `manual` no verificable.
+- `comprobaciones` no es una capa: `menairos entorno` sin capa no la ejecuta, y `--comprobar` se
+  acepta y no cambia nada. Salida: 0, 1 o 2 como la de las capas.
+
 ### 3.7 Casos límite
 
 Deben tener test (los de GitHub, con el doble con tope):
@@ -3349,3 +3364,72 @@ un script aplica cada una, ejecuta el test y la deshace.
   `CLAUDE_CODE_REMOTE` y la N3 dentro del tiempo máximo. El de Codex sigue abierto.
 - **Pedro:** decidir si la prueba de humo basta para el cuarto criterio (la siguiente tarea crítica
   es T-25) y cerrar #30; después, T-23. **T-28:** volver a fijar `version`.
+
+### T-13 — Comprobaciones deliberadas automáticas
+
+*Hecha el 2026-11-30, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto, modo
+didáctico), a partir del issue #21. Tarea normal, no crítica: plan sin revisión a la contra; Pedro
+aprobó P1–P6 con la recomendación.*
+
+**Qué se hizo**
+
+- `menairos entorno comprobaciones [--json] [--raiz RUTA]`: provoca las seis comprobaciones de los
+  manifiestos (3.6). No es una capa: las cuatro no la ejecutan, y `--comprobar` no cambia nada.
+- `environment.worktree`: un worktree de `HEAD` en una carpeta temporal, con los objetos nuevos
+  aparte. `provocations`: la clave falsa y la tabla de fallos. `deliberate`: las cuatro locales, con
+  control, mensaje y limpieza. `remote_checks`: las dos de GitHub, leídas con el cliente de solo
+  lectura.
+- `System.run` admite `env`, y el doble y `foto_git` (todo `.git`, carpetas incluidas) se amplían.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-13.yaml`, de T-13-D1 a D13)
+
+- D1 a D9 (plan): la copia con objetos aparte, `HEAD`, el control, la tabla, las remotas leídas, el
+  test lento, la orden y su guarda `MENAIROS_COMPROBACIONES` y el parámetro `env`.
+- D10 a D13 (agente): los alternates del repo (un clon `--shared`), un solo aviso con el recuento de
+  diferencias del ruleset, la copia vuelta a `HEAD` entre comprobaciones, y una evidencia más
+  estricta en la N3.
+
+**Medidas**
+
+- Cuatro módulos nuevos con 753 líneas; la CLI crece 24 y el paquete `environment`, 53 + 19. Hay 84
+  tests nuevos en seis ficheros, uno de ellos lento (16 s con la caché caliente).
+- **Valores a mano** (calculados): la clave son 40 caracteres (`ghp_` + 36); la entropía de 20 000
+  claves al azar va de 3,996 a 5,059 (umbral de gitleaks: 3).
+- **Experimento antes de escribir `worktree.py`** (repo de juguete, pre-commit y gitleaks reales):
+  con los objetos redirigidos, `.git` queda con el mismo hash, 4 objetos antes y después, y sin
+  `.git/worktrees`; el objeto de la clave está en la carpeta temporal. Sin la carpeta de objetos
+  creada, git dice «not a git repository».
+- **Prueba real** (una vez, en este repo, a las 10:34 UTC): las 7 en verde, con la N3 entera de
+  Menairos dentro de la copia, en **2 min 9 s** (566 MB de memoria como máximo). `.git` idéntico
+  (hash de ficheros y de carpetas, ningún objeto nuevo, un solo worktree) y ninguna carpeta
+  temporal. Solo `GET` a GitHub.
+
+**Versiones incorrectas**
+
+Las del plan, salvo una, y las de las correcciones fallan en su test (las apliqué a mano, cada una
+con su test, y las deshice): sin redirigir los objetos, clave constante, mirar solo el código de salida,
+sin control, `ok` con la orden en verde, tipos fuera de `src/`, sin limpiar tras una excepción,
+clave sin tapar, cliente sin `read_only`, `enforcement` ignorado, excepción `always`, `ci` sin
+exigir y sin `reset` entre comprobaciones. **No se mutó** la 2 (escribir en la raíz en vez de en la
+copia: la vigilan `cwd != raiz` y la foto de `.git`) ni el separador de `GIT_ALTERNATE_…`, que en Linux
+(`os.pathsep`) ya es `:`.
+
+**Revisión**
+
+- **`/code-review` (medio):** 8 hallazgos, clasificados antes de corregir. Se corrigieron 5 (unas 85
+  líneas de `src/`, sin segunda revisión): un `git add` ignorado, la limpieza entre comprobaciones,
+  los restos de limpieza de un `CopyError`, una clave de poca entropía y el texto de la docstring.
+  En parte, 3: la N3 sin control (es el P3; la evidencia pasó a ser más estricta), los alternates
+  encadenados (git los sigue: se añadió el test) y las remotas (el texto prometía «su dueño»).
+  No se corrigió uno: los mensajes de `_read` ante una carrera improbable.
+
+**Lección del camino:** un commit encadenado con `;` salió con la N1 en rojo (tests sin el doble de
+GitHub, que ahora también usan las locales): se enmendó antes de subir. Desde entonces, `&&`.
+
+**Pendiente**
+
+- **CI:** el test lento compila gitleaks la primera vez en un entorno limpio; hay que mirar cuánto
+  tarda la N3 del CI con él (límite de 15 minutos).
+- T-14: `/preparar-entorno` lanza `menairos entorno comprobaciones` (paso 5 de 3.5). No hay prueba de
+  la N3 dentro de la copia en una nube.
+- El primer `uv sync --frozen` y el de gitleaks no se midieron en frío.

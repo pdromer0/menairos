@@ -19,6 +19,7 @@ github layer to be named.
 * :mod:`menairos.environment.cloud`: the script of the cloud environments.
 """
 
+import os
 from collections.abc import Callable, Sequence
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -28,15 +29,29 @@ from menairos import stacks
 from menairos.environment import core
 from menairos.environment.cloud import cloud_layer
 from menairos.environment.core import Layer, Report, Step, System, UsageError
+from menairos.environment.deliberate import deliberate_layer
 from menairos.environment.github_layer import github_layer
 from menairos.environment.local import local_layer
 from menairos.environment.repo import repo_layer
-from menairos.schemas import load_document, validate
+from menairos.environment.worktree import GUARD
+from menairos.github import GitHub
+from menairos.schemas import apply_defaults, load_document, validate
 
-__all__ = ["LAYERS", "Report", "Step", "UsageError", "read_config", "run_environment"]
+__all__ = [
+    "CHECKS",
+    "LAYERS",
+    "Report",
+    "Step",
+    "UsageError",
+    "read_config",
+    "run_checks",
+    "run_environment",
+]
 
 CONFIG_FILE = "menairos.toml"
 LAYERS = ("local", "repo", "github", "nube")
+CHECKS = "comprobaciones"
+"""``menairos entorno comprobaciones``: it is not a layer, and the four never run it."""
 
 
 def run_environment(
@@ -79,6 +94,42 @@ def run_environment(
             detail = f"no se ejecutó: antes tiene que quedar en verde la capa {needed}"
             done[name] = Layer(name, [Step(name, name, "manual", detail)])
     return Report(machine.resolve(root), check_only, list(done.values()))
+
+
+def run_checks(
+    root: Path,
+    *,
+    system: System | None = None,
+    roots: Sequence[Traversable] = (stacks.PACKAGE_ROOT,),
+    notify: Callable[[str], None] | None = None,
+    client: GitHub | None = None,
+    parent: Path | None = None,
+) -> Report:
+    """Provoke the deliberate checks of the manifests (hito-0.md 3.6).
+
+    The project is never written: the local ones run in a temporary worktree.
+    Raises :class:`UsageError` without a valid ``menairos.toml``, or if it is
+    already running (a child of its own N3 would start it again).
+    """
+    if os.environ.get(GUARD):
+        raise UsageError(
+            "las comprobaciones ya se están ejecutando (la N3 de la copia temporal "
+            "no las vuelve a lanzar)"
+        )
+    config = read_config(root)
+    machine = system if system is not None else core.default_system()
+    stack = stacks.resolve(apply_defaults("menairos", config), roots)
+    where = machine.resolve(root)
+    layer = deliberate_layer(
+        where,
+        config["proyecto"]["repo"],
+        stack,
+        machine,
+        notify or (lambda _: None),
+        client,
+        parent,
+    )
+    return Report(where, True, [layer])
 
 
 NEEDS = {"repo": "local", "github": "repo", "nube": "repo"}
