@@ -3,7 +3,7 @@
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
 under a root folder and returns a :class:`Report` with the errors (E01–E13) and
-warnings (A01–A04).
+warnings (A01–A05). A05 reads ``.menairos/estado-spec.toml``, if there is one.
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
@@ -25,7 +25,7 @@ from typing import Any
 
 import yaml
 
-from menairos import markdown, stacks
+from menairos import markdown, spec_state, stacks
 from menairos.schemas import (
     DuplicateKeyError,
     SchemaName,
@@ -150,6 +150,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     if config_eff is not None and tasks_eff is not None:
         warnings += _area_with_parallelism(tasks["tareas"], config_eff, tasks_file)
         warnings += _codex_outside_manual(tasks_eff["tareas"], config_eff, tasks_file)
+    warnings += _phases_to_review(root)
 
     return Report(
         milestone,
@@ -665,6 +666,30 @@ def _area_with_parallelism(
                 f"{parallelism}: tomará «general»"
             )
             yield Finding("A02", message, file, format_path(("tareas", i)))
+
+
+def _phases_to_review(root: Path) -> Iterator[Finding]:
+    """A05: phases of ``/crear-spec`` marked «a revisar» in its state file.
+
+    A project made without ``/crear-spec`` has no state file and no warning; one
+    that cannot be read is a warning too, because it does not stop publishing.
+    """
+    if not spec_state.exists(root):
+        return
+    try:
+        state = spec_state.read(root)
+    except spec_state.StateError as error:
+        message = f"no se puede comprobar qué fases están a revisar: {error}"
+        yield Finding("A05", message, spec_state.STATE_FILE, "")
+        return
+    for number in state.numbers(spec_state.TO_REVIEW):
+        phase = state.phases[number]
+        causes = ", ".join(str(n) for n in phase.because)
+        message = (
+            f"la fase {number} ({spec_state.NAMES[number]}) está a revisar: se "
+            f"reabrió la fase {causes} y sus decisiones pueden haber cambiado"
+        )
+        yield Finding("A05", message, spec_state.STATE_FILE, f"fase.{number}")
 
 
 def _config_coherence(config: Mapping[str, Any]) -> Iterator[Finding]:
