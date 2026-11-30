@@ -87,7 +87,8 @@ def test_cada_fallo_cambia_el_texto_y_cae_dentro_de_lo_que_mira_su_herramienta(
     if clave[1] in ("formato", "tipos"):
         assert fallo.path.startswith("src/")  # el include de pyright
     if clave[1] == "test-que-falla":
-        assert fallo.path.startswith("tests/") and fallo.evidence == fallo.path
+        assert fallo.path.startswith("tests/")
+        assert fallo.evidence == f"FAILED {fallo.path}::test_comprobacion"
 
 
 def test_toda_plantilla_de_lenguaje_con_comprobaciones_locales_tiene_su_runner() -> (
@@ -96,3 +97,19 @@ def test_toda_plantilla_de_lenguaje_con_comprobaciones_locales_tiene_su_runner()
     for plantilla in {p for p, _ in FAULTS}:
         if stacks.load(plantilla).kind == "lenguaje":
             assert plantilla in provocations.RUNNERS
+
+
+def test_una_clave_de_poca_entropia_se_vuelve_a_inventar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un cuerpo casi repetido no lo marcaría gitleaks: se rehace hasta que pase."""
+    repartidas = iter("a" * provocations.KEY_LENGTH)
+    reales = provocations.secrets.choice
+
+    def elegir(alfabeto: str) -> str:
+        return next(repartidas, None) or reales(alfabeto)
+
+    monkeypatch.setattr(provocations.secrets, "choice", elegir)
+    clave = fake_key()
+    assert clave != provocations.KEY_PREFIX + "a" * provocations.KEY_LENGTH
+    assert provocations.entropy(clave) >= provocations.KEY_MIN_ENTROPY

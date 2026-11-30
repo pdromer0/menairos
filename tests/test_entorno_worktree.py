@@ -5,6 +5,7 @@ un worktree comparte el ``.git`` del proyecto, y el ``git add`` de la clave fals
 no puede dejar nada en él.
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -181,3 +182,51 @@ def test_los_cambios_sin_commit_se_ven_sin_tocar_el_indice(
     antes = foto_git(raiz)
     assert worktree.uncommitted(raiz, doble_sistema) == ["?? suelto.txt"]
     assert foto_git(raiz) == antes
+
+
+def test_un_clon_de_un_clon_compartido_tambien_se_copia(
+    doble_sistema: FakeSystem, raiz: Path, tmp_path: Path, temporal: Path
+) -> None:
+    """Los alternates se encadenan: git los sigue, y el worktree los ve."""
+    primero, segundo = tmp_path / "primero", tmp_path / "segundo"
+    git(doble_sistema, tmp_path, "clone", "-q", "--shared", str(raiz), str(primero))
+    git(doble_sistema, tmp_path, "clone", "-q", "--shared", str(primero), str(segundo))
+    antes = foto_git(segundo)
+    with temporary_worktree(segundo, doble_sistema, temporal) as copia:
+        assert (copia.path / "menairos.toml").is_file()
+        _agregar(doble_sistema, copia)
+    assert foto_git(segundo) == antes
+
+
+def test_los_objetos_de_prestamo_se_separan_con_el_separador_de_la_plataforma(
+    doble_sistema: FakeSystem, raiz: Path, tmp_path: Path, temporal: Path
+) -> None:
+    clon = tmp_path / "clon"
+    git(doble_sistema, tmp_path, "clone", "-q", "--shared", str(raiz), str(clon))
+    with temporary_worktree(clon, doble_sistema, temporal) as copia:
+        prestados = copia.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"].split(os.pathsep)
+    assert len(prestados) == 2 and all(Path(p).is_absolute() for p in prestados)
+
+
+def test_lo_que_no_se_pudo_borrar_viaja_con_el_error_de_la_copia(
+    doble_sistema: FakeSystem,
+    raiz: Path,
+    temporal: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ejecutar = doble_sistema.run
+
+    def rota(argv, *resto, **claves):  # type: ignore[no-untyped-def]
+        if "add" in argv and "--detach" in argv:
+            return worktree.Result(128, "", "fatal: no hay sitio")
+        return ejecutar(argv, *resto, **claves)
+
+    def no_borra(carpeta: Path) -> None:
+        raise OSError(13, "permiso denegado")
+
+    monkeypatch.setattr(doble_sistema, "run", rota)
+    monkeypatch.setattr(worktree.shutil, "rmtree", no_borra)
+    with pytest.raises(CopyError) as error:
+        with temporary_worktree(raiz, doble_sistema, temporal):
+            pass
+    assert any("no se pudo borrar" in resto for resto in error.value.leftovers)

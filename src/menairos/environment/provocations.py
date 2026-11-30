@@ -67,8 +67,15 @@ RUNNERS: Mapping[str, Runner] = {
 
 
 def fake_key() -> str:
-    """A key with the format of a real provider, made up now and never stored."""
-    return KEY_PREFIX + "".join(secrets.choice(_ALPHABET) for _ in range(KEY_LENGTH))
+    """A key with the format of a real provider, made up now and never stored.
+
+    It is made again if its entropy is below the one gitleaks asks of the rule,
+    which a random body practically never is.
+    """
+    while True:
+        key = KEY_PREFIX + "".join(secrets.choice(_ALPHABET) for _ in range(KEY_LENGTH))
+        if entropy(key) >= KEY_MIN_ENTROPY:
+            return key
 
 
 def entropy(text: str) -> float:
@@ -103,7 +110,7 @@ FAULTS: Mapping[tuple[str, str], Callable[[], Fault]] = {
         "tests/test_comprobacion.py",
         bad="def test_comprobacion() -> None:\n    assert 1 + 1 == 3\n",
         good="def test_comprobacion() -> None:\n    assert 1 + 1 == 2\n",
-        evidence="tests/test_comprobacion.py",
+        evidence="FAILED tests/test_comprobacion.py::test_comprobacion",
     ),
 }
 """``(template, check)`` → the fault that provokes it; a key is new on every call."""

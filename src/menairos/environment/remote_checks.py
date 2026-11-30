@@ -225,6 +225,6 @@ DONE = {
     "check-obligatorio": "el ruleset exige el check «ci» en la rama por defecto",
     "push-a-main": (
         "el ruleset rechaza un push directo a la rama por defecto (exige PR, no "
-        "admite fuerza ni borrado y solo deja pasar a su dueño vía PR)"
+        "admite fuerza ni borrado, y las excepciones solo se lo saltan vía PR)"
     ),
 }

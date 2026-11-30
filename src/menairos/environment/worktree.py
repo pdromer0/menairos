@@ -13,9 +13,10 @@ folder, and the real ``.git`` is left as it was, also its ``worktrees`` folder:
 ``git worktree remove`` deletes it.
 """
 
+import os
 import shutil
 import tempfile
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,7 +33,13 @@ class NoCommit(Exception):
 
 
 class CopyError(Exception):
-    """The temporary worktree could not be made; the message says why."""
+    """The temporary worktree could not be made; the message says why.
+
+    ``leftovers`` is what could not be cleaned up afterwards."""
+
+    def __init__(self, message: str, leftovers: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.leftovers = list(leftovers)
 
 
 @dataclass
@@ -102,7 +109,7 @@ def temporary_worktree(
         {
             GUARD: "1",
             "GIT_OBJECT_DIRECTORY": str(temporary / "objects"),
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES": ":".join(
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.pathsep.join(
                 _alternates(Path(where.out.strip()))
             ),
         },
@@ -120,8 +127,13 @@ def temporary_worktree(
             str(copy.path),
             "HEAD",
         )
-        if added.code != 0:
-            raise CopyError(f"git worktree add falló:\n{added.tail()}")
+    except BaseException:
+        _clean(root, system, copy, temporary)
+        raise
+    if added.code != 0:
+        _clean(root, system, copy, temporary)
+        raise CopyError(f"git worktree add falló:\n{added.tail()}", copy.leftovers)
+    try:
         yield copy
     finally:
         _clean(root, system, copy, temporary)

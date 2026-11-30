@@ -24,6 +24,7 @@ from doble_ajustes import FakeSettingsGitHub
 from doble_sistema import FakeSystem
 
 from menairos.environment import UsageError, provocations, run_checks
+from menairos.environment.core import Result
 from menairos.environment.worktree import GUARD
 
 LOCALES = ("formato", "tipos", "clave-falsa", "test-que-falla")
@@ -161,7 +162,7 @@ def test_la_n3_tiene_que_fallar_por_el_test_provocado(
     informe = run_checks(raiz, system=doble_sistema, parent=temporal)
     detalle = paso(informe, "comprobaciones", "test-que-falla").detail
     assert paso(informe, "comprobaciones", "test-que-falla").state == "error"
-    assert "no por lo provocado (tests/test_comprobacion.py)" in detalle
+    assert "no por lo provocado (FAILED tests/test_comprobacion.py" in detalle
 
 
 def test_sin_ningun_commit_son_manuales_con_su_orden(
@@ -293,3 +294,57 @@ def test_sin_menairos_toml_no_se_puede_ejecutar(
 
 def test_el_pre_commit_de_la_orden_es_el_del_runner() -> None:
     assert provocations.RUNNERS["python-uv"].pre_commit == PRE_COMMIT
+
+
+def test_lo_que_toca_un_formateador_no_pasa_a_la_siguiente_comprobacion(
+    doble_sistema: FakeSystem, raiz: Path, temporal: Path
+) -> None:
+    herramientas = herramientas_falsas(doble_sistema, ensucia=True)
+    informe = run_checks(raiz, system=doble_sistema, parent=temporal)
+    assert herramientas.tocados == 1  # el formateador tocó menairos.toml…
+    # …y lo que se lanzó después (tipos y la N3) lo encontró como en HEAD.
+    assert all("# tocado" not in visto for visto in herramientas.ajenos)
+    assert informe.ok
+
+
+def _romper(sistema: FakeSystem, monkeypatch: pytest.MonkeyPatch, *orden: str) -> None:
+    ejecutar = sistema.run
+
+    def rota(argv, *resto, **claves):  # type: ignore[no-untyped-def]
+        if tuple(argv[: len(orden) + 1]) == ("git", *orden):
+            return Result(1, "", "fatal: no se pudo")
+        return ejecutar(argv, *resto, **claves)
+
+    monkeypatch.setattr(sistema, "run", rota)
+
+
+def test_un_git_add_que_falla_es_un_error_de_esa_comprobacion(
+    doble_sistema: FakeSystem,
+    raiz: Path,
+    temporal: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    herramientas = herramientas_falsas(doble_sistema)
+    _romper(doble_sistema, monkeypatch, "add")
+    informe = run_checks(raiz, system=doble_sistema, parent=temporal)
+    detalle = paso(informe, "comprobaciones", "clave-falsa").detail
+    assert paso(informe, "comprobaciones", "clave-falsa").state == "error"
+    assert detalle.startswith("git add falló en la copia")
+    assert herramientas.lanzadas == []  # sin el fichero en el índice no se lanza nada
+    assert not any(temporal.iterdir())
+
+
+def test_si_la_copia_no_se_puede_limpiar_la_comprobacion_no_cuenta(
+    doble_sistema: FakeSystem,
+    raiz: Path,
+    temporal: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    herramientas_falsas(doble_sistema)
+    _romper(doble_sistema, monkeypatch, "reset")
+    informe = run_checks(raiz, system=doble_sistema, parent=temporal)
+    assert paso(informe, "comprobaciones", "clave-falsa").state == "error"
+    assert (
+        "no se pudo dejar limpia la copia"
+        in paso(informe, "comprobaciones", "clave-falsa").detail
+    )

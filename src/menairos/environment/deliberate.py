@@ -6,11 +6,12 @@ provoked in a temporary worktree (:mod:`menairos.environment.worktree`), so that
 the project, its index and its ``.git`` are never touched; the remote ones are
 not provoked but read from GitHub's API (:mod:`menairos.environment.remote_checks`).
 
-A check counts only if two things happen. First, the same order passes with the
-right version of the file (the control): otherwise a hook that was already red
-would look like it had caught the fault. Second, it fails with the wrong version
-and prints the expected message (and, for the N3, names the provoked test). A
-green hook does not say what it checked: this is how it is made to say it.
+A check counts only if it fails with the wrong version of the file and prints the
+expected message. The ones of pre-commit also need a control: the same order
+passes first with the right version, otherwise a hook that was already red would
+look like it had caught the fault. The N3 has none (it would run twice, in full):
+its output has to name the provoked test instead. A green hook does not say what
+it checked: this is how it is made to say it.
 """
 
 import re
@@ -74,8 +75,11 @@ def local_steps(
         detail = "el proyecto no tiene ningún commit: no hay nada que copiar"
         return [maker(LAYER, name)("manual", detail, RERUN_REPO) for name in names], []
     except CopyError as error:
-        return [make("error", str(error))], names
-    steps[0].warnings += copy.leftovers
+        step = make("error", str(error))
+        step.warnings += error.leftovers
+        return [step], names
+    if steps:
+        steps[0].warnings += copy.leftovers
     return steps, not_run
 
 
@@ -129,17 +133,39 @@ def _check(
     timeout = PRE_COMMIT_TIMEOUT if pre_commit else N3_TIMEOUT
     say(f"comprobaciones: provocando «{check.name}» ({check.provokes})…")
     try:
-        if pre_commit:
-            control = _launch(system, copy, fault, fault.good, command, timeout)
-            if control.code != 0:
-                return make(
-                    "error",
-                    "el control falla sin provocar nada: la orden ya estaba en rojo\n"
-                    + provocations.hide(_tail(control), hidden),
-                )
-        done = _launch(system, copy, fault, fault.bad, command, timeout)
+        step = _provoke(
+            system, copy, check, fault, command, timeout, pre_commit, hidden
+        )
+    except CopyError as error:
+        step = make("error", provocations.hide(str(error), hidden))
     finally:
-        _remove(system, copy, fault)
+        problem = _restore(system, copy)
+    if problem is not None:
+        return make("error", f"no se pudo dejar limpia la copia: {problem}")
+    return step
+
+
+def _provoke(
+    system: System,
+    copy: Copy,
+    check: Check,
+    fault: Fault,
+    command: Sequence[str],
+    timeout: float,
+    control: bool,
+    hidden: Sequence[str],
+) -> Step:
+    """Launch ``command`` with the right file (if ``control``) and the wrong one."""
+    make = maker(LAYER, check.name)
+    if control:
+        before = _launch(system, copy, fault, fault.good, command, timeout)
+        if before.code != 0:
+            return make(
+                "error",
+                "el control falla sin provocar nada: la orden ya estaba en rojo\n"
+                + provocations.hide(_tail(before), hidden),
+            )
+    done = _launch(system, copy, fault, fault.bad, command, timeout)
     text = _plain(done)
     shown = provocations.hide(_tail(done), hidden)
     where = f"«{' '.join(command)}»"
@@ -166,14 +192,23 @@ def _launch(
     target = copy.path / fault.path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    system.run(["git", "add", "--", fault.path], copy.path, 60, copy.env)
+    added = system.run(["git", "add", "--", fault.path], copy.path, 60, copy.env)
+    if added.code != 0:
+        raise CopyError(f"git add falló en la copia:\n{_tail(added)}")
     return system.run(list(command), copy.path, timeout, copy.env)
 
 
-def _remove(system: System, copy: Copy, fault: Fault) -> None:
-    """Leave the copy as it was for the next check: out of the index and the disk."""
-    system.run(["git", "rm", "-q", "-f", "--", fault.path], copy.path, 60, copy.env)
-    (copy.path / fault.path).unlink(missing_ok=True)
+def _restore(system: System, copy: Copy) -> str | None:
+    """Leave the copy as ``HEAD`` for the next check; why it could not, or ``None``.
+
+    The copy is ours: a hard reset and a clean of what is not ignored (the
+    ``.venv`` is) also undo whatever a formatter touched besides the fault.
+    """
+    for order in (["reset", "-q", "--hard", "HEAD"], ["clean", "-q", "-f", "-d"]):
+        done = system.run(["git", *order], copy.path, 60, copy.env)
+        if done.code != 0:
+            return f"git {order[0]} falló:\n{_tail(done)}"
+    return None
 
 
 def _plain(result: Result) -> str:

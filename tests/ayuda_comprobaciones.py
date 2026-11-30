@@ -44,6 +44,8 @@ class Herramientas:
     lanzadas: list[tuple[str, Path | None]] = field(
         default_factory=list[tuple[str, Path | None]]
     )
+    ajenos: list[str] = field(default_factory=list[str])
+    tocados: int = 0
 
 
 def herramientas_falsas(
@@ -56,13 +58,16 @@ def herramientas_falsas(
     filtra_clave: bool = False,
     sync_falla: bool = False,
     lanza: BaseException | None = None,
+    ensucia: bool = False,
 ) -> Herramientas:
     """Instala ``uv sync --frozen``, ``pre-commit run`` y ``scripts/n3.sh`` falsos.
 
     ``ciegas``: nunca fallan. ``rojas``: fallan también con el texto bueno.
     ``otro_mensaje``: fallan, pero con otro mensaje. ``sin_evidencia``: la N3
     falla por otro test. ``filtra_clave``: la salida lleva la clave entera.
-    ``lanza``: lo que lanzan al ejecutarse (un Ctrl-C).
+    ``lanza``: lo que lanzan al ejecutarse (un Ctrl-C). ``ensucia``: el
+    formateador toca otro fichero versionado (``menairos.toml``), y todas
+    anotan en ``ajenos`` cómo lo encuentran.
     """
     hecho = Herramientas()
     sistema.install(N3)
@@ -82,6 +87,11 @@ def herramientas_falsas(
             texto = (cwd / ruta).read_text(encoding="utf-8")
             hecho.vistas.append(texto)
             hecho.lanzadas.append((nombre, cwd))
+            ajeno = cwd / "menairos.toml"
+            hecho.ajenos.append(ajeno.read_text(encoding="utf-8"))
+            if ensucia and nombre == "formato" and MALO[nombre] in texto:
+                ajeno.write_text(ajeno.read_text(encoding="utf-8") + "# tocado\n")
+                hecho.tocados += 1
             if lanza is not None:
                 raise lanza
             malo = MALO[nombre] in texto
