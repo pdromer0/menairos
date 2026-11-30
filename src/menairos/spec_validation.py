@@ -481,7 +481,7 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
         found.append(Finding("E10", message, file, f"#{repeated.anchor}"))
     checks = [
         (line, text)
-        for line, text in _list_items(document.section(heading))
+        for line, text in list_items(document.section(heading))
         if text.startswith(_CHECK_MARKS)
     ]
     if not checks:
@@ -491,7 +491,7 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
         )
         found.append(Finding("E10", message, file, at))
     for line, text in checks:
-        if text.startswith("✅") and not _ends_with_command(text):
+        if text.startswith("✅") and check_command(text) is None:
             message = (
                 f"la comprobación ✅ de la línea {line} no termina con su orden: "
                 "« — `orden`» (6.2)"
@@ -500,7 +500,7 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
     return found
 
 
-def _list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
+def list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
     """(line, text) of each list item, its continuation lines joined with spaces."""
     current: list[str] = []
     start = 0
@@ -520,8 +520,13 @@ def _list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
         yield start, " ".join(current)
 
 
-def _ends_with_command(text: str) -> bool:
-    """The item ends in « — » and a single non-empty code span (any « — » may be it)."""
+def check_command(text: str) -> str | None:
+    """The command a ✅ check ends with, or ``None`` if it has none.
+
+    The item ends in « — » and a single non-empty code span (any « — » may be
+    it); the command is that span's text without the spaces around it. E10 and
+    ``menairos informe`` read it with this one function.
+    """
     text = text.rstrip(" \t")
     for dash in _DASH.finditer(text):
         span = _CODE_SPAN.fullmatch(text, dash.end())
@@ -530,8 +535,8 @@ def _ends_with_command(text: str) -> bool:
         ticks, code = span[1], span[2]
         inner = re.search(rf"(?<!`)`{{{len(ticks)}}}(?!`)", code)
         if code.strip() and inner is None:
-            return True
-    return False
+            return code.strip()
+    return None
 
 
 def _open_questions(root: Path) -> list[Finding]:
