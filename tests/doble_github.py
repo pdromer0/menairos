@@ -304,6 +304,8 @@ class FakeGitHub:
         self.blocked_by: dict[int, list[int]] = {}
         self.foreign_blocked_by: dict[int, list[dict[str, Any]]] = {}
         self.comments: dict[int, list[dict[str, Any]]] = {}
+        self.pulls: dict[int, dict[str, Any]] = {}
+        self.reviews: dict[int, list[dict[str, Any]]] = {}
         self._failures: list[_Failure] = []
         self._ids = itertools.count(9001)
         self._route_table = [
@@ -425,6 +427,77 @@ class FakeGitHub:
 
     def _author(self, author: dict[str, Any] | None) -> dict[str, Any] | None:
         return user(self.repo.split("/")[0]) if author is OWNER else author
+
+    def add_pull(
+        self,
+        branch: str,
+        body: str = "",
+        *,
+        title: str = "un PR",
+        state: str = "open",
+        merged: bool = False,
+        created_at: str = "2026-01-02T03:04:05Z",
+        merged_at: str = "2026-01-02T04:05:06Z",
+        author: dict[str, Any] | None = OWNER,
+        head_repo: str | None = None,
+    ) -> dict[str, Any]:
+        """Add a pull request directly (no call is recorded).
+
+        It takes its number from the issues, as on GitHub, and is also listed
+        among them with ``pull_request``. A merged one is ``closed`` with
+        ``merged_at``; a closed one that was not merged has ``closed_at`` and
+        no ``merged_at``. ``head_repo`` is the repository of its branch (a
+        fork), by default this one.
+        """
+        if merged:
+            state = "closed"
+        if state not in ("open", "closed"):
+            raise ValueError(f"add_pull: estado {state!r} no válido")
+        issue = self.add_issue(
+            title, body, state=state, pull_request=True, author=author
+        )
+        number = issue["number"]
+        source = head_repo or self.repo
+        pull: dict[str, Any] = {
+            "id": next(self._ids),
+            "number": number,
+            "title": title,
+            "body": body or None,
+            "user": issue["user"],
+            "state": state,
+            "html_url": f"https://github.com/{self.repo}/pull/{number}",
+            "created_at": created_at,
+            "closed_at": merged_at if state == "closed" else None,
+            "merged_at": merged_at if merged else None,
+            "head": {
+                "ref": branch,
+                "label": f"{source.split('/')[0]}:{branch}",
+                "repo": {"full_name": source, "owner": user(source.split("/")[0])},
+            },
+            "base": {"ref": "main", "repo": {"full_name": self.repo}},
+        }
+        self.pulls[number] = pull
+        return pull
+
+    def add_review(
+        self,
+        number: int,
+        state: str = "COMMENTED",
+        body: str = "",
+        author: dict[str, Any] | None = OWNER,
+    ) -> dict[str, Any]:
+        """Add a review to pull request ``number`` directly (no call is recorded)."""
+        if number not in self.pulls:
+            raise ValueError(f"add_review: el doble no tiene el PR {number}")
+        review: dict[str, Any] = {
+            "id": next(self._ids),
+            "user": self._author(author),
+            "body": body,
+            "state": state,
+            "submitted_at": "2026-01-02T03:30:00Z",
+        }
+        self.reviews.setdefault(number, []).append(review)
+        return review
 
     def add_blocked_by(self, number: int, blocking_number: int) -> None:
         """Mark issue ``number`` as blocked by ``blocking_number`` (no call)."""
@@ -568,6 +641,8 @@ class FakeGitHub:
             ("issues", {"GET": self._list_issues, "POST": self._create_issue}),
             ("issues/([0-9]+)", {"GET": self._get_issue, "PATCH": self._update_issue}),
             ("issues/([0-9]+)/comments", {"GET": self._list_comments}),
+            ("pulls", {"GET": self._list_pulls}),
+            ("pulls/([0-9]+)/reviews", {"GET": self._list_reviews}),
             (
                 "issues/([0-9]+)/dependencies/blocked_by",
                 {"GET": self._list_blocked_by, "POST": self._add_blocked_by},
@@ -775,6 +850,28 @@ class FakeGitHub:
         self._only(call)
         self._issue(int(number))
         return self._page(call, self.comments.get(int(number), []))
+
+    def _list_pulls(self, call: Call) -> Response:
+        """``head=dueño:rama`` filters; a ``head`` without owner is ignored (T-22)."""
+        self._only(call, "state", "head")
+        pulls = self._state(
+            call, sorted(self.pulls.values(), key=lambda p: -p["number"])
+        )
+        owner, colon, branch = call.query.get("head", "").partition(":")
+        if colon:
+            pulls = [
+                pull
+                for pull in pulls
+                if pull["head"]["repo"]["owner"]["login"].lower() == owner.lower()
+                and pull["head"]["ref"] == branch
+            ]
+        return self._page(call, pulls)
+
+    def _list_reviews(self, call: Call, number: str) -> Response:
+        self._only(call)
+        if int(number) not in self.pulls:
+            raise _Reply(404)
+        return self._page(call, self.reviews.get(int(number), []))
 
     def _by_id(self, ident: Any) -> int:
         for number, issue in self.issues.items():
