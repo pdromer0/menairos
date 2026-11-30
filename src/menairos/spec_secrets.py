@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from menairos import spec_state
 from menairos.environment import core
 from menairos.environment.core import System
 
@@ -61,10 +62,22 @@ class Scan:
     commits: int
     leaks: tuple[Leak, ...]
     warnings: tuple[str, ...] = ()
+    unreliable: bool = False
+    """Something may hide keys from the scan (an ignore file, a shallow clone)."""
 
     @property
     def clean(self) -> bool:
+        """No keys were found (see :attr:`state` before trusting it)."""
         return not self.leaks
+
+    @property
+    def state(self) -> str:
+        """What the state of ``/crear-spec`` records: ``con_hallazgos`` if there are
+        keys, ``no_comprobado`` if there are none but the scan cannot be trusted, and
+        ``limpio`` only when nothing could have hidden them."""
+        if self.leaks:
+            return spec_state.WITH_FINDINGS
+        return spec_state.NOT_CHECKED if self.unreliable else spec_state.CLEAN
 
 
 def cache_folder(environ: Mapping[str, str] | None = None) -> Path:
@@ -115,16 +128,19 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
             f"«{root}» está dentro del repo «{top.out.strip()}», no es su raíz: "
             "indica la raíz del MVP"
         )
+    hiding = tuple(name for name in IGNORE_FILES if (root / name).is_file())
     warnings = tuple(
-        f"el MVP tiene {name}: lo que ignora no cuenta en este resultado"
-        for name in IGNORE_FILES
-        if (root / name).is_file()
+        f"el MVP tiene {name}: lo que ignora puede esconder claves, y el resultado "
+        "queda sin comprobar"
+        for name in hiding
     )
     shallow = machine.run(["git", "rev-parse", "--is-shallow-repository"], root)
     if shallow.out.strip() == "true":
+        hiding += ("clon superficial",)
         warnings += (
-            "el MVP es un clon superficial: gitleaks solo ve los commits que hay, y "
-            "la historia completa puede tener claves que no ve",
+            "el MVP es un clon superficial: gitleaks solo ve los commits que hay, la "
+            "historia completa puede tener claves que no ve y el resultado queda sin "
+            "comprobar",
         )
     counted = machine.run(["git", "rev-list", "--all", "--count"], root)
     commits = (
@@ -153,11 +169,11 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
     ]
     done = machine.run(argv, root, TIMEOUT)
     if done.code == 0:
-        return Scan(root, program, commits, (), warnings)
+        return Scan(root, program, commits, (), warnings, bool(hiding))
     if done.code != EXIT_LEAKS:
         detail = "\n".join(done.err.strip().splitlines()[-3:]) or f"código {done.code}"
         raise UsageError(f"gitleaks falló: {detail}")
-    return Scan(root, program, commits, _leaks(done.out), warnings)
+    return Scan(root, program, commits, _leaks(done.out), warnings, bool(hiding))
 
 
 def _leaks(report: str) -> tuple[Leak, ...]:

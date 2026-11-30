@@ -29,6 +29,7 @@ from menairos.decision_validation import (
     is_task_id,
     validate_decisions,
 )
+from menairos.environment import core
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
@@ -286,23 +287,39 @@ def build_parser() -> argparse.ArgumentParser:
             "(no solo su árbol actual): una clave borrada después sigue en la historia "
             "y se publica con ella. Busca gitleaks en el PATH y en la caché de "
             "pre-commit. Nunca muestra la clave: solo la regla, el fichero, la línea "
-            "y el commit. Sale con 0 sin hallazgos, 1 con hallazgos y 2 si no se "
-            "puede ejecutar (sin git, sin gitleaks)."
+            "y el commit. El resultado es «limpio», «con_hallazgos» o «no_comprobado» "
+            "(sin hallazgos, pero con un .gitleaksignore, un .gitleaks.toml o un clon "
+            "superficial que pueden esconder claves). Con --anotar lo escribe en "
+            "mvp.secretos de .menairos/estado-spec.toml, y para publicar en abierto "
+            "hace falta «limpio». Sale con 0 si es limpio, 1 si hay hallazgos o no es "
+            "fiable y 2 si no se puede ejecutar (sin git, sin gitleaks, sin [mvp])."
         ),
     )
     secretos.add_argument_group("argumentos").add_argument(
         "ruta",
         nargs="?",
         type=Path,
-        default=Path("."),
+        default=None,
         metavar="RUTA",
-        help="la raíz del repo del MVP (por defecto, la carpeta actual)",
+        help=(
+            "la raíz del repo del MVP (por defecto, la carpeta actual; con --anotar, "
+            "la de mvp.origen del estado)"
+        ),
+    )
+    secretos.options.add_argument(
+        "--anotar",
+        action="store_true",
+        help=(
+            "escribe el resultado en mvp.secretos del estado de /crear-spec (no hace "
+            "commit: propone el que hay que hacer)"
+        ),
     )
     secretos.options.add_argument(
         "--json",
         action="store_true",
-        help="salida en JSON: ok, commits, hallazgos y avisos",
+        help="salida en JSON: ok, resultado, commits, hallazgos, avisos y anotado",
     )
+    _root_option(secretos)
     secretos.set_defaults(run=_spec_secretos)
     estado: _Parser = spec_commands.add_parser(
         "estado",
@@ -903,21 +920,39 @@ def _describe(item: Item, *, removed: bool = False) -> str:
 
 
 def _spec_secretos(args: argparse.Namespace) -> int:
+    state: State | None = None
+    target = args.ruta
     try:
-        result = spec_secrets.scan(args.ruta)
-    except spec_secrets.UsageError as error:
+        if args.anotar:
+            state = spec_state.read(args.raiz)
+            if state.mvp is None:
+                raise StateError(
+                    "el proyecto no está en modo MVP: no hay «mvp» que anotar"
+                )
+            if target is None:
+                home = core.default_system().home()
+                target = spec_state.mvp_path(state.mvp, args.raiz, home)
+        result = spec_secrets.scan(target if target is not None else Path("."))
+        before = None if state is None or state.mvp is None else state.mvp.secrets
+        if state is not None and before != result.state:
+            spec_state.write(args.raiz, spec_state.with_secrets(state, result.state))
+    except (spec_secrets.UsageError, StateError) as error:
         print(f"menairos spec secretos: error: {error}", file=sys.stderr)
         return 2
+    noted = (before, result.state) if args.anotar else None
     if args.json:
-        print(json.dumps(_secrets_json(result), ensure_ascii=False, indent=2))
+        print(json.dumps(_secrets_json(result, noted), ensure_ascii=False, indent=2))
     else:
-        _print_secrets(result, sys.stdout)
-    return 0 if result.clean else 1
+        _print_secrets(result, sys.stdout, noted)
+    return 0 if result.state == spec_state.CLEAN else 1
 
 
-def _secrets_json(result: spec_secrets.Scan) -> dict[str, object]:
+def _secrets_json(
+    result: spec_secrets.Scan, noted: tuple[str | None, str] | None = None
+) -> dict[str, object]:
     return {
-        "ok": result.clean,
+        "ok": result.state == spec_state.CLEAN,
+        "resultado": result.state,
         "ruta": str(result.root),
         "gitleaks": result.program,
         "commits": result.commits,
@@ -931,10 +966,17 @@ def _secrets_json(result: spec_secrets.Scan) -> dict[str, object]:
             for leak in result.leaks
         ],
         "avisos": list(result.warnings),
+        "anotado": None
+        if noted is None
+        else {"antes": noted[0], "despues": noted[1], "cambia": noted[0] != noted[1]},
     }
 
 
-def _print_secrets(result: spec_secrets.Scan, out: TextIO) -> None:
+def _print_secrets(
+    result: spec_secrets.Scan,
+    out: TextIO,
+    noted: tuple[str | None, str] | None = None,
+) -> None:
     print(
         f"spec secretos · {result.root} · {result.commits} commits, todas las ramas",
         file=out,
@@ -944,16 +986,43 @@ def _print_secrets(result: spec_secrets.Scan, out: TextIO) -> None:
     if result.clean:
         if result.program is None:
             print("\nSin commits: no hay historia que escanear.", file=out)
+        elif result.unreliable:
+            print(
+                f"\nSin hallazgos (gitleaks: {result.program}), pero el resultado no "
+                "es fiable: queda «no_comprobado», y para publicar en abierto hace "
+                "falta «limpio».",
+                file=out,
+            )
         else:
             print(f"\nSin hallazgos (gitleaks: {result.program}).", file=out)
+    else:
+        print(f"\nHallazgos ({len(result.leaks)}):", file=out)
+        for leak in result.leaks:
+            line = f"  {leak.rule}  {leak.file}:{leak.line}  commit {leak.commit}"
+            print(line, file=out)
+        print(
+            "\nBorrar el fichero no quita la clave de la historia: si el resultado va "
+            "a ser público, hay que reescribir la historia o empezar un repo nuevo, y "
+            "revocar la clave.",
+            file=out,
+        )
+    if noted is not None:
+        _print_noted(*noted, out)
+
+
+def _print_noted(before: str | None, after: str, out: TextIO) -> None:
+    if before == after:
+        print(f"\nmvp.secretos ya decía «{after}»: el estado no cambia.", file=out)
         return
-    print(f"\nHallazgos ({len(result.leaks)}):", file=out)
-    for leak in result.leaks:
-        print(f"  {leak.rule}  {leak.file}:{leak.line}  commit {leak.commit}", file=out)
     print(
-        "\nBorrar el fichero no quita la clave de la historia: si el resultado va a "
-        "ser público, hay que reescribir la historia o empezar un repo nuevo, y "
-        "revocar la clave.",
+        f"\nAnotado en {spec_state.STATE_FILE}: mvp.secretos = «{after}» "
+        f"(antes: «{before}»).",
+        file=out,
+    )
+    print(
+        "Propón a Pedro este commit (no lo hago yo):\n"
+        f"  git add -- {spec_state.STATE_FILE} && "
+        f'git commit -m "docs: gitleaks del MVP, secretos = {after}"',
         file=out,
     )
 
@@ -1030,6 +1099,12 @@ def _nuevo_usage(args: argparse.Namespace) -> str | None:
 def _print_scan_line(scan: spec_secrets.Scan) -> None:
     if scan.commits == 0:
         print("  gitleaks: el MVP no tiene commits, no hay historia que escanear.")
+    elif scan.clean and scan.unreliable:
+        print(
+            f"  gitleaks: sin hallazgos en {scan.commits} commits, pero el resultado "
+            "no es fiable: queda «no_comprobado» (y para publicar en abierto hace "
+            "falta «limpio»; spec secretos --anotar lo vuelve a comprobar)."
+        )
     elif scan.clean:
         print(
             f"  gitleaks: sin hallazgos en toda la historia ({scan.commits} commits)."

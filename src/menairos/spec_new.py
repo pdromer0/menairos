@@ -275,7 +275,7 @@ def from_mvp(
             scan = spec_secrets.scan(source, machine)
         except spec_secrets.UsageError as error:
             raise UsageError(str(error)) from None
-        secrets = spec_state.CLEAN if scan.clean else spec_state.WITH_FINDINGS
+        secrets = scan.state
     mvp = spec_state.Mvp(origin, target, secrets)
     if evolve:
         created = _evolve(

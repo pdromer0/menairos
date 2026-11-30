@@ -115,6 +115,10 @@ def test_con_claves_en_la_historia_la_fase_6_no_publica() -> None:
     assert "`con_hallazgos`" in paso
     assert 'la fase 6 no deja `proyecto.visibilidad = "publico"`' in paso
     assert "la CLI tampoco la cierra, ni `entorno github` publica" in paso
+    assert "`con_hallazgos` o `no_comprobado`" in paso
+    assert "hace falta `limpio`" in paso
+    assert "`menairos spec secretos --anotar`" in paso
+    assert "propón a Pedro el commit que da" in paso
 
 
 def test_la_skill_pide_permiso_solo_para_lo_que_escribe_en_el_repo_del_mvp() -> None:
@@ -133,6 +137,7 @@ def test_las_ordenes_del_modo_mvp_existen() -> None:
         "menairos spec secretos RUTA",
         "menairos spec nuevo NOMBRE --mvp RUTA",
         "menairos spec nuevo --mvp RUTA --evolucionar",
+        "menairos spec secretos --anotar",
     } <= set(ordenes)
     assert "`spec estado --json`" in _modo_mvp()
     for orden in ordenes:

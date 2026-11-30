@@ -237,15 +237,57 @@ def read(root: Path) -> State:
     return parse(data)
 
 
-def keys_in_history(root: Path) -> bool:
-    """Whether phase 0 found keys in the history of the MVP (``mvp.secretos`` is
-    ``con_hallazgos``). A project without state or without ``[mvp]`` has none;
-    one whose state cannot be read is a :class:`StateError`, because the caller
-    is about to publish and cannot tell."""
+def public_blocker(root: Path) -> str | None:
+    """What keeps the project from going public: its ``mvp.secretos`` if it is not
+    ``limpio`` (keys found, or the history could not be checked); ``None`` if it is
+    ``limpio`` or the project has no state or no ``[mvp]``. A state that cannot be
+    read is a :class:`StateError`: the caller is about to publish and cannot tell."""
     if not exists(root):
-        return False
+        return None
     mvp = read(root).mvp
-    return mvp is not None and mvp.secrets == WITH_FINDINGS
+    if mvp is None or mvp.secrets == CLEAN:
+        return None
+    return mvp.secrets
+
+
+def why_not_public(secrets: str) -> str:
+    """Why that ``mvp.secretos`` stops a public repo, and how to go on (Spanish)."""
+    if secrets == WITH_FINDINGS:
+        reason = (
+            "la historia del MVP tiene claves (mvp.secretos = con_hallazgos en "
+            f"{STATE_FILE}) y lo que se borró después de un commit se publica con "
+            "el repo"
+        )
+    else:
+        reason = (
+            f"la historia del MVP no se ha podido comprobar (mvp.secretos = "
+            f"{secrets} en {STATE_FILE}): para publicar en abierto hace falta «limpio»"
+        )
+    return (
+        f"{reason}. Pon proyecto.visibilidad = «privado», o deja la historia limpia y "
+        "escaneable (sin .gitleaksignore ni .gitleaks.toml, y completa) y pasa "
+        "`menairos spec secretos --anotar`"
+    )
+
+
+def with_secrets(state: State, secrets: str) -> State:
+    """``state`` with what gitleaks found now; the project has to be in MVP mode."""
+    if state.mvp is None:
+        raise StateError("el proyecto no está en modo MVP: no hay «mvp» que anotar")
+    mvp = replace(state.mvp, secrets=secrets)
+    _check_mvp(mvp)
+    return replace(state, mvp=mvp)
+
+
+def mvp_path(mvp: Mvp, root: Path, home: Path) -> Path:
+    """Where the MVP is, from ``mvp.origen``: ``.`` is the project, ``~`` the home."""
+    if mvp.origin == ".":
+        return root
+    if mvp.origin == "~":
+        return home
+    if mvp.origin.startswith("~/"):
+        return home / mvp.origin[2:]
+    return Path(mvp.origin)
 
 
 def exists(root: Path) -> bool:

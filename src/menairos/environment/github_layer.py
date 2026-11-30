@@ -466,31 +466,30 @@ def publication_step(remote: Remote, name: str, reason: str) -> Step | None:
 
 def _public_with_keys(remote: Remote, make: Callable[..., Step]) -> Step | None:
     """An ``error`` if a public repo would be created or pushed to while the state of
-    ``/crear-spec`` says the history of the MVP has keys; nothing is written first.
+    ``/crear-spec`` says the history of the MVP is not ``limpio``; nothing is written.
 
-    What was deleted after a commit is published with the repo, and publishing
-    cannot be undone (hito-0.md 4.6). Without the state, or without ``[mvp]``,
-    there is nothing to ask. A state that cannot be read cannot be trusted either.
+    What was deleted after a commit is published with the repo, a history that
+    could not be checked may hold keys, and publishing cannot be undone (hito-0.md
+    4.6). Without the state, or without ``[mvp]``, there is nothing to ask. A state
+    that cannot be read cannot be trusted either.
     """
     if remote.wants_private:
         return None
     try:
-        if not spec_state.keys_in_history(remote.root):
-            return None
+        blocker = spec_state.public_blocker(remote.root)
     except spec_state.StateError as error:
         return make(
             "error",
             "no se puede comprobar si el MVP tiene claves en su historia "
             f"({error}): no se publica un repo público sin saberlo",
         )
+    if blocker is None:
+        return None
     return make(
         "error",
-        f"«{remote.repo}» se publicaría como público, pero la historia del MVP tiene "
-        f"claves ({spec_state.STATE_FILE}: mvp.secretos = con_hallazgos) y lo que se "
-        "borró después de un commit se publica con el repo: no se escribe nada en "
-        "GitHub. Pon proyecto.visibilidad = «privado», o limpia la historia y deja "
-        "secretos = «limpio» en el estado cuando menairos spec secretos no encuentre "
-        "nada",
+        f"«{remote.repo}» se publicaría como público, pero "
+        + spec_state.why_not_public(blocker)
+        + ". No se escribe nada en GitHub",
     )
 
 

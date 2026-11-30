@@ -274,9 +274,13 @@ def test_avisa_de_lo_que_puede_esconder_hallazgos(
     raiz = _repo(gitleaks, tmp_path / "mvp")
     (raiz / nombre).write_text("", encoding="utf-8")
     _con_respuesta(gitleaks, raiz, 0)
-    assert spec_secrets.scan(raiz, gitleaks).warnings == (
-        f"el MVP tiene {nombre}: lo que ignora no cuenta en este resultado",
+    resultado = spec_secrets.scan(raiz, gitleaks)
+    assert resultado.warnings == (
+        f"el MVP tiene {nombre}: lo que ignora puede esconder claves, y el resultado "
+        "queda sin comprobar",
     )
+    assert resultado.clean and resultado.unreliable
+    assert resultado.state == "no_comprobado"
 
 
 def test_una_ruta_relativa_llega_a_gitleaks_absoluta(
@@ -350,6 +354,7 @@ def test_la_cli_en_json(
     assert codigo == 1
     assert datos == {
         "ok": False,
+        "resultado": "con_hallazgos",
         "ruta": str(raiz),
         "gitleaks": "/usr/bin/gitleaks",
         "commits": 2,
@@ -362,6 +367,7 @@ def test_la_cli_en_json(
             }
         ],
         "avisos": [],
+        "anotado": None,
     }
     for secreto in (AUTOR, CORREO, "REDACTED"):
         assert secreto not in fuera
@@ -465,6 +471,8 @@ def test_un_clon_superficial_avisa_de_que_la_historia_puede_estar_incompleta(
     assert resultado.commits == 1
     assert len(resultado.warnings) == 1
     assert resultado.warnings[0].startswith("el MVP es un clon superficial")
+    assert resultado.clean and resultado.unreliable
+    assert resultado.state == "no_comprobado"
 
 
 def test_un_repo_completo_no_avisa_de_clon_superficial(
@@ -473,3 +481,51 @@ def test_un_repo_completo_no_avisa_de_clon_superficial(
     raiz = _repo(gitleaks, tmp_path / "mvp")
     _con_respuesta(gitleaks, raiz, 0)
     assert spec_secrets.scan(raiz, gitleaks).warnings == ()
+
+
+# ── El resultado que se anota: limpio, con_hallazgos o no_comprobado ────────
+
+
+def test_limpio_solo_si_nada_pudo_esconder_claves(
+    gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    resultado = spec_secrets.scan(raiz, gitleaks)
+    assert (resultado.state, resultado.unreliable) == ("limpio", False)
+
+
+def test_con_hallazgos_gana_a_no_fiable(gitleaks: FakeSystem, tmp_path: Path) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    (raiz / ".gitleaksignore").write_text("", encoding="utf-8")
+    _con_respuesta(gitleaks, raiz, 42, _informe())
+    resultado = spec_secrets.scan(raiz, gitleaks)
+    assert resultado.unreliable
+    assert resultado.state == "con_hallazgos"
+
+
+def test_sin_historia_un_archivo_de_ignorados_no_quita_el_limpio(
+    doble_sistema: FakeSystem, tmp_path: Path
+) -> None:
+    raiz = tmp_path / "vacio"
+    raiz.mkdir()
+    _git(doble_sistema, raiz, "init", "-q", "-b", "main")
+    (raiz / ".gitleaksignore").write_text("", encoding="utf-8")
+    resultado = spec_secrets.scan(raiz, doble_sistema)
+    assert (resultado.state, resultado.unreliable) == ("limpio", False)
+
+
+def test_la_cli_sin_hallazgos_pero_no_fiable_sale_con_1_y_lo_dice(
+    gitleaks: FakeSystem, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    (raiz / ".gitleaks.toml").write_text("", encoding="utf-8")
+    _con_respuesta(gitleaks, raiz, 0)
+    codigo, fuera, _ = _cli(capsys, str(raiz))
+    assert codigo == 1
+    assert "pero el resultado no es fiable: queda «no_comprobado»" in fuera
+    assert "para publicar en abierto hace falta «limpio»" in fuera
+    codigo, fuera, _ = _cli(capsys, str(raiz), "--json")
+    datos = json.loads(fuera)
+    assert (codigo, datos["ok"], datos["resultado"]) == (1, False, "no_comprobado")
+    assert datos["hallazgos"] == []

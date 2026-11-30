@@ -21,7 +21,7 @@ dilo y para. Con `--mvp RUTA`, antes del paso 1 de «Empezar o reanudar», sigue
   Tras un `/clear`, o en otra sesión, no se reconstruye desde el historial: se lee el estado y los
   documentos.
 - **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
-  Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escribe `menairos spec fase`.
+  Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase` y `spec secretos --anotar`.
 - **Escribe solo donde dice la tabla**, sin cambiar los encabezados (son fijos y los comprueba
   `menairos spec validar`): sustituye el comentario `<!-- … -->` de debajo de cada uno por el texto.
 - Una lectura grande (un documento largo) se la das a un subagente de solo lectura que te devuelva un
@@ -54,7 +54,8 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 
 1. **Fase 0** (no es una de las ocho, no se cierra con `spec fase`). `menairos spec secretos RUTA`
    pasa gitleaks por toda la historia. Sale con 1: lista los hallazgos (regla, fichero, commit) y
-   di que borrar el fichero no basta; nunca busques ni repitas la clave. Sale con 2: su error y para.
+   di que borrar el fichero no basta, o que el resultado no es fiable (`no_comprobado`); nunca busques ni
+   repitas la clave. Sale con 2: su error y para.
 2. Pregunta a Pedro: **evolucionar** el repo del MVP (el esqueleto va dentro, un commit encima, con
    el árbol limpio) o **empezar uno nuevo** (el MVP solo se lee), y si el resultado será público.
    Con hallazgos recomienda uno nuevo y no hay nada público hasta limpiar la historia. Lanza
@@ -70,7 +71,9 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
    Funcionalidades (sin decidir ninguna); la 3 decide Funcionalidades; la 4, Stack detectado; la 5,
    Estructura y Datos; la 6, Calidad y Riesgos. Pedro decide cada elemento y tú escribes en su hueco
    `mantener`, `cambiar: motivo` o `descartar: motivo` (sustituye `pendiente`). Con
-   `mvp.secretos` en `con_hallazgos`, la fase 6 no deja `proyecto.visibilidad = "publico"` (la CLI tampoco la cierra, ni `entorno github` publica).
+   `mvp.secretos` en `con_hallazgos` o `no_comprobado`, la fase 6 no deja `proyecto.visibilidad = "publico"`
+   (la CLI tampoco la cierra, ni `entorno github` publica): hace falta `limpio`. Tras limpiar la historia,
+   `menairos spec secretos --anotar` la escanea y lo anota; propón a Pedro el commit que da.
    `menairos spec validar` da E14 por cada elemento sin decidir y la fase 8 no cierra con alguno.
 
 ## Cada fase

@@ -127,30 +127,26 @@ def _check_config(root: Path, *, with_stack: bool) -> list[str]:
 
 
 def _check_public_history(root: Path) -> list[str]:
-    """Keys in the history of the MVP and a public project cannot go together.
+    """A public project and a history of the MVP that is not ``limpio``: never both.
 
     What was deleted after a commit is still published with the repo (hito-0.md
-    4.6), so phase 6 does not close with ``proyecto.visibilidad = "publico"``
-    while phase 0 says ``con_hallazgos``. It does not depend on the skill.
+    4.6), and a history that could not be checked may hold keys, so phase 6 does
+    not close with ``proyecto.visibilidad = "publico"`` unless phase 0 says
+    ``limpio``. It does not depend on the skill.
     """
     try:
-        if not spec_state.keys_in_history(root):
-            return []
+        blocker = spec_state.public_blocker(root)
     except spec_state.StateError as error:
         return [f"no se puede comprobar si el MVP tiene claves en su historia: {error}"]
+    if blocker is None:
+        return []
     found: list[Finding] = []
     config, valid = load_validated(root, CONFIG_FILE, "menairos", "E01", found)
     if not valid:
         return []  # _check_config already says what is wrong with menairos.toml
     if apply_defaults("menairos", config)["proyecto"]["visibilidad"] != "publico":
         return []
-    return [
-        "proyecto.visibilidad es «publico» y la historia del MVP tiene claves "
-        f"(mvp.secretos = con_hallazgos en {spec_state.STATE_FILE}): lo que se borró "
-        "después de un commit se publica con el repo. Pon proyecto.visibilidad = "
-        "«privado», o limpia la historia y deja secretos = «limpio» en el estado "
-        "cuando menairos spec secretos no encuentre nada"
-    ]
+    return ["proyecto.visibilidad es «publico» y " + spec_state.why_not_public(blocker)]
 
 
 def _check_milestone(root: Path) -> list[str]:

@@ -847,11 +847,12 @@ Decisiones de las capas github y nube (Pedro, T-12):
   que se publicarían. `menairos.toml`, las plantillas y `uv.lock` tienen que estar en un commit de
   `main`. Si el repo va a ser público y tiene más de un commit, recuerda pasar gitleaks por toda la
   historia. Nunca se hace push a un repo con ramas, ni se cambia la visibilidad.
-- **Claves en la historia del MVP (T-16):** si `.menairos/estado-spec.toml` dice
-  `mvp.secretos = con_hallazgos`, crear el repo o subir `main` a uno **público** es un `error` (también
-  con `--comprobar` y sin permiso para publicar), sin escribir nada en GitHub; lo que se borró después de un
-  commit se publica con el repo. Con el repo privado, o con un estado que no dice «con hallazgos», no
-  cambia nada; un estado ilegible también es un `error` para un repo público, porque no se puede saber.
+- **Claves en la historia del MVP (T-16):** si `.menairos/estado-spec.toml` dice `mvp.secretos` distinto de
+  `limpio` (`con_hallazgos` o `no_comprobado`), crear el repo o subir `main` a uno **público** es un `error`
+  (también con `--comprobar` y sin permiso para publicar), sin escribir nada en GitHub; lo que se borró
+  después de un commit se publica con el repo, y una historia sin comprobar puede tener claves. El mensaje
+  cita `menairos spec secretos --anotar`. Con el repo privado, o sin `[mvp]`, no cambia nada; un estado
+  ilegible también es un `error` para un repo público, porque no se puede saber.
 - **Identidad:** si la sesión de `gh` no es la del dueño (también en los repos de una organización),
   el repo se renombró o alguna URL de `origin` es de otro, es un `error`, sin escribir nada.
 - **Qué capas corren sin nombrar ninguna:** repo espera a local; github y nube esperan a repo (nube
@@ -1033,8 +1034,10 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
    publicado. Después, Pedro decide si se **evoluciona** el repo del MVP (el esqueleto va dentro,
    en un commit encima) o se **empieza uno nuevo** (el MVP solo se lee), y `spec nuevo --mvp` lo
    anota en el estado (`[mvp]`: `origen`, `destino` y `secretos`; el origen sin el nombre de usuario:
-   `~/…` bajo la carpeta personal y `.` si el esqueleto va dentro del MVP, porque el estado se publica). Con claves en la historia, no
-   se hace público hasta limpiarla (4.6).
+   `~/…` bajo la carpeta personal y `.` si el esqueleto va dentro del MVP, porque el estado se publica). `secretos` es `limpio`,
+   `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con un `.gitleaksignore`, un `.gitleaks.toml` o un clon
+   superficial que pueden esconder claves, o con `--sin-secretos`). **Para publicar en abierto hace falta
+   `limpio`** (4.4 y 4.6); tras limpiar la historia, `menairos spec secretos --anotar` la vuelve a escanear y lo anota.
 1. El subagente `inventario-mvp` (Sonnet, **solo lectura**: `Read`, `Grep` y `Glob`) recorre el MVP
    y **devuelve** el texto de `docs/inventario-mvp.md`, que escribe `/crear-spec`: estructura,
    stack detectado, funcionalidades, datos, calidad (tests, CI) y riesgos. Cada **elemento** es un
@@ -1091,9 +1094,9 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | --- | --- |
 | `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
 | `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
-| `menairos spec secretos [RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. Sale con 0 sin hallazgos, 1 con hallazgos y 2 si no se puede ejecutar (sin git o sin gitleaks) |
+| `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea `RUTA` (por defecto, el `mvp.origen` del estado) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): no hace el commit, lo propone |
 | `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
-| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos = con_hallazgos`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
+| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
 | `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). No hace commits: los hace `/crear-spec` |
 
 ### 4.5 Comprobaciones nuevas de `spec validar`

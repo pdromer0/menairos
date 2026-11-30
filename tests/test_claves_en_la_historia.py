@@ -72,7 +72,9 @@ def test_la_fase_6_no_cierra_publica_con_claves_en_la_historia(
         "proyecto.visibilidad es «publico» y la historia del MVP tiene claves" in error
     )
     assert "mvp.secretos = con_hallazgos" in error
-    assert "Pon proyecto.visibilidad = «privado», o limpia la historia" in error
+    assert "Pon proyecto.visibilidad = «privado», o deja la historia limpia" in error
+    assert "`menairos spec secretos --anotar`" in error
+    assert "a mano" not in error
     assert (raiz / spec_state.STATE_FILE).read_bytes() == antes  # no cambió nada
     assert spec_state.read(raiz).current == 6
 
@@ -94,24 +96,48 @@ def test_cambiar_a_privado_desbloquea_el_cierre(
     assert _cerrar_6(capsys, raiz)[0] == 0
 
 
-def test_limpiar_el_estado_tambien_desbloquea_el_cierre(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
+@pytest.mark.parametrize("antes", [spec_state.WITH_FINDINGS, spec_state.NOT_CHECKED])
+def test_anotar_limpio_desbloquea_el_cierre(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, antes: str
 ) -> None:
-    raiz = _proyecto_mvp(tmp_path / "agua", spec_state.WITH_FINDINGS)
+    """Lo que escribe `spec secretos --anotar` tras un escaneo limpio."""
+    raiz = _proyecto_mvp(tmp_path / "agua", antes)
     assert _cerrar_6(capsys, raiz)[0] == 1
-    texto = (raiz / spec_state.STATE_FILE).read_text(encoding="utf-8")
-    nuevo = texto.replace("con_hallazgos", "limpio")
-    assert nuevo != texto
-    (raiz / spec_state.STATE_FILE).write_text(nuevo, encoding="utf-8")
+    estado = spec_state.with_secrets(spec_state.read(raiz), spec_state.CLEAN)
+    spec_state.write(raiz, estado)
     assert _cerrar_6(capsys, raiz)[0] == 0
 
 
-@pytest.mark.parametrize("secretos", [spec_state.CLEAN, spec_state.NOT_CHECKED])
-def test_sin_hallazgos_la_fase_6_cierra_aunque_sea_publica(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, secretos: str
+def test_la_fase_6_cierra_publica_si_la_historia_esta_limpia(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Solo `con_hallazgos` lo impide (decisión de Pedro); «sin comprobar» pasa."""
-    raiz = _proyecto_mvp(tmp_path / "agua", secretos)
+    raiz = _proyecto_mvp(tmp_path / "agua", spec_state.CLEAN)
+    assert _cerrar_6(capsys, raiz)[0] == 0
+
+
+@pytest.mark.parametrize("toml", [TOML, PUBLICO], ids=["por defecto", "explicito"])
+def test_la_fase_6_no_cierra_publica_con_la_historia_sin_comprobar(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, toml: str
+) -> None:
+    """`no_comprobado` bloquea igual que `con_hallazgos`: hace falta «limpio»."""
+    raiz = _proyecto_mvp(tmp_path / "agua", spec_state.NOT_CHECKED, toml)
+    antes = (raiz / spec_state.STATE_FILE).read_bytes()
+    codigo, fuera, error = _cerrar_6(capsys, raiz)
+    assert (codigo, fuera) == (1, "")
+    assert (
+        "proyecto.visibilidad es «publico» y la historia del MVP no se ha podido"
+        in (error)
+    )
+    assert "mvp.secretos = no_comprobado" in error
+    assert "para publicar en abierto hace falta «limpio»" in error
+    assert "`menairos spec secretos --anotar`" in error
+    assert (raiz / spec_state.STATE_FILE).read_bytes() == antes
+
+
+def test_la_fase_6_cierra_privada_con_la_historia_sin_comprobar(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    raiz = _proyecto_mvp(tmp_path / "agua", spec_state.NOT_CHECKED, PRIVADO)
     assert _cerrar_6(capsys, raiz)[0] == 0
 
 
@@ -202,16 +228,21 @@ def _nada_escrito(sistema: FakeSystem, doble: FakeSettingsGitHub, antes: int) ->
     assert len(sistema.acting_calls()) == antes
 
 
-def test_no_crea_un_repo_publico_con_claves_en_la_historia(tmp_path: Path) -> None:
-    sistema, doble, raiz = _preparar(tmp_path, spec_state.WITH_FINDINGS)
+@pytest.mark.parametrize("secretos", [spec_state.WITH_FINDINGS, spec_state.NOT_CHECKED])
+def test_no_crea_un_repo_publico_con_claves_o_sin_comprobar(
+    tmp_path: Path, secretos: str
+) -> None:
+    sistema, doble, raiz = _preparar(tmp_path, secretos)
     antes = len(sistema.acting_calls())
     capa = _capa(sistema, doble, raiz)
     pasos = _pasos(capa)
     assert pasos["repo"].state == "error"
     assert "se publicaría como público" in pasos["repo"].detail
-    assert "mvp.secretos = con_hallazgos" in pasos["repo"].detail
-    assert "no se escribe nada en GitHub" in pasos["repo"].detail
+    assert f"mvp.secretos = {secretos}" in pasos["repo"].detail
+    assert "No se escribe nada en GitHub" in pasos["repo"].detail
     assert "proyecto.visibilidad = «privado»" in pasos["repo"].detail
+    assert "`menairos spec secretos --anotar`" in pasos["repo"].detail
+    assert "a mano" not in pasos["repo"].detail
     assert "main en GitHub" not in pasos and "main en GitHub" in capa.not_run
     _nada_escrito(sistema, doble, antes)  # ni el POST ni el push
     assert not doble.exists
@@ -244,18 +275,19 @@ def test_tampoco_lo_ofrece_como_manual_sin_permiso_ni_en_comprobacion(
     _nada_escrito(sistema, doble, antes)
 
 
-def test_con_claves_en_la_historia_un_repo_privado_se_crea(tmp_path: Path) -> None:
-    sistema, doble, raiz = _preparar(
-        tmp_path, spec_state.WITH_FINDINGS, visibilidad="privado"
-    )
+@pytest.mark.parametrize("secretos", [spec_state.WITH_FINDINGS, spec_state.NOT_CHECKED])
+def test_con_claves_o_sin_comprobar_un_repo_privado_se_crea(
+    tmp_path: Path, secretos: str
+) -> None:
+    sistema, doble, raiz = _preparar(tmp_path, secretos, visibilidad="privado")
     pasos = _pasos(_capa(sistema, doble, raiz))
     assert pasos["repo"].state == "hecho"
     assert pasos["main en GitHub"].state == "hecho"
     assert doble.repo_data["private"] is True
 
 
-@pytest.mark.parametrize("secretos", [None, spec_state.CLEAN, spec_state.NOT_CHECKED])
-def test_sin_hallazgos_o_sin_modo_mvp_se_publica_como_siempre(
+@pytest.mark.parametrize("secretos", [None, spec_state.CLEAN])
+def test_limpio_o_sin_modo_mvp_se_publica_como_siempre(
     tmp_path: Path, secretos: str | None
 ) -> None:
     sistema, doble, raiz = _preparar(tmp_path, secretos)

@@ -204,7 +204,8 @@ decisiones:
 
   - id: T-16-D15
     decision: >-
-      La skill deja sin pedir permiso `spec secretos` (solo lee) y no `spec nuevo`, que escribe y con
+      La skill deja sin pedir permiso `spec secretos` (lee y, con `--anotar`, solo anota el estado: el
+      commit lo propone a Pedro) y no `spec nuevo`, que escribe y con
       `--evolucionar` lo hace en el repo del MVP; el modo MVP es una subsección `###` de «Empezar o
       reanudar», para conservar las cinco secciones de la skill
     motivo: >-
@@ -266,21 +267,18 @@ decisiones:
   - id: T-16-D19
     decision: >-
       La negativa de `entorno github` está al principio de `publication_step`, así que también es `error`
-      (y no `manual`) sin permiso para publicar y con `--comprobar`; solo bloquea `con_hallazgos` (no
-      `no_comprobado`); un estado ilegible bloquea un repo público; y el modo de salir sin hacerlo privado
-      es dejar `secretos = "limpio"` en el estado a mano, tras comprobarlo con `spec secretos`
+      (y no `manual`) sin permiso para publicar y con `--comprobar`; un estado ilegible bloquea un repo
+      público; y los mensajes de la fase 6 y de `entorno github` citan `menairos spec secretos --anotar`
+      como la salida (D21 a D23 cambiaron lo que bloquea y cómo se sale)
     motivo: >-
       Con permiso o sin él, la orden no debe ofrecer como siguiente paso lo que no va a poder hacer; ante un
-      estado que no se puede leer, publicar sin saberlo no se deshace. No hay aún una orden que anote el
-      resultado de un nuevo escaneo en el estado (queda por decidir)
+      estado que no se puede leer, publicar sin saberlo no se deshace
     alternativas:
-      - Bloquear también `no_comprobado`
       - Dejar pasar un estado ilegible
-      - Una orden `spec secretos --anotar` que actualice el estado
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
-    por_que_no_escalo: Son los bordes de una regla que Pedro fijó, y cada uno tiene su test; la orden que anota queda como pendiente
+    por_que_no_escalo: Son los bordes de una regla que Pedro fijó, y cada uno tiene su test
     agente: claude-sonnet-5-5
 
   - id: T-16-D20
@@ -300,4 +298,65 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Son comprobaciones de una orden nueva que no cambian ningún contrato, cada una con su test y su versión incorrecta
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D21
+    decision: >-
+      Una clave que pueda estar oculta por un `.gitleaksignore` o un `.gitleaks.toml` del MVP, o un clon
+      superficial, da `mvp.secretos = "no_comprobado"` y no `"limpio"` (segunda ronda de ajustes)
+    motivo: >-
+      El resultado de un escaneo que algo puede esconder no prueba que la historia esté limpia; con
+      `limpio` pasaban las dos negativas de D17 y se publicaba la clave
+    alternativas:
+      - Solo un aviso, que es como estaba
+      - Escanear ignorando los ficheros del MVP, con una configuración propia
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D22
+    decision: >-
+      `no_comprobado` bloquea lo público igual que `con_hallazgos` (fase 6 y `entorno github`): para publicar
+      en abierto hace falta `limpio`. Vale también para `--sin-secretos`, que dejaba de ser «solo si será
+      privado» sin que nadie lo hiciera cumplir (segunda ronda de ajustes)
+    motivo: >-
+      Publicar no se deshace; una historia sin comprobar puede tener claves. Antes solo bloqueaba
+      `con_hallazgos`
+    alternativas:
+      - Bloquear solo `con_hallazgos`, como en D17
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D23
+    decision: >-
+      `menairos spec secretos [RUTA] --anotar` vuelve a escanear y escribe el resultado (`limpio`,
+      `con_hallazgos` o `no_comprobado`) en `mvp.secretos` del estado, y propone el commit sin hacerlo;
+      los mensajes de la fase 6 y de `entorno github` lo citan en vez de «déjalo a mano» (segunda ronda de
+      ajustes)
+    motivo: >-
+      Tras limpiar la historia, la única salida era editar a mano un fichero que se dice que no se edita;
+      con el escaneo como prueba, Pedro solo revisa un commit de una línea
+    alternativas:
+      - Dejarlo a mano en el estado, como estaba
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D24
+    decision: >-
+      `spec secretos` sale con 0 solo si el resultado es `limpio` (1 con hallazgos o sin comprobar, 2 si no
+      se puede ejecutar); con `--anotar` y sin `RUTA` escanea `mvp.origen` (`.` es la raíz, `~/…` la carpeta
+      personal) y falla con 2, sin escribir, si no existe, pidiendo la ruta; no hace el commit
+    motivo: >-
+      El 0 tiene que significar «se puede publicar», que es lo que lee la skill; el origen de un MVP fuera de
+      la carpeta personal (por ejemplo `/mnt/c/Users/<nombre>`) se guarda como `~/…` para no publicar el
+      usuario y no se puede reconstruir, así que ahí se pasa la ruta
+    alternativas:
+      - Salir con 0 con `no_comprobado`, que se confundiría con limpio
+      - Guardar la ruta absoluta (D16 lo descartó)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el significado del código de salida de una orden nueva y el origen lo fijó D16; cada caso tiene su test
     agente: claude-sonnet-5-5

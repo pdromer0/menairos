@@ -644,3 +644,75 @@ def test_create_valida_el_estado_antes_de_crear_la_carpeta(
     with pytest.raises(spec_new.UsageError, match="el estado del modo MVP no vale"):
         spec_new.create("producto", destino, mvp=malo)
     assert not (destino / "producto").exists()
+
+
+# ── Un escaneo que no es fiable no es «limpio» ──────────────────────────────
+
+
+@pytest.mark.parametrize("nombre", [".gitleaksignore", ".gitleaks.toml"])
+def test_un_archivo_de_ignorados_deja_el_estado_en_no_comprobado(
+    capsys: pytest.CaptureFixture[str],
+    gitleaks: FakeSystem,
+    mvp: Path,
+    destino: Path,
+    nombre: str,
+) -> None:
+    (mvp / nombre).write_text("", encoding="utf-8")
+    _git(gitleaks, mvp, "add", "--", nombre)
+    _git(gitleaks, mvp, "commit", "-q", "-m", "ignorados")
+    _limpio(gitleaks, mvp)
+    codigo, fuera, _ = _nuevo(
+        capsys, "producto", "--mvp", str(mvp), "--en", str(destino)
+    )
+    assert codigo == 0
+    assert "sin hallazgos en 2 commits, pero el resultado no es fiable" in fuera
+    assert "queda «no_comprobado»" in fuera
+    assert f"Aviso: el MVP tiene {nombre}" in fuera
+    estado = spec_state.read(destino / "producto")
+    assert estado.mvp is not None and estado.mvp.secrets == spec_state.NOT_CHECKED
+    assert spec_state.public_blocker(destino / "producto") == "no_comprobado"
+
+
+def test_un_clon_superficial_deja_el_estado_en_no_comprobado(
+    capsys: pytest.CaptureFixture[str],
+    gitleaks: FakeSystem,
+    mvp: Path,
+    destino: Path,
+    tmp_path: Path,
+) -> None:
+    (mvp / "otro.txt").write_text("x\n", encoding="utf-8")
+    _git(gitleaks, mvp, "add", "--", "otro.txt")
+    _git(gitleaks, mvp, "commit", "-q", "-m", "segundo")
+    clon = tmp_path / "clon" / "agua"
+    clon.parent.mkdir()
+    _git(gitleaks, tmp_path, "clone", "-q", "--depth", "1", f"file://{mvp}", str(clon))
+    _limpio(gitleaks, clon)
+    codigo, _, _ = _nuevo(capsys, "producto", "--mvp", str(clon), "--en", str(destino))
+    assert codigo == 0
+    estado = spec_state.read(destino / "producto")
+    assert estado.mvp is not None and estado.mvp.secrets == spec_state.NOT_CHECKED
+
+
+def test_con_claves_y_archivo_de_ignorados_gana_con_hallazgos(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, mvp: Path, destino: Path
+) -> None:
+    (mvp / ".gitleaksignore").write_text("", encoding="utf-8")
+    _git(gitleaks, mvp, "add", "--", ".gitleaksignore")
+    _git(gitleaks, mvp, "commit", "-q", "-m", "ignorados")
+    _con_clave(gitleaks, mvp)
+    assert _nuevo(capsys, "producto", "--mvp", str(mvp), "--en", str(destino))[0] == 0
+    estado = spec_state.read(destino / "producto")
+    assert estado.mvp is not None and estado.mvp.secrets == spec_state.WITH_FINDINGS
+
+
+def test_sin_secretos_tambien_bloquea_lo_publico(
+    capsys: pytest.CaptureFixture[str],
+    doble_sistema: FakeSystem,
+    mvp: Path,
+    destino: Path,
+) -> None:
+    """`--sin-secretos` es «solo si será privado»: ahora la CLI lo hace cumplir."""
+    _nuevo(
+        capsys, "producto", "--mvp", str(mvp), "--sin-secretos", "--en", str(destino)
+    )
+    assert spec_state.public_blocker(destino / "producto") == "no_comprobado"
