@@ -814,7 +814,7 @@ instrucciones) o `error`.
 | **local** | Herramientas del manifiesto y sus versiones (`git`, `gh` con sesión, `uv`, `claude`; `codex` si algún revisor de `menairos.toml` es Codex, y `docker` si una plantilla lo pide); el repo bajo `~/proyectos/` (si no, aviso) y nunca en una unidad de Windows (`/mnt/<letra>/`); `.wslconfig` con memoria y swap (solo aviso). Solo lee |
 | **repo** | Aplica las plantillas sin sobrescribir; lo que necesita cada plantilla de lenguaje (en python-uv, `uv sync` y `pre-commit install`); primer commit en `main` si el repo es nuevo, con todo lo que no ignora el `.gitignore` y sin push |
 | **github** | Comprueba la raíz, la sesión, el repo y todas las URL de `origin`. Crea el repo con la visibilidad de `menairos.toml` (`POST /user/repos`, `git remote add` y `git push` de `main` con la credencial de `gh`). Aplica los ajustes de 1.2: fusión solo por *squash* y borrar la rama al fusionar; ruleset de `main`; auto-merge permitido; escaneo de secretos y protección de push; alertas de Dependabot sin actualizaciones automáticas; informe privado de vulnerabilidades; aprobación de los PR de forks; las etiquetas base de `spec publicar` (las `area:*` son suyas); y CodeQL con su configuración por defecto. La GitHub App sale como paso no verificable |
-| **nube** | Comprueba `scripts/entorno-nube.sh` y, si falta, lo escribe. El script instala la CLI y el plugin de Menairos (como en T-04), fijados a `v<versión>` o, en una versión previa, desde la rama por defecto; ejecuta `uv sync`, comprueba `gh` y, en Claude Code, amplía a 15 minutos el tiempo máximo de los comandos, para que quepa la N3. Exige decir la plataforma (`MENAIROS_NUBE=claude` o `codex`), así que no hace nada en el portátil. Da las instrucciones para pegarlo en la nube de Claude Code y de Codex |
+| **nube** | Comprueba `scripts/entorno-nube.sh` y, si falta, lo escribe. El script instala la CLI y el plugin de Menairos (como en T-04), fijados a `v<versión>` o, en una versión previa, desde la rama por defecto; ejecuta `uv sync`, comprueba `gh` y, en Claude Code, amplía a 15 minutos el tiempo máximo de los comandos, para que quepa la N3. Exige decir la plataforma (`MENAIROS_NUBE=claude` o `codex`), así que no hace nada en el portátil. Da las instrucciones para dar acceso al repo a la app de Claude y para pegar el script en la nube de Claude Code y de Codex |
 
 Decisiones de comportamiento:
 
@@ -867,10 +867,12 @@ Decisiones de las capas github y nube (Pedro, T-12):
   es la rama por defecto, se repite solo la lectura, hasta 3 veces (esperas de 1, 2 y 4 s). Nunca se
   repiten las escrituras ni el push.
 
-**Pasos manuales de Pedro**, los dos no verificables: crear la GitHub App `menairos-agente` e
-instalarla (en H0 solo se deja preparado; se usa en H1), y pegar el script en el entorno de la nube
-de Claude Code (y en el de Codex, si se usa). Objetivo: **15 minutos como mucho**, medido en el
-anexo.
+**Pasos manuales de Pedro**, los tres no verificables: crear la GitHub App `menairos-agente` e
+instalarla (en H0 solo se deja preparado, y sin permisos GitHub solo deja instalarla en la cuenta,
+sin elegir repos; se usa en H1), **dar acceso al repo a la app de Claude para GitHub** (sin él, una
+sesión en la nube da 403 al hacer push y al poner etiquetas; T-14, desde el hallazgo de T-24) y pegar
+el script en el entorno de la nube de Claude Code (y en el de Codex, si se usa). Objetivo: **15
+minutos como mucho**, medido en el anexo.
 
 **`--comprobar`** no escribe nada: el cliente de GitHub rechaza todo lo que no sea un `GET`.
 Verifica por la API todo lo que se puede verificar (también lo que Pedro hizo en la web). Lo que la
