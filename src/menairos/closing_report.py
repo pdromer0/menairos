@@ -1,0 +1,344 @@
+"""What Pedro marked in ``informe.md``, for ``menairos cierre --aprobar`` (6.3).
+
+:func:`read_report` reads the text that :mod:`menairos.milestone_report` wrote
+and Pedro marked: the version, the verdict of each marked decision, the checks
+of «Validación funcional» and the lessons about the method. It is compared with
+the marked decisions of the YAML files and with the checks of ``hito-N.md``, so
+a report that no longer matches them is an error, and not a partial closing.
+
+Every problem is a :class:`Finding` whose message says the line (6.7):
+
+* C01: the version. * C02: the verdicts. * C03: the checks. * C04: the lessons.
+* C05: a section that is missing or repeated.
+
+The reading is strict: text that no mark explains (a note under a ``[x]``, a
+``fallo:`` after a blank line) would be lost, so it is an error too. Lines in
+code and in quotes are never marks: what other people write goes quoted.
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from menairos import markdown
+from menairos.milestone_report import (
+    LESSONS_HELP,
+    LESSONS_SECTION,
+    NO_LESSONS,
+    PENDING,
+    VERSION_LABEL,
+)
+from menairos.spec_validation import FUNCTIONAL_SECTION, Finding
+
+DECISIONS_SECTION = "Decisiones marcadas"
+ACCEPTED, TO_FIX, TO_ADR = "aceptada", "corregir", "elevar-a-adr"
+VERDICTS = (ACCEPTED, TO_FIX, TO_ADR)
+
+_SECTION = "## "
+_VERDICT_LABEL = "Veredicto:"
+_NOT_PASSING = "No pasa:"
+_HEADING = re.compile(r"### (\S+)")
+_VERSION = re.compile(
+    r"v?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))", re.ASCII
+)
+_ITEM = re.compile(r"- \[(.*?)\](?: (.*))?")
+_LESSON = re.compile(r"- +(\S.*)")
+_FAILURE = re.compile(r"[\s—–·.,;-]*fallo:\s*(\S.*)", re.IGNORECASE | re.DOTALL)
+
+
+@dataclass(frozen=True)
+class Failure:
+    """A check that does not work: its text in ``hito-N.md`` and what Pedro saw."""
+
+    check: str
+    seen: str
+
+
+@dataclass(frozen=True)
+class ClosingReport:
+    """The marks of a report. Only complete and reliable if there are no errors."""
+
+    version: str = ""
+    verdicts: dict[str, str] = field(default_factory=dict[str, str])
+    failures: tuple[Failure, ...] = ()
+    lessons: tuple[str, ...] = ()
+    errors: tuple[Finding, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        """True if the report is complete."""
+        return not self.errors
+
+
+def read_report(
+    text: str, file: str, decisions: Sequence[str], checks: Sequence[str]
+) -> ClosingReport:
+    """Read the marks in ``text`` (the report ``file``).
+
+    ``decisions`` are the ids of the marked decisions and ``checks`` the texts
+    of the checks of ``hito-N.md``, in their order.
+    """
+    reader = _Reader(file)
+    header, sections = reader.split(markdown.parse(text))
+    version = reader.version(header)
+    verdicts = reader.verdicts(sections.get(DECISIONS_SECTION, []), decisions)
+    failures = reader.checks(sections.get(FUNCTIONAL_SECTION, []), checks)
+    lessons = reader.lessons(sections.get(LESSONS_SECTION, []))
+    return ClosingReport(version, verdicts, failures, lessons, tuple(reader.errors))
+
+
+type _Lines = list[markdown.Line]
+
+
+@dataclass
+class _Item:
+    line: int
+    mark: str
+    parts: list[str]
+
+
+class _Reader:
+    def __init__(self, file: str) -> None:
+        self.file = file
+        self.errors: list[Finding] = []
+
+    def _error(self, code: str, message: str, line: int | None = None) -> None:
+        where = f"línea {line}: " if line is not None else ""
+        self.errors.append(Finding(code, f"{where}{message}", self.file, ""))
+
+    def split(self, document: markdown.Document) -> tuple[_Lines, dict[str, _Lines]]:
+        """The lines before the first section and those of each section."""
+        header: _Lines = []
+        sections: dict[str, _Lines] = {}
+        current = header
+        for line in document.lines:
+            if not line.in_code and line.text.startswith(_SECTION):
+                name = line.text.removeprefix(_SECTION).strip()
+                if name in sections:
+                    self._error(
+                        "C05", f"la sección «{name}» está repetida", line.number
+                    )
+                current = sections.setdefault(name, [])
+            else:
+                current.append(line)
+        for name in (DECISIONS_SECTION, FUNCTIONAL_SECTION, LESSONS_SECTION):
+            if name not in sections:
+                self._error(
+                    "C05",
+                    f"falta la sección «{name}»: regenera el informe con "
+                    "«menairos informe»",
+                )
+        return header, sections
+
+    def version(self, header: _Lines) -> str:
+        """The version as ``X.Y.Z``, without the ``v``."""
+        found = [
+            line
+            for line in header
+            if not line.in_code and line.text.startswith(VERSION_LABEL)
+        ]
+        if len(found) != 1:
+            problem = "falta" if not found else "está repetida"
+            self._error(
+                "C01", f"la línea «{VERSION_LABEL} X.Y.Z» {problem} en la cabecera"
+            )
+            return ""
+        [line] = found
+        value = line.text.removeprefix(VERSION_LABEL).strip()
+        match = _VERSION.fullmatch(value)
+        if match is not None:
+            return match[1]
+        if value in ("", PENDING):
+            self._error("C01", "la versión sigue pendiente", line.number)
+        else:
+            self._error(
+                "C01",
+                f"«{value}» no es una versión X.Y.Z (sin prerelease ni ceros delante)",
+                line.number,
+            )
+        return ""
+
+    def verdicts(self, lines: _Lines, decisions: Sequence[str]) -> dict[str, str]:
+        """The verdict of each decision; each one exactly once."""
+        wanted = set(decisions)
+        found: dict[str, str] = {}
+        headings: dict[str, int] = {}
+        answered: set[str] = set()
+        current: str | None = None
+        for line in lines:
+            if line.in_code:
+                continue
+            text = line.text.rstrip()
+            if heading := _HEADING.fullmatch(text):
+                current = name = heading[1]
+                if name in headings:
+                    self._error("C02", f"«{name}» está repetida", line.number)
+                elif name not in wanted:
+                    self._error(
+                        "C02",
+                        f"«{name}» no es una decisión marcada de los YAML: "
+                        "regenera el informe",
+                        line.number,
+                    )
+                headings.setdefault(name, line.number)
+            elif text.startswith(_VERDICT_LABEL):
+                value = text.removeprefix(_VERDICT_LABEL).strip()
+                if current is None:
+                    self._error("C02", "un veredicto sin su decisión", line.number)
+                    continue
+                if current in answered:
+                    self._error(
+                        "C02", f"«{current}» tiene más de un veredicto", line.number
+                    )
+                    continue
+                answered.add(current)
+                if value in VERDICTS:
+                    found[current] = value
+                elif value == PENDING:
+                    self._error(
+                        "C02",
+                        f"el veredicto de «{current}» sigue pendiente",
+                        line.number,
+                    )
+                else:
+                    self._error(
+                        "C02",
+                        f"«{value}» no es un veredicto de «{current}» (se admite: "
+                        f"{', '.join(VERDICTS)})",
+                        line.number,
+                    )
+        for name in decisions:
+            if name not in headings:
+                self._error(
+                    "C02", f"falta la decisión marcada «{name}»: regenera el informe"
+                )
+            elif name not in answered:
+                self._error(
+                    "C02", f"«{name}» no tiene su línea de veredicto", headings[name]
+                )
+        return {name: found[name] for name in decisions if name in found}
+
+    def checks(self, lines: _Lines, checks: Sequence[str]) -> tuple[Failure, ...]:
+        """The checks with ``[!]``; every check must be marked."""
+        repeated = sorted({text for text in checks if checks.count(text) > 1})
+        for text in repeated:
+            self._error("C03", f"la comprobación «{text}» está repetida en el hito")
+        items = self._items(lines)
+        if len(items) != len(checks):
+            self._error(
+                "C03",
+                f"el informe tiene {len(items)} comprobaciones y el hito, "
+                f"{len(checks)}: regenera el informe",
+            )
+            return ()
+        failures: list[Failure] = []
+        for item, expected in zip(items, checks, strict=True):
+            failure = self._check(item, expected)
+            if failure is not None:
+                failures.append(failure)
+        return tuple(failures)
+
+    def _items(self, lines: _Lines) -> list[_Item]:
+        items: list[_Item] = []
+        is_open = False
+        for line in lines:
+            text = line.text.strip()
+            match = None if line.in_code else _ITEM.fullmatch(line.text.rstrip())
+            if match is not None:
+                items.append(_Item(line.number, match[1], [(match[2] or "").strip()]))
+                is_open = True
+            elif not text:
+                is_open = False
+            elif is_open and not line.in_code and line.text[:1] in (" ", "\t"):
+                items[-1].parts.append(text)
+            elif items or line.in_code or line.text.startswith("-"):
+                self._error(
+                    "C03",
+                    "este texto no es de ninguna comprobación: ponlo en su línea, "
+                    "o debajo y con sangría",
+                    line.number,
+                )
+        return items
+
+    def _check(self, item: _Item, expected: str) -> Failure | None:
+        automatic = expected.startswith("✅")
+        first, *rest = item.parts
+        if automatic:
+            rest = [part for part in rest if not part.startswith(_NOT_PASSING)]
+        body = " ".join([first, *rest]).strip()
+        if item.mark == "!":
+            if body.startswith(expected):
+                body = body.removeprefix(expected)
+            elif not body.lower().startswith("fallo:"):
+                self._changed(item, expected)
+                return None
+            seen = _FAILURE.fullmatch(body)
+            if seen is None:
+                self._error(
+                    "C03", "un [!] tiene que decir qué falla: «fallo: …»", item.line
+                )
+                return None
+            return Failure(expected, seen[1].strip())
+        if item.mark not in (" ", "x", "X"):
+            self._error(
+                "C03",
+                f"«[{item.mark}]» no es una casilla (se admite: [ ], [x] y [!])",
+                item.line,
+            )
+        elif body != expected:
+            self._changed(item, expected)
+        elif item.mark == " " and automatic:
+            self._error(
+                "C03",
+                "una ✅ que no pasa: arréglala y regenera el informe, o cámbiala a "
+                "[!] con «fallo: …»",
+                item.line,
+            )
+        elif item.mark == " ":
+            self._error("C03", "una 👁 sin marcar", item.line)
+        return None
+
+    def _changed(self, item: _Item, expected: str) -> None:
+        self._error(
+            "C03",
+            f"no coincide con la comprobación del hito («{expected}»): deja su texto "
+            "(lo que falla va detrás de [!], con «fallo: …») o regenera el informe",
+            item.line,
+        )
+
+    def lessons(self, lines: _Lines) -> tuple[str, ...]:
+        """The items of the list, with their indented lines joined."""
+        found: list[tuple[int, list[str]]] = []
+        none_at: int | None = None
+        is_open = False
+        for line in lines:
+            text = line.text.strip()
+            if not text:
+                is_open = False
+            elif line.in_code:
+                self._error("C04", "una lección no admite código", line.number)
+            elif text == LESSONS_HELP:
+                continue
+            elif text == NO_LESSONS:
+                none_at = line.number
+            elif item := _LESSON.fullmatch(line.text.rstrip()):
+                found.append((line.number, [item[1]]))
+                is_open = True
+            elif is_open and line.text[:1] in (" ", "\t"):
+                found[-1][1].append(text)
+            else:
+                self._error(
+                    "C04",
+                    "cada lección es un elemento de lista («- …»)",
+                    line.number,
+                )
+        if found and none_at is not None:
+            self._error("C04", f"quita «{NO_LESSONS}»: hay lecciones", none_at)
+        lessons: list[str] = []
+        for number, parts in found:
+            lesson = " ".join(parts)
+            if lesson in lessons:
+                self._error("C04", "una lección repetida", number)
+            else:
+                lessons.append(lesson)
+        return tuple(lessons)

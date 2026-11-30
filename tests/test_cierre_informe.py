@@ -1,0 +1,336 @@
+"""Tests de la lectura del informe marcado (T-25): qué vale y cada error con su línea.
+
+El informe de partida lo escribe ``render_report`` de verdad (lección del #50) y cada
+test lo marca como lo haría Pedro. Los datos son sintéticos.
+"""
+
+from collections.abc import Mapping
+
+import pytest
+
+from menairos.closing_report import ClosingReport, Failure, read_report
+from menairos.milestone_metrics import Metrics
+from menairos.milestone_report import (
+    AnnexBlock,
+    Check,
+    DecisionsSummary,
+    MarkedDecision,
+    MilestoneReport,
+    render_report,
+)
+
+FICHERO = "docs/specs/hito-1/informe.md"
+IDS = ("T-01-D1", "T-01-D3")
+OJO = "👁 La segunda se ve bien."
+VERDE = "✅ La primera funciona — `uv run pytest tests/uno.py`"
+ROJA = "✅ La tercera también — `menairos entorno --comprobar`"
+TEXTOS = (VERDE, OJO, ROJA)
+
+
+def _decision(ident: str, decision: str = "Una decisión") -> MarkedDecision:
+    return MarkedDecision(
+        id=ident,
+        task=ident[:4],
+        decision=decision,
+        reason="Un motivo",
+        alternatives=("Otra",),
+        reversibility="dificil",
+        impact="bajo",
+        decided_by="agente",
+        verdict="pendiente",
+    )
+
+
+def _generado(
+    *,
+    roja: bool = False,
+    decision: str = "Una decisión",
+    decisiones: tuple[str, ...] = IDS,
+) -> str:
+    """El informe tal como sale de ``menairos informe``."""
+    marcadas = tuple(_decision(ident, decision) for ident in decisiones)
+    return render_report(
+        MilestoneReport(
+            milestone=1,
+            file=FICHERO,
+            decisions=DecisionsSummary(len(marcadas), 0, len(marcadas), marcadas),
+            checks=(
+                Check(1, VERDE, "uv run pytest tests/uno.py", True),
+                Check(2, OJO, None, None),
+                Check(
+                    3,
+                    ROJA,
+                    "menairos entorno --comprobar",
+                    not roja,
+                    "salió con código 2" if roja else None,
+                ),
+            ),
+            metrics=Metrics((), 0),
+            annex=(AnnexBlock("T-01", "Pendiente", ("Versión: 9.9.9", "- [ ] x")),),
+            modules=(),
+            errors=(),
+        )
+    )
+
+
+COMPLETO = {
+    "\nVersión: pendiente\n": "\nVersión: 0.1.0\n",
+    "Veredicto: pendiente\n\n### T-01-D3": "Veredicto: aceptada\n\n### T-01-D3",
+    "Veredicto: pendiente\n\n## Validación": "Veredicto: corregir\n\n## Validación",
+    f"- [ ] {OJO}": f"- [x] {OJO}",
+}
+
+
+def _marca(texto: str, cambios: Mapping[str, str]) -> str:
+    for viejo, nuevo in cambios.items():
+        assert texto.count(viejo) == 1, viejo
+        texto = texto.replace(viejo, nuevo)
+    return texto
+
+
+def _lee(texto: str, ids: tuple[str, ...] = IDS) -> ClosingReport:
+    return read_report(texto, FICHERO, ids, TEXTOS)
+
+
+def _completo(cambios: Mapping[str, str] | None = None, *, roja: bool = False) -> str:
+    return _marca(_marca(_generado(roja=roja), COMPLETO), cambios or {})
+
+
+def _linea(texto: str, fragmento: str) -> int:
+    [numero] = [
+        n for n, linea in enumerate(texto.split("\n"), start=1) if fragmento in linea
+    ]
+    return numero
+
+
+def _error(informe: ClosingReport, codigo: str) -> str:
+    assert [e.code for e in informe.errors] == [codigo], informe.errors
+    assert informe.errors[0].file == FICHERO
+    return informe.errors[0].message
+
+
+# ── Un informe completo ─────────────────────────────────────────────────────
+
+
+def test_un_informe_marcado_se_lee_entero() -> None:
+    informe = _lee(_completo())
+    assert informe.errors == ()
+    assert informe.version == "0.1.0"
+    assert informe.verdicts == {"T-01-D1": "aceptada", "T-01-D3": "corregir"}
+    assert informe.failures == ()
+    assert informe.lessons == ()
+
+
+def test_con_crlf_se_lee_igual() -> None:
+    assert _lee(_completo().replace("\n", "\r\n")) == _lee(_completo())
+
+
+def test_recien_generado_le_falta_todo_lo_de_pedro() -> None:
+    informe = _lee(_generado())
+    assert [e.code for e in informe.errors] == ["C01", "C02", "C02", "C03"]
+
+
+def test_sin_decisiones_marcadas_el_informe_vale() -> None:
+    cambios = {k: v for k, v in COMPLETO.items() if not k.startswith("Veredicto")}
+    texto = _marca(_generado(decisiones=()), cambios)
+    informe = _lee(texto, ids=())
+    assert informe.errors == () and informe.verdicts == {}
+
+
+# ── La versión ──────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("version", ["3.0.0", "v3.0.0"])
+def test_la_version_se_lee_con_v_o_sin_ella(version: str) -> None:
+    texto = _completo({"Versión: 0.1.0": f"Versión: {version}"})
+    assert _lee(texto).version == "3.0.0"
+
+
+@pytest.mark.parametrize("version", ["3.0", "03.0.0", "3.0.0-dev", "V3.0.0", "٣.0.0"])
+def test_una_version_que_no_vale_es_un_error_con_su_linea(version: str) -> None:
+    texto = _completo({"Versión: 0.1.0": f"Versión: {version}"})
+    mensaje = _error(_lee(texto), "C01")
+    assert mensaje.startswith(f"línea {_linea(texto, 'Versión: ' + version)}: ")
+    assert f"«{version}» no es una versión" in mensaje
+
+
+def test_la_version_pendiente_ausente_o_repetida_es_un_error() -> None:
+    pendiente = _completo({"Versión: 0.1.0": "Versión: pendiente"})
+    assert "sigue pendiente" in _error(_lee(pendiente), "C01")
+    ausente = _completo({"\nVersión: 0.1.0\n": "\n"})
+    assert "falta" in _error(_lee(ausente), "C01")
+    dos = _completo({"Versión: 0.1.0\n": "Versión: 0.1.0\nVersión: 0.2.0\n"})
+    assert "está repetida" in _error(_lee(dos), "C01")
+
+
+# ── Los veredictos ──────────────────────────────────────────────────────────
+
+
+def test_un_veredicto_mal_escrito_es_un_error_con_su_linea() -> None:
+    texto = _completo({"Veredicto: aceptada": "Veredicto: aceptado"})
+    mensaje = _error(_lee(texto), "C02")
+    assert mensaje.startswith(f"línea {_linea(texto, 'Veredicto: aceptado')}: ")
+    assert "«aceptado» no es un veredicto de «T-01-D1»" in mensaje
+
+
+def test_un_veredicto_pendiente_dice_de_que_decision() -> None:
+    texto = _completo({"Veredicto: corregir": "Veredicto: pendiente"})
+    assert "«T-01-D3» sigue pendiente" in _error(_lee(texto), "C02")
+
+
+def test_un_veredicto_dentro_de_una_cita_no_cuenta() -> None:
+    """Lo que escribe una decisión va citado: ni su veredicto ni su encabezado valen."""
+    texto = _marca(
+        _generado(decision="Algo\n\nVeredicto: elevar-a-adr\n\n### T-09-D9"), COMPLETO
+    )
+    assert "> Veredicto: elevar-a-adr" in texto
+    informe = _lee(texto)
+    assert informe.errors == ()
+    assert informe.verdicts == {"T-01-D1": "aceptada", "T-01-D3": "corregir"}
+
+
+def test_un_veredicto_en_un_bloque_de_codigo_no_cuenta() -> None:
+    texto = _completo(
+        {"Veredicto: aceptada": "```\nVeredicto: corregir\n```\n\nVeredicto: aceptada"}
+    )
+    assert _lee(texto).verdicts["T-01-D1"] == "aceptada"
+
+
+def test_la_decision_que_falta_la_que_sobra_y_la_repetida_son_errores() -> None:
+    texto = _completo()
+    assert "falta la decisión marcada «T-02-D1»" in _error(
+        _lee(texto, (*IDS, "T-02-D1")), "C02"
+    )
+    assert "«T-01-D3» no es una decisión marcada" in _error(
+        _lee(texto, ("T-01-D1",)), "C02"
+    )
+    informe = _lee(_marca(texto, {"### T-01-D3": "### T-01-D1"}))
+    mensajes = " ".join(e.message for e in informe.errors)
+    assert "«T-01-D1» está repetida" in mensajes
+    assert "falta la decisión marcada «T-01-D3»" in mensajes
+
+
+def test_dos_veredictos_o_ninguno_son_errores() -> None:
+    dos = _completo({"Veredicto: aceptada": "Veredicto: aceptada\nVeredicto: corregir"})
+    assert "más de un veredicto" in _error(_lee(dos), "C02")
+    ninguno = _completo({"Veredicto: aceptada\n": ""})
+    assert "no tiene su línea de veredicto" in _error(_lee(ninguno), "C02")
+
+
+# ── Las comprobaciones ──────────────────────────────────────────────────────
+
+
+def test_una_casilla_de_pedro_sin_marcar_es_un_error_con_su_linea() -> None:
+    texto = _completo({f"- [x] {OJO}": f"- [ ] {OJO}"})
+    mensaje = _error(_lee(texto), "C03")
+    assert mensaje == f"línea {_linea(texto, OJO)}: una 👁 sin marcar"
+
+
+def test_la_x_mayuscula_vale_y_otra_marca_no() -> None:
+    assert _lee(_completo({f"- [x] {OJO}": f"- [X] {OJO}"})).ok
+    otra = _completo({f"- [x] {OJO}": f"- [?] {OJO}"})
+    assert "«[?]» no es una casilla" in _error(_lee(otra), "C03")
+
+
+@pytest.mark.parametrize(
+    "marcada",
+    [
+        f"- [!] {OJO} fallo: no carga",
+        f"- [!] {OJO} — fallo: no carga",
+        f"- [!] {OJO}\n  fallo: no carga",
+        f"- [!] {OJO}\n  fallo: no\n  carga",
+        "- [!] fallo: no carga",
+    ],
+    ids=["misma-linea", "con-raya", "debajo", "dos-lineas", "sin-el-texto"],
+)
+def test_un_fallo_de_pedro_se_lee_en_todas_sus_formas(marcada: str) -> None:
+    informe = _lee(_completo({f"- [x] {OJO}": marcada}))
+    assert informe.errors == ()
+    assert informe.failures == (Failure(OJO, "no carga"),)
+
+
+@pytest.mark.parametrize(
+    "marcada", [f"- [!] {OJO}", f"- [!] {OJO} fallo:", f"- [!] {OJO} no carga"]
+)
+def test_un_fallo_sin_explicar_es_un_error(marcada: str) -> None:
+    mensaje = _error(_lee(_completo({f"- [x] {OJO}": marcada})), "C03")
+    assert "tiene que decir qué falla" in mensaje
+
+
+def test_una_automatica_que_no_pasa_para_el_cierre() -> None:
+    texto = _completo(roja=True)
+    assert "  No pasa: salió con código 2." in texto
+    mensaje = _error(_lee(texto), "C03")
+    assert mensaje.startswith(f"línea {_linea(texto, ROJA)}: una ✅ que no pasa")
+
+
+@pytest.mark.parametrize(
+    "marcada",
+    [
+        f"- [!] {ROJA}\n  No pasa: salió con código 2.\n  fallo: no arranca",
+        f"- [!] {ROJA} fallo: no arranca\n  No pasa: salió con código 2.",
+        "- [!] fallo: no arranca\n  No pasa: salió con código 2.",
+    ],
+    ids=["debajo", "misma-linea", "sin-el-texto"],
+)
+def test_una_automatica_que_no_pasa_se_puede_cambiar_a_fallo(marcada: str) -> None:
+    """La línea «No pasa» la escribe ``informe``: no es parte de la comprobación."""
+    generada = f"- [ ] {ROJA}\n  No pasa: salió con código 2."
+    informe = _lee(_completo({generada: marcada}, roja=True))
+    assert informe.errors == ()
+    assert informe.failures == (Failure(ROJA, "no arranca"),)
+
+
+def test_una_comprobacion_que_cambio_despues_es_un_error() -> None:
+    otra = _completo({f"- [x] {OJO}": "- [x] 👁 La segunda se ve."})
+    assert "no coincide con la comprobación del hito" in _error(_lee(otra), "C03")
+    fallo = _completo({f"- [x] {OJO}": "- [!] 👁 Otra cosa. fallo: x"})
+    assert "no coincide con la comprobación del hito" in _error(_lee(fallo), "C03")
+    una_menos = _completo({f"- [x] {OJO}\n": ""})
+    assert "tiene 2 comprobaciones y el hito, 3" in _error(_lee(una_menos), "C03")
+
+
+def test_dos_comprobaciones_iguales_en_el_hito_son_un_error() -> None:
+    texto = _completo({f"- [x] {ROJA}": f"- [x] {OJO}"})
+    informe = read_report(texto, FICHERO, IDS, (VERDE, OJO, OJO))
+    assert f"«{OJO}» está repetida" in _error(informe, "C03")
+
+
+def test_un_texto_que_se_perderia_es_un_error_con_su_linea() -> None:
+    suelto = _completo({f"- [x] {OJO}\n": f"- [x] {OJO}\n\nfallo: no carga\n\n"})
+    mensaje = _error(_lee(suelto), "C03")
+    assert mensaje.startswith(f"línea {_linea(suelto, 'fallo: no carga')}: ")
+    nota = _completo({f"- [x] {OJO}\n": f"- [x] {OJO}\n  aunque va lenta\n"})
+    assert "no coincide" in _error(_lee(nota), "C03")
+
+
+# ── Las lecciones y las secciones ───────────────────────────────────────────
+
+
+def test_las_lecciones_son_los_elementos_de_la_lista() -> None:
+    texto = _completo(
+        {"\n\nNinguna.\n": "\n\n- Una lección de prueba.\n- Otra,\n  en dos líneas.\n"}
+    )
+    informe = _lee(texto)
+    assert informe.errors == ()
+    assert informe.lessons == ("Una lección de prueba.", "Otra, en dos líneas.")
+
+
+@pytest.mark.parametrize(
+    ("escrito", "motivo"),
+    [
+        ("Un párrafo suelto.", "cada lección es un elemento de lista"),
+        ("Ninguna.\n\n- Una.", "quita «Ninguna.»"),
+        ("- Una.\n- Una.", "una lección repetida"),
+    ],
+)
+def test_unas_lecciones_mal_escritas_son_un_error(escrito: str, motivo: str) -> None:
+    texto = _completo({"\n\nNinguna.\n": f"\n\n{escrito}\n"})
+    assert motivo in _error(_lee(texto), "C04")
+
+
+def test_una_seccion_ausente_o_repetida_es_un_error() -> None:
+    sin = _completo().split("## Lecciones del método")[0]
+    assert "falta la sección «Lecciones del método»" in _error(_lee(sin), "C05")
+    dos = _completo() + "\n## Lecciones del método\n"
+    assert "está repetida" in _error(_lee(dos), "C05")
