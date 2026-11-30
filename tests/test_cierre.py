@@ -301,14 +301,14 @@ def test_un_adr_cortado_y_repetido_otro_dia_es_el_mismo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """La fecha es la del commit del PR, no la del día en que se lanza la orden."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-01-02T12:00:00Z")
     e = crear(tmp_path)
-    dia = git(e.raiz, "show", "-s", "--format=%cs", "HEAD")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2031-01-01T12:00:00Z")
     e.sistema.corta = {"push": "antes"}
     assert not e.cierra().ok
-    monkeypatch.setenv("GIT_COMMITTER_DATE", "2031-01-01T00:00:00Z")
     segunda = e.cierra()
     assert segunda.ok, segunda.errors
-    assert f"- **Fecha:** {dia}\n" in e.en_main(ADR)
+    assert "- **Fecha:** 2020-01-02\n" in e.en_main(ADR)
 
 
 # ── En seco ─────────────────────────────────────────────────────────────────
