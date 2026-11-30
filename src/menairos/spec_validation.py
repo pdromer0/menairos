@@ -137,9 +137,9 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
         skipped = DATA_CHECKS
     errors += check_functional_section(root, spec_file)
     errors += _open_questions(root)
-    errors += _stack_adr(root)
+    errors += stack_adr(root)
     if config_eff is not None:
-        errors += _stack_templates(config_eff)
+        errors += stack_templates(config_eff)
     else:
         skipped += CONFIG_CHECKS
 
@@ -578,7 +578,7 @@ def _is_justification(line: markdown.Line) -> bool:
     )
 
 
-def _stack_adr(root: Path) -> list[Finding]:
+def stack_adr(root: Path) -> list[Finding]:
     """E12: at least one ADR (``NNNN-*.md``) with the line ``- **Tipo:** stack``."""
     folder = root / ADR_DIR
     found: list[Finding] = []
@@ -607,7 +607,7 @@ def _stack_adr(root: Path) -> list[Finding]:
     return found
 
 
-def _stack_templates(config: Mapping[str, Any]) -> list[Finding]:
+def stack_templates(config: Mapping[str, Any]) -> list[Finding]:
     """E13: every template of ``stack.plantillas`` exists in this Menairos.
 
     The name is looked up in the list of templates of the package, so a path
