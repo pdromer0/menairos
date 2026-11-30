@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from menairos import markdown
+from menairos import markdown, spec_state
 from menairos.schemas import apply_defaults
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -83,6 +83,8 @@ def check_phase(root: Path, phase: int) -> list[str]:
         problems += _check_sections(root, sections)
     if phase in (4, 6):
         problems += _check_config(root, with_stack=phase == 4)
+    if phase == 6:
+        problems += _check_public_history(root)
     if phase == 4:
         problems += [f"{f.file}: {f.message}" for f in stack_adr(root)]
     if phase == 8:
@@ -122,6 +124,33 @@ def _check_config(root: Path, *, with_stack: bool) -> list[str]:
     if valid and with_stack:
         found += stack_templates(apply_defaults("menairos", config))
     return [f"{CONFIG_FILE}: {f.path or 'raíz'}: {f.message}" for f in found]
+
+
+def _check_public_history(root: Path) -> list[str]:
+    """Keys in the history of the MVP and a public project cannot go together.
+
+    What was deleted after a commit is still published with the repo (hito-0.md
+    4.6), so phase 6 does not close with ``proyecto.visibilidad = "publico"``
+    while phase 0 says ``con_hallazgos``. It does not depend on the skill.
+    """
+    try:
+        if not spec_state.keys_in_history(root):
+            return []
+    except spec_state.StateError as error:
+        return [f"no se puede comprobar si el MVP tiene claves en su historia: {error}"]
+    found: list[Finding] = []
+    config, valid = load_validated(root, CONFIG_FILE, "menairos", "E01", found)
+    if not valid:
+        return []  # _check_config already says what is wrong with menairos.toml
+    if apply_defaults("menairos", config)["proyecto"]["visibilidad"] != "publico":
+        return []
+    return [
+        "proyecto.visibilidad es «publico» y la historia del MVP tiene claves "
+        f"(mvp.secretos = con_hallazgos en {spec_state.STATE_FILE}): lo que se borró "
+        "después de un commit se publica con el repo. Pon proyecto.visibilidad = "
+        "«privado», o limpia la historia y deja secretos = «limpio» en el estado "
+        "cuando menairos spec secretos no encuentre nada"
+    ]
 
 
 def _check_milestone(root: Path) -> list[str]:

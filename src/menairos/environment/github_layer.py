@@ -23,7 +23,7 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
-from menairos import github, stacks
+from menairos import github, spec_state, stacks
 from menairos.environment import github_settings, local
 from menairos.environment import repo as repo_module
 from menairos.environment.core import GREEN, Layer, Result, Step, System, maker, write
@@ -418,6 +418,9 @@ def push_main(remote: Remote) -> str | None:
 def publication_step(remote: Remote, name: str, reason: str) -> Step | None:
     """What has to be done before publishing; ``None`` if it can be done now."""
     make = maker(LAYER, name)
+    keys = _public_with_keys(remote, make)
+    if keys is not None:
+        return keys
     branch = remote.git("symbolic-ref", "-q", "--short", "HEAD").out.strip()
     has_main = remote.git("rev-parse", "-q", "--verify", MAIN_REF).code == 0
     if not has_main:
@@ -459,6 +462,36 @@ def publication_step(remote: Remote, name: str, reason: str) -> Step | None:
     if remote.publish and not remote.check_only:
         return None
     return unpublished_step(remote, name, reason)
+
+
+def _public_with_keys(remote: Remote, make: Callable[..., Step]) -> Step | None:
+    """An ``error`` if a public repo would be created or pushed to while the state of
+    ``/crear-spec`` says the history of the MVP has keys; nothing is written first.
+
+    What was deleted after a commit is published with the repo, and publishing
+    cannot be undone (hito-0.md 4.6). Without the state, or without ``[mvp]``,
+    there is nothing to ask. A state that cannot be read cannot be trusted either.
+    """
+    if remote.wants_private:
+        return None
+    try:
+        if not spec_state.keys_in_history(remote.root):
+            return None
+    except spec_state.StateError as error:
+        return make(
+            "error",
+            "no se puede comprobar si el MVP tiene claves en su historia "
+            f"({error}): no se publica un repo público sin saberlo",
+        )
+    return make(
+        "error",
+        f"«{remote.repo}» se publicaría como público, pero la historia del MVP tiene "
+        f"claves ({spec_state.STATE_FILE}: mvp.secretos = con_hallazgos) y lo que se "
+        "borró después de un commit se publica con el repo: no se escribe nada en "
+        "GitHub. Pon proyecto.visibilidad = «privado», o limpia la historia y deja "
+        "secretos = «limpio» en el estado cuando menairos spec secretos no encuentre "
+        "nada",
+    )
 
 
 def uncommitted(remote: Remote) -> list[str]:

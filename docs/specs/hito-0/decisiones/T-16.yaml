@@ -234,3 +234,51 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Cambia un valor de un campo nuevo, sin ficheros previos, y un test comprueba que el estado no lleva la carpeta personal
     agente: claude-sonnet-5-5
+
+  - id: T-16-D17
+    decision: >-
+      Las claves en la historia no dependen solo de la skill: `spec fase cerrar 6` no cierra con
+      `proyecto.visibilidad = "publico"` si el estado dice `mvp.secretos = con_hallazgos`, y `entorno
+      github` no crea ni publica un repo público en ese caso (paso `error`, sin escribir nada en GitHub)
+      (ajuste de la revisión)
+    motivo: >-
+      Lo que se borró después de un commit se publica con el repo y publicar no se deshace; una regla
+      que solo está en el texto de una skill se salta con solo no seguirla
+    alternativas:
+      - Dejarlo en la skill, como en el plan aprobado (D5)
+      - Un aviso en `spec validar`
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D18
+    decision: >-
+      El tope de elementos del inventario no se pone ahora: se anota en `docs/abiertas.md` para ajustarlo
+      con un MVP real en el piloto (ajuste de la revisión)
+    motivo: >-
+      Con un MVP de juguete de 3 ficheros no hay datos para fijar un tope razonable
+    alternativas:
+      - Un tope por sección en el subagente
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D19
+    decision: >-
+      La negativa de `entorno github` está al principio de `publication_step`, así que también es `error`
+      (y no `manual`) sin permiso para publicar y con `--comprobar`; solo bloquea `con_hallazgos` (no
+      `no_comprobado`); un estado ilegible bloquea un repo público; y el modo de salir sin hacerlo privado
+      es dejar `secretos = "limpio"` en el estado a mano, tras comprobarlo con `spec secretos`
+    motivo: >-
+      Con permiso o sin él, la orden no debe ofrecer como siguiente paso lo que no va a poder hacer; ante un
+      estado que no se puede leer, publicar sin saberlo no se deshace. No hay aún una orden que anote el
+      resultado de un nuevo escaneo en el estado (queda por decidir)
+    alternativas:
+      - Bloquear también `no_comprobado`
+      - Dejar pasar un estado ilegible
+      - Una orden `spec secretos --anotar` que actualice el estado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son los bordes de una regla que Pedro fijó, y cada uno tiene su test; la orden que anota queda como pendiente
+    agente: claude-sonnet-5-5

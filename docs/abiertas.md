@@ -127,6 +127,14 @@ punto 20 (piloto, hito 0), es decir, después de los hitos 0 y 1 de Menairos. De
 características del punto 20: útil para Pedro, pequeño, Python + uv, sin Docker en su hito 1, sin
 datos personales y con algo de criterio de producto.
 
+### ¿Cuántos elementos debe tener el inventario de un MVP?
+
+**Justificación:** `inventario-mvp` no tiene tope: en la prueba real de T-16, un MVP de 3 ficheros dio
+26 elementos (8 de ellos riesgos, varios repetidos de Calidad), y Pedro tendría que decidirlos uno a
+uno (E14). Un tope por sección, o agrupar lo trivial, solo se puede ajustar con un MVP real: se decide
+en el **piloto** (punto 20), con el inventario de su MVP delante. Hasta entonces el agente lista todo.
+*Origen:* revisión de T-16, decisión de Pedro.
+
 ## Supuestos
 
 Lo que se da por cierto para trabajar y se revisará si deja de serlo:

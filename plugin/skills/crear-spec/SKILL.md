@@ -70,7 +70,7 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
    Funcionalidades (sin decidir ninguna); la 3 decide Funcionalidades; la 4, Stack detectado; la 5,
    Estructura y Datos; la 6, Calidad y Riesgos. Pedro decide cada elemento y tú escribes en su hueco
    `mantener`, `cambiar: motivo` o `descartar: motivo` (sustituye `pendiente`). Con
-   `mvp.secretos` en `con_hallazgos`, la fase 6 no deja `proyecto.visibilidad = "publico"`.
+   `mvp.secretos` en `con_hallazgos`, la fase 6 no deja `proyecto.visibilidad = "publico"` (la CLI tampoco la cierra, ni `entorno github` publica).
    `menairos spec validar` da E14 por cada elemento sin decidir y la fase 8 no cierra con alguno.
 
 ## Cada fase

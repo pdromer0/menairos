@@ -114,6 +114,7 @@ def test_con_claves_en_la_historia_la_fase_6_no_publica() -> None:
     paso = _pasos()[4]
     assert "`con_hallazgos`" in paso
     assert 'la fase 6 no deja `proyecto.visibilidad = "publico"`' in paso
+    assert "la CLI tampoco la cierra, ni `entorno github` publica" in paso
 
 
 def test_la_skill_pide_permiso_solo_para_lo_que_escribe_en_el_repo_del_mvp() -> None:

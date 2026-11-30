@@ -237,6 +237,17 @@ def read(root: Path) -> State:
     return parse(data)
 
 
+def keys_in_history(root: Path) -> bool:
+    """Whether phase 0 found keys in the history of the MVP (``mvp.secretos`` is
+    ``con_hallazgos``). A project without state or without ``[mvp]`` has none;
+    one whose state cannot be read is a :class:`StateError`, because the caller
+    is about to publish and cannot tell."""
+    if not exists(root):
+        return False
+    mvp = read(root).mvp
+    return mvp is not None and mvp.secrets == WITH_FINDINGS
+
+
 def exists(root: Path) -> bool:
     """Whether the project has a state file (without ``/crear-spec``, it has none)."""
     return (root / STATE_FILE).is_file()

@@ -847,6 +847,11 @@ Decisiones de las capas github y nube (Pedro, T-12):
   que se publicarían. `menairos.toml`, las plantillas y `uv.lock` tienen que estar en un commit de
   `main`. Si el repo va a ser público y tiene más de un commit, recuerda pasar gitleaks por toda la
   historia. Nunca se hace push a un repo con ramas, ni se cambia la visibilidad.
+- **Claves en la historia del MVP (T-16):** si `.menairos/estado-spec.toml` dice
+  `mvp.secretos = con_hallazgos`, crear el repo o subir `main` a uno **público** es un `error` (también
+  con `--comprobar` y sin permiso para publicar), sin escribir nada en GitHub; lo que se borró después de un
+  commit se publica con el repo. Con el repo privado, o con un estado que no dice «con hallazgos», no
+  cambia nada; un estado ilegible también es un `error` para un repo público, porque no se puede saber.
 - **Identidad:** si la sesión de `gh` no es la del dueño (también en los repos de una organización),
   el repo se renombró o alguna URL de `origin` es de otro, es un `error`, sin escribir nada.
 - **Qué capas corren sin nombrar ninguna:** repo espera a local; github y nube esperan a repo (nube
@@ -1088,7 +1093,7 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
 | `menairos spec secretos [RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. Sale con 0 sin hallazgos, 1 con hallazgos y 2 si no se puede ejecutar (sin git o sin gitleaks) |
 | `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
-| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido; la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
+| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos = con_hallazgos`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
 | `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). No hace commits: los hace `/crear-spec` |
 
 ### 4.5 Comprobaciones nuevas de `spec validar`
@@ -1108,7 +1113,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 - Un stack sin plantilla: aviso en la fase 4, y `abiertas.md` y el hito 0 lo recogen.
 - Un MVP grande: el inventario se hace por carpetas y el subagente devuelve un resumen por carpeta.
 - Un MVP sin tests, sin CI o con claves en la historia: lo recoge el inventario como riesgo; las
-  claves bloquean hacerlo público hasta limpiarlas.
+  claves bloquean hacerlo público hasta limpiarlas (lo imponen `spec fase cerrar 6` y `entorno github`,
+  no solo la skill).
 - Codex sin sesión o sin cuota: se dice y se ofrece Claude.
 - El revisor devuelve un informe que no cumple el formato: se le pide una vez que lo rehaga; si
   vuelve a fallar, se informa a Pedro.
