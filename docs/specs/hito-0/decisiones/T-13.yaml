@@ -162,10 +162,12 @@ decisiones:
     decision: >-
       Toda salida de una herramienta se enseña sin colores (gitleaks los imprime aunque vaya a una
       tubería), con la clave falsa sustituida por «clave falsa»; entre una comprobación y la
-      siguiente, la copia se deja limpia con git rm -f y borrando el fichero
+      siguiente, la copia vuelve a HEAD con git reset --hard y git clean (si alguna falla, la
+      comprobación es un error)
     motivo: >-
       El mensaje esperado se busca en texto plano, y el criterio 3 pide que la clave no salga de la
-      copia; la copia es una sola para no repetir el uv sync
+      copia; la copia es una sola para no repetir el uv sync, y un reset también deshace lo que un
+      formateador toque fuera del fichero provocado (hallazgo de /code-review)
     alternativas:
       - Una copia por comprobación
       - Confiar en la opción --redact de gitleaks
@@ -173,4 +175,22 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es interno de la orden, y un test mira que la clave no salga en ningún texto
+    agente: claude-sonnet-5-5
+
+  - id: T-13-D13
+    decision: >-
+      La N3 tiene que fallar con «FAILED tests/test_comprobacion.py::test_comprobacion» y no solo
+      nombrar el fichero; un git add que falla es un error de esa comprobación, y la clave falsa se
+      rehace si su entropía no llega al umbral de gitleaks
+    motivo: >-
+      Sin control en la N3 (P3), la evidencia es lo que ata el fallo a lo provocado; un fichero que no
+      entra en el índice no lo ve gitleaks, y un «no saltó» por eso engañaría (hallazgos de
+      /code-review)
+    alternativas:
+      - Dejar el nombre del fichero como evidencia
+      - Un control también en la N3
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Aprieta lo que ya aprobó el plan (P3 y D1) sin cambiar su forma, y los tests lo cubren
     agente: claude-sonnet-5-5
