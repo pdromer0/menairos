@@ -42,6 +42,8 @@ CHANGE = "cambiar"
 DISCARD = "descartar"
 
 _ITEM = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+(.*))?")
+_RULE = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*")
+"""A thematic break (``***``, ``- - -``): it looks like a list item and is not one."""
 _NESTED = re.compile(r"[ \t]+(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)")
 _VALUE = re.compile(rf"({KEEP}|{CHANGE}|{DISCARD})(?::[ \t]*(.*))?", re.DOTALL)
 _COMMENT = re.compile(r"<!--.*?-->")
@@ -151,7 +153,7 @@ def _section_elements(section: str, lines: Sequence[markdown.Line]) -> list[Elem
             close()
             continue
         text, in_comment = _without_comments(line.text, in_comment)
-        item = _ITEM.fullmatch(text)
+        item = None if _RULE.fullmatch(text) else _ITEM.fullmatch(text)
         if item:
             close()
             start = line.number

@@ -63,8 +63,8 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
    (`--sin-secretos` solo si será privado; con uno nuevo, `--en` la carpeta que contiene el MVP,
    nunca dentro de él). Con uno nuevo, pide a Pedro que entre en su carpeta y
    relance `/crear-spec` sin `--mvp`.
-3. Sin `docs/inventario-mvp.md` rellenado, lanza el subagente `inventario-mvp` (`mvp.origen`, con `~` por la carpeta personal y `.` si
-   evolucionó; en uno grande, una carpeta cada vez). Escribe su texto, sin la línea «Leído», bajo los seis encabezados
+3. Sin `docs/inventario-mvp.md` rellenado, lanza el subagente `inventario-mvp` (`mvp.origen`, con `~` por la carpeta personal, `.` si
+   evolucionó y `~otro` si era de otro usuario: pide la ruta; en uno grande, una carpeta cada vez). Escribe su texto, sin la línea «Leído», bajo los seis encabezados
    de `docs/inventario-mvp.md`, añade como riesgo lo que diga `mvp.secretos`, y haz el commit
    `docs: inventario del MVP`.
 4. Las fases 1 a 8 son las mismas, pero **cada una empieza por lo que dice el inventario**: la 1 por

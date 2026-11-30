@@ -85,6 +85,8 @@ NOT_CHECKED = "no_comprobado"
 SECRETS = (CLEAN, WITH_FINDINGS, NOT_CHECKED)
 """What gitleaks found in the history of the MVP (``no_comprobado``: it was not run)."""
 _MVP_KEYS = {"origen", "destino", "secretos"}
+OTHER_USER = "~otro"
+"""``mvp.origen`` for a MVP in another user's folder: the name is not written."""
 
 
 class StateError(Exception):
@@ -281,6 +283,11 @@ def with_secrets(state: State, secrets: str) -> State:
 
 def mvp_path(mvp: Mvp, root: Path, home: Path) -> Path:
     """Where the MVP is, from ``mvp.origen``: ``.`` is the project, ``~`` the home."""
+    if mvp.origin == OTHER_USER or mvp.origin.startswith(f"{OTHER_USER}/"):
+        raise StateError(
+            f"el MVP estaba en la carpeta de otro usuario ({mvp.origin}) y su ruta "
+            "no se guardó, porque el estado se publica: da la ruta"
+        )
     if mvp.origin == ".":
         return root
     if mvp.origin == "~":

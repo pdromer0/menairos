@@ -322,3 +322,10 @@ def test_una_lista_numerada_tambien_son_elementos() -> None:
 def test_un_numerado_tras_un_punto_no_le_da_un_segundo_hueco() -> None:
     texto = _elemento("mantener") + "1. **Otro** — x. **Decisión:** mantener\n"
     assert _problemas(texto) == []
+
+
+@pytest.mark.parametrize("linea", ["* * *", "- - -", "***", "---", "___", "- -  -  -"])
+def test_una_linea_horizontal_no_es_un_elemento(linea: str) -> None:
+    texto = _elemento("mantener") + f"\n{linea}\n"
+    assert _problemas(texto) == []
+    assert len(spec_mvp.elements(_documento(texto))) == 1

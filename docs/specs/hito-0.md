@@ -1034,7 +1034,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
    publicado. Después, Pedro decide si se **evoluciona** el repo del MVP (el esqueleto va dentro,
    en un commit encima) o se **empieza uno nuevo** (el MVP solo se lee), y `spec nuevo --mvp` lo
    anota en el estado (`[mvp]`: `origen`, `destino` y `secretos`; el origen sin el nombre de usuario:
-   `~/…` bajo la carpeta personal y `.` si el esqueleto va dentro del MVP, porque el estado se publica). `secretos` es `limpio`,
+   `~/…` bajo la carpeta personal, `.` si el esqueleto va dentro del MVP y `~otro/…` si estaba en la
+   carpeta de otro usuario, que no se puede reconstruir; porque el estado se publica). `secretos` es `limpio`,
    `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con un `.gitleaksignore`, un `.gitleaks.toml` o un clon
    superficial que pueden esconder claves, o con `--sin-secretos`). **Para publicar en abierto hace falta
    `limpio`** (4.4 y 4.6); tras limpiar la historia, `menairos spec secretos --anotar` la vuelve a escanear y lo anota.
@@ -1094,7 +1095,7 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | --- | --- |
 | `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
 | `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
-| `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea `RUTA` (por defecto, el `mvp.origen` del estado) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): no hace el commit, lo propone |
+| `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea el MVP del estado (`mvp.origen`; `RUTA` solo si es ese, o si el origen no se puede reconstruir) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): nunca anota el resultado de otro repo, y no hace el commit, lo propone. gitleaks se lanza con `--ignore-gitleaks-allow`, y `GITLEAKS_CONFIG` o `GITLEAKS_CONFIG_TOML` también dejan el resultado sin comprobar; un fallo de git al contar los commits es un error (2), no «sin historia» |
 | `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
 | `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
 | `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). No hace commits: los hace `/crear-spec` |
@@ -3856,7 +3857,7 @@ tests, porque los casos se construían con el código que se prueba: ahora son T
 *Hecha el 2026-11-30, en local (WSL2, worktree), con Claude Code (Sonnet 5.5, modo plan y después
 auto, modo manual), a partir del issue #24 y de un encargo del chat que fijó la prueba real. Tarea
 normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó tal cual (2026-11-30T18:09:26Z), con
-P1–P8 como se recomendaban. Después, ajustes de la revisión (fase 4) de Pedro: abajo.*
+P1–P8 como se recomendaban. Después, dos rondas de ajustes de la revisión (fase 4), abajo.*
 
 **Qué se hizo**
 
@@ -3866,21 +3867,23 @@ P1–P8 como se recomendaban. Después, ajustes de la revisión (fase 4) de Pedr
 - **`spec_secrets.py` y `menairos spec secretos`:** gitleaks sobre todos los commits de todas las ramas,
   con `--redact`; solo regla, fichero, línea y commit. **`spec nuevo --mvp [--evolucionar]
   [--sin-secretos]`:** escanea antes de escribir; `--evolucionar` no sobrescribe, exige árbol limpio y
-  deshace si falla una escritura. El subagente `inventario-mvp` (`Read`, `Grep`, `Glob`) y el modo MVP de
-  la skill (9592 de 10 000 caracteres). 4.2, 4.4 y 4.5 reescritas donde decían menos o chocaban.
-- **Ajustes de la revisión (Pedro):** `spec fase cerrar 6` no cierra con `proyecto.visibilidad =
-  "publico"` si `mvp.secretos = con_hallazgos`, y `entorno github` no crea ni publica un repo público en ese
-  caso (`error`, sin escribir en GitHub, también con `--comprobar` y sin permiso para publicar). El tope de
+  deshace si falla una escritura. El subagente `inventario-mvp` (`Read`, `Grep`, `Glob`) y el modo MVP de la
+  skill (9881 de 10 000 caracteres). 4.2, 4.4 y 4.5 reescritas donde decían menos o chocaban.
+- **Ronda 1 (Pedro):** `spec fase cerrar 6` y `entorno github` no dejan un repo público con
+  `mvp.secretos = con_hallazgos` (`error`, sin escribir en GitHub, también con `--comprobar`). El tope de
   elementos del inventario va a `abiertas.md`, para el piloto.
+- **Ronda 2 (Pedro):** un `.gitleaksignore`, un `.gitleaks.toml`, una variable `GITLEAKS_CONFIG[_TOML]` o
+  un clon superficial dan `no_comprobado`; `no_comprobado` bloquea lo público igual: hace falta `limpio`;
+  y `spec secretos [RUTA] --anotar` vuelve a escanear y anota el resultado, proponiendo el commit sin hacerlo.
+  Sale con 0 solo si es `limpio`; los mensajes de bloqueo la citan.
 
-**Decisiones del diff** (registro: `hito-0/decisiones/T-16.yaml`, D1 a D20)
+**Decisiones del diff** (registro: `hito-0/decisiones/T-16.yaml`, D1 a D25)
 
-- Pedro (12): P1–P8 del plan, la prueba real, el formato del elemento, cuándo corre E14 (D1–D10) y los
-  dos ajustes (D17 y D18, esta con impacto alto). Agente (8): `--exit-code 42`, `--sin-secretos`,
-  los argumentos de `--evolucionar`, resolver la ruta, los permisos de la skill, el origen sin usuario,
-  los bordes de la negativa (D19) y lo que corrigió `/code-review` (D20).
+- Pedro (15): P1–P8 del plan, la prueba real, el formato del elemento y cuándo corre E14 (D1–D10), los
+  ajustes de las rondas (D17, D18 y D21 a D23; D17, D21 y D22 con impacto alto). Agente (10): D11 a D16,
+  los bordes de las negativas (D19), lo que corrigió `/code-review` (D20, D25) y el código de salida (D24).
 - **4.2 contra sí misma:** el subagente era «de solo lectura» y «escribía»; ahora devuelve el texto y lo
-  escribe la skill (D3). El estado se publica con el repo: el origen va sin nombre de usuario (D16, D20).
+  escribe la skill (D3). El estado se publica con el repo: el origen va sin nombre de usuario (D16, D20, D25).
 
 **Prueba real** (MVP de juguete en el scratchpad, fuera de los repos y sin GitHub: 3 ficheros, 3 commits y
 una clave falsa `ghp_` hecha al ejecutar en el segundo y borrada en el tercero; CLI de la rama con `uv tool
@@ -3888,46 +3891,41 @@ install`, plugin con `--plugin-dir`, Opus; la sesión la llevó Pedro hasta la f
 
 - **Antes:** `spec secretos` da 1 hallazgo (`github-pat`, `config.py:3`). Un ensayo sobre copias encontró un
   fallo que los tests con doble no veían: con ruta relativa, gitleaks no encontraba la carpeta (D14).
-- **Fase 0 (Pedro):** evolucionar y público; gitleaks encontró la clave. Mi comprobación, de solo lectura:
-  el estado dice `evolucionar` y `con_hallazgos`; la clave no está en ningún fichero ni en los 3 commits de
-  la sesión; el inventario cita regla, fichero, línea y commit; los 8 comandos del anti-bucle no la muestran.
-  **No vi** la conversación ni la pantalla, y los comandos previos a `spec nuevo` no se registran.
+- **Fase 0 (Pedro):** evolucionar y público; gitleaks encontró la clave. Comprobado en solo lectura: el estado
+  dice `evolucionar` y `con_hallazgos`; la clave no está en ningún fichero ni en los 3 commits de la sesión; el
+  inventario cita regla, fichero, línea y commit. **No vi** la conversación ni la pantalla.
 - **Inventario:** 26 elementos (Estructura 4, Stack 3, Funcionalidades 4, Datos 2, Calidad 5, Riesgos 8);
-  `spec validar` daba 29 errores: 26 E14 y 3 de fases pendientes (E02, E10, E12). **Fase 1:** empezó por el
-  inventario; 3 commits y fase actual 2.
-- **E14 con un elemento sin decidir** (copia): 25 decididos y «Sin CI» pendiente → un E14, en `#calidad`;
-  con `cambiar: motivo`, ninguno; `descartar` a secas, «sin motivo»; sin inventario y con `[mvp]`, E14.
+  `spec validar` daba 29 errores: 26 E14 y 3 de fases pendientes. **Fase 1:** empezó por el inventario.
+- **E14 con un elemento sin decidir** (copia): 25 decididos y «Sin CI» pendiente → un E14, en `#calidad`; con
+  `cambiar: motivo`, ninguno; `descartar` a secas, «sin motivo»; sin inventario y con `[mvp]`, E14.
 - **CLI restaurada desde `main`:** la ayuda de `spec` vuelve a E01–E13, sin `secretos` ni `--mvp`.
-- **Observaciones:** el MVP evolucionado queda con `.cache/` sin ignorar (no tenía `.gitignore`; lo trae
-  `base`). Los ajustes de la revisión **no** se probaron en la prueba real, solo con tests y dobles.
+  **Las dos rondas de ajustes no se probaron en una sesión real**, solo con tests y dobles.
 
 **Medidas**
 
-- 1156 líneas más en `src/` y plugin (`spec_mvp.py` 183, `spec_secrets.py` 194, `spec_new.py` 415) y 2749
-  tests en total; la N3 de los ajustes, en el PR. Valores a mano, ejecutados antes: clave
-  `ghp_` + 36 = 40, entropía mínima 4,141 en 20 000; 1 hallazgo esperado, y salió 1.
+- 1349 líneas más en `src/` y plugin y 2804 tests en total. Valores a mano, ejecutados antes: clave `ghp_` +
+  36 = 40, entropía mínima 4,141 en 20 000; 1 hallazgo esperado, y salió 1. N3 de cada ronda, en el PR.
 
 **Versiones incorrectas**
 
-35 fallan en su test: 19 del plan y la revisión propia, 8 de las dos negativas y 8 de `/code-review`. Un
-script las aplica, ejecuta y restaura desde una copia en memoria. Una (el estado se valida tras crear la
-carpeta) sobrevivió hasta que se probó `create` directamente.
+57 fallan en su test: 19 del plan y la revisión propia, 8 de las negativas (ronda 1), 8 de la primera
+`/code-review`, 12 de la ronda 2 y 10 de la segunda `/code-review`. Un script las aplica, ejecuta y restaura desde una
+copia en memoria. Dos sobrevivieron un momento: una faltaba en la lista de tests del script y la otra pedía
+probar `create` directamente.
 
 **Revisión**
 
-- **Primera vuelta (solo revisión propia, sin `/code-review`: se me pasó):** 7 hallazgos, 4 corregidos
-  (origen con usuario, `int()` sin proteger, comprensión, pista de `NOMBRE`).
-- **`/code-review` medio sobre todo el diff** (9 hallazgos, clasificados antes de corregir): **corregidos 6**
-  (unas 57 líneas de código, sin segunda revisión): `.gitignore` en `--evolucionar`, origen de otros usuarios
-  (`/mnt/c/Users/…`), estado validado tras crear la carpeta, listas numeradas, clon superficial, y comprobar
-  antes del escaneo y no crear dentro del MVP. **Sin corregir 1:** `spec nuevo` sin permiso previo (D15).
-  **A Pedro 2:** una clave oculta por `.gitleaksignore`/`.gitleaks.toml` queda `limpio`, y `no_comprobado`
-  no bloquea lo público.
+- **Propia (la primera vuelta no pasó `/code-review`, que la fase 3 pide):** 7 hallazgos, 4 corregidos.
+- **`/code-review` medio, tres veces sobre todo el diff, clasificados antes de corregir:** ronda 1, 9 (6
+  corregidos, 1 sin corregir y 2 a Pedro, resueltos en la ronda 2); ronda 2, 9 (**8 corregidos**, 79 líneas
+  de código, sin segunda revisión; 1 sin corregir: `menairos.toml` se carga dos veces en la fase 6).
+  Los de la ronda 2 eran todos formas de dejar `limpio` lo que nadie comprobó: un fallo de `git rev-list`,
+  `--anotar` sobre otro repo, `~/…` de otro usuario, `gitleaks:allow` y las variables de configuración.
 
 **Pendiente**
 
-- **Pedro:** decidir los dos del `/code-review` (recomiendo: ignore o clon superficial → `no_comprobado`, y
-  que `no_comprobado` bloquee lo público como `con_hallazgos`); y una orden que anote un nuevo escaneo en el
-  estado (hoy se deja `limpio` a mano). Tope del inventario: `abiertas.md`. Borrar el MVP de juguete.
-- **No probado:** de la fase 2 en adelante en una sesión real; la regla de la fase 6 solo con tests.
-- **T-17 y T-18:** `--siguiente` y la marca «aprobada/publicada» (hoy `null`).
+- **Pedro:** borrar el MVP de juguete (lo hace él). **Propuesta:** guardar en el estado una huella del MVP
+  (su primer commit) y compararla al anotar: cierra del todo que `--anotar` anote otro repo, pero cambia el
+  formato del estado. Tope del inventario: `abiertas.md`.
+- **No probado:** de la fase 2 en adelante en una sesión real. **T-17 y T-18:** `--siguiente` y la marca
+  «aprobada/publicada» (hoy `null`).

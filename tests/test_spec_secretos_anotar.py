@@ -282,3 +282,55 @@ def test_el_motivo_cita_la_orden_que_lo_arregla_y_no_el_hazlo_a_mano(
     assert "proyecto.visibilidad = «privado»" in texto
     assert "a mano" not in texto
     assert f"mvp.secretos = {secretos}" in texto
+
+
+# ── Solo se anota el resultado del MVP del estado ───────────────────────────
+
+
+def test_anotar_la_ruta_de_otro_repo_se_rechaza_y_no_escribe(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    """Un repo limpio cualquiera no puede dejar `limpio` el estado de otro MVP."""
+    mvp = _repo(gitleaks, tmp_path / "mvp")
+    otro = _repo(gitleaks, tmp_path / "otro")
+    _estado(mvp, spec_state.WITH_FINDINGS)
+    antes = (mvp / ESTADO).read_bytes()
+    _con_respuesta(gitleaks, otro, 0)
+    codigo, fuera, error = _anotar(capsys, str(otro), "--raiz", str(mvp))
+    assert (codigo, fuera) == (2, "")
+    assert "no es el MVP del estado (.)" in error
+    assert (mvp / ESTADO).read_bytes() == antes
+
+
+def test_anotar_la_ruta_del_propio_mvp_dada_a_mano_vale(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    mvp = _repo(gitleaks, tmp_path / "mvp")
+    _estado(mvp, spec_state.WITH_FINDINGS)
+    _con_respuesta(gitleaks, mvp, 0)
+    assert _anotar(capsys, str(mvp), "--raiz", str(mvp))[0] == 0
+    assert spec_state.read(mvp).mvp.secrets == "limpio"  # type: ignore[union-attr]
+
+
+def test_un_origen_de_otro_usuario_no_se_adivina_y_pide_la_ruta(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    proyecto = tmp_path / "especificacion"
+    proyecto.mkdir()
+    _estado(proyecto, spec_state.WITH_FINDINGS, origen="~otro/mvp")
+    antes = (proyecto / ESTADO).read_bytes()
+    codigo, _, error = _anotar(capsys, "--raiz", str(proyecto))
+    assert codigo == 2
+    assert "carpeta de otro usuario (~otro/mvp)" in error and "da la ruta" in error
+    assert (proyecto / ESTADO).read_bytes() == antes
+    # Con la ruta explícita, se anota: no hay origen con el que compararla.
+    mvp = _repo(gitleaks, tmp_path / "mvp-de-ana")
+    _con_respuesta(gitleaks, mvp, 0)
+    assert _anotar(capsys, str(mvp), "--raiz", str(proyecto))[0] == 0
+    assert spec_state.read(proyecto).mvp.secrets == "limpio"  # type: ignore[union-attr]
+
+
+def test_mvp_path_de_otro_usuario_es_un_error(tmp_path: Path) -> None:
+    for origen in ("~otro", "~otro/mvp"):
+        with pytest.raises(spec_state.StateError, match="otro usuario"):
+            spec_state.mvp_path(Mvp(origen), tmp_path, tmp_path / "casa")

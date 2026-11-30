@@ -929,9 +929,7 @@ def _spec_secretos(args: argparse.Namespace) -> int:
                 raise StateError(
                     "el proyecto no está en modo MVP: no hay «mvp» que anotar"
                 )
-            if target is None:
-                home = core.default_system().home()
-                target = spec_state.mvp_path(state.mvp, args.raiz, home)
+            target = _anotar_target(state.mvp, target, args.raiz)
         result = spec_secrets.scan(target if target is not None else Path("."))
         before = None if state is None or state.mvp is None else state.mvp.secrets
         if state is not None and before != result.state:
@@ -945,6 +943,32 @@ def _spec_secretos(args: argparse.Namespace) -> int:
     else:
         _print_secrets(result, sys.stdout, noted)
     return 0 if result.state == spec_state.CLEAN else 1
+
+
+def _anotar_target(mvp: spec_state.Mvp, given: Path | None, root: Path) -> Path:
+    """The repo that ``--anotar`` scans: the MVP of the state, never another one.
+
+    A result written for any other repo could unlock a public publication that the
+    MVP does not deserve. If the origin cannot be rebuilt (another user's folder)
+    the path has to be given; if it can and exists, ``given`` has to be it.
+    """
+    try:
+        known: Path | None = spec_state.mvp_path(
+            mvp, root, core.default_system().home()
+        )
+    except StateError:
+        if given is None:
+            raise
+        known = None
+    if given is None:
+        assert known is not None
+        return known
+    if known is not None and known.is_dir() and known.resolve() != given.resolve():
+        raise StateError(
+            f"«{given}» no es el MVP del estado ({mvp.origin}): --anotar solo anota el "
+            "resultado del MVP de su proyecto"
+        )
+    return given
 
 
 def _secrets_json(

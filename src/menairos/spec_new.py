@@ -147,10 +147,10 @@ def _write_skeleton(
     for path, text in plan.items():
         target = folder / path
         target.parent.mkdir(parents=True, exist_ok=True)
+        created.append(target)  # before writing: a half-written file is undone too
         target.write_text(text, encoding="utf-8", newline="\n")
-        created.append(target)
-    spec_state.write(folder, state)
     created.append(folder / spec_state.STATE_FILE)
+    spec_state.write(folder, state)
 
 
 def _commit(
@@ -279,7 +279,13 @@ def from_mvp(
     mvp = spec_state.Mvp(origin, target, secrets)
     if evolve:
         created = _evolve(
-            source, name or machine.resolve(source).name, repo, machine, today, mvp
+            source,
+            name or machine.resolve(source).name,
+            repo,
+            machine,
+            today,
+            mvp,
+            named=name is not None,
         )
     else:
         assert name is not None  # _check_new_folder said so
@@ -319,8 +325,9 @@ def _shown_origin(path: Path, home: Path) -> str:
         return "~"
     if path.is_relative_to(home):
         return f"~/{path.relative_to(home).as_posix()}"
-    # Another user's folder (/mnt/c/Users/ana in WSL, /Users/ana, /home/ana) too.
-    return _USER_FOLDER.sub("~", str(path), count=1)
+    # Another user's folder (/mnt/c/Users/ana in WSL, /Users/ana, /home/ana) has a name
+    # too, and it is not the reader's home, so it cannot be rebuilt: ``~otro``.
+    return _USER_FOLDER.sub(spec_state.OTHER_USER, str(path), count=1)
 
 
 def _evolve(
@@ -330,8 +337,12 @@ def _evolve(
     machine: System,
     today: date | None,
     mvp: spec_state.Mvp,
+    named: bool = True,
 ) -> Created:
-    """Add the skeleton to the repo of the MVP, without overwriting anything."""
+    """Add the skeleton to the repo of the MVP, without overwriting anything.
+
+    ``named`` is false when ``name`` comes from the folder (an invalid one asks for it).
+    """
     top = machine.run(["git", "rev-parse", "--show-toplevel"], folder)
     if top.code != 0 or machine.resolve(Path(top.out.strip())) != machine.resolve(
         folder
@@ -347,6 +358,8 @@ def _evolve(
     try:
         config_text, rendered = _documents(name, repo, today, mvp=True)
     except UsageError as error:
+        if named:
+            raise
         raise UsageError(f"{error}; dalo con NOMBRE") from None
     files = ("menairos.toml", *rendered, ADR_DIR_README, spec_state.STATE_FILE)
     clashes = [f for f in files if (folder / f).exists() or (folder / f).is_symlink()]

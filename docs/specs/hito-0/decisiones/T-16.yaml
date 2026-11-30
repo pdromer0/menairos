@@ -360,3 +360,24 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es el significado del código de salida de una orden nueva y el origen lo fijó D16; cada caso tiene su test
     agente: claude-sonnet-5-5
+
+  - id: T-16-D25
+    decision: >-
+      Tras `/code-review` de la segunda ronda: un fallo de `git rev-list` es un error de uso y no «sin
+      historia»; `--anotar` solo anota el MVP del estado (con `RUTA`, tiene que ser él; si el origen no se
+      puede reconstruir, se da); la carpeta de otro usuario se guarda como `~otro/…`, que no se resuelve;
+      gitleaks va con `--ignore-gitleaks-allow` y `GITLEAKS_CONFIG[_TOML]` dejan el resultado en
+      `no_comprobado`; el deshacer de `--evolucionar` cubre el fichero a medio escribir; y una línea
+      horizontal no es un elemento
+    motivo: >-
+      Cada uno era una forma de dejar `limpio` un estado que nadie comprobó (la clave de D17 a D22), o de
+      resolver `~/…` contra el home de otro usuario; los otros son errores pequeños de la misma orden
+    alternativas:
+      - >-
+        Guardar una huella del MVP (su primer commit) y compararla al anotar, que cierra el hueco de
+        verdad pero cambia el formato del estado; queda como propuesta para Pedro
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son comprobaciones más estrictas dentro de las reglas que Pedro fijó, cada una con su test y su versión incorrecta; la huella se propone aparte
+    agente: claude-sonnet-5-5

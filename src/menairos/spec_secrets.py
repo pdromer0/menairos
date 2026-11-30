@@ -29,6 +29,8 @@ EXIT_LEAKS = 42
 """What gitleaks exits with when it finds keys: not 1, which it also uses for errors."""
 TIMEOUT = 900
 COMMIT_SHOWN = 8
+CONFIG_VARIABLES = ("GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML")
+"""Variables that replace the configuration of gitleaks, and so may hide findings."""
 IGNORE_FILES = (".gitleaksignore", ".gitleaks.toml")
 """Files of the MVP that can hide findings: the scan says so when it sees them."""
 INSTALL = (
@@ -80,12 +82,14 @@ class Scan:
         return spec_state.NOT_CHECKED if self.unreliable else spec_state.CLEAN
 
 
-def cache_folder(environ: Mapping[str, str] | None = None) -> Path:
+def cache_folder(
+    environ: Mapping[str, str] | None = None, home: Path | None = None
+) -> Path:
     """The cache of pre-commit: its own variable, ``XDG_CACHE_HOME`` or ``~/.cache``."""
     env = os.environ if environ is None else environ
     if env.get("PRE_COMMIT_HOME"):
         return Path(env["PRE_COMMIT_HOME"])
-    base = env.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    base = env.get("XDG_CACHE_HOME") or str((home or Path.home()) / ".cache")
     return Path(base) / "pre-commit"
 
 
@@ -95,7 +99,7 @@ def find_gitleaks(system: System, cache: Path | None = None) -> str | None:
     found = system.which("gitleaks")
     if found:
         return found
-    folder = cache if cache is not None else cache_folder()
+    folder = cache if cache is not None else cache_folder(home=system.home())
     try:
         binaries = [
             p
@@ -134,6 +138,13 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
         "queda sin comprobar"
         for name in hiding
     )
+    for name in CONFIG_VARIABLES:
+        if os.environ.get(name):
+            hiding += (name,)
+            warnings += (
+                f"la variable {name} cambia la configuración de gitleaks y puede "
+                "esconder claves: el resultado queda sin comprobar",
+            )
     shallow = machine.run(["git", "rev-parse", "--is-shallow-repository"], root)
     if shallow.out.strip() == "true":
         hiding += ("clon superficial",)
@@ -143,9 +154,12 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
             "comprobar",
         )
     counted = machine.run(["git", "rev-list", "--all", "--count"], root)
-    commits = (
-        int(counted.out) if counted.code == 0 and counted.out.strip().isdigit() else 0
-    )
+    if counted.code != 0 or not counted.out.strip().isdigit():
+        raise UsageError(
+            f"git no pudo contar los commits de «{root}» ({counted.tail()}): sin saber "
+            "si hay historia, no se da por limpia"
+        )
+    commits = int(counted.out)
     if commits == 0:
         return Scan(root, None, 0, (), warnings)
     program = find_gitleaks(machine, cache)
@@ -157,6 +171,7 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
         "--no-banner",
         "--no-color",
         "--redact",
+        "--ignore-gitleaks-allow",
         "-l",
         "error",
         "--report-format",

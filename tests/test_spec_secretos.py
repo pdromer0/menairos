@@ -51,6 +51,7 @@ def _orden(programa: str, raiz: Path) -> list[str]:
         "--no-banner",
         "--no-color",
         "--redact",
+        "--ignore-gitleaks-allow",
         "-l",
         "error",
         "--report-format",
@@ -448,14 +449,20 @@ def test_gitleaks_real_no_da_hallazgos_en_un_repo_limpio(
     assert resultado.clean and resultado.commits == 3
 
 
-def test_una_salida_rara_de_rev_list_no_rompe_el_escaneo(
-    gitleaks: FakeSystem, tmp_path: Path
+@pytest.mark.parametrize(
+    ("codigo", "salida"), [(0, "raro\n"), (0, ""), (128, ""), (1, "3\n")]
+)
+def test_si_git_no_cuenta_los_commits_no_se_da_por_limpio(
+    gitleaks: FakeSystem, tmp_path: Path, codigo: int, salida: str
 ) -> None:
-    """Sin un número no hay commits que contar: se trata como sin historia."""
+    """Un error de git no es «sin historia»: sería un limpio que nadie comprobó."""
     raiz = _repo(gitleaks, tmp_path / "mvp")
-    gitleaks.answer(["git", "rev-list", "--all", "--count"], out="raro\n")
-    resultado = spec_secrets.scan(raiz, gitleaks)
-    assert resultado.clean and resultado.commits == 0
+    gitleaks.answer(
+        ["git", "rev-list", "--all", "--count"], code=codigo, out=salida, err="fatal"
+    )
+    with pytest.raises(spec_secrets.UsageError, match="git no pudo contar los commits"):
+        spec_secrets.scan(raiz, gitleaks)
+    assert [a for a, _ in gitleaks.calls if a[0] == "/usr/bin/gitleaks"] == []
 
 
 def test_un_clon_superficial_avisa_de_que_la_historia_puede_estar_incompleta(
@@ -529,3 +536,59 @@ def test_la_cli_sin_hallazgos_pero_no_fiable_sale_con_1_y_lo_dice(
     datos = json.loads(fuera)
     assert (codigo, datos["ok"], datos["resultado"]) == (1, False, "no_comprobado")
     assert datos["hallazgos"] == []
+
+
+# ── Lo que también esconde claves ───────────────────────────────────────────
+
+
+def test_gitleaks_se_lanza_sin_hacer_caso_a_los_comentarios_gitleaks_allow(
+    gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    spec_secrets.scan(raiz, gitleaks)
+    orden = next(a for a, _ in gitleaks.calls if a[0] == "/usr/bin/gitleaks")
+    assert "--ignore-gitleaks-allow" in orden
+
+
+@pytest.mark.parametrize("variable", ["GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML"])
+def test_una_variable_de_configuracion_de_gitleaks_deja_el_resultado_sin_comprobar(
+    gitleaks: FakeSystem,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    variable: str,
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    monkeypatch.setenv(variable, "/otra/configuracion.toml")
+    resultado = spec_secrets.scan(raiz, gitleaks)
+    assert resultado.state == "no_comprobado"
+    assert resultado.warnings == (
+        f"la variable {variable} cambia la configuración de gitleaks y puede esconder "
+        "claves: el resultado queda sin comprobar",
+    )
+
+
+def test_una_variable_vacia_no_cuenta(
+    gitleaks: FakeSystem, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    monkeypatch.setenv("GITLEAKS_CONFIG", "")
+    assert spec_secrets.scan(raiz, gitleaks).state == "limpio"
+
+
+def test_la_cache_de_pre_commit_se_busca_en_el_home_del_sistema(tmp_path: Path) -> None:
+    assert spec_secrets.cache_folder({}, tmp_path / "casa") == (
+        tmp_path / "casa" / ".cache" / "pre-commit"
+    )
+
+
+def test_sin_cache_dada_se_busca_en_el_home_del_sistema_y_no_en_el_real(
+    doble_sistema: FakeSystem, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PRE_COMMIT_HOME", raising=False)
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    cache = doble_sistema.home() / ".cache" / "pre-commit"
+    esperado = _binario(cache, "repoaaaa", 100)
+    assert spec_secrets.find_gitleaks(doble_sistema) == str(esperado)

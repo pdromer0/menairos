@@ -606,10 +606,10 @@ def test_un_origen_que_el_estado_no_acepta_se_dice_antes_de_crear_nada(
 @pytest.mark.parametrize(
     ("ruta", "esperado"),
     [
-        ("/mnt/c/Users/ana/mvp", "~/mvp"),
-        ("/mnt/d/Users/ana", "~"),
-        ("/Users/ana/proyectos/mvp", "~/proyectos/mvp"),
-        ("/home/otra/mvp", "~/mvp"),
+        ("/mnt/c/Users/ana/mvp", "~otro/mvp"),
+        ("/mnt/d/Users/ana", "~otro"),
+        ("/Users/ana/proyectos/mvp", "~otro/proyectos/mvp"),
+        ("/home/otra/mvp", "~otro/mvp"),
         ("/srv/mvp", "/srv/mvp"),
         ("/mnt/c/datos/mvp", "/mnt/c/datos/mvp"),
     ],
@@ -716,3 +716,37 @@ def test_sin_secretos_tambien_bloquea_lo_publico(
         capsys, "producto", "--mvp", str(mvp), "--sin-secretos", "--en", str(destino)
     )
     assert spec_state.public_blocker(destino / "producto") == "no_comprobado"
+
+
+def test_un_nombre_dado_que_no_vale_no_dice_que_se_de(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, mvp: Path
+) -> None:
+    _limpio(gitleaks, mvp)
+    codigo, _, error = _nuevo(capsys, "mal nombre", "--mvp", str(mvp), "--evolucionar")
+    assert codigo == 2
+    assert "«mal nombre» no es un nombre válido" in error
+    assert "dalo con NOMBRE" not in error
+
+
+def test_un_fichero_a_medio_escribir_tambien_se_deshace(
+    capsys: pytest.CaptureFixture[str],
+    gitleaks: FakeSystem,
+    mvp: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _limpio(gitleaks, mvp)
+    antes = foto(mvp)
+    escribir = Path.write_text
+
+    def a_medias(self: Path, text: str, *args: object, **kwargs: object) -> int:
+        if self.name == "producto.md":
+            escribir(self, text[:5], encoding="utf-8")  # queda un trozo
+            raise OSError(28, "No space left on device")
+        return escribir(self, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "write_text", a_medias)
+    codigo, _, error = _nuevo(capsys, "--mvp", str(mvp), "--evolucionar")
+    assert codigo == 2 and "se deshizo lo escrito" in error
+    monkeypatch.setattr(Path, "write_text", escribir)
+    assert foto(mvp) == antes
+    assert not (mvp / "docs").exists() and not (mvp / "menairos.toml").exists()
