@@ -156,6 +156,9 @@ tareas a las que afecta.
 
 ## Herramientas
 
+- **Un script que deshace con `git checkout -- fichero` solo se lanza con el árbol limpio**: si el
+  fichero tiene cambios sin commit, los pierde (el clasificador del modo auto lo paró). Las versiones
+  incorrectas se aplican después de commitear. *Origen:* T-14.
 - **Con pre-commit instalado, un commit en una rama sin `.pre-commit-config.yaml` falla.** Para
   una prueba puntual, `PRE_COMMIT_ALLOW_NO_CONFIG=1`. *Origen:* T-02.
 - **La primera ejecución del hook de gitleaks compila gitleaks** con el Go que descarga pre-commit
@@ -210,6 +213,12 @@ tareas a las que afecta.
 
 ## Plugins y Claude Code
 
+- **Un plugin de `--plugin-dir` reemplaza, sin avisar, a uno instalado con el mismo `name`**
+  (`plugins/loading`, «Name conflicts»): no hay error ni carga doble, y `claude plugin list` sigue
+  mostrando el instalado como habilitado. Para no dudar, la sesión de prueba lleva además
+  `--settings '{"enabledPlugins":{"menairos@menairos":false}}'`, que solo vale para esa sesión; `--bare`
+  no sirve, porque no ejecuta los hooks de un plugin cargado por flag. *Origen:* T-14 (documentación;
+  el reemplazo no se comprobó con `plugin list` en la prueba real).
 - **La salida que Bash enseña al modelo depende de cómo acabe la orden**: si va bien, unos 30 000
   caracteres (si hay más, los guarda en un fichero); si falla, unos 10 000, quitando el centro y sin
   fichero. Una orden que para da el motivo al principio y sin textos largos. *Origen:* T-19
@@ -234,5 +243,14 @@ tareas a las que afecta.
   escribir**: la sesión lee y clona, pero la etiqueta `en-curso` y el push dan 403 («Claude doesn't
   have GitHub access…»), y `add_repo` con `access: push` no lo arregla si el repo ya está adjunto.
   Se instala la app con escritura en el repo (o se reconecta GitHub) y se repite. `/implementar`
-  para en cuanto la primera escritura da 403. *Origen:* T-24 (prueba en la nube de T-22).
-  *Afecta a:* T-26 y todo lo que escribe en GitHub desde la nube.
+  para en cuanto la primera escritura da 403. Desde T-14 es un paso manual no verificable de
+  `menairos entorno` («App de Claude»), que `/preparar-entorno` enseña con los demás.
+  *Origen:* T-24 (prueba en la nube de T-22). *Afecta a:* T-14, T-26 y todo lo que escribe en GitHub
+  desde la nube.
+- **Una GitHub App sin permisos no deja elegir repos al instalarla**: GitHub solo ofrece «Install on
+  your personal account» (con lectura de recursos públicos); la elección aparece cuando la App tiene
+  permisos. En H0 se instala en la cuenta, y T-26 revisa el acceso. *Origen:* T-14 (prueba real).
+  *Afecta a:* T-26.
+- **El script de la nube se pega con la plataforma en su segunda línea, y la red va en «Custom»**
+  con la lista por defecto marcada y `releases.astral.sh` añadido (no «Limited»). Lo vio Pedro al
+  pegarlo; el texto de `menairos entorno` lo sigue. *Origen:* T-14 (prueba real).

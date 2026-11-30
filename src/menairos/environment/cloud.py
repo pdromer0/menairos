@@ -19,6 +19,10 @@ LAYER = "nube"
 RERUN = "menairos entorno nube"
 PYTHON_HOST = "releases.astral.sh"
 """Where uv downloads Python 3.14 from; neither cloud allows it by default."""
+CLAUDE_APP = "App de Claude"
+"""The name of the manual step that gives the Claude app access to the repo."""
+CLAUDE_APP_URL = "https://github.com/apps/claude"
+"""The Claude app for GitHub: without access to the repo, a cloud session gets a 403."""
 
 
 def cloud_layer(
@@ -31,9 +35,10 @@ def cloud_layer(
     """The nube layer: the script, and how to paste it in each cloud."""
     layer = Layer(LAYER, [script_step(system.resolve(root), config, check_only, roots)])
     if layer.steps[0].state in GREEN:
-        layer.steps += [claude_step(), codex_step()]
+        repo = str(config["proyecto"]["repo"])
+        layer.steps += [claude_app_step(repo), claude_step(), codex_step()]
     else:
-        layer.not_run = ["Claude Code", "Codex"]
+        layer.not_run = [CLAUDE_APP, "Claude Code", "Codex"]
     return layer
 
 
@@ -80,6 +85,37 @@ def script_step(
     return step
 
 
+def claude_app_step(repo: str) -> Step:
+    """The Claude app needs access to the repo, or a cloud session cannot write to it.
+
+    Found in T-24: a session on claude.ai/code gets a 403 on ``git push`` and on the
+    labels when the app has no access. The API of the user's session cannot read the
+    installations of an App, so it is not verifiable.
+    """
+    return maker(LAYER, CLAUDE_APP)(
+        "manual",
+        f"da acceso a {repo} a la app de Claude para GitHub: sin él, una sesión en la "
+        "nube da 403 al hacer push y al poner etiquetas (la API no deja verlo con tu "
+        "sesión)",
+        lists={
+            "pasos": [
+                f"abre {CLAUDE_APP_URL} e instala la app, o configura su instalación, "
+                f"en la cuenta de {repo.split('/')[0]}",
+                f"en el acceso a repositorios, da acceso a {repo} (o a todos) y guarda",
+                "los nombres exactos de los botones de GitHub no están verificados: "
+                "si no coinciden, vale lo que ofrezca la página",
+            ],
+            "que_mirar": [
+                "https://github.com/settings/installations: «Claude» está instalada "
+                f"y con acceso a {repo}",
+                "en una sesión nueva de la nube, poner la etiqueta «en-curso» a un "
+                "issue no da 403",
+            ],
+        },
+        verifiable=False,
+    )
+
+
 def claude_step() -> Step:
     """How to paste the script in a Claude Code cloud environment."""
     milliseconds = stacks.CLOUD_TIMEOUT_MS
@@ -90,10 +126,11 @@ def claude_step() -> Step:
             "pasos": [
                 "en https://claude.ai/code, abre el selector de entorno y crea o "
                 "edita el del proyecto",
-                f"en «Setup script», pega {stacks.CLOUD_FILE} y pon «export "
-                "MENAIROS_NUBE=claude» en la segunda línea",
-                "en «Network access», elige «Limited» con «Allow package managers» y "
-                f"añade {PYTHON_HOST} a «Allowed domains»",
+                f"en «Setup script», pega {stacks.CLOUD_FILE}: su segunda línea tiene "
+                "que ser «export MENAIROS_NUBE=claude» (si el script no la trae, "
+                "añádela justo después de la primera; sin ella no hace nada)",
+                "en «Network access», elige «Custom», deja marcada la lista por "
+                f"defecto y añade {PYTHON_HOST} a «Allowed domains»",
                 "guarda y abre una sesión nueva",
             ],
             "que_mirar": [

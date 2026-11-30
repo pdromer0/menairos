@@ -1,0 +1,162 @@
+# Registro de decisiones de T-14 (/preparar-entorno). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo que Pedro dijo
+# después en la sesión, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-14
+decisiones:
+  - id: T-14-D1
+    decision: >-
+      La skill pide permiso antes de escribir en GitHub en todos los modos, también en automatico
+      (P1)
+    motivo: >-
+      3.5 lo exige en manual y didáctico y calla en el resto; crear un repo o cambiar ajustes no se
+      deshace desde la CLI, así que pedirlo siempre es lo seguro
+    alternativas:
+      - Pedirlo solo en manual y didáctico, como dice 3.5
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D2
+    decision: >-
+      Con el repo ya publicado y `main` protegida, la skill no commitea en `main`: propone la rama
+      `chore/entorno-menairos` y un PR por REST, con el OK de Pedro en cada paso (P2)
+    motivo: >-
+      El ruleset solo deja entrar a `main` por PR; en la prueba de menairos-prueba fue así (T-12)
+    alternativas:
+      - Commitear en `main` y dejar que falle el push
+      - Parar y que Pedro lo haga a mano
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D3
+    decision: >-
+      El paso 7 se ofrece si hay `hito-N.tareas.yaml` y Pedro dice que la especificación está
+      aprobada, con `spec publicar --seco` delante; sin `tareas.yaml` se salta. La demo no tiene
+      especificación: el criterio 3 se cubre con el texto y sus tests (P3)
+    motivo: >-
+      La marca «aprobada» no existe hasta T-15 y T-16, y publicar issues en la demo escribiría en
+      GitHub cosas que la API no borra
+    alternativas:
+      - Sembrar una especificación mínima en la demo y publicar sus issues de verdad
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D4
+    decision: >-
+      Los 15 minutos cuentan los pasos manuales de GitHub App, App de Claude y nube de Claude Code;
+      Codex, aparte y sin sumar (P4)
+    motivo: >-
+      Codex solo se usa si el proyecto lo pide, y no hay prueba de su nube en H0
+    alternativas:
+      - Sumar Codex siempre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D5
+    decision: >-
+      La CLI se prueba instalada desde el commit de la rama (`git+file://…@rama`, con `--reinstall`)
+      y al acabar se reinstala desde `main` (`git+https://github.com/pdromer0/menairos`), que queda
+      en el commit de `main` de ese momento y no en el que tenía (P5)
+    motivo: >-
+      La instalada no tenía `entorno comprobaciones`; el requisito original era `main` sin commit
+      fijo, y la CLI de `main` es la que tendrá cualquier proyecto nuevo
+    alternativas:
+      - Dejarla fijada al commit anterior (55420f8)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D6
+    decision: >-
+      La sesión de la prueba lleva `--plugin-dir` y `--settings` con `enabledPlugins` en false para
+      `menairos@menairos`, solo en esa sesión; no se desinstala ni se deshabilita nada (P6)
+    motivo: >-
+      La documentación dice que `--plugin-dir` reemplaza sin avisar al instalado del mismo nombre, y
+      con el `--settings` no hay duda de cuál se carga; `--bare` no ejecuta los hooks del plugin
+    alternativas:
+      - Solo `--plugin-dir`, fiándose de la documentación
+      - Desinstalar el plugin instalado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D7
+    decision: >-
+      Un paso manual nuevo en la capa nube de la CLI, «App de Claude», no verificable: da acceso al
+      repo a la app de Claude para GitHub, que `menairos entorno` enseña con los demás y que
+      `/preparar-entorno` presenta en el paso 6
+    motivo: >-
+      Hallazgo de la prueba en la nube de T-24: sin ese acceso, una sesión en la nube da 403 al hacer
+      push y al poner etiquetas. La API con la sesión del usuario no ve las instalaciones de una App
+    alternativas:
+      - Solo en el texto de la skill, sin que salga en `--comprobar`
+      - En la capa github, junto a «GitHub App»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D8
+    decision: >-
+      Los textos de los pasos manuales siguen lo que Pedro vio al hacerlos: la GitHub App solo se
+      instala en la cuenta (la elección de repos llega con T-26), el paso de la app de Claude no cita
+      los nombres de los botones de GitHub (sin verificar) y la red de la nube va en «Custom» con la
+      lista por defecto
+    motivo: >-
+      Pedro hizo los pasos en la prueba real y no apuntó los textos exactos de la página de la app
+      de Claude; lo demás sí
+    alternativas:
+      - Dejar los textos del plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D9
+    decision: >-
+      `allowed-tools` de la skill solo preautoriza las tres órdenes que leen (`entorno --comprobar`,
+      `entorno comprobaciones` y `spec publicar --seco`); `entorno repo`, `github` y `nube` piden el
+      permiso normal de Claude Code además del de Pedro
+    motivo: >-
+      Una segunda barrera ante una escritura en GitHub; `allowed-tools` dura un turno
+    alternativas:
+      - Preautorizar todas las órdenes `menairos entorno *`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo restringe permisos de la skill, y un test comprueba la lista exacta
+    agente: claude-sonnet-5-5
+
+  - id: T-14-D10
+    decision: >-
+      El paso de Claude Code dice «comprueba que la segunda línea es `export MENAIROS_NUBE=claude`
+      (si no, añádela)» en vez de «pega tal cual»
+    motivo: >-
+      Pedro dijo que el script ya trae esa línea, pero el `scripts/entorno-nube.sh` generado en la
+      demo tiene un comentario en la segunda línea y sin la línea de la plataforma el script no hace
+      nada: la frase vale en los dos casos
+    alternativas:
+      - «Pega tal cual», como pidió Pedro
+      - Dejar «añade la línea»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un texto que se corrige con una línea, y queda anotado en el anexo y en el aviso a Pedro
+    agente: claude-sonnet-5-5
+
+  - id: T-14-D11
+    decision: >-
+      Ponerse al día con `origin/main` (T-24) se hizo con `git rebase origin/main`, sin conflictos y
+      antes de empujar nada
+    motivo: >-
+      Pedro pidió ponerse al día; el PR se fusiona por squash y con rebase el diff queda solo con
+      T-14. Los tres commits no estaban en `origin`
+    alternativas:
+      - Merge de `origin/main`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Pedro pidió el paso y los commits aún eran locales
+    agente: claude-sonnet-5-5

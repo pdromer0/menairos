@@ -300,6 +300,8 @@ def test_la_github_app_es_manual_y_no_verificable(sistema: FakeSystem) -> None:
     assert (app.name, app.state, app.verifiable) == ("GitHub App", "manual", False)
     assert "menairos-agente" in app.detail
     assert len(app.lists["que_mirar"]) == 2
+    # Sin permisos, GitHub solo deja instalarla en la cuenta (prueba real de T-14).
+    assert "en la cuenta" in app.detail and "T-26" in app.lists["que_mirar"][1]
 
 
 # ── Fallos ──────────────────────────────────────────────────────────────────
