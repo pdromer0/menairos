@@ -15,6 +15,13 @@ specification, so a conversation can resume from the files after a ``/clear``::
     resumen = "…"
     por = [4]
 
+A project in MVP mode (hito-0.md 4.2) also has what phase 0 decided::
+
+    [mvp]
+    origen = "/ruta/del/mvp"
+    destino = "evolucionar"   # or "nuevo"
+    secretos = "limpio"       # or "con_hallazgos", "no_comprobado"
+
 A phase is ``pendiente``, ``cerrada`` or ``a_revisar``. The current phase is the
 first one that is not ``cerrada`` (9 when the eight are). Only the CLI writes the
 file; it reads it back with the same checks, so a hand edit that breaks a rule is
@@ -68,6 +75,17 @@ DEPENDS_ON: Mapping[int, tuple[int, ...]] = {
 
 _PHASE_KEYS = {"estado", "resumen", "por", "resumen_previo", "motivo"}
 
+EVOLVE = "evolucionar"
+NEW = "nuevo"
+TARGETS = (EVOLVE, NEW)
+"""What phase 0 decides: the specification goes in the MVP's repo, or in a new one."""
+CLEAN = "limpio"
+WITH_FINDINGS = "con_hallazgos"
+NOT_CHECKED = "no_comprobado"
+SECRETS = (CLEAN, WITH_FINDINGS, NOT_CHECKED)
+"""What gitleaks found in the history of the MVP (``no_comprobado``: it was not run)."""
+_MVP_KEYS = {"origen", "destino", "secretos"}
+
 
 class StateError(Exception):
     """The state cannot be read, is not valid or cannot be changed; Spanish message."""
@@ -99,12 +117,23 @@ class Phase:
 
 
 @dataclass(frozen=True)
+class Mvp:
+    """What phase 0 of the MVP mode decided: where the MVP is, where its specification
+    goes and what gitleaks found in its history."""
+
+    origin: str
+    target: str = NEW
+    secrets: str = NOT_CHECKED
+
+
+@dataclass(frozen=True)
 class State:
-    """The eight phases, by number."""
+    """The eight phases, by number, and (in MVP mode) what phase 0 decided."""
 
     phases: Mapping[int, Phase] = field(
         default_factory=lambda: {n: Phase(n) for n in NAMES}
     )
+    mvp: Mvp | None = None
 
     @property
     def current(self) -> int:
@@ -118,9 +147,11 @@ class State:
         return tuple(n for n in sorted(self.phases) if self.phases[n].state == state)
 
 
-def new_state() -> State:
+def new_state(mvp: Mvp | None = None) -> State:
     """The state of a specification just created: phase 1, nothing closed."""
-    return State()
+    if mvp is not None:
+        _check_mvp(mvp)
+    return State(mvp=mvp)
 
 
 def close(state: State, phase: int, summary: str) -> State:
@@ -160,7 +191,7 @@ def reopen(state: State, phase: int, reason: str = "") -> State:
         elif other.state == TO_REVIEW:
             because = tuple(sorted({*other.because, phase}))
             phases[number] = replace(other, because=because)
-    return State(phases)
+    return replace(state, phases=phases)
 
 
 def _known(phase: int) -> None:
@@ -171,7 +202,7 @@ def _known(phase: int) -> None:
 def _with(state: State, phase: Phase) -> State:
     phases = dict(state.phases)
     phases[phase.number] = phase
-    return State(phases)
+    return replace(state, phases=phases)
 
 
 def _clean(text: str, what: str) -> str:
@@ -213,7 +244,7 @@ def exists(root: Path) -> bool:
 
 def parse(data: Mapping[str, Any]) -> State:
     """The state a document describes, checking every rule of the format."""
-    unknown = set(data) - {"version", "fase_actual", "fase"}
+    unknown = set(data) - {"version", "fase_actual", "fase", "mvp"}
     if unknown:
         raise StateError(f"clave desconocida: {_names(unknown)}")
     if data.get("version") != VERSION or isinstance(data.get("version"), bool):
@@ -225,7 +256,7 @@ def parse(data: Mapping[str, Any]) -> State:
     for number, phase in phases.items():
         if phase.state == TO_REVIEW:
             _check_because(number, phase)
-    state = State(phases)
+    state = State(phases, _mvp(data["mvp"]) if "mvp" in data else None)
     given = data.get("fase_actual")
     if given != state.current or isinstance(given, bool):
         raise StateError(
@@ -233,6 +264,35 @@ def parse(data: Mapping[str, Any]) -> State:
             f"{state.current}"
         )
     return state
+
+
+def _mvp(raw: object) -> Mvp:
+    if not isinstance(raw, dict):
+        raise StateError("«mvp» tiene que ser una tabla")
+    table = cast(dict[str, object], raw)
+    unknown = set(table) - _MVP_KEYS
+    if unknown:
+        raise StateError(f"«mvp»: clave desconocida: {_names(unknown)}")
+    missing = _MVP_KEYS - set(table)
+    if missing:
+        raise StateError(f"«mvp» no tiene {_names(missing)}")
+    values: dict[str, str] = {}
+    for key in sorted(_MVP_KEYS):
+        value = table[key]
+        if not isinstance(value, str):
+            raise StateError(f"«mvp.{key}» tiene que ser un texto")
+        values[key] = value
+    mvp = Mvp(values["origen"], values["destino"], values["secretos"])
+    _check_mvp(mvp)
+    return mvp
+
+
+def _check_mvp(mvp: Mvp) -> None:
+    _clean(mvp.origin, "«mvp.origen»")
+    if mvp.target not in TARGETS:
+        raise StateError(f"«mvp.destino» tiene que ser uno de {', '.join(TARGETS)}")
+    if mvp.secrets not in SECRETS:
+        raise StateError(f"«mvp.secretos» tiene que ser uno de {', '.join(SECRETS)}")
 
 
 def _phase(number: int, raw: object) -> Phase:
@@ -309,6 +369,14 @@ def dump(state: State) -> str:
         f"version = {VERSION}",
         f"fase_actual = {state.current}",
     ]
+    if state.mvp is not None:
+        lines += [
+            "",
+            "[mvp]",
+            f"origen = {_quote(state.mvp.origin)}",
+            f"destino = {_quote(state.mvp.target)}",
+            f"secretos = {_quote(state.mvp.secrets)}",
+        ]
     for number in sorted(state.phases):
         phase = state.phases[number]
         lines += ["", f"[fase.{number}]", f"estado = {_quote(phase.state)}"]

@@ -613,10 +613,14 @@ def stack_adr(root: Path) -> list[Finding]:
 def _mvp_inventory(root: Path) -> list[Finding]:
     """E14: an element of ``inventario-mvp.md`` without a decision.
 
-    Only a project in MVP mode has the inventory; without it, nothing is checked.
+    A project in MVP mode (``[mvp]`` in its state, or just the inventory) is checked;
+    one without either, never.
     """
     file = spec_mvp.INVENTORY_FILE
     if not (root / file).is_file():
+        if _in_mvp_mode(root):
+            message = f"el proyecto está en modo MVP y falta el inventario «{file}»"
+            return [Finding("E14", message, file, "")]
         return []
     document = read_markdown(root / file)
     if isinstance(document, str):
@@ -625,6 +629,14 @@ def _mvp_inventory(root: Path) -> list[Finding]:
         Finding("E14", p.message, file, f"#{p.anchor}" if p.anchor else "")
         for p in spec_mvp.check(document)
     ]
+
+
+def _in_mvp_mode(root: Path) -> bool:
+    """Whether the state of ``/crear-spec`` says the project started from an MVP."""
+    try:
+        return spec_state.exists(root) and spec_state.read(root).mvp is not None
+    except spec_state.StateError:
+        return False  # A05 already says that it cannot be read
 
 
 def stack_templates(config: Mapping[str, Any]) -> list[Finding]:

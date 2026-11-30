@@ -897,14 +897,38 @@ def _state_json(state: State) -> dict[str, object]:
         "cerradas": list(state.numbers(spec_state.CLOSED)),
         "a_revisar": list(state.numbers(spec_state.TO_REVIEW)),
         "fases": [phase(n) for n in sorted(state.phases)],
+        "mvp": None
+        if state.mvp is None
+        else {
+            "origen": state.mvp.origin,
+            "destino": state.mvp.target,
+            "secretos": state.mvp.secrets,
+        },
         "aprobada": None,  # sin marca hasta /validar-spec (T-18)
         "publicada": None,
     }
 
 
+_TARGETS = {
+    spec_state.EVOLVE: "evoluciona ese repo",
+    spec_state.NEW: "empieza un repo nuevo",
+}
+_SECRETS = {
+    spec_state.CLEAN: "sin hallazgos en la historia",
+    spec_state.WITH_FINDINGS: "hay claves en la historia",
+    spec_state.NOT_CHECKED: "sin comprobar",
+}
+
+
 def _print_state(state: State, out: TextIO) -> None:
     current = state.current
     print("spec estado · /crear-spec", file=out)
+    if state.mvp is not None:
+        print(
+            f"\nModo MVP: {state.mvp.origin} · se {_TARGETS[state.mvp.target]} · "
+            f"gitleaks: {_SECRETS[state.mvp.secrets]}",
+            file=out,
+        )
     if current == spec_state.DONE:
         print("\nFase actual: ninguna, las ocho están cerradas.", file=out)
     else:
