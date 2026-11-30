@@ -135,7 +135,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
         errors += _link_checks(root, tasks_eff["tareas"], tasks_file)
     else:
         skipped = DATA_CHECKS
-    errors += _functional_section(root, spec_file)
+    errors += check_functional_section(root, spec_file)
     errors += _open_questions(root)
     errors += _stack_adr(root)
     if config_eff is not None:
@@ -459,8 +459,11 @@ def target_problem(root: Path, real_root: Path, base: Path, name: str) -> str | 
 # ── E10–E12: Markdown documents ─────────────────────────────────────────────
 
 
-def _functional_section(root: Path, file: str) -> list[Finding]:
-    """E10: one «Validación funcional» with ✅/👁 checks; each ✅ ends in its command."""
+def check_functional_section(root: Path, file: str) -> list[Finding]:
+    """E10: one «Validación funcional» with ✅/👁 checks; each ✅ ends in its command.
+
+    Also what ``menairos informe`` asks before it runs anything.
+    """
     document = read_markdown(root / file)
     if isinstance(document, str):
         return [Finding("E10", document, file, "")]
@@ -479,11 +482,7 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
             f"{heading.line} y {repeated.line}"
         )
         found.append(Finding("E10", message, file, f"#{repeated.anchor}"))
-    checks = [
-        (line, text)
-        for line, text in list_items(document.section(heading))
-        if text.startswith(_CHECK_MARKS)
-    ]
+    checks = section_checks(document, heading)
     if not checks:
         message = (
             f"la sección «{FUNCTIONAL_SECTION}» (línea {heading.line}) no tiene "
@@ -498,6 +497,17 @@ def _functional_section(root: Path, file: str) -> list[Finding]:
             )
             found.append(Finding("E10", message, file, at))
     return found
+
+
+def section_checks(
+    document: markdown.Document, heading: markdown.Heading
+) -> list[tuple[int, str]]:
+    """(line, text) of each ✅ or 👁 check under ``heading``, in order."""
+    return [
+        (line, text)
+        for line, text in list_items(document.section(heading))
+        if text.startswith(_CHECK_MARKS)
+    ]
 
 
 def list_items(lines: Sequence[markdown.Line]) -> Iterator[tuple[int, str]]:
