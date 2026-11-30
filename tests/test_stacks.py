@@ -7,7 +7,9 @@ test_stack_generado.py (slow).
 
 import difflib
 import json
+import re
 import tomllib
+from collections.abc import Iterable
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
@@ -80,6 +82,82 @@ def test_las_ordenes_de_python_uv_aparecen_tal_cual_en_sus_partes() -> None:
 def test_denegar_de_base_es_el_deny_de_menairos() -> None:
     ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
     assert list(stacks.load("base").deny) == ajustes["permissions"]["deny"]
+
+
+def test_preguntar_de_base_es_el_ask_de_menairos() -> None:
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
+    assert list(stacks.load("base").ask) == ajustes["permissions"]["ask"]
+
+
+def _casa(reglas: Iterable[str], orden: str) -> bool:
+    """Si una regla ``Bash(…)`` casa con la orden, según la documentación.
+
+    code.claude.com/docs/en/permissions, «Wildcard patterns» (2026-11-30): ``*`` es
+    cualquier texto, también vacío, y un único ``*`` final tras un espacio casa además
+    con la orden sola. Es una simulación: la de verdad se comprobó en la prueba real.
+    """
+    for regla in reglas:
+        patron = regla.removeprefix("Bash(").removesuffix(")")
+        if patron.count("*") == 1 and patron.endswith(" *") and orden == patron[:-2]:
+            return True
+        if re.fullmatch(".*".join(map(re.escape, patron.split("*"))), orden, re.S):
+            return True
+    return False
+
+
+@pytest.mark.parametrize(
+    ("orden", "permitida"),
+    [
+        ("menairos cierre 0 --aprobar", False),
+        ("menairos cierre 0 --aprobar --json", False),
+        ("menairos cierre --aprobar 0", False),
+        ("menairos cierre 0 --raiz ../x --aprobar", False),
+        ("uv run menairos cierre 0 --aprobar", True),
+        ("uv run --project /r menairos cierre 1 --aprobar --json", True),
+        ("/home/u/.local/bin/menairos cierre 0 --aprobar", False),
+        ("bash -c 'menairos cierre 0 --aprobar'", False),
+    ],
+)
+def test_toda_forma_de_aprobar_el_cierre_pregunta(orden: str, permitida: bool) -> None:
+    """También las que otra regla permite: ``ask`` gana a ``allow``."""
+    base, python = stacks.load("base"), stacks.load("python-uv")
+    assert _casa(base.ask, orden)
+    assert _casa((*base.allow, *python.allow), orden) is permitida
+
+
+@pytest.mark.parametrize(
+    "orden",
+    ["menairos cierre 0 --seco --json", "menairos cierre 0", "menairos informe 0"],
+)
+def test_lo_que_no_aprueba_no_pregunta(orden: str) -> None:
+    assert not _casa(stacks.load("base").ask, orden)
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "gh api --method PUT repos/o/r/pulls/7/merge",
+        'gh api -X PUT "repos/o/r/pulls/7/merge" -f merge_method=squash',
+        "gh api --method PUT repos/o/r/pulls/7/merge-async",
+        "gh api --method POST repos/o/r/merges -f base=main",
+        "gh pr merge 7 --squash",
+    ],
+)
+def test_las_demas_fusiones_estan_prohibidas(orden: str) -> None:
+    assert _casa(stacks.load("base").deny, orden)
+
+
+def test_las_ordenes_de_las_skills_no_estan_prohibidas() -> None:
+    """Las órdenes de GitHub de las skills, tal como están escritas en ellas."""
+    ordenes = [
+        linea.strip().strip("`")
+        for skill in sorted((RAIZ / "plugin" / "skills").glob("*/SKILL.md"))
+        for linea in skill.read_text("utf-8").splitlines()
+        if linea.strip().strip("`").startswith("gh api ")
+    ]
+    assert len(ordenes) >= 4
+    for orden in ordenes:
+        assert not _casa(stacks.load("base").deny, orden), orden
 
 
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:
@@ -537,7 +615,7 @@ def test_los_ajustes_son_iguales_en_los_tres_modos() -> None:
 def test_los_ajustes_unen_las_reglas_de_cada_plantilla_sin_repetir() -> None:
     permisos = _ajustes()["permissions"]
     assert isinstance(permisos, dict)
-    assert permisos["ask"] == ["Bash(menairos cierre * --aprobar)"]
+    assert permisos["ask"] == ["Bash(*menairos cierre *--aprobar*)"]
     assert permisos["allow"][-4:] == [
         "Bash(git push *)",
         "Bash(uv run *)",

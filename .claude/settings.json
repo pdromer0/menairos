@@ -14,8 +14,13 @@
       "Bash(git push *--no-verify*)",
       "Bash(git commit *--no-verify*)",
       "Bash(gh pr merge *)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *repos/*/merges*)",
       "Bash(gh api *DELETE*)",
       "Bash(gh repo delete *)"
+    ],
+    "ask": [
+      "Bash(*menairos cierre *--aprobar*)"
     ],
     "allow": [
       "Bash(uv run *)",

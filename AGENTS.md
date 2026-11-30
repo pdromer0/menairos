@@ -76,7 +76,9 @@ no se separen): cada ruta de tests va a la plantilla que la tiene por suya, seg�
   `test:`, `refactor:`.
 - Nunca `git push` a `main` ni push forzado.
 - Nunca `--no-verify`.
-- Nunca fusionar un PR: lo hace Pedro.
+- Nunca fusionar un PR: lo hace Pedro. La única excepción es `menairos cierre N --aprobar`, que
+  Pedro confirma al lanzarla: esa confirmación cubre el push de la rama de cierre y la fusión de su
+  PR, y nada más.
 - Nunca borrar nada por la API.
 
 ## Reglas de contenido
