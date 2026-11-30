@@ -32,6 +32,7 @@ from menairos.spec_validation import (
     UsageError,
     validate_spec,
 )
+from menairos.synchronization import Synchronization, synchronize
 from menairos.task_context import Context, build_context
 
 _ARGPARSE_ERRORS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -116,6 +117,15 @@ def _issue_number(text: str) -> int:
     if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
         raise argparse.ArgumentTypeError(
             f"«{text[:20]}» no es el número de un issue (1, 2, 3…)"
+        )
+    return int(text)
+
+
+def _pull_number(text: str) -> int:
+    """``PR``: a positive integer written without leading zeros."""
+    if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es el número de un PR (1, 2, 3…)"
         )
     return int(text)
 
@@ -335,6 +345,46 @@ def build_parser() -> argparse.ArgumentParser:
         help="raíz del proyecto (por defecto, la carpeta actual)",
     )
     contexto.set_defaults(run=_contexto)
+    sincronizar: _Parser = commands.add_parser(
+        "sincronizar",
+        help="tras la fusión de un PR: main, rama local, «en-curso» y lo que sigue",
+        description=(
+            "Comprueba por REST que el PR está fusionado (GET pulls/N y merged es "
+            "true; nunca lo da por fusionado sin eso) y solo entonces actualiza "
+            "main con git pull --ff-only, borra la rama local si su último commit "
+            "está en el PR (la fusión es un squash), ejecuta uv sync si cambiaron "
+            "las dependencias, quita la etiqueta «en-curso» del issue que cierra el "
+            "PR (Closes #N) y enseña las tareas que quedan desbloqueadas. Sin PR, "
+            "usa el de la rama actual. Nunca hace push, merge, rebase ni reset. Si "
+            "un paso falla, no hace los siguientes; repetirla es seguro. Sale con 0 "
+            "si no falló ningún paso (una rama que se queda es un aviso), 1 si hay "
+            "que parar (el PR no está fusionado, el árbol está sucio, main no "
+            "avanza…) y 2 si no se puede ejecutar."
+        ),
+    )
+    sincronizar.add_argument_group("argumentos").add_argument(
+        "pr",
+        nargs="?",
+        type=_pull_number,
+        metavar="PR",
+        help="número del PR (por defecto, el de la rama actual)",
+    )
+    sincronizar.options.add_argument(
+        "--seco",
+        action="store_true",
+        help="muestra lo que haría sin escribir nada en git ni en GitHub",
+    )
+    sincronizar.options.add_argument(
+        "--json", action="store_true", help="salida en JSON: los pasos y lo que sigue"
+    )
+    sincronizar.options.add_argument(
+        "--raiz",
+        type=Path,
+        default=Path("."),
+        metavar="RUTA",
+        help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    sincronizar.set_defaults(run=_sincronizar)
     hook: _Parser = commands.add_parser(
         "hook",
         help="un hook de Claude Code (lo llama el plugin, no se usa a mano)",
@@ -1001,3 +1051,67 @@ def _print_context(context: Context, number: int, out: TextIO) -> None:
         print(f"\nLanzar la sesión:\n  {command}", file=out)
     result = "la tarea se puede hacer" if context.ok else "hay que parar"
     print(f"\nResultado: {result}.", file=out)
+
+
+# ── sincronizar ─────────────────────────────────────────────────────────────
+
+
+def _sincronizar(args: argparse.Namespace) -> int:
+    try:
+        result = synchronize(args.raiz, args.pr, dry_run=args.seco)
+    except UsageError as error:
+        print(f"menairos sincronizar: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_synchronization_json(result), ensure_ascii=False, indent=2))
+    else:
+        _print_synchronization(result, sys.stdout)
+    return 0 if result.ok else 1
+
+
+def _synchronization_json(result: Synchronization) -> dict[str, object]:
+    return {
+        "ok": result.ok,
+        "seco": result.dry_run,
+        "repo": result.repo,
+        "pr": result.pull,
+        "pasos": result.steps,
+        "siguientes": result.next_tasks,
+        "avisos": result.warnings,
+        "errores": result.errors,
+    }
+
+
+def _print_synchronization(result: Synchronization, out: TextIO) -> None:
+    number = f" · PR #{result.pull['numero']}" if result.pull else ""
+    print(f"menairos sincronizar · {result.repo}{number}", file=out)
+    if result.dry_run:
+        print("En seco: no se escribe nada; esto es lo que haría.", file=out)
+    print(file=out)
+    for step in result.steps:
+        print(f"  {step['paso']:<13}{step['estado']:<12}{step['mensaje']}", file=out)
+    for title, notices in (("Avisos", result.warnings), ("Errores", result.errors)):
+        if not notices:
+            continue
+        print(f"\n{title} ({len(notices)}):", file=out)
+        for item in notices:
+            print(f"  {item['codigo']}", file=out)
+            print(f"       {item['mensaje']}", file=out)
+    if result.next_tasks is not None:
+        print("\nTareas desbloqueadas del hito:", file=out)
+        for index, task in enumerate(result.next_tasks):
+            lead = "siguiente" if index == 0 else "también"
+            busy = " (ya en curso)" if task["en_curso"] else ""
+            print(
+                f"  {lead:<10}{task['tarea']}  {task['titulo']} ({task['rama']}){busy}",
+                file=out,
+            )
+        if not result.next_tasks:
+            print("  ninguna: no queda una tarea abierta sin dependencias.", file=out)
+    if not result.ok:
+        outcome = "hay que parar"
+    elif result.dry_run:
+        outcome = "esto es lo que haría"
+    else:
+        outcome = "sincronizado"
+    print(f"\nResultado: {outcome}.", file=out)
