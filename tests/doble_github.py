@@ -340,6 +340,7 @@ class FakeGitHub:
         self.tag_objects: dict[str, str] = {}
         self.releases: list[dict[str, Any]] = []
         self.other_repos: list[FakeGitHub] = []
+        self.session = repo.split("/")[0]
         self._failures: list[_Failure] = []
         self._ids = itertools.count(9001)
         self._route_table = [
@@ -552,8 +553,12 @@ class FakeGitHub:
             self.tags[name] = {"type": "commit", "sha": sha}
 
     def add_repo(self, repo: str) -> FakeGitHub:
-        """Add another repository; its calls are recorded in this double."""
+        """Add another repository; its calls are recorded in this double.
+
+        What is created there is by the same session: the owner of this one.
+        """
         other = FakeGitHub(repo, repo_id=self.repo_id + len(self.other_repos) + 1)
+        other.session = self.session
         self.other_repos.append(other)
         return other
 
@@ -908,8 +913,12 @@ class FakeGitHub:
         milestone = body.get("milestone")
         self._milestone(milestone)
         issue = self.add_issue(
-            title, body.get("body") or "", labels, milestone=milestone
-        )  # pyright: ignore[reportUnknownArgumentType]
+            title,
+            body.get("body") or "",
+            labels,  # pyright: ignore[reportUnknownArgumentType]
+            milestone=milestone,
+            author=user(self.session),
+        )
         return self._created(issue)
 
     def _get_issue(self, call: Call, number: str) -> Response:

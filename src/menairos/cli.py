@@ -30,6 +30,7 @@ from menairos.decision_validation import (
     validate_decisions,
 )
 from menairos.environment import core
+from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
@@ -446,6 +447,52 @@ def build_parser() -> argparse.ArgumentParser:
         help="raíz del proyecto (por defecto, la carpeta actual)",
     )
     informe.set_defaults(run=_informe)
+    cierre: _Parser = commands.add_parser(
+        "cierre",
+        help="cierra el hito con el informe que marcó Pedro: fusiona y publica",
+        description=(
+            "Lee el informe del hito que Pedro marcó en el PR de cierre (la rama "
+            "chore/hN-cierre) y, si está completo: vuelca los veredictos a los YAML, "
+            "crea un issue por cada «corregir» y, si algo falla, el mini-hito de "
+            "corrección, escribe un ADR por cada «elevar-a-adr», sube esos ficheros al "
+            "PR, espera a que sus checks estén en verde (hasta 20 minutos), lo "
+            "fusiona por squash, crea la etiqueta vX.Y.Z y la Release, y abre los "
+            "issues de las lecciones en el repo de Menairos. Lo comprueba todo antes "
+            "de escribir y no repite ninguna escritura: lanzarla otra vez completa lo "
+            "que falte. Sale con 0 si el hito queda cerrado (o, con --seco, si nada "
+            "lo impide), 1 si hay que parar o queda algo por hacer a mano y 2 si no "
+            "se puede ejecutar."
+        ),
+    )
+    cierre.add_argument_group("argumentos").add_argument(
+        "numero", type=_milestone, metavar="N", help="número del hito (0, 1, 2…)"
+    )
+    cierre.options.add_argument(
+        "--aprobar",
+        action="store_true",
+        help="cierra el hito: fusiona el PR de cierre y publica la versión",
+    )
+    cierre.options.add_argument(
+        "--seco",
+        action="store_true",
+        help=(
+            "muestra lo que haría, con el cuerpo de cada escritura, sin escribir nada "
+            "(gana a --aprobar)"
+        ),
+    )
+    cierre.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: los pasos, las escrituras, los ficheros y los errores",
+    )
+    cierre.options.add_argument(
+        "--raiz",
+        type=Path,
+        default=Path("."),
+        metavar="RUTA",
+        help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    cierre.set_defaults(run=_cierre)
     entorno: _Parser = commands.add_parser(
         "entorno",
         help="prepara el entorno del proyecto: herramientas, repo, GitHub y nube",
@@ -1702,3 +1749,91 @@ def _print_synchronization(result: Synchronization, out: TextIO) -> None:
     else:
         outcome = "sincronizado"
     print(f"\nResultado: {outcome}.", file=out)
+
+
+def _cierre(args: argparse.Namespace) -> int:
+    name = "menairos cierre"
+    if not (args.aprobar or args.seco):
+        print(f"{name}: error: falta --aprobar o --seco", file=sys.stderr)
+        return 2
+    try:
+        result = close_milestone(args.raiz, args.numero, dry_run=args.seco)
+    except UsageError as error:
+        print(f"{name}: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_closing_json(result), ensure_ascii=False, indent=2))
+    else:
+        _print_closing(result, sys.stdout)
+    return 0 if result.ok else 1
+
+
+def _closing_json(result: Closing) -> dict[str, object]:
+    return {
+        "ok": result.ok,
+        "seco": result.dry_run,
+        "repo": result.repo,
+        "hito": result.milestone,
+        "errores": result.errors,
+        "version": result.version,
+        "pr": result.pull,
+        "pasos": result.steps,
+        "ordenes": result.commands,
+        "siguiente": result.next,
+        "avisos": result.warnings,
+        "escrituras": result.writes,
+        "git": result.git,
+        "ficheros": result.files,
+    }
+
+
+def _print_closing(result: Closing, out: TextIO) -> None:
+    version = f" · v{result.version}" if result.version else ""
+    print(
+        f"menairos cierre · {result.repo} · hito {result.milestone}{version}", file=out
+    )
+    if result.dry_run:
+        print("En seco: no se escribe nada; esto es lo que haría.", file=out)
+    print(file=out)
+    for step in result.steps:
+        print(f"  {step['paso']:<14}{step['estado']:<13}{step['mensaje']}", file=out)
+    for title, notices in (("Avisos", result.warnings), ("Errores", result.errors)):
+        if not notices:
+            continue
+        print(f"\n{title} ({len(notices)}):", file=out)
+        for item in notices:
+            print(f"  {item['codigo']:<6} {item.get('fichero', '')}".rstrip(), file=out)
+            print(f"       {item['mensaje']}", file=out)
+    if result.commands:
+        print("\nPara lanzar a mano, en este orden:", file=out)
+        for command in result.commands:
+            print(f"  {command}", file=out)
+    if result.dry_run:
+        _print_closing_plan(result, out)
+    if result.next is not None:
+        print(f"\nLo siguiente: {result.next}", file=out)
+    if result.errors:
+        outcome = "hay que parar"
+    elif not result.ok:
+        outcome = "queda algo por hacer a mano"
+    elif result.dry_run:
+        outcome = "nada impide el cierre"
+    else:
+        outcome = "hito cerrado"
+    print(f"\nResultado: {outcome}.", file=out)
+
+
+def _print_closing_plan(result: Closing, out: TextIO) -> None:
+    """What a dry run would write: files, git orders and calls, one by one."""
+    for file in result.files:
+        print(f"\n{file['diff']}", file=out)
+    if result.git:
+        print("\nÓrdenes de git:", file=out)
+        for order in result.git:
+            print(f"  {order}", file=out)
+    if result.writes:
+        print(f"\nEscrituras en GitHub ({len(result.writes)}):", file=out)
+        for write in result.writes:
+            print(f"  {write['metodo']} {write['ruta']}", file=out)
+            body = json.dumps(write["cuerpo"], ensure_ascii=False, indent=2)
+            print("\n".join(f"    {line}" for line in body.splitlines()), file=out)

@@ -869,4 +869,5 @@ def test_el_segundo_repo_contesta_y_sus_llamadas_se_anotan_en_el_primero() -> No
     otro = doble.add_repo("ejemplo/metodo")
     creado = _cliente(doble).post("repos/ejemplo/metodo/issues", {"title": "uno"})
     assert otro.issues[creado["number"]]["title"] == "uno"
+    assert creado["user"]["login"] == "ejemplo"  # quien tiene la sesión
     assert doble.issues == {} and len(doble.calls) == 1
