@@ -21,6 +21,7 @@ from menairos.decision_validation import (
     is_task_id,
     validate_decisions,
 )
+from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
 from menairos.spec_validation import (
@@ -216,6 +217,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _spec_options(validar_decisiones, "salida en JSON: ok, ficheros, total y errores")
     validar_decisiones.set_defaults(run=_decisiones_validar)
+    informe: _Parser = commands.add_parser(
+        "informe",
+        help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
+        description=(
+            "Genera docs/specs/hito-N/informe.md con cinco secciones: las decisiones "
+            "marcadas (cada una con su «Veredicto: pendiente»), la validación "
+            "funcional (ejecuta la orden de cada ✅ y deja marcadas las que pasan), "
+            "las métricas (por GET a GitHub: PR, tiempos, plan aprobado, N3 y rondas), "
+            "las desviaciones y pendientes del anexo y los disparadores de los "
+            "módulos. No sobrescribe un informe con marcas de Pedro que se "
+            "perderían. Sale con 0 si el informe se escribió y todas las ✅ pasan, "
+            "1 si no se pudo escribir o alguna ✅ falla (el informe se escribe igual) "
+            "y 2 si no se puede ejecutar."
+        ),
+    )
+    informe.add_argument_group("argumentos").add_argument(
+        "numero", type=_milestone, metavar="N", help="número del hito (0, 1, 2…)"
+    )
+    informe.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: decisiones, comprobaciones, métricas y errores",
+    )
+    informe.options.add_argument(
+        "--raiz",
+        type=Path,
+        default=Path("."),
+        metavar="RUTA",
+        help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    informe.set_defaults(run=_informe)
     entorno: _Parser = commands.add_parser(
         "entorno",
         help="prepara el entorno del proyecto: herramientas, repo, GitHub y nube",
@@ -716,6 +748,147 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
     if yours:
         only = _count(yours, "paso", "pasos", "")
         result += f"; {only} que solo puedes comprobar tú"
+    print(f"\nResultado: {result}.", file=out)
+
+
+# ── informe ─────────────────────────────────────────────────────────────────
+
+
+def _informe(args: argparse.Namespace) -> int:
+    try:
+        report = build_report(args.raiz, args.numero)
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    written = write_report(args.raiz, report) if report.ok else None
+    if args.json:
+        print(
+            json.dumps(
+                _milestone_report_json(report, written), ensure_ascii=False, indent=2
+            )
+        )
+    else:
+        _print_milestone_report(report, written, sys.stdout)
+    return 0 if report.ok and not report.failed else 1
+
+
+def _milestone_report_json(
+    report: MilestoneReport, written: Path | None
+) -> dict[str, object]:
+    return {
+        "ok": report.ok and not report.failed,
+        "informe": report.file if written else None,
+        "errores": [
+            {
+                "codigo": f.code,
+                "mensaje": f.message,
+                "fichero": f.file,
+                "ruta": f.path,
+            }
+            for f in report.errors
+        ],
+        "decisiones": {
+            "total": report.decisions.total,
+            "pedro": report.decisions.by_pedro,
+            "agente": report.decisions.by_agent,
+            "marcadas": [d.id for d in report.decisions.marked],
+        },
+        "comprobaciones": [
+            {
+                "linea": c.line,
+                "tipo": "✅" if c.automatic else "👁",
+                "texto": c.text,
+                "orden": c.command,
+                "pasa": c.passed,
+                "nota": c.note,
+            }
+            for c in report.checks
+        ],
+        "metricas": {
+            "tareas": [
+                {
+                    "tarea": t.task,
+                    "rama": t.branch,
+                    "prs": [
+                        {
+                            "numero": p.number,
+                            "url": p.url,
+                            "estado": p.state,
+                            "tiempo": p.elapsed,
+                            "plan_aprobado": p.plan_approved,
+                            "n3": p.n3,
+                            "rondas": p.changes_requested,
+                            "ajustes": p.adjusted,
+                        }
+                        for p in t.pulls
+                    ],
+                }
+                for t in report.metrics.tasks
+            ],
+            "descartados": report.metrics.ignored,
+        },
+        "desviaciones": [
+            {"tarea": b.task, "rotulo": b.label, "lineas": list(b.lines)}
+            for b in report.annex
+        ],
+        "modulos": [
+            {"nombre": m.name, "estado": m.state, "disparador": m.trigger}
+            for m in report.modules
+        ],
+    }
+
+
+def _print_milestone_report(
+    report: MilestoneReport, written: Path | None, out: TextIO
+) -> None:
+    """A summary without the texts of the report (they are in its file)."""
+    print(f"menairos informe · hito {report.milestone}\n", file=out)
+    if report.ok:
+        automatic = [c for c in report.checks if c.automatic]
+        pulls = [p for t in report.metrics.tasks for p in t.pulls]
+        rows = (
+            ("Informe", report.file if written else "no se escribió"),
+            (
+                "Decisiones",
+                f"{len(report.decisions.marked)} marcadas de {report.decisions.total} "
+                f"({report.decisions.by_pedro} de Pedro, "
+                f"{report.decisions.by_agent} del agente)",
+            ),
+            (
+                "Comprobaciones",
+                f"{len(automatic) - len(report.failed)} de {len(automatic)} ✅ pasan; "
+                f"{len(report.checks) - len(automatic)} 👁 son de Pedro",
+            ),
+            (
+                "Métricas",
+                f"{len(report.metrics.tasks)} tareas, {len(pulls)} PR "
+                f"(descartados por autor o rama: {report.metrics.ignored})",
+            ),
+            ("Desviaciones", f"{len(report.annex)} bloques del anexo"),
+        )
+        for name, value in rows:
+            print(f"  {name:<16}{value}", file=out)
+    if report.failed:
+        print(f"\nNo pasan ({len(report.failed)}):", file=out)
+        for check in report.failed:
+            print(f"  línea {check.line}: {check.command}", file=out)
+            print(f"       {check.note}", file=out)
+    if report.errors:
+        print(f"\nErrores ({len(report.errors)}):", file=out)
+        for finding in report.errors:
+            print(
+                f"  {finding.code}  {finding.file}  {finding.path}".rstrip(), file=out
+            )
+            print(f"       {finding.message}", file=out)
+    if not report.ok:
+        result = "no se escribió el informe"
+    elif report.failed:
+        result = (
+            "informe escrito; arregla las ✅ que no pasan "
+            "antes de abrir el PR de cierre"
+        )
+    else:
+        result = "informe escrito"
     print(f"\nResultado: {result}.", file=out)
 
 

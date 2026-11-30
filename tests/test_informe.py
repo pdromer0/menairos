@@ -6,6 +6,7 @@ las ejecuta una máquina falsa que anota qué se le pidió. Los datos son
 sintéticos.
 """
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -15,6 +16,8 @@ import pytest
 import yaml
 from doble_github import FakeGitHub
 
+from menairos.cli import main
+from menairos.environment import core
 from menairos.environment.core import Result
 from menairos.github import GitHub
 from menairos.milestone_report import (
@@ -625,3 +628,182 @@ def test_sin_el_yaml_del_hito_es_un_error_de_uso(tmp_path: Path) -> None:
 def test_una_raiz_que_no_existe_es_un_error_de_uso(tmp_path: Path) -> None:
     with pytest.raises(UsageError, match="no existe"):
         _informe(tmp_path / "no-existe")
+
+
+# ── La orden ────────────────────────────────────────────────────────────────
+
+
+def _cli(capsys: pytest.CaptureFixture[str], *argumentos: str) -> tuple[int, str, str]:
+    codigo = main(["informe", *argumentos])
+    salida = capsys.readouterr()
+    return codigo, salida.out, salida.err
+
+
+@pytest.fixture
+def maquina(monkeypatch: pytest.MonkeyPatch) -> _Maquina:
+    """La máquina falsa, como sistema por defecto de las órdenes de las ✅."""
+    falsa = _Maquina()
+    monkeypatch.setattr(core, "default_system", lambda: falsa)
+    return falsa
+
+
+def test_la_orden_escribe_el_informe_y_sale_con_0_si_todo_pasa(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    raiz = _proyecto(tmp_path)
+    codigo, salida, error = _cli(capsys, "1", "--raiz", str(raiz))
+    assert (codigo, error) == (0, "")
+    assert (raiz / INFORME).is_file()
+    assert "menairos informe · hito 1" in salida
+    assert f"Informe         {INFORME}" in salida
+    assert "4 marcadas de 5 (3 de Pedro, 2 del agente)" in salida
+    assert "2 de 2 ✅ pasan; 1 👁 son de Pedro" in salida
+    assert "2 tareas, 0 PR (descartados por autor o rama: 0)" in salida
+    assert salida.rstrip().endswith("Resultado: informe escrito.")
+    assert len(maquina.llamadas) == 2
+    assert {c.method for c in doble_github.calls} == {"GET"}
+
+
+def test_una_check_que_falla_sale_con_1_pero_el_informe_se_escribe(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    del doble_github
+    maquina.codigos["menairos entorno --comprobar"] = 2
+    raiz = _proyecto(tmp_path)
+    codigo, salida, _ = _cli(capsys, "1", "--raiz", str(raiz))
+    assert codigo == 1
+    assert (raiz / INFORME).is_file()
+    assert "1 de 2 ✅ pasan" in salida
+    assert "No pasan (1):\n  línea 7: menairos entorno --comprobar\n" in salida
+    assert "       salió con código 2" in salida
+    assert "arregla las ✅ que no pasan antes de abrir el PR de cierre" in salida
+
+
+def test_con_errores_sale_con_1_y_no_escribe_nada(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    raiz = _proyecto(
+        tmp_path, decisiones={"T-01.yaml": "tarea: T-01\n", "T-02.yaml": _t02()}
+    )
+    codigo, salida, _ = _cli(capsys, "1", "--raiz", str(raiz))
+    assert codigo == 1
+    assert not (raiz / INFORME).exists()
+    assert "Errores (1):\n  D01  docs/specs/hito-1/decisiones/T-01.yaml" in salida
+    assert "Resultado: no se escribió el informe." in salida
+    assert "Informe " not in salida.split("Errores")[0]
+    assert maquina.llamadas == [] and doble_github.calls == []
+
+
+def test_un_fallo_de_github_sale_con_1_y_no_escribe(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    doble_github.fail(403, method="GET")
+    raiz = _proyecto(tmp_path)
+    codigo, salida, _ = _cli(capsys, "1", "--raiz", str(raiz))
+    assert codigo == 1 and not (raiz / INFORME).exists()
+    assert "I02" in salida and maquina.llamadas == []
+
+
+def test_sin_menairos_toml_sale_con_2_y_el_error_va_a_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _proyecto(tmp_path)
+    (raiz / "menairos.toml").unlink()
+    codigo, salida, error = _cli(capsys, "1", "--raiz", str(raiz))
+    assert (codigo, salida) == (2, "")
+    assert error.startswith("menairos informe: error: falta «menairos.toml»")
+
+
+def test_json_trae_todo_y_ok_es_falso_si_una_check_falla(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    doble_github.add_pull("feat/h1-tarea-1", merged=True)
+    maquina.codigos["uv run pytest tests/uno.py"] = 1
+    raiz = _proyecto(tmp_path)
+    codigo, salida, _ = _cli(capsys, "1", "--json", "--raiz", str(raiz))
+    datos = json.loads(salida)
+    assert codigo == 1 and datos["ok"] is False
+    assert datos["informe"] == INFORME and datos["errores"] == []
+    assert datos["decisiones"] == {
+        "total": 5,
+        "pedro": 3,
+        "agente": 2,
+        "marcadas": ["T-01-D1", "T-01-D3", "T-01-D4", "T-02-D1"],
+    }
+    assert [(c["tipo"], c["pasa"]) for c in datos["comprobaciones"]] == [
+        ("✅", False),
+        ("👁", None),
+        ("✅", True),
+    ]
+    assert datos["comprobaciones"][0]["nota"] == "salió con código 1"
+    (primera, segunda) = datos["metricas"]["tareas"]
+    assert primera["prs"][0]["estado"] == "fusionado" and segunda["prs"] == []
+    assert [m["nombre"] for m in datos["modulos"]][0] == "revisor_plan"
+    assert {b["rotulo"] for b in datos["desviaciones"]} == {
+        "Diferencias con la documentación",
+        "Pendiente",
+        "Desviaciones",
+    }
+
+
+def test_json_con_errores_dice_que_no_hay_informe(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    del doble_github, maquina
+    raiz = _proyecto(tmp_path, hito_md="# Hito 1\n")
+    codigo, salida, _ = _cli(capsys, "1", "--json", "--raiz", str(raiz))
+    datos = json.loads(salida)
+    assert codigo == 1 and datos["ok"] is False and datos["informe"] is None
+    assert [e["codigo"] for e in datos["errores"]] == ["E10"]
+
+
+def test_la_raiz_por_defecto_es_la_carpeta_actual(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    doble_github: FakeGitHub,
+    maquina: _Maquina,
+) -> None:
+    del doble_github, maquina
+    raiz = _proyecto(tmp_path)
+    monkeypatch.chdir(raiz)
+    assert _cli(capsys, "1")[0] == 0
+    assert (raiz / INFORME).is_file()
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "mensaje"),
+    [
+        ([], "falta un argumento obligatorio: N"),
+        (["01"], "N: «01» no es un número de hito (0, 1, 2…)"),
+        (["-1"], "N: «-1» no es un número de hito (0, 1, 2…)"),
+        (["uno"], "N: «uno» no es un número de hito (0, 1, 2…)"),
+        (["1", "--otra"], "argumentos no reconocidos: --otra"),
+        (["1", "--raiz"], "a --raiz le falta su valor"),
+    ],
+)
+def test_los_argumentos_mal_escritos_dan_2_en_español(
+    capsys: pytest.CaptureFixture[str], argumentos: list[str], mensaje: str
+) -> None:
+    with pytest.raises(SystemExit) as salida:
+        main(["informe", *argumentos])
+    assert salida.value.code == 2
+    assert mensaje in capsys.readouterr().err
