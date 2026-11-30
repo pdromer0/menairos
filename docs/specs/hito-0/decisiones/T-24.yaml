@@ -156,7 +156,8 @@ decisiones:
     decision: >-
       De las entradas del anexo (### T-xx) salen los bloques «Pendiente» y los de rótulo «Diferencias
       con…» o «Desviaci…», citados literales. Un bloque empieza en una línea que abre con un rótulo en
-      negrita, fuera de código, y llega hasta el siguiente
+      negrita (sola en la línea o seguida de un paréntesis), fuera de código, y llega hasta el
+      siguiente
     motivo: >-
       6.2 no define las «desviaciones» del anexo: son las que cuentan las entradas con ese rótulo, y
       citarlas literales es lo que Pedro necesita ver (P5)

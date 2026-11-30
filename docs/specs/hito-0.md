@@ -3454,3 +3454,81 @@ GitHub, que ahora también usan las locales): se enmendó antes de subir. Desde 
 - T-14: `/preparar-entorno` lanza `menairos entorno comprobaciones` (paso 5 de 3.5). No hay prueba de
   la N3 dentro de la copia en una nube.
 - El primer `uv sync --frozen` y el de gitleaks no se midieron en frío.
+
+### T-24 — `menairos informe`
+
+*Hecha el 2026-11-30, en la nube (sesión de Claude Code con Sonnet 5.5, modo plan y después auto), a
+partir del issue #32. Tarea normal, no crítica: plan sin revisión a la contra; Pedro aprobó el plan
+con las seis recomendaciones (P1–P6). El `en-curso` no se pudo poner: el token de la sesión da 403
+en la escritura de etiquetas.*
+
+**Qué se hizo**
+
+- `menairos informe N [--json] [--raiz RUTA]` (6.2): escribe `docs/specs/hito-N/informe.md` con las
+  cinco secciones. El formato es fijo y es el contrato con T-25 (6.2 lo cuenta ahora).
+- `milestone_metrics`: los PR de la rama de cada tarea, por `GET`, con el tiempo, la hora del plan,
+  la N3 y las rondas. `milestone_report`: las decisiones marcadas, las ✅ (ejecutadas sin shell),
+  el anexo, los módulos y el texto del informe.
+- `spec_validation` hace públicas `list_items`, `check_command`, `check_functional_section` y
+  `section_checks`: E10 y el informe leen las ✅ con las mismas funciones.
+- El doble de GitHub modela los PR y sus reviews, y sin `dueño:` en `head` ignora el filtro.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-24.yaml`, de T-24-D1 a D19)
+
+- D1 a D13 (plan): la orden y sus códigos, el formato como contrato, qué llega de GitHub, la
+  ejecución de las ✅, los veredictos, los disparadores, las marcas de Pedro, las rondas, el PR de
+  cada tarea, las desviaciones, el tiempo y el doble.
+- D14 a D19 (agente): el orden (red antes que las ✅), las funciones públicas, regenerar si el YAML
+  ya tiene el veredicto, no usar `normalize_body`, el protocolo `CommandRunner` y los códigos I01 e I02.
+
+**Diferencias con el plan**
+
+- La versión incorrecta 7 («no pasar CRLF a LF») no se podía hacer fallar: `markdown.parse` ya
+  trocea los CRLF. Se quitó `normalize_body` (D17) y el test de CRLF queda como guarda.
+- D8 se midió contra lo que el informe nuevo escribiría, no contra «cualquier veredicto distinto de
+  pendiente» (D16): así se puede regenerar tras `cierre --aprobar`.
+- El doble filtraba `head` por el repo del PR y reventaba con un fork borrado; ahora usa su etiqueta.
+
+**Medidas**
+
+- Módulos de 204 y 532 líneas; la CLI crece 183. Hay 112 tests nuevos (`test_informe.py` y
+  `test_informe_metricas.py`) y 11 en el doble; uno de T-06 cambia por la lista de órdenes.
+- Valores a mano, comprobados con la prueba real: 32 decisiones marcadas de 213 (158 de Pedro y 55
+  del agente) y 0 de 3 ✅ que pasan; 9015 s dan `2:30:15` y 90000 s, `25:00:00`.
+- Con las 19 decisiones de T-24, el hito 0 tiene 232 y 35 marcadas.
+
+**Prueba real** (copia desechable de `docs/`, `GET` a `pdromer0/menairos`)
+
+- `menairos informe 0` sale con 1 por las 3 ✅ (`tests/demo/` y `../menairos-prueba` aún no
+  existen: códigos 4, 2 y 4) y escribe el informe: 32 `### T-xx-Dn` con su `Veredicto: pendiente`,
+  28 tareas, 16 PR fusionados y 25 bloques del anexo, todos citados. En 18 s.
+- Solo T-13 y T-22 traen la hora del plan; T-19 sale «ilegible» (no era UTC) y T-14 a T-18 y T-23 a
+  T-28 no tienen PR. Un PR cuyo `Métricas` no sigue la plantilla (T-05) enseña su texto corto tal cual.
+
+**Versiones incorrectas**
+
+Las 12 del plan, salvo la 7, y otras que salieron al escribir los tests (27 en total: 11 de las
+métricas, 11 del informe, 3 de la orden y 2 de la revisión) fallan en su test; un script aplica cada
+una, lo ejecuta y la deshace. Dos no lo hacían al principio: la rama del PR (el doble nunca devolvía
+otra) y el CRLF (código muerto, arriba).
+
+**Revisión** (`/code-review` medio, 6 hallazgos, clasificados antes de corregir)
+
+- **Corregidos** (unas 15 líneas de `src/`, sin segunda revisión): el `OSError` al escribir, que
+  daba un traceback tras ejecutar las ✅; un párrafo que empieza en negrita cortaba un bloque del
+  anexo (un rótulo es ahora una línea en negrita sola o con un paréntesis); y el test de
+  `ForbiddenRequest`.
+- **Sin corregir:** el filtro de la N3 deja pasar texto corto que no es una duración (es un filtro
+  de seguridad, no un validador); `shlex` en modo POSIX con barras invertidas; y 124 y 127 se leen
+  siempre como tiempo y programa que falta.
+
+**Pendiente**
+
+- **T-25:** `cierre --aprobar` lee el formato de 6.2 (`### T-xx-Dn`, `Veredicto:`, `- [ ]`).
+- **T-27:** crear `tests/demo/` y el repo de prueba: hasta entonces, las 3 ✅ de `hito-0.md` fallan.
+- **Disparadores:** el `disparadores.sh` del método v2 no está en el repo; solo `mutante` tiene su
+  disparador escrito y ninguno se evalúa por código (D7). Decidir si hace falta.
+- **Métricas:** solo cuentan los PR de la rama del YAML (D10); un `fix/…` posterior de la tarea sale
+  como «sin PR». Las líneas de Métricas de los PR anteriores a `/implementar` salen «sin dato».
+- **Etiquetas:** el token de la sesión en la nube no puede escribir en issues (403 al poner
+  `en-curso`); `/implementar` debería avisarlo y seguir.
