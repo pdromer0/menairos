@@ -98,6 +98,9 @@ ni reset por tu cuenta.
    pregunta. Usa la rama del issue, nunca la `claude/*` de la nube. Si no existe:
    `git switch --no-track -c RAMA origin/main`. Antes de cada commit, comprueba en qué rama estás.
 3. `gh api --method POST "repos/REPO/issues/N/labels" -f "labels[]=en-curso" --silent`
+   Si da 403, **para antes de implementar** y di que la app de Claude para GitHub no tiene acceso
+   de escritura al repo (en local, que `gh` no tiene permiso para escribir): el push tampoco
+   saldría. No sigas ni hagas commits.
 4. Un commit por paso lógico, con `scripts/n1.sh` y las rutas de sus tests. Aplica y deshaz las
    versiones incorrectas: cada una tiene que hacer fallar su test.
 5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml` (H es `tarea.hito`): `decidido_por: pedro`

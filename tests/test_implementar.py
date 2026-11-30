@@ -265,6 +265,25 @@ def test_en_curso_no_se_pregunta_con_el_pr_abierto() -> None:
     assert estados.split("\n\n", 1)[0].count("`en-curso`") == 2
 
 
+def test_si_en_curso_da_403_se_para_antes_de_implementar() -> None:
+    """En la nube, sin la app de Claude con escritura, la etiqueta y el push dan 403."""
+    texto = SKILL.read_text(encoding="utf-8")
+    fase = texto.split("## Fase 2: implementación", 1)[1].split("## Fase 3", 1)[0]
+    pasos = re.split(r"^(?=[0-9]+\. )", fase, flags=re.MULTILINE)
+    [etiqueta] = [p for p in pasos if "labels[]=en-curso" in p]
+    plano = _en_una_linea(etiqueta)
+    assert "Si da 403, **para antes de implementar**" in plano
+    assert (
+        "la app de Claude para GitHub no tiene acceso de escritura al repo "
+        "(en local, que `gh` no tiene permiso para escribir)"
+    ) in plano
+    assert "No sigas ni hagas commits" in plano
+    # el aviso va en el paso de la etiqueta, antes del primer commit
+    assert pasos.index(etiqueta) < next(
+        i for i, p in enumerate(pasos) if p.startswith("4. Un commit por paso")
+    )
+
+
 def test_code_review_lleva_siempre_su_nivel() -> None:
     texto = SKILL.read_text(encoding="utf-8")
     orden = _orden(texto, "/code-review NIVEL")
