@@ -473,6 +473,7 @@ class _Runner:
                 )
                 self._step("rama", WARNING, f"«{name}» se queda: está en otra copia")
                 return
+        fetch_error = ""
         if not self._have_commit(self.head_sha):
             if self.out.dry_run:
                 self._would(
@@ -481,15 +482,18 @@ class _Runner:
                     f"«{name}» y la borraría si todos sus commits entraron",
                 )
                 return
-            self._git(
+            fetched = self._git(
                 "fetch",
                 "origin",
                 f"refs/pull/{self.pull_number}/head",
                 timeout=_SYNC_TIMEOUT,
             )
+            fetch_error = "" if fetched.code == 0 else f" ({fetched.tail()})"
         if not self._have_commit(self.head_sha):
             self._stays(
-                name, "no se pudo traer el último commit del PR para comprobarla"
+                name,
+                "no se pudo traer el último commit del PR para comprobarla"
+                f"{fetch_error}",
             )
             return
         inside = self._git("merge-base", "--is-ancestor", tip, self.head_sha)
@@ -540,7 +544,7 @@ class _Runner:
             self._step("etiqueta", WARNING, f"#{number} no es un issue de confianza")
             self.issue = None
             return
-        names = [str(label["name"]).lower() for label in issue.get("labels", [])]
+        names = [str(label["name"]) for label in issue.get("labels", [])]
         if labels.IN_PROGRESS not in names:
             self._step(
                 "etiqueta", UNCHANGED, f"#{number} ya no lleva «{labels.IN_PROGRESS}»"
@@ -591,7 +595,9 @@ class _Runner:
                 raise self._stop(
                     "dependencias",
                     "dependencias",
-                    f"«{' '.join(command)}» falló: {done.tail()}",
+                    f"«{' '.join(command)}» falló: {done.tail()}. Arréglalo y "
+                    "ejecútalo tú: repetir sincronizar no lo volverá a intentar, "
+                    "porque main ya está al día",
                 )
             self._step(
                 "dependencias",

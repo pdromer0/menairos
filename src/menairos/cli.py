@@ -112,22 +112,23 @@ def _task_id(text: str) -> str:
     return text
 
 
-def _issue_number(text: str) -> int:
-    """``N``: a positive integer written without leading zeros."""
+def _positive_number(text: str, noun: str) -> int:
+    """A positive integer written without leading zeros; ``noun`` is for the error."""
     if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
         raise argparse.ArgumentTypeError(
-            f"«{text[:20]}» no es el número de un issue (1, 2, 3…)"
+            f"«{text[:20]}» no es el número de {noun} (1, 2, 3…)"
         )
     return int(text)
+
+
+def _issue_number(text: str) -> int:
+    """``N``: the number of an issue."""
+    return _positive_number(text, "un issue")
 
 
 def _pull_number(text: str) -> int:
-    """``PR``: a positive integer written without leading zeros."""
-    if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
-        raise argparse.ArgumentTypeError(
-            f"«{text[:20]}» no es el número de un PR (1, 2, 3…)"
-        )
-    return int(text)
+    """``PR``: the number of a pull request."""
+    return _positive_number(text, "un PR")
 
 
 def _command_mode(text: str) -> str:

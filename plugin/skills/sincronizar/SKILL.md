@@ -53,6 +53,7 @@ Argumentos: $ARGUMENTS
 3. **La siguiente tarea:** `siguientes` son las tareas del hito que ya no tienen dependencias
    abiertas. La primera es la siguiente; las que tienen `en_curso` ya las hace alguien. Da su
    título y su issue, y cómo empezarla: `/implementar` con el número de `issue`. Si `siguientes` es
-   `null` es que no se pudo calcular (mira los avisos `sin-marca` y `sin-yaml`); si está vacía, el
+   `null` es que no se pudo calcular (mira los avisos `sin-issue`, `issue-ambiguo`,
+   `issue-ajeno`, `sin-marca` y `sin-yaml`); si está vacía, el
    hito no tiene más tareas libres.
 4. Sin `--seco`, acaba con una frase: qué quedó hecho y qué se quedó (la rama, la etiqueta).

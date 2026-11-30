@@ -636,6 +636,7 @@ def test_si_uv_sync_falla_se_para_antes_de_quitar_la_etiqueta(
     asi = _sincroniza(e)
     assert _codigos(asi.errors) == ["dependencias"]
     assert "fallo de mentira" in asi.errors[0]["mensaje"]
+    assert "ejecútalo tú" in asi.errors[0]["mensaje"]
     assert _estados(asi)["etiqueta"] == "omitido"
     assert e.escrituras() == []
     assert "en-curso" in e.etiquetas()
@@ -811,3 +812,26 @@ def test_publica_ayuda_numera_como_spec_publicar(
     e = crear(tmp_path, doble_github)
     assert (e.issue, e.pr) == (1, 5)
     assert publica(e.doble, e.raiz, "T-04", labels=["tipo:tarea"]) == 6
+
+
+def test_una_etiqueta_con_otro_nombre_no_se_quita_ni_se_envia_el_delete(
+    escenario: Escenario,
+) -> None:
+    """GitHub busca el nombre exacto: «En-Curso» no es «en-curso»."""
+    e = escenario
+    e.doble.issues[e.issue]["labels"] = [
+        {**etiqueta, "name": "En-Curso"} if etiqueta["name"] == "en-curso" else etiqueta
+        for etiqueta in e.doble.issues[e.issue]["labels"]
+    ]
+    asi = _sincroniza(e)
+    assert _estados(asi)["etiqueta"] == "sin cambios"
+    assert e.escrituras() == []
+
+
+def test_el_error_de_traer_el_pr_sale_en_el_aviso(escenario: Escenario) -> None:
+    e = escenario
+    e.doble.pulls[e.pr]["head"]["sha"] = "a" * 40
+    git(e.origen, "update-ref", "-d", f"refs/pull/{e.pr}/head")
+    asi = _sincroniza(e)
+    assert _codigos(asi.warnings) == ["rama-se-queda"]
+    assert f"refs/pull/{e.pr}/head" in asi.warnings[0]["mensaje"]
