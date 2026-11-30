@@ -33,6 +33,7 @@ ACTING = (
     ("git", "commit"),
     ("git", "symbolic-ref", "HEAD"),
     ("git", "remote", "add"),
+    ("git", "worktree"),
     ("git", "push"),
     ("uv", "sync"),
     ("uv", "lock"),
