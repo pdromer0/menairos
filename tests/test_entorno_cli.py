@@ -69,7 +69,7 @@ def test_lo_no_verificable_sale_con_0(
         codigo, salida, _ = _main(capsys, "--raiz", str(raiz), *opciones)
         assert codigo == 0, salida
         assert salida.endswith(
-            "\nResultado: todo en verde; 3 pasos que solo puedes comprobar tú.\n"
+            "\nResultado: todo en verde; 4 pasos que solo puedes comprobar tú.\n"
         )
         codigo, salida, _ = _main(capsys, "--raiz", str(raiz), "--json", *opciones)
         datos = json.loads(salida)
@@ -85,6 +85,7 @@ def test_lo_no_verificable_sale_con_0(
         assert {p["estado"] for p in pasos if p["verificable"]} == {"ok"}
         assert [(p["paso"], p["estado"]) for p in pasos if not p["verificable"]] == [
             ("GitHub App", "manual"),
+            ("App de Claude", "manual"),
             ("Claude Code", "manual"),
             ("Codex", "manual"),
         ]
@@ -103,7 +104,7 @@ def test_un_manual_verificable_sale_con_1(
     codigo, salida, _ = _main(capsys, "--raiz", str(raiz))
     assert codigo == 1
     assert salida.endswith(
-        "\nResultado: 1 manual; 3 pasos que solo puedes comprobar tú.\n"
+        "\nResultado: 1 manual; 4 pasos que solo puedes comprobar tú.\n"
     )
 
 
@@ -123,7 +124,7 @@ def test_con_una_capa_solo_se_ejecuta_esa(
     codigo, salida, _ = _main(capsys, "nube", "--raiz", raiz)
     assert codigo == 0
     assert "Capa local" not in salida
-    assert "2 pasos que solo puedes comprobar tú" in salida
+    assert "3 pasos que solo puedes comprobar tú" in salida
 
 
 # ── El orden de las capas (P7) ──────────────────────────────────────────────

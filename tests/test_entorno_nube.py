@@ -21,21 +21,21 @@ def _nube(raiz: Path, tmp: Path, *, check_only: bool = False) -> Layer:
 def test_escribe_el_script_y_la_segunda_vez_esta_ok(tmp_path: Path) -> None:
     raiz = proyecto(preparado(tmp_path))
     primera = _nube(raiz, tmp_path)
-    assert [p.state for p in primera.steps] == ["hecho", "manual", "manual"]
+    assert [p.state for p in primera.steps] == ["hecho", "manual", "manual", "manual"]
     assert primera.steps[0].warnings == [f"{SCRIPT} aún no está en un commit"]
     compuesto = stacks.compose(read_config(raiz))[SCRIPT]
     assert (raiz / SCRIPT).read_text(encoding="utf-8") == compuesto.text
     assert (raiz / SCRIPT).stat().st_mode & 0o111
     antes = foto(raiz)
     segunda = _nube(raiz, tmp_path)
-    assert [p.state for p in segunda.steps] == ["ok", "manual", "manual"]
+    assert [p.state for p in segunda.steps] == ["ok", "manual", "manual", "manual"]
     assert segunda.green
     assert foto(raiz) == antes
 
 
 def test_lo_que_se_pega_es_manual_y_no_verificable(tmp_path: Path) -> None:
     capa = _nube(proyecto(preparado(tmp_path)), tmp_path)
-    claude, codex = capa.steps[1:]
+    _, claude, codex = capa.steps[1:]
     assert (claude.name, codex.name) == ("Claude Code", "Codex")
     assert not claude.verifiable and not codex.verifiable
     for paso, plataforma in ((claude, "claude"), (codex, "codex")):
@@ -44,6 +44,27 @@ def test_lo_que_se_pega_es_manual_y_no_verificable(tmp_path: Path) -> None:
         assert any(cloud.PYTHON_HOST in p.split() for p in pasos)
         assert any("scripts/n3.sh" in p for p in mirar)
     assert any("BASH_MAX_TIMEOUT_MS=900000" in p for p in claude.lists["que_mirar"])
+
+
+def test_la_app_de_claude_es_manual_y_no_verificable(tmp_path: Path) -> None:
+    """Hallazgo de T-24: sin la app de Claude en el repo, la nube da 403 al escribir."""
+    capa = _nube(proyecto(preparado(tmp_path)), tmp_path)
+    assert [p.name for p in capa.steps] == [
+        "script",
+        "App de Claude",
+        "Claude Code",
+        "Codex",
+    ]
+    app = capa.steps[1]
+    assert (app.state, app.verifiable) == ("manual", False)
+    repo = read_config(proyecto(preparado(tmp_path)))["proyecto"]["repo"]
+    pasos = " ".join(app.lists["pasos"])
+    mirar = " ".join(app.lists["que_mirar"])
+    assert cloud.CLAUDE_APP_URL == "https://github.com/apps/claude"
+    assert cloud.CLAUDE_APP_URL in pasos and repo in pasos
+    assert "403" in app.detail and repo in app.detail
+    assert "https://github.com/settings/installations" in mirar and repo in mirar
+    assert "en-curso" in mirar
 
 
 @pytest.mark.parametrize("bit", [True, False])
@@ -57,7 +78,7 @@ def test_comprobar_dos_veces_no_escribe_el_script(tmp_path: Path, bit: bool) -> 
     assert primera == _nube(raiz, tmp_path, check_only=True)
     paso = primera.steps[0]
     assert (paso.state, paso.order) == ("manual", "menairos entorno nube")
-    assert primera.not_run == ["Claude Code", "Codex"]
+    assert primera.not_run == ["App de Claude", "Claude Code", "Codex"]
     assert foto(raiz) == antes
     assert (raiz / SCRIPT).exists() is (not bit)
 
@@ -77,7 +98,7 @@ def test_un_script_de_la_nube_distinto_no_se_toca(tmp_path: Path) -> None:
     capa = _nube(raiz, tmp_path)
     assert capa.steps[0].state == "manual"
     assert "existe con otro contenido" in capa.steps[0].detail
-    assert capa.not_run == ["Claude Code", "Codex"]
+    assert capa.not_run == ["App de Claude", "Claude Code", "Codex"]
     assert (raiz / SCRIPT).read_text(encoding="utf-8") == "mío\n"
 
 

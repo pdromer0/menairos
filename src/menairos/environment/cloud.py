@@ -19,6 +19,8 @@ LAYER = "nube"
 RERUN = "menairos entorno nube"
 PYTHON_HOST = "releases.astral.sh"
 """Where uv downloads Python 3.14 from; neither cloud allows it by default."""
+CLAUDE_APP_URL = "https://github.com/apps/claude"
+"""The Claude app for GitHub: without access to the repo, a cloud session gets a 403."""
 
 
 def cloud_layer(
@@ -31,9 +33,10 @@ def cloud_layer(
     """The nube layer: the script, and how to paste it in each cloud."""
     layer = Layer(LAYER, [script_step(system.resolve(root), config, check_only, roots)])
     if layer.steps[0].state in GREEN:
-        layer.steps += [claude_step(), codex_step()]
+        repo = str(config["proyecto"]["repo"])
+        layer.steps += [claude_app_step(repo), claude_step(), codex_step()]
     else:
-        layer.not_run = ["Claude Code", "Codex"]
+        layer.not_run = ["App de Claude", "Claude Code", "Codex"]
     return layer
 
 
@@ -78,6 +81,36 @@ def script_step(
     step = make("hecho", path)
     step.warnings.append(f"{path} aún no está en un commit")
     return step
+
+
+def claude_app_step(repo: str) -> Step:
+    """The Claude app needs access to the repo, or a cloud session cannot write to it.
+
+    Found in T-24: a session on claude.ai/code gets a 403 on ``git push`` and on the
+    labels when the app has no access. The API of the user's session cannot read the
+    installations of an App, so it is not verifiable.
+    """
+    return maker(LAYER, "App de Claude")(
+        "manual",
+        f"da acceso a {repo} a la app de Claude para GitHub: sin él, una sesión en la "
+        "nube da 403 al hacer push y al poner etiquetas (la API no deja verlo con tu "
+        "sesión)",
+        lists={
+            "pasos": [
+                f"abre {CLAUDE_APP_URL} y pulsa «Configure» en la cuenta de "
+                f"{repo.split('/')[0]}",
+                f"en «Repository access», añade {repo} (o elige todos los repos)",
+                "guarda",
+            ],
+            "que_mirar": [
+                "https://github.com/settings/installations: «Claude» está instalada "
+                f"y con acceso a {repo}",
+                "en una sesión nueva de la nube, poner la etiqueta «en-curso» a un "
+                "issue no da 403",
+            ],
+        },
+        verifiable=False,
+    )
 
 
 def claude_step() -> Step:
