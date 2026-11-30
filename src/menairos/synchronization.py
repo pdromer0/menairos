@@ -495,8 +495,10 @@ class _Runner:
         inside = self._git("merge-base", "--is-ancestor", tip, self.head_sha)
         if inside.code == 1:
             left = self._git("rev-list", "--count", f"{self.head_sha}..{tip}")
-            count = left.out.strip() if left.code == 0 else "algunos"
-            self._stays(name, f"tiene {count} commits que no entraron en el PR")
+            count = left.out.strip() if left.code == 0 else ""
+            many = "commits que no entraron" if count != "1" else "commit que no entró"
+            some = f"{count} {many}" if count else "commits que no entraron"
+            self._stays(name, f"tiene {some} en el PR")
             return
         if inside.code != 0:
             self._stays(name, f"git no pudo compararla con el PR: {inside.tail()}")

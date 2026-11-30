@@ -378,7 +378,7 @@ def test_una_rama_con_un_commit_que_no_entro_se_queda_con_aviso(
     asi = _sincroniza(e)
     assert asi.ok
     assert _codigos(asi.warnings) == ["rama-se-queda"]
-    assert "1 commits que no entraron" in asi.warnings[0]["mensaje"]
+    assert "1 commit que no entró en el PR" in asi.warnings[0]["mensaje"]
     assert _estados(asi)["rama"] == "aviso"
     assert RAMA in e.ramas()
     assert e.actual() == "main"
