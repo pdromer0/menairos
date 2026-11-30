@@ -217,3 +217,20 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es una línea de permisos y un encabezado, con tests de ambos
     agente: claude-sonnet-5-5
+
+  - id: T-16-D16
+    decision: >-
+      El estado escribe `mvp.origen` sin el nombre de usuario: `.` si el esqueleto va dentro del MVP,
+      `~/…` si el MVP está bajo la carpeta personal y la ruta si no. La skill lo lee así
+    motivo: >-
+      `.menairos/estado-spec.toml` se versiona y `/preparar-entorno` lo publica con el repo; una ruta
+      absoluta pondría «/home/usuario» en un repo público (AGENTS: nada personal en el repositorio).
+      Lo encontró la revisión propia, no la prueba real
+    alternativas:
+      - Guardar la ruta absoluta, que es lo que decía el plan
+      - No guardar el origen
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cambia un valor de un campo nuevo, sin ficheros previos, y un test comprueba que el estado no lleva la carpeta personal
+    agente: claude-sonnet-5-5

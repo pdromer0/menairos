@@ -123,7 +123,7 @@ def scan(root: Path, system: System | None = None, cache: Path | None = None) ->
     )
     counted = machine.run(["git", "rev-list", "--all", "--count"], root)
     commits = (
-        int(counted.out.strip()) if counted.code == 0 and counted.out.strip() else 0
+        int(counted.out) if counted.code == 0 and counted.out.strip().isdigit() else 0
     )
     if commits == 0:
         return Scan(root, None, 0, (), warnings)

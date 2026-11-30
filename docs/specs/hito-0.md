@@ -1027,7 +1027,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
    hecha deprisa puede tener claves en commits antiguos, y lo que se borró después sigue
    publicado. Después, Pedro decide si se **evoluciona** el repo del MVP (el esqueleto va dentro,
    en un commit encima) o se **empieza uno nuevo** (el MVP solo se lee), y `spec nuevo --mvp` lo
-   anota en el estado (`[mvp]`: `origen`, `destino` y `secretos`). Con claves en la historia, no
+   anota en el estado (`[mvp]`: `origen`, `destino` y `secretos`; el origen sin el nombre de usuario:
+   `~/…` bajo la carpeta personal y `.` si el esqueleto va dentro del MVP, porque el estado se publica). Con claves en la historia, no
    se hace público hasta limpiarla (4.6).
 1. El subagente `inventario-mvp` (Sonnet, **solo lectura**: `Read`, `Grep` y `Glob`) recorre el MVP
    y **devuelve** el texto de `docs/inventario-mvp.md`, que escribe `/crear-spec`: estructura,

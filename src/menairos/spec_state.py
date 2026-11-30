@@ -18,7 +18,7 @@ specification, so a conversation can resume from the files after a ``/clear``::
 A project in MVP mode (hito-0.md 4.2) also has what phase 0 decided::
 
     [mvp]
-    origen = "/ruta/del/mvp"
+    origen = "~/proyectos/mvp"   # "." if the specification went inside the MVP
     destino = "evolucionar"   # or "nuevo"
     secretos = "limpio"       # or "con_hallazgos", "no_comprobado"
 

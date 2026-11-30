@@ -265,7 +265,7 @@ def from_mvp(
         except spec_secrets.UsageError as error:
             raise UsageError(str(error)) from None
         secrets = spec_state.CLEAN if scan.clean else spec_state.WITH_FINDINGS
-    origin = str(machine.resolve(source))
+    origin = "." if evolve else _shown_origin(machine.resolve(source), machine.home())
     mvp = spec_state.Mvp(
         origin, spec_state.EVOLVE if evolve else spec_state.NEW, secrets
     )
@@ -278,6 +278,16 @@ def from_mvp(
             raise UsageError("falta NOMBRE: la carpeta nueva de la especificación")
         created = create(name, parent, repo=repo, system=machine, today=today, mvp=mvp)
     return Created(created.folder, created.files, scan)
+
+
+def _shown_origin(path: Path, home: Path) -> str:
+    """The MVP as the state writes it, without the user's name: the state is versioned
+    and ends up published, so ``~/…`` under the home folder and the path otherwise."""
+    if path == home:
+        return "~"
+    if path.is_relative_to(home):
+        return f"~/{path.relative_to(home).as_posix()}"
+    return str(path)
 
 
 def _evolve(
@@ -301,7 +311,10 @@ def _evolve(
         raise UsageError(f"el repo «{folder}» no tiene ningún commit")
     if machine.run(["git", "symbolic-ref", "-q", "HEAD"], folder).code != 0:
         raise UsageError(f"el repo «{folder}» tiene la HEAD suelta: ponte en una rama")
-    config_text, rendered = _documents(name, repo, today, mvp=True)
+    try:
+        config_text, rendered = _documents(name, repo, today, mvp=True)
+    except UsageError as error:
+        raise UsageError(f"{error}; dalo con NOMBRE") from None
     files = ("menairos.toml", *rendered, ADR_DIR_README, spec_state.STATE_FILE)
     clashes = [f for f in files if (folder / f).exists() or (folder / f).is_symlink()]
     if clashes:
@@ -319,7 +332,7 @@ def _evolve(
             "guárdalos antes de añadirle la especificación"
         )
     written: list[Path] = []
-    made_dirs = [d for d in _new_dirs(folder, files)]
+    made_dirs = _new_dirs(folder, files)
     try:
         _write_skeleton(
             folder, config_text, rendered, spec_state.new_state(mvp), written

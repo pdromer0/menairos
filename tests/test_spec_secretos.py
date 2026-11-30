@@ -440,3 +440,13 @@ def test_gitleaks_real_no_da_hallazgos_en_un_repo_limpio(
     raiz = _repo(doble_sistema, tmp_path / "mvp", commits=3)
     resultado = spec_secrets.scan(raiz, sistema)
     assert resultado.clean and resultado.commits == 3
+
+
+def test_una_salida_rara_de_rev_list_no_rompe_el_escaneo(
+    gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    """Sin un número no hay commits que contar: se trata como sin historia."""
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    gitleaks.answer(["git", "rev-list", "--all", "--count"], out="raro\n")
+    resultado = spec_secrets.scan(raiz, gitleaks)
+    assert resultado.clean and resultado.commits == 0

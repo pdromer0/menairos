@@ -319,9 +319,7 @@ def test_evolucionar_anade_el_esqueleto_al_repo_con_un_commit_encima(
     assert _git(gitleaks, mvp, "status", "--porcelain") == ""
     assert _git(gitleaks, mvp, "branch", "--show-current").strip() == "main"
     estado = spec_state.read(mvp)
-    assert estado.mvp == spec_state.Mvp(
-        str(mvp.resolve()), spec_state.EVOLVE, spec_state.CLEAN
-    )
+    assert estado.mvp == spec_state.Mvp(".", spec_state.EVOLVE, spec_state.CLEAN)
 
 
 def test_evolucionar_no_cambia_ni_un_fichero_del_mvp(
@@ -487,3 +485,59 @@ def test_las_combinaciones_que_no_valen_dan_su_motivo(
     codigo, fuera, error = _nuevo(capsys, *argumentos)
     assert (codigo, fuera) == (2, "")
     assert frase in error
+
+
+# ── El estado no lleva el nombre de usuario ─────────────────────────────────
+
+
+def test_el_origen_bajo_la_carpeta_personal_se_escribe_con_tilde(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, destino: Path
+) -> None:
+    """El estado se versiona y acaba publicado: sin «/home/usuario»."""
+    casa = gitleaks.home()
+    carpeta = casa / "proyectos" / "agua"
+    shutil.copytree(DATOS / "mvp", carpeta)
+    _git(gitleaks, carpeta, "init", "-q", "-b", "main")
+    _git(gitleaks, carpeta, "add", "--", ".")
+    _git(gitleaks, carpeta, "commit", "-q", "-m", "el MVP")
+    _limpio(gitleaks, carpeta)
+    assert _nuevo(capsys, "otro", "--mvp", str(carpeta), "--en", str(destino))[0] == 0
+    estado = spec_state.read(destino / "otro")
+    assert estado.mvp is not None and estado.mvp.origin == "~/proyectos/agua"
+    texto = (destino / "otro" / spec_state.STATE_FILE).read_text("utf-8")
+    assert str(casa) not in texto
+
+
+def test_evolucionar_escribe_el_punto_y_ninguna_ruta(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, mvp: Path
+) -> None:
+    _limpio(gitleaks, mvp)
+    _nuevo(capsys, "--mvp", str(mvp), "--evolucionar")
+    texto = (mvp / spec_state.STATE_FILE).read_text("utf-8")
+    assert 'origen = "."' in texto
+    assert str(mvp.parent) not in texto and str(mvp) not in texto
+
+
+def test_origen_de_la_propia_carpeta_personal_y_de_fuera_de_ella(
+    tmp_path: Path,
+) -> None:
+    casa = tmp_path / "casa"
+    assert spec_new._shown_origin(casa, casa) == "~"  # pyright: ignore[reportPrivateUsage]
+    fuera = tmp_path / "otro" / "mvp"
+    assert spec_new._shown_origin(fuera, casa) == str(fuera)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_evolucionar_un_repo_con_nombre_no_valido_pide_nombre(
+    capsys: pytest.CaptureFixture[str], gitleaks: FakeSystem, tmp_path: Path
+) -> None:
+    carpeta = tmp_path / "mi mvp"
+    shutil.copytree(DATOS / "mvp", carpeta)
+    _git(gitleaks, carpeta, "init", "-q", "-b", "main")
+    _git(gitleaks, carpeta, "add", "--", ".")
+    _git(gitleaks, carpeta, "commit", "-q", "-m", "el MVP")
+    _limpio(gitleaks, carpeta)
+    codigo, _, error = _nuevo(capsys, "--mvp", str(carpeta), "--evolucionar")
+    assert codigo == 2
+    assert "«mi mvp» no es un nombre válido" in error
+    assert error.rstrip().endswith("; dalo con NOMBRE")
+    assert _nuevo(capsys, "mi-mvp", "--mvp", str(carpeta), "--evolucionar")[0] == 0
