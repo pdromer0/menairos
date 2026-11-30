@@ -1020,17 +1020,26 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 - **Tokens:** la conversación la lleva Opus (punto 17); las lecturas grandes (un MVP, documentos
   largos) las hace un subagente que devuelve un resumen.
 
-**Modo MVP** (`--mvp RUTA_O_REPO`):
+**Modo MVP** (`--mvp RUTA`; solo una carpeta local de git: un repo remoto se clona antes):
 
-0. **Fase 0, antes de nada:** ¿se evoluciona el repo del MVP o se empieza uno nuevo? Y, si el
-   resultado va a ser público, **gitleaks sobre toda la historia del MVP** antes de tocar nada:
-   una demo hecha deprisa puede tener claves en commits antiguos.
-1. El subagente `inventario-mvp` (Sonnet, solo lectura) recorre el MVP y escribe
-   `docs/inventario-mvp.md`: estructura, stack detectado, funcionalidades, datos, calidad (tests,
-   CI) y riesgos. Cada elemento lleva un hueco de decisión: **mantener**, **cambiar** o
-   **descartar**.
-2. Las fases 1 a 8 son las mismas, pero cada una empieza por lo que hay en el inventario.
-3. Al terminar, ningún elemento del inventario puede quedar sin decidir (E14).
+0. **Fase 0, antes de nada** (no es una de las ocho fases: no se cierra con `spec fase`). **gitleaks
+   sobre toda la historia del MVP** antes de tocar nada (`menairos spec secretos RUTA`): una demo
+   hecha deprisa puede tener claves en commits antiguos, y lo que se borró después sigue
+   publicado. Después, Pedro decide si se **evoluciona** el repo del MVP (el esqueleto va dentro,
+   en un commit encima) o se **empieza uno nuevo** (el MVP solo se lee), y `spec nuevo --mvp` lo
+   anota en el estado (`[mvp]`: `origen`, `destino` y `secretos`). Con claves en la historia, no
+   se hace público hasta limpiarla (4.6).
+1. El subagente `inventario-mvp` (Sonnet, **solo lectura**: `Read`, `Grep` y `Glob`) recorre el MVP
+   y **devuelve** el texto de `docs/inventario-mvp.md`, que escribe `/crear-spec`: estructura,
+   stack detectado, funcionalidades, datos, calidad (tests, CI) y riesgos. Cada **elemento** es un
+   punto de lista de primer nivel con su hueco de decisión al final, que Pedro cambia de
+   `pendiente` a **`mantener`**, **`cambiar: motivo`** o **`descartar: motivo`**:
+   `- **Registrar vasos** — apunta un vaso (`src/vasos.py`). **Decisión:** pendiente`.
+2. Las fases 1 a 8 son las mismas, pero cada una empieza por lo que hay en el inventario: la 1,
+   por las funcionalidades; la 3 decide las funcionalidades; la 4, el stack detectado; la 5, la
+   estructura y los datos; la 6, la calidad y los riesgos.
+3. Al terminar, ningún elemento del inventario puede quedar sin decidir (E14, y por eso la fase 8
+   no se cierra con alguno).
 
 **`--siguiente`** (especificar el hito N+1):
 
@@ -1074,8 +1083,10 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 
 | Orden | Qué hace |
 | --- | --- |
-| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` (`--mvp RUTA`, en T-16) | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
-| `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
+| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
+| `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
+| `menairos spec secretos [RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. Sale con 0 sin hallazgos, 1 con hallazgos y 2 si no se puede ejecutar (sin git o sin gitleaks) |
+| `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
 | `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido; la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
 | `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). No hace commits: los hace `/crear-spec` |
 
@@ -1083,7 +1094,7 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 
 | Código | Comprobación |
 | --- | --- |
-| E14 | Un elemento de `inventario-mvp.md` sin decisión (solo en modo MVP) |
+| E14 | Un elemento de `inventario-mvp.md` sin decisión (solo en modo MVP: hay `[mvp]` en el estado o existe el fichero). Elemento = punto de lista de primer nivel de las seis secciones, con su `**Decisión:**` (`mantener`, `cambiar: motivo` o `descartar: motivo`). También es E14: `pendiente` o un valor ajeno, `cambiar` o `descartar` sin motivo, un elemento sin hueco o con dos, una sección que falta o repetida, un inventario sin ningún elemento y, con `[mvp]`, que falte el fichero |
 | E15 | `revision-hito-N.md` con bloqueantes en estado `abierto`: no se puede publicar |
 | A05 | Fases marcadas «a revisar» en `.menairos/estado-spec.toml` (un aviso por fase, con la ruta `fase.N`; un estado ilegible también es un aviso; sin fichero de estado, ninguno) |
 
