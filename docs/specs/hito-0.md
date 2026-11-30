@@ -3741,6 +3741,11 @@ script las aplicaba, ejecutaba sus tests y las deshacía (ninguna se quedó sin 
   el módulo.
 - **Otros stacks:** solo `python-uv` tiene paso de dependencias (D7).
 
+**Corrección posterior** (`fix/sincronizar-closes`, `Refs #31`, sin issue propio): `closing_issue()` no
+reconocía `## Closes #N`, que es como queda nuestra plantilla del PR con el número puesto; con el #46
+dio `sin-issue` y no quitó `en-curso` del #32. Ahora acepta un encabezado de Markdown (de `#` a
+`######`) delante de `Closes #N`, y nada más.
+
 ### T-15 — `/crear-spec` (lluvia de ideas), `spec nuevo`, `spec estado` y `spec fase`
 
 *Hecha el 2026-11-30, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto, modo
