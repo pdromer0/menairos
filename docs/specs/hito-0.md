@@ -742,7 +742,7 @@ mensaje = "hook id: ruff-format"
 ```
 
 `base` declara en `[ordenes]` las del proyecto (`n1`, `n2` y `n3`), en `[permisos]` las
-prohibiciones (`denegar`), la regla `preguntar` de `menairos cierre * --aprobar` (6.3) y lo que se
+prohibiciones (`denegar`), la regla `preguntar` de `menairos cierre N --aprobar` (6.3) y lo que se
 permite, y en `[[comprobaciones]]` la clave falsa y las dos remotas.
 
 - **Las versiones del manifiesto** se fijan al crear la plantilla, comprobadas con herramientas en
@@ -1445,8 +1445,9 @@ push (T-22).
 menairos informe N [--json] [--raiz RUTA]
 ```
 
-Genera `docs/specs/hito-N/informe.md`, que va en el PR «Cierre del hito N». En el H0 tiene cinco
-secciones:
+Genera `docs/specs/hito-N/informe.md`, que va en el PR `chore: cierre del hito N` (rama
+`chore/hN-cierre`). Antes de las secciones lleva `Versión: pendiente` (P1 de T-25). En el H0 tiene
+seis secciones:
 
 | Sección | De dónde sale |
 | --- | --- |
@@ -1455,12 +1456,17 @@ secciones:
 | **Métricas** | Por REST: tareas, PR, tiempo de cada PR (de abierto a fusionado), hora de aprobación del plan y duración de la N3 (de las líneas `- Plan aprobado:` y `- N3:` de las Métricas del PR, 5.2) y rondas de revisión |
 | **Desviaciones y pendientes** | Las secciones «Pendiente» y las desviaciones de las entradas del anexo |
 | **Disparadores del método** | La comprobación de los disparadores de los módulos (lo que hacía `disparadores.sh` del método v2), pasada a la CLI |
+| **Lecciones del método** | Sale con «Ninguna.»; Pedro la cambia por una lista, con un elemento por lección sobre Menairos (P5 de T-25) |
 
 **Cómo marca Pedro** **[propuesta]**: directamente en el informe, que es lo que está leyendo.
 
 - En las decisiones, cambia `Veredicto: pendiente` por `aceptada`, `corregir` o `elevar-a-adr`.
 - En la validación funcional, marca `[x]` lo que funciona o escribe `[!] fallo: …` con lo que ha
-  visto.
+  visto (detrás del texto, debajo con sangría o en su lugar). Una ✅ que no pasa también se puede
+  cambiar a `[!]`; sin marcar, para el cierre (P6 de T-25).
+- Cambia `Versión: pendiente` por `X.Y.Z` (vale con `v` delante; sin prerelease). Esa será la etiqueta
+  `vX.Y.Z`. La orden no cambia la versión del paquete: si hay que subirla, va en el mismo PR.
+- Escribe las lecciones sobre el método, o deja «Ninguna.».
 - `--aprobar` vuelca después los veredictos a los ficheros de decisiones (campo `revision`), de
   forma que los YAML siguen siendo la fuente.
 
@@ -1488,8 +1494,8 @@ sin orden es un error. Las 👁 son solo de Pedro.
 - **Desviaciones:** los bloques «Pendiente», «Diferencias con…» y «Desviaci…» del anexo.
 - **Disparadores:** el estado de cada módulo y el disparador escrito (hoy solo el de `mutante`);
   su evaluación es a mano.
-- **Un informe con marcas de Pedro** que el nuevo no llevaría no se sobrescribe (`I01`): se borra
-  para regenerarlo.
+- **Un informe con marcas de Pedro** que el nuevo no llevaría (también la versión y las lecciones)
+  no se sobrescribe (`I01`): se borra para regenerarlo.
 
 ### 6.3 `menairos cierre N --aprobar`
 
@@ -1510,12 +1516,59 @@ El cierre en un solo comando (punto 16), en su versión del H0:
    propio repo).
 8. Termina diciendo qué sigue: el mini-hito de corrección o `/crear-spec --siguiente`.
 
-**Protección** **[propuesta]**: como este comando fusiona, el `.claude/settings.json` de las
-plantillas lo deja con una regla `ask` (`menairos cierre * --aprobar`). Un agente nunca puede
-lanzarlo sin que Pedro lo confirme en ese momento, aunque las demás fusiones sigan denegadas.
+**Protección** (propuesta aceptada por Pedro, T-25): como este comando fusiona, el
+`.claude/settings.json` de las plantillas, y el de este repo, lo dejan con una regla `ask`,
+`Bash(*menairos cierre *--aprobar*)`. El `*` del principio hace falta porque `python-uv` permite
+`Bash(uv run *)`: sin él, `uv run menairos cierre 0 --aprobar` se lanzaría sin preguntar.
+
+- **`ask` gana a `allow`:** «Rules are evaluated in order: deny, then ask, then allow»
+  (<https://code.claude.com/docs/en/permissions>, «Manage permissions»). Ningún modo la aprueba sola,
+  tampoco `bypassPermissions`, y `dontAsk` la deniega
+  (<https://code.claude.com/docs/en/permission-modes>).
+- **Las demás fusiones siguen prohibidas:** `gh pr merge`, `gh api` con `pulls/N/merge` y
+  `merge-async`, y `gh api` con `repos/…/merges`. Además, el cliente de GitHub de la CLI rechaza toda
+  fusión menos la de este comando: por squash y con el commit del PR.
+- **No es una frontera de seguridad** (misma página, «What a Bash rule doesn't match»): no cubre, por
+  ejemplo, un `python -c` que llame a la CLI, `gh -R … pr merge` ni GraphQL. Un *mod* o un hook
+  `PermissionRequest` podrían contestar por Pedro; Menairos no instala ninguno.
 
 **Etiqueta y Release:** si el token de la sesión no puede crearlas (con el método v2, la nube daba 403),
-el comando lo dice y deja la orden exacta para lanzarla en local.
+el comando lo dice y deja las órdenes exactas para lanzarlas en local. Sin la etiqueta no se intenta
+la Release, porque GitHub crearía la etiqueta en `main`. Un límite de uso también es un 403, pero es
+un error normal.
+
+**Cómo lo hace la orden** (T-25; registro: `hito-0/decisiones/T-25.yaml`):
+
+```
+menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
+```
+
+- **`--seco`** (gana a `--aprobar`) no escribe nada. Enseña el método, la ruta y el cuerpo de cada
+  escritura en GitHub, el diff de los ficheros y las órdenes de git.
+- **Todo sale de un commit, no del disco:** la cabeza del PR de cierre (rama `chore/hN-cierre`) o, si
+  ya está fusionado, `origin/main`. Si el informe del disco no es el de ese commit, para.
+- **Antes de escribir comprueba:** el PR (propio, hacia `main`, ni borrador ni por detrás), la rama,
+  el árbol y las URL de `origin`; los checks; el informe entero, comparado con los YAML y con
+  `hito-N.md`; y la etiqueta. Con el PR abierto, `HEAD` es la cabeza del PR o **un solo commit con
+  exactamente los ficheros calculados** (un intento cortado): nada que Pedro no haya visto en el PR
+  se sube ni se fusiona.
+- **Entre los pasos 5 y 6** hace el commit de los YAML, los ADR y su índice, lo sube al PR y espera
+  hasta 20 minutos a los checks. Pedro es una excepción del ruleset, así que la orden no se fía de él:
+  exige `ci` en `success` **en ese commit** (los demás checks exigidos admiten `skipped` y `neutral`)
+  y la rama al día. Agotar la espera (`ci-en-marcha`) no es un fallo: se repite la orden.
+- **La fusión** lleva el `sha` de ese commit y nunca se repite. Después se lee el PR: hace falta
+  `merged: true` y que su `merge_commit_sha` sea el `sha` de la respuesta.
+- **Si la etiqueta ya existe en otro commit,** o la fusión ya tiene otra `vX.Y.Z`, para (P4).
+- **Repetir es seguro:** los issues se reconocen por su marca (`<!-- menairos:cierre hito=N … -->`,
+  solo de autores de confianza), los ADR por el `Origen` de su cabecera, y la fusión, la etiqueta y la
+  Release por su estado en GitHub.
+- **Los ADR** llevan el tipo `arquitectura` (P8), la fecha del commit base y «Decidido por: Pedro» si
+  el YAML dice `pedro`. El texto libre de issues y ADR va en un bloque de código.
+- **El mini-hito** es el milestone «Hito N.1 — Corrección». Las etiquetas que faltan se crean en el
+  proyecto, pero no en el repo de Menairos. No se cierra el milestone del hito ni se mira si quedan
+  tareas abiertas.
+- **Salida:** 0 si el hito queda cerrado (con `--seco`, si nada lo impide); 1 si para o queda un paso
+  `manual`; 2 si no se puede ejecutar.
 
 ### 6.4 La prueba de punta a punta
 
@@ -1564,7 +1617,9 @@ anexo, a `abiertas.md` y a la especificación del H1:
   línea.
 - Repetir `--aprobar` después de un fallo a mitad: completa lo que faltaba sin duplicar issues,
   ADRs ni etiquetas.
-- El PR de cierre ya está fusionado o la etiqueta ya existe: lo dice y sigue con el resto.
+- El PR de cierre ya está fusionado, o la etiqueta ya existe **en el commit de la fusión**: lo dice y
+  sigue con el resto. Si la etiqueta está en otro commit, para (T-25, P4). Si a `main` le faltan los
+  veredictos o los ADR, los deja en el disco para llevarlos por otro PR.
 - La Release da 403: deja la orden para lanzarla en local.
 - Un hito sin decisiones marcadas o sin fallos funcionales: las secciones salen vacías y el
   cierre sigue.

@@ -60,9 +60,9 @@ propuso el chat al redactarlos y la revisó Pedro en el PR.
 - **Estado:** Propuesta | Aceptada | Sustituida por NNNN
 - **Fecha:** AAAA-MM-DD
 - **Tipo:** proceso | arquitectura | seguridad | stack
-- **Decidido por:** Pedro | agente (validado por Pedro)
+- **Decidido por:** Pedro | agente, validado por Pedro
 - **Reversibilidad:** reversible | difícil de revertir
-- **Origen:** de dónde sale la decisión
+- **Origen:** de dónde sale la decisión (`menairos cierre` lo usa para no repetir un ADR)
 
 ## Contexto
 ## Decisión

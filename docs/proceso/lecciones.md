@@ -96,8 +96,24 @@ tareas a las que afecta.
   `dynamic/github-code-scanning/codeql`. Sin `languages` en el `PATCH`, GitHub los elige: en
   `menairos-prueba`, `actions` y `python`, en unos 45 s. *Origen:* T-12.
 
+- **Con una excepción en el ruleset, el `ci` obligatorio no frena a quien la tiene:** GitHub dice que
+  puede «bypass any branch protections and merge that pull request». Quien fusione con esa sesión
+  comprueba los checks del commit exacto y pasa su `sha` al fusionar. *Origen:* T-25 (documentación;
+  no se probó si la API lo hace sin pedirlo). *Afecta a:* T-28 y el modo automático.
+- **`POST /releases` crea la etiqueta que falte, en la rama por defecto:** la etiqueta se crea antes, y
+  si falla no se intenta la Release. *Origen:* T-25 (documentación). *Afecta a:* T-26 y T-28.
+- **Un 403 puede ser un límite de uso:** antes de tratarlo como falta de permiso se mira si es
+  `RateLimited`. *Origen:* T-25.
+
 ## Comprobaciones
 
+- **Una orden que sube y fusiona lee de un commit, no del disco:** si acepta cualquier commit local,
+  mete en `main` lo que nadie revisó. Para reconocer un intento cortado se compara el contenido, no
+  los nombres de los ficheros, y el resultado no puede depender del día. *Origen:* T-25 (revisión
+  del plan).
+- **Para probar que repetir es seguro se corta en cada escritura,** de dos formas (rechazada, y
+  guardada con un 502), y se compara el estado final con el de una ejecución sin fallos. *Origen:*
+  T-25. *Afecta a:* toda orden con varias escrituras.
 - **Una barrera de solo lectura en el cliente de GitHub no cubre git ni el disco**: cada forma de
   escribir necesita la suya, y el doble tiene que verla (`git -c … push`, `.git/config` y las refs).
   *Origen:* T-12 (revisión del plan).
@@ -241,6 +257,11 @@ tareas a las que afecta.
 
 ## Plugins y Claude Code
 
+- **Una regla `ask` o `deny` mira el texto de la orden:** `Bash(menairos cierre * --aprobar)` no cubría
+  `uv run menairos…` (que otra regla permitía) ni `… --json`, y `gh pr merge` prohibido no impide
+  `gh api …/merge`. Cada regla se contrasta con todas las formas que usan las skills y las que
+  permite `allow`, y aun así no es una frontera de seguridad. *Origen:* T-25 (documentación:
+  `permissions`). *Afecta a:* las plantillas y los proyectos ya generados.
 - **Un plugin de `--plugin-dir` reemplaza, sin avisar, a uno instalado con el mismo `name`**
   (`plugins/loading`, «Name conflicts»): no hay error ni carga doble, y `claude plugin list` sigue
   mostrando el instalado como habilitado. Para no dudar, la sesión de prueba lleva además
