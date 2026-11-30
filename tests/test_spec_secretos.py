@@ -279,6 +279,34 @@ def test_avisa_de_lo_que_puede_esconder_hallazgos(
     )
 
 
+def test_una_ruta_relativa_llega_a_gitleaks_absoluta(
+    gitleaks: FakeSystem, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gitleaks se lanza dentro del repo: «mvp» relativo ya no existiría allí."""
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    monkeypatch.chdir(tmp_path)
+    resultado = spec_secrets.scan(Path("mvp"), gitleaks)
+    assert resultado.clean
+    assert resultado.root == raiz
+    ordenes = [argv for argv, _ in gitleaks.calls if argv[0] == "/usr/bin/gitleaks"]
+    assert ordenes == [tuple(_orden("/usr/bin/gitleaks", raiz))]
+
+
+def test_la_cli_con_ruta_relativa_y_con_el_punto(
+    gitleaks: FakeSystem,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    raiz = _repo(gitleaks, tmp_path / "mvp")
+    _con_respuesta(gitleaks, raiz, 0)
+    monkeypatch.chdir(raiz)
+    codigo, fuera, _ = _cli(capsys, ".")
+    assert codigo == 0
+    assert f"spec secretos · {raiz} ·" in fuera
+
+
 # ── La CLI ──────────────────────────────────────────────────────────────────
 
 
@@ -365,7 +393,7 @@ def test_la_cli_sin_commits_lo_dice(
 
 @pytest.mark.slow
 def test_gitleaks_real_encuentra_la_clave_borrada_en_un_commit_antiguo(
-    doble_sistema: FakeSystem, tmp_path: Path
+    doble_sistema: FakeSystem, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """El árbol de HEAD está limpio y la historia no: solo la historia la tiene."""
     sistema = RealSystem()
@@ -389,6 +417,9 @@ def test_gitleaks_real_encuentra_la_clave_borrada_en_un_commit_antiguo(
 
     resultado = spec_secrets.scan(raiz, sistema)
     assert resultado.commits == 3
+    # La misma ruta, relativa: gitleaks corre dentro del repo y tiene que verla igual.
+    monkeypatch.chdir(tmp_path)
+    assert spec_secrets.scan(Path("mvp"), sistema).leaks == resultado.leaks
     [hallazgo] = resultado.leaks
     assert (hallazgo.rule, hallazgo.file, hallazgo.line) == (
         "github-pat",

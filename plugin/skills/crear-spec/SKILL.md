@@ -59,7 +59,8 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
    el árbol limpio) o **empezar uno nuevo** (el MVP solo se lee), y si el resultado será público.
    Con hallazgos recomienda uno nuevo y no hay nada público hasta limpiar la historia. Lanza
    `menairos spec nuevo NOMBRE --mvp RUTA` o `menairos spec nuevo --mvp RUTA --evolucionar`
-   (`--sin-secretos` solo si será privado). Con uno nuevo, pide a Pedro que entre en su carpeta y
+   (`--sin-secretos` solo si será privado; con uno nuevo, `--en` la carpeta que contiene el MVP,
+   nunca dentro de él). Con uno nuevo, pide a Pedro que entre en su carpeta y
    relance `/crear-spec` sin `--mvp`.
 3. Sin `docs/inventario-mvp.md` rellenado, lanza el subagente `inventario-mvp` (`mvp.origen`; en uno
    grande, una carpeta cada vez). Escribe su texto, sin la línea «Leído», bajo los seis encabezados

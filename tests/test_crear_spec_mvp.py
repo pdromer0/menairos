@@ -75,6 +75,7 @@ def test_la_fase_0_decide_evolucionar_o_empezar_uno_nuevo() -> None:
     assert "`menairos spec nuevo NOMBRE --mvp RUTA`" in paso
     assert "`menairos spec nuevo --mvp RUTA --evolucionar`" in paso
     assert "`--sin-secretos` solo si será privado" in paso
+    assert "`--en` la carpeta que contiene el MVP, nunca dentro de él" in paso
 
 
 def test_con_hallazgos_se_recomienda_uno_nuevo_y_nada_publico() -> None:
