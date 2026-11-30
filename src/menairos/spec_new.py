@@ -80,7 +80,7 @@ def semver(version: str) -> str:
 
 def draft_config(name: str, repo: str | None = None) -> str:
     """The text of the draft ``menairos.toml``."""
-    shown_repo = repo or f"{PLACEHOLDER_OWNER}/{name}"
+    shown_repo = repo if repo is not None else f"{PLACEHOLDER_OWNER}/{name}"
     return (
         "# Borrador de «menairos spec nuevo»: /crear-spec lo completa (fases 4 y 6).\n"
         "# El resto de claves toma su valor por defecto de menairos.schema.json.\n"

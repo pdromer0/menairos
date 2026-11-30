@@ -228,7 +228,7 @@ def test_nombres_validos(
 
 
 @pytest.mark.parametrize(
-    "repo", ["sin-barra", "a/b/c", "x-/y", "a/..", "a/", "/b", "a b/c", "ñ/x"]
+    "repo", ["", "sin-barra", "a/b/c", "x-/y", "a/..", "a/", "/b", "a b/c", "ñ/x"]
 )
 def test_un_repo_mal_escrito_sale_con_2_y_no_crea_nada(
     capsys: pytest.CaptureFixture[str],
