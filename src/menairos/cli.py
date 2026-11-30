@@ -228,20 +228,31 @@ def build_parser() -> argparse.ArgumentParser:
             "«menairos entorno github». Cada paso acaba en ok, hecho, manual o error, "
             "y repetirla no cambia nada. Sale con 0 si todo queda en ok o hecho, 1 si "
             "hay algún manual o error, y 2 si no se puede ejecutar; lo que solo puedes "
-            "comprobar tú sale como manual y no cuenta."
+            "comprobar tú sale como manual y no cuenta. «menairos entorno "
+            "comprobaciones» no es una capa y las cuatro no la ejecutan: provoca a "
+            "propósito, en una copia temporal de HEAD, cada fallo que los manifiestos "
+            "dicen que algo atrapa (formato, tipos, clave falsa, test que falla) y "
+            "exige que salte con su mensaje; lo que atrapa GitHub lo lee por la API. "
+            "Nunca escribe en el proyecto ni en GitHub."
         ),
     )
     entorno.add_argument_group("argumentos").add_argument(
         "capa",
         nargs="?",
-        choices=environment.LAYERS,
+        choices=(*environment.LAYERS, environment.CHECKS),
         metavar="CAPA",
-        help=f"la capa: {', '.join(environment.LAYERS)} (por defecto, las cuatro)",
+        help=(
+            f"la capa: {', '.join(environment.LAYERS)} (por defecto, las cuatro), o "
+            f"{environment.CHECKS} (las comprobaciones deliberadas, aparte)"
+        ),
     )
     entorno.options.add_argument(
         "--comprobar",
         action="store_true",
-        help="solo comprueba, sin escribir nada; lo que haría sale como manual",
+        help=(
+            "solo comprueba, sin escribir nada; lo que haría sale como manual "
+            "(con «comprobaciones» no cambia nada: nunca escribe)"
+        ),
     )
     entorno.options.add_argument(
         "--json", action="store_true", help="salida en JSON: las capas y sus pasos"
@@ -629,13 +640,16 @@ def _describe(item: Item, *, removed: bool = False) -> str:
 
 
 def _entorno(args: argparse.Namespace) -> int:
+    def notify(message: str) -> None:
+        print(message, file=sys.stderr, flush=True)
+
     try:
-        report = environment.run_environment(
-            args.raiz,
-            args.capa,
-            check_only=args.comprobar,
-            notify=lambda message: print(message, file=sys.stderr, flush=True),
-        )
+        if args.capa == environment.CHECKS:
+            report = environment.run_checks(args.raiz, notify=notify)
+        else:
+            report = environment.run_environment(
+                args.raiz, args.capa, check_only=args.comprobar, notify=notify
+            )
     except environment.UsageError as error:
         print(f"menairos entorno: error: {error}", file=sys.stderr)
         return 2
