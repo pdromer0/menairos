@@ -3902,8 +3902,8 @@ la sesión la llevó Pedro hasta la fase 1)
 **Medidas**
 
 - 1036 líneas más en `src/` y plugin (`spec_mvp.py` 183, `spec_secrets.py` 188, `spec_new.py` 375,
-  `spec_state.py` 408, el agente 59, la CLI +217) y 154 tests más (2684 en total) en 5 ficheros nuevos y 3
-  tocados.
+  `spec_state.py` 408, el agente 59, la CLI +217) y 154 tests más en 5 ficheros nuevos y 3 tocados
+  (2684 antes de rebasar sobre #50; 2709 en la N3, que tardó 1 min 23 s).
 - Valores a mano, ejecutados antes: clave `ghp_` + 36 = 40 caracteres, entropía mínima 4,141 en 20 000 claves
   (umbral 3); 1 hallazgo esperado en el MVP de juguete, y salió 1.
 
