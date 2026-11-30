@@ -1,0 +1,15 @@
+# Válido: modelos con su esfuerzo, o sin él, en una tabla.
+# regla: modelos.*
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+revisor_plan = { modelo = "opus", esfuerzo = "low" }
+plan = { normal = { modelo = "haiku" }, critica = { modelo = "opus", esfuerzo = "max" } }

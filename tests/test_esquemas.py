@@ -65,6 +65,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "tareas[].area",
         "tareas[].critica",
         "tareas[].motivo_critica",
+        "tareas[].complejidad",
         "tareas[].donde",
         "tareas[].quien",
         "tareas[].modo",
@@ -178,6 +179,12 @@ def _minimo(esquema: SchemaName) -> Any:
     return load_document(DATOS / esquema / "validos" / f"minimo.{EXTENSION[esquema]}")
 
 
+def _es_objeto(esquema: dict[str, Any]) -> bool:
+    """Si describe un objeto, aunque también admita otro tipo (un modelo)."""
+    tipo = esquema.get("type")
+    return tipo == "object" or (isinstance(tipo, list) and "object" in tipo)
+
+
 def _subesquemas(esquema: Any) -> Iterator[dict[str, Any]]:
     """Los subesquemas que describen datos: properties, items, $defs y if/then/else."""
     if not isinstance(esquema, dict):
@@ -272,9 +279,7 @@ def test_cada_esquema_es_json_schema_2020_12_valido(esquema: SchemaName) -> None
 @pytest.mark.parametrize("esquema", SCHEMA_NAMES)
 def test_todos_los_objetos_rechazan_claves_desconocidas(esquema: SchemaName) -> None:
     """Cada subesquema de tipo objeto lleva additionalProperties: false."""
-    objetos = [
-        s for s in _subesquemas(load_schema(esquema)) if s.get("type") == "object"
-    ]
+    objetos = [s for s in _subesquemas(load_schema(esquema)) if _es_objeto(s)]
     assert objetos
     for objeto in objetos:
         assert objeto.get("additionalProperties") is False, objeto.get("description")
@@ -284,7 +289,7 @@ def test_todos_los_objetos_rechazan_claves_desconocidas(esquema: SchemaName) -> 
 def test_cada_clave_opcional_tiene_valor_por_defecto(esquema: SchemaName) -> None:
     """Las claves no obligatorias llevan default, salvo las de SIN_DEFAULT."""
     for objeto in _subesquemas(load_schema(esquema)):
-        if objeto.get("type") != "object":
+        if not _es_objeto(objeto):
             continue
         obligatorias = set(objeto.get("required", []))
         for clave, propiedad in objeto["properties"].items():
@@ -365,9 +370,19 @@ def test_las_subtablas_que_faltan_se_crean_con_sus_valores() -> None:
     """Una tabla de modelo con solo una clave recibe la otra."""
     documento = load_document(DATOS / "menairos" / "validos" / "modelos-haiku.toml")
     modelos = apply_defaults("menairos", documento)["modelos"]
-    assert modelos["plan"] == {"normal": "haiku", "critica": "opus"}
-    assert modelos["implementacion"] == {"normal": "sonnet", "critica": "opus"}
+    opus = {"modelo": "opus", "esfuerzo": "high"}
+    sonnet = {"modelo": "sonnet", "esfuerzo": "high"}
+    assert modelos["plan"] == {"normal": "haiku", "critica": opus}
+    assert modelos["implementacion"] == {"normal": sonnet, "critica": opus}
     assert modelos["informe"] == "haiku"
+
+
+def test_una_tabla_de_modelo_sin_esfuerzo_recibe_high() -> None:
+    documento = load_document(DATOS / "menairos" / "validos" / "modelos-esfuerzo.toml")
+    modelos = apply_defaults("menairos", documento)["modelos"]
+    assert modelos["plan"]["normal"] == {"modelo": "haiku", "esfuerzo": "high"}
+    assert modelos["plan"]["critica"] == {"modelo": "opus", "esfuerzo": "max"}
+    assert modelos["revisor_plan"] == {"modelo": "opus", "esfuerzo": "low"}
 
 
 def test_valores_por_defecto_de_una_tarea() -> None:
@@ -378,6 +393,7 @@ def test_valores_por_defecto_de_una_tarea() -> None:
         "depende_de": [],
         "area": "general",
         "critica": False,
+        "complejidad": "normal",
         "donde": "cualquiera",
         "quien": "claude",
         "modo": None,
@@ -643,6 +659,13 @@ def test_un_formato_desconocido_es_un_error(tmp_path: Path) -> None:
         ("sin-base", 'debe incluir "base"'),
         ("pct-101", "debe ser como máximo 100 (valor: 101)"),
         ("plan-texto", 'debe ser una tabla (valor: "opus")'),
+        ("modelo-numero", "debe ser un texto o una tabla (valor: 3)"),
+        (
+            "critica-desconocida",
+            'valor "gpt" no admitido; se admite: "opus", "sonnet", "haiku"',
+        ),
+        ("modelo-effort", "clave desconocida «effort»"),
+        ("modelo-sin-modelo", "falta la clave obligatoria «modelo»"),
     ],
 )
 def test_los_mensajes_de_menairos_toml_estan_en_espanol(
@@ -667,5 +690,15 @@ def test_los_esquemas_viajan_en_el_wheel(tmp_path: Path) -> None:
     [rueda] = tmp_path.glob("menairos-*.whl")
     with zipfile.ZipFile(rueda) as contenido:
         nombres = set(contenido.namelist())
+        [metadatos] = [n for n in nombres if n.endswith(".dist-info/METADATA")]
+        requisitos = [
+            linea.removeprefix("Requires-Dist: ").replace(" ", "")
+            for linea in contenido.read(metadatos).decode().splitlines()
+            if linea.startswith("Requires-Dist: ")
+        ]
     for esquema in REGLAS:
         assert f"menairos/esquemas/{esquema}.schema.json" in nombres
+    # La CLI instalada no usa uv.lock: las cotas tienen que ir en el wheel (T-22).
+    proyecto = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+    assert sorted(requisitos) == sorted(proyecto["project"]["dependencies"])
+    assert all(",<" in requisito for requisito in requisitos), requisitos

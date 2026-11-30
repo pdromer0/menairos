@@ -75,6 +75,11 @@
           "description": "Por qué es crítica. Obligatorio si critica es true; sin valor por defecto.",
           "$ref": "#/$defs/texto_no_vacio"
         },
+        "complejidad": {
+          "description": "Si es delicada, usa el modelo y el esfuerzo de las críticas; nada más cambia. No va al issue ni a su huella.",
+          "enum": ["normal", "delicada"],
+          "default": "normal"
+        },
         "donde": {
           "description": "Dónde se puede hacer: en cualquier entorno o solo en local.",
           "enum": ["cualquiera", "local"],

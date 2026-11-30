@@ -29,6 +29,7 @@ from typing import Any
 from menairos import labels, markdown
 from menairos.environment.github_settings import APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
+from menairos.models import COMMAND_MODES, launch_command, model_choice
 from menairos.schemas import apply_defaults
 from menairos.spec_publication import Item, notice
 from menairos.spec_validation import (
@@ -61,6 +62,9 @@ SPEC_MAX = 20_000
 Claude Code shows inline up to some 30,000 characters of a command's output;
 the rest is for the issue, the comments and the JSON itself."""
 
+REVIEWING_STATES = ("activo", "piloto")
+"""The states of ``modulos.revisor_plan`` in which the reviewer runs."""
+
 
 @dataclass
 class Context:
@@ -78,6 +82,8 @@ class Context:
     mode: Item | None = None
     environment: Item | None = None
     drift: Item | None = None
+    models: Item | None = None
+    review: Item | None = None
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
 
@@ -115,10 +121,14 @@ def build_context(
     root: Path,
     number: int,
     *,
+    mode: str | None = None,
     client: GitHub | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> Context:
     """The context of issue ``number`` of ``proyecto.repo``.
+
+    ``mode`` is the one asked for in the command (``--modo``): it goes before
+    the issue's label, the task's mode and ``modo.defecto``.
 
     Raises :class:`menairos.spec_validation.UsageError` (exit code 2 in the CLI)
     if ``menairos.toml`` or the YAML of the task's milestone is missing or
@@ -133,6 +143,7 @@ def build_context(
         context,
         root,
         config,
+        mode,
         client if client is not None else GitHub(read_only=True),
         os.environ if environ is None else environ,
     )
@@ -174,12 +185,14 @@ class _Builder:
         context: Context,
         root: Path,
         config: Mapping[str, Any],
+        asked_mode: str | None,
         client: GitHub,
         environ: Mapping[str, str],
     ) -> None:
         self.out = context
         self.root = root
         self.config = config
+        self.asked_mode = asked_mode
         self.client = client
         self.environ = environ
         self.repo = context.repo
@@ -192,7 +205,11 @@ class _Builder:
         body = normalize_body(issue.get("body"))
         tasks_file, task = self._task(body)
         # What needs no call goes first: a failed one must not hide its reasons.
-        self._mode([label["name"] for label in issue["labels"]], task)
+        names = [label["name"] for label in issue["labels"]]
+        self._mode(names, task)
+        if task is not None or not find_markers(body):
+            # Otherwise the marker does not say which task it is.
+            self._models(number, names, task)
         self._environment(task)
         self._specification(tasks_file, task)
         self._dependencies(self.client.get_all(f"{path}/dependencies/blocked_by"))
@@ -360,7 +377,7 @@ class _Builder:
             )
 
     def _mode(self, names: Iterable[str], task: Item | None) -> None:
-        """The label, else the task's mode in the YAML, else ``modo.defecto``."""
+        """The command's, else the label, the task's mode or ``modo.defecto``."""
         found = {
             name.lower().removeprefix(labels.MODE_PREFIX)
             for name in names
@@ -373,11 +390,14 @@ class _Builder:
                 "no se tiene en cuenta",
             )
         known = [mode for mode in labels.MODES if mode in found]
-        if len(known) > 1:
+        if self.asked_mode is not None:
+            self.out.mode = {"efectivo": self.asked_mode, "origen": "comando"}
+        elif len(known) > 1:
             listed = ", ".join(labels.mode_label(mode) for mode in known)
             self._stop(
                 "modo-ambiguo",
-                f"el issue tiene varias etiquetas de modo ({listed}): deja solo una",
+                f"el issue tiene varias etiquetas de modo ({listed}): deja solo una "
+                "o elige el modo con --modo",
             )
         elif known:
             self.out.mode = {"efectivo": known[0], "origen": "etiqueta"}
@@ -386,6 +406,48 @@ class _Builder:
         else:
             default = self.config["modo"]["defecto"]
             self.out.mode = {"efectivo": default, "origen": "defecto"}
+
+    def _models(self, number: int, names: Iterable[str], task: Item | None) -> None:
+        """The recommended models, the command to launch and how to review.
+
+        With a task, the YAML says if it is critical; without one (an issue
+        without a marker), its label. ``delicada`` only changes the models.
+        """
+        if task is not None:
+            critical = task["critica"]
+            delicate = task["complejidad"] == "delicada"
+        else:
+            critical = labels.CRITICAL in {name.lower() for name in names}
+            delicate = False
+        key = "critica" if critical or delicate else "normal"
+        reason = "critica" if critical else "delicada" if delicate else "normal"
+        models = self.config["modelos"]
+        plan = model_choice(models["plan"][key])
+        # /implementar does not work in the automatic mode: it would only stop.
+        mode = self.out.mode["efectivo"] if self.out.mode is not None else None
+        launchable = mode is None or mode in COMMAND_MODES
+        self.out.models = {
+            "clave": key,
+            "motivo": reason,
+            "plan": plan,
+            "implementacion": model_choice(models["implementacion"][key]),
+            "revisor_plan": model_choice(models["revisor_plan"]),
+            "orden": launch_command(
+                plan,
+                repo=self.repo,
+                number=number,
+                task=task["id"] if task is not None else None,
+                mode=self.asked_mode,
+            )
+            if launchable
+            else None,
+        }
+        reviewer = self.config["modulos"]["revisor_plan"] in REVIEWING_STATES
+        self.out.review = {
+            "critica": critical,
+            "revisor_plan": critical and reviewer,
+            "code_review": "high" if critical else "medium",
+        }
 
     def _environment(self, task: Item | None) -> None:
         cloud = self.environ.get(CLOUD_VARIABLE) == "true"

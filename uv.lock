@@ -112,8 +112,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "jsonschema", specifier = ">=4.26.0,<5" },
+    { name = "pyyaml", specifier = ">=6.0.4,<7" },
 ]
 
 [package.metadata.requires-dev]

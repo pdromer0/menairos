@@ -1,0 +1,14 @@
+# Inválido: un valor de complejidad que no existe (critica es otro campo).
+# regla: tareas[].complejidad
+# error: tareas[0].complejidad enum
+hito: 1
+titulo: Hito 1 — Ejemplo
+tareas:
+  - id: T-01
+    titulo: Primera tarea
+    rama: feat/h1-primera
+    especificacion:
+      - hito-1.md#primera-tarea
+    criterios_aceptacion:
+      - La primera tarea funciona
+    complejidad: critica

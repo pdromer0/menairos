@@ -3,7 +3,7 @@ hito: {{hito.numero}}
 titulo: "{{hito.titulo}}"
 tareas: []
 # Tarea de ejemplo: cambia «tareas: []» por «tareas:» y añade cada tarea con esta forma.
-# Opcionales: critica (con motivo_critica), donde, quien y modo.
+# Opcionales: critica (con motivo_critica), complejidad, donde, quien y modo.
 #  - id: T-01
 #    titulo: "Primera tarea del hito"
 #    rama: feat/h{{hito.numero}}-primera-tarea

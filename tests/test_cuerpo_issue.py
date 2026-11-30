@@ -161,6 +161,17 @@ def test_las_huellas_del_ejemplo_no_cambian_sin_querer() -> None:
     }
 
 
+@pytest.mark.parametrize("tid", ["T-01", "T-02", "T-03", "T-04"])
+@pytest.mark.parametrize("complejidad", ["normal", "delicada"])
+def test_la_complejidad_no_cambia_nada_del_issue(tid: str, complejidad: str) -> None:
+    """Ni el título, ni el cuerpo, ni las etiquetas, ni la huella (T-22)."""
+    tareas = _tareas()
+    sin_campo = copy.deepcopy(tareas)
+    del sin_campo[tid]["complejidad"]
+    tareas[tid]["complejidad"] = complejidad
+    assert _render(tid, tareas) == _render(tid, sin_campo)
+
+
 def test_rutas_normalizadas_y_codificadas() -> None:
     tareas = _tareas()
     tarea = copy.deepcopy(tareas["T-01"])

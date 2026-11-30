@@ -1,0 +1,15 @@
+# Inválido: un nivel de esfuerzo que no existe.
+# regla: modelos.*
+# error: modelos.implementacion.critica.esfuerzo enum
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+implementacion = { critica = { modelo = "opus", esfuerzo = "alto" } }

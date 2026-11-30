@@ -110,7 +110,7 @@
       }
     },
     "modelos": {
-      "description": "Modelo de cada papel (punto 17).",
+      "description": "Modelo de cada papel (punto 17), con su esfuerzo.",
       "type": "object",
       "additionalProperties": false,
       "default": {},
@@ -121,12 +121,12 @@
           "default": "opus"
         },
         "plan": {
-          "description": "Modelo del plan, según la tarea sea normal o crítica.",
+          "description": "Modelo del plan, según la tarea sea normal o sea crítica o delicada.",
           "$ref": "#/$defs/modelo_por_criticidad",
           "default": {}
         },
         "implementacion": {
-          "description": "Modelo de la implementación, según la tarea sea normal o crítica.",
+          "description": "Modelo de la implementación, según la tarea sea normal o sea crítica o delicada.",
           "$ref": "#/$defs/modelo_por_criticidad",
           "default": {}
         },
@@ -325,17 +325,41 @@
       "type": "integer",
       "minimum": 1
     },
-    "modelo": {
+    "nombre_modelo": {
       "description": "Modelo de Claude.",
       "enum": ["opus", "sonnet", "haiku"]
     },
+    "modelo": {
+      "description": "Modelo de un papel: solo su nombre, o una tabla con el modelo y el esfuerzo. Un nombre solo equivale a la tabla sin esfuerzo.",
+      "type": ["string", "object"],
+      "if": {"type": "string"},
+      "then": {"$ref": "#/$defs/nombre_modelo"},
+      "additionalProperties": false,
+      "required": ["modelo"],
+      "properties": {
+        "modelo": {"description": "Modelo de Claude.", "$ref": "#/$defs/nombre_modelo"},
+        "esfuerzo": {
+          "description": "Nivel de esfuerzo de Claude Code.",
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "default": "high"
+        }
+      }
+    },
     "modelo_por_criticidad": {
-      "description": "Modelo para las tareas normales y para las críticas.",
+      "description": "Modelo para las tareas normales y para las críticas o delicadas.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "normal": {"description": "Tareas normales.", "$ref": "#/$defs/modelo", "default": "sonnet"},
-        "critica": {"description": "Tareas críticas.", "$ref": "#/$defs/modelo", "default": "opus"}
+        "normal": {
+          "description": "Tareas normales.",
+          "$ref": "#/$defs/modelo",
+          "default": {"modelo": "sonnet", "esfuerzo": "high"}
+        },
+        "critica": {
+          "description": "Tareas críticas o delicadas.",
+          "$ref": "#/$defs/modelo",
+          "default": {"modelo": "opus", "esfuerzo": "high"}
+        }
       }
     },
     "revisor": {

@@ -61,6 +61,12 @@ tareas a las que afecta.
   no sale. El autor puede ser `null`. *Origen:* T-19. *Afecta a:* T-22, T-23, T-26 y los revisores.
 - **Un login se compara entero, en ASCII y con su `type`**: en Python, el signo Kelvin (U+212A) en
   minúsculas es `k`. *Origen:* T-19.
+- **Al listar PR, un `head` sin `dueño:` no filtra nada**: GitHub lo ignora y da los de cualquiera,
+  con sus textos. Se pasa `head=dueño:rama` y `state=all`, y el `--jq` deja fuera los textos.
+  *Origen:* T-22 (revisión del plan; probado con la API). *Afecta a:* T-23, T-24 y T-25.
+- **Prohibir `gh` no basta para que pase todo por el filtro**: las sesiones en la nube traen
+  herramientas que leen issues y PR. La regla es una sola vía (`menairos contexto`), y la
+  prohibición es para todas las demás. *Origen:* T-22. *Afecta a:* T-23, T-26 y los revisores.
 - **Lo que se lee al principio de una orden larga puede haber cambiado al escribir**: antes de un
   `PATCH` se vuelve a leer el issue, para no deshacer un `en-curso` o una edición hecha entretanto.
   *Origen:* T-08 (revisión del plan). *Afecta a:* T-23 y T-25.
@@ -155,6 +161,14 @@ tareas a las que afecta.
 - **La primera ejecución del hook de gitleaks compila gitleaks** con el Go que descarga pre-commit
   (unos minutos); las siguientes tardan segundos. *Origen:* T-02. *Afecta a:* T-10 y T-11 (aviso
   en la capa local).
+- **`uv tool install` no usa `uv.lock`**: con el lock en jsonschema 4.20.0, instaló la 4.26.0, desde
+  una ruta y desde `git+file` (uv 0.13.10). Las dependencias de la CLI llevan cota superior en
+  `pyproject.toml`; las indirectas no se pueden fijar así. *Origen:* T-22.
+- **En una cadena de órdenes con `;`, el código de salida es el de la última**: un `uv add` que había
+  fallado pareció terminar bien. Lo que importa va solo o guarda su código (y, con una tubería,
+  `set -o pipefail`). *Origen:* T-22.
+- **Una rama creada desde `origin/main` la sigue** (`branch.autoSetupMerge`): se crea con
+  `git switch --no-track` y se sube con el destino completo. *Origen:* T-22 (revisión del plan).
 - **Las versiones de las herramientas se fijan con herramientas** (`uv add`,
   `pre-commit autoupdate`, `gh api` o `git ls-remote` para los SHA), nunca de memoria. *Origen:*
   T-02.
@@ -202,6 +216,14 @@ tareas a las que afecta.
   (documentación: `tools-reference`). *Afecta a:* T-22 y las órdenes que lee el modelo.
 - **Una sesión con Remote Control corre en el portátil**: es local, aunque se siga desde otro
   dispositivo. La nube se reconoce por `CLAUDE_CODE_REMOTE=true`. *Origen:* T-19. *Afecta a:* T-22.
+- **El entorno de la nube se guarda unos 7 días**: la CLI y el plugin nuevos no llegan hasta que se
+  repite el script, y para eso basta con cambiarlo. *Origen:* T-22 (documentación:
+  `cloud-environments`). *Afecta a:* T-24.
+- **Al compactar, una skill conserva sus primeros 5 000 tokens**: las prohibiciones y cómo reanudar
+  van al principio. *Origen:* T-22 (documentación: `skills`). *Afecta a:* las demás skills.
+- **Una prueba de que algo para comprueba también por qué para**: la skill se detiene con un issue
+  cerrado y también si falta la CLI. Y mira qué orden se ejecutó: en la primera prueba, la skill usó
+  `uv run menairos` y no la CLI instalada. *Origen:* T-22. *Afecta a:* T-27.
 - **La documentación de Claude Code puede contradecirse entre páginas**: cuando pasa, se prueba y
   se anota el resultado. *Origen:* T-04.
 - **Una skill que imprime su origen (`${CLAUDE_PLUGIN_ROOT}`) distingue si se cargó como plugin o
