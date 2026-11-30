@@ -76,7 +76,10 @@ _BRANCH = re.compile(
     r"(?:/[a-z0-9][a-z0-9._-]*)*"
 )
 _SHA = re.compile(r"[0-9a-f]{40}")
-_CLOSES = re.compile(r"^[ \t]*closes[ \t]+#([1-9][0-9]*)[ \t]*$", re.IGNORECASE | re.M)
+_CLOSES = re.compile(
+    r"^[ \t]*(?:#{1,6}[ \t]+)?closes[ \t]+#([1-9][0-9]*)[ \t]*$",
+    re.IGNORECASE | re.M,
+)
 _GIT_TIMEOUT = 120
 _SYNC_TIMEOUT = 900
 
@@ -100,6 +103,8 @@ def closing_issue(body: str | None) -> tuple[int | None, int]:
 
     ``number`` is the issue of the only different ``Closes #N`` line, or
     ``None`` if there is none or there are several (``count`` says how many).
+    The line may be a Markdown heading (``## Closes #N``, one to six ``#``):
+    it is what the pull request template becomes once the number is filled in.
     """
     found = sorted({int(n) for n in _CLOSES.findall(normalize_body(body))})
     return (found[0] if len(found) == 1 else None), len(found)

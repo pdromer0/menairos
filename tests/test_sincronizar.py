@@ -505,6 +505,8 @@ def test_si_el_issue_ya_no_lleva_en_curso_no_se_envia_ningun_delete(
         ("Closes #1\nCloses #2\n", "issue-ambiguo"),
         ("Closes #1 y algo más\n", "sin-issue"),
         ("- Closes #1\n", "sin-issue"),
+        ("## Closes #1 y algo más\n", "sin-issue"),
+        ("## Closes #1\n## Closes #2\n", "issue-ambiguo"),
     ],
 )
 def test_sin_un_unico_closes_no_se_quita_ninguna_etiqueta(
@@ -519,7 +521,8 @@ def test_sin_un_unico_closes_no_se_quita_ninguna_etiqueta(
 
 
 @pytest.mark.parametrize(
-    "cuerpo", ["closes #1", "Closes #1\r\n", "Texto\n\nCloses #1\n"]
+    "cuerpo",
+    ["closes #1", "Closes #1\r\n", "Texto\n\nCloses #1\n", "## Closes #1\r\n"],
 )
 def test_el_closes_vale_en_minusculas_con_crlf_y_entre_texto(
     tmp_path: Path, doble_github: FakeGitHub, cuerpo: str
@@ -548,10 +551,61 @@ def test_el_mismo_closes_repetido_cuenta_como_uno(
         ("Closes #3\nCloses #3", 3, 1),
         ("closes   #7  ", 7, 1),
         ("Resolves #7", None, 0),
+        # Un encabezado de Markdown delante (la plantilla del PR lo trae).
+        ("## Closes #32", 32, 1),
+        ("# closes   #7  ", 7, 1),
+        ("  ###### Closes #5", 5, 1),
+        ("## Closes #32\nCloses #32", 32, 1),
+        ("## Closes #3\nCloses #4", None, 2),
+        ("## Resumen\nCloses #5", 5, 1),
+        # Lo que no es un encabezado de Closes no cuenta.
+        ("### Resumen", None, 0),
+        ("## Resolves #32", None, 0),
+        ("## Decisiones #32", None, 0),
+        ("## Resumen closes #32", None, 0),
+        ("## Resumen. Closes #32", None, 0),
+        ("####### Closes #32", None, 0),
+        ("##Closes #32", None, 0),
+        ("## Closes #32 ##", None, 0),
+        ("## Closes #32 y algo más", None, 0),
+        ("## Closes #012", None, 0),
+        ("## Closes #N", None, 0),
+        ("- Closes #32", None, 0),
+        ("> ## Closes #32", None, 0),
+        ("<!-- Closes #N del issue que cierra -->", None, 0),
     ],
 )
 def test_closing_issue(cuerpo: str | None, numero: int | None, cuantos: int) -> None:
     assert closing_issue(cuerpo) == (numero, cuantos)
+
+
+def _plantilla_del_pr(numero: str) -> str:
+    """El cuerpo de nuestra plantilla, con ``numero`` en el título de «Closes»."""
+    ruta = Path(__file__).parents[1] / ".github" / "pull_request_template.md"
+    plantilla = ruta.read_text(encoding="utf-8")
+    assert plantilla.count("## Closes #N\n") == 1
+    return plantilla.replace("## Closes #N\n", f"## Closes #{numero}\n")
+
+
+def test_la_plantilla_del_pr_con_el_numero_puesto_quita_en_curso(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    """La CLI acepta lo que produce nuestra propia plantilla (fallo de #46)."""
+    e = crear(tmp_path, doble_github, cuerpo=_plantilla_del_pr("1"))
+    asi = _sincroniza(e)
+    assert asi.ok and "sin-issue" not in _codigos(asi.warnings)
+    assert _estados(asi)["etiqueta"] == "hecho"
+    assert e.escrituras() == [DELETE_ETIQUETA]
+
+
+def test_la_plantilla_del_pr_sin_rellenar_no_quita_ninguna_etiqueta(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    e = crear(tmp_path, doble_github, cuerpo=_plantilla_del_pr("N"))
+    asi = _sincroniza(e)
+    assert asi.ok and "sin-issue" in _codigos(asi.warnings)
+    assert _estados(asi)["etiqueta"] == "sin cambios"
+    assert e.escrituras() == []
 
 
 def test_un_issue_ajeno_o_que_es_un_pr_no_se_toca(
