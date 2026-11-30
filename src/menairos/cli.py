@@ -851,9 +851,10 @@ def _spec_nuevo(args: argparse.Namespace) -> int:
     except spec_new.IncompleteError as error:
         print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
         return 1
-    print(f"Creada la especificación «{args.nombre}» en {created.folder}")
+    folder = created.folder.resolve()
+    print(f"Creada la especificación «{args.nombre}» en {folder}")
     print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
-    print(f"\nSigue: entra en la carpeta (cd {created.folder}) y lanza /crear-spec.")
+    print(f"\nSigue: entra en la carpeta (cd {folder}) y lanza /crear-spec.")
     return 0
 
 
