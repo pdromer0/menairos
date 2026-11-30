@@ -1,0 +1,100 @@
+---
+name: crear-spec
+description: Especifica un producto nuevo por fases (lluvia de ideas), con preguntas cerradas, un commit por fase y el progreso en ficheros para retomarlo tras un /clear.
+disable-model-invocation: true
+allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add *) Bash(git commit *) Bash(git status *) Bash(git diff *) Bash(git log *)
+---
+
+Argumentos: $ARGUMENTS
+
+Es una capa fina sobre `menairos spec` (4.2 y 4.4 de la especificación del hito 0): la CLI guarda el
+estado y comprueba el formato; tú llevas la conversación. **La lleva Opus** (`modelos.crear_spec`):
+si no lo eres, dilo a Pedro al empezar. `--mvp` y `--siguiente` aún no existen: si vienen en los
+argumentos, dilo y para.
+
+## Siempre
+
+- **Decide Pedro, tú propones.** Preguntas cerradas: 2 a 4 opciones con su pro y su contra, la que
+  recomiendas la primera y una vía abierta («otra»); como mucho tres preguntas por turno. Si responde
+  corto, no insistas: pregunta lo que falte y sigue. Nada de lo que decide se da por supuesto.
+- **La conversación no es la memoria.** Lo que vale está en los ficheros y en `menairos spec estado`.
+  Tras un `/clear`, o en otra sesión, no se reconstruye desde el historial: se lee el estado y los
+  documentos.
+- **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
+  Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escribe `menairos spec fase`.
+- **Escribe solo donde dice la tabla**, sin cambiar los encabezados (son fijos y los comprueba
+  `menairos spec validar`): sustituye el comentario `<!-- … -->` de debajo de cada uno por el texto.
+- Una lectura grande (un documento largo) se la das a un subagente de solo lectura que te devuelva un
+  resumen; no la traigas entera a esta conversación.
+- `menairos` es la CLI instalada. Cada orden da el motivo si falla: léelo antes de seguir.
+
+## Empezar o reanudar
+
+1. Si en la carpeta no existe `.menairos/estado-spec.toml`, para: pide a Pedro que cree la carpeta
+   con `menairos spec nuevo NOMBRE` (desde donde guarde sus proyectos, por ejemplo `~/proyectos`),
+   entre en ella y lance `/crear-spec` de nuevo.
+2. `menairos spec estado --json`. Si sale con 2, da su error y para.
+3. Según el estado:
+   - `completa` es true: las ocho fases están cerradas; ve a «Al terminar».
+   - `fase_actual` está «a revisar» (`fases[].estado`): se reabrió una fase de la que depende
+     (`por`). Lee lo escrito y su `resumen`, y pregunta a Pedro si sigue valiendo. Si sí, ciérrala igual
+     (paso 3 de «Cada fase»); si no, rehazla.
+   - `fase_actual` está reabierta (lleva `resumen_previo`): dilo, con su `motivo` y lo que decía antes.
+4. Lee los documentos que la fase necesita (`docs/producto.md`, `docs/diseno.md`, `docs/hitos.md`,
+   `docs/abiertas.md`, `docs/specs/hito-1.md`) y los `resumen` de las fases cerradas. Si `git status`
+   muestra cambios sin commit, son de una fase cortada a medias: léelos y pregunta si los da por buenos.
+5. Di en tres o cuatro líneas dónde se quedó el trabajo y sigue por la `fase_actual`. En la fase 1, con
+   nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar cuando
+   quiera.
+
+## Cada fase
+
+1. **Pregunta** lo que la fase decide (tabla de abajo).
+2. **Escribe** su parte con las respuestas y enséñasela a Pedro en pocas líneas, con su OK o sus cambios.
+3. Con su OK: `menairos spec fase cerrar N --resumen "lo decidido, en una línea"`. Si sale con 1, lista
+   los problemas: corrígelos con él y repite; no cierres de otra forma.
+4. **Un commit por fase:** `git add -A` y `git commit -m "docs: fase N · NOMBRE"` (NOMBRE, el de la
+   tabla), con el estado ya cambiado.
+5. Di qué fase sigue.
+
+| Fase | Qué se decide | Dónde se escribe |
+| --- | --- | --- |
+| 1 · Visión y problema | Para qué y para quién | `producto.md` §Visión, §Problema |
+| 2 · Usuarios y casos de uso | Quién lo usa y qué hace | `producto.md` §Usuarios, §Casos de uso (un `CU-01`… por elemento: quién hace qué y qué obtiene) |
+| 3 · Alcance y restricciones | Qué entra, qué no, límites, éxito | `producto.md` §Alcance (con el motivo), §Restricciones, §Criterios de éxito (medibles) |
+| 4 · Stack y coste | 2 o 3 opciones con pros y contras; decide Pedro | `diseno.md` §Stack, §Coste; un ADR de tipo `stack`; `menairos.toml` `[stack]` |
+| 5 · Arquitectura y datos | Componentes, datos, riesgos | `diseno.md` §Arquitectura, §Componentes, §Datos, §Riesgos |
+| 6 · Entornos y modo | Dónde corre, visibilidad, modo de trabajo | `diseno.md` §Entornos; `menairos.toml` (`proyecto.repo` con el dueño real, `proyecto.visibilidad`, `modo.defecto`) |
+| 7 · Hitos | La hoja de ruta con objetivo y demo de cada hito | `hitos.md`: §Vista general y, por hito, Objetivo, Contenido, Criterios de salida y Demo funcional (pasos con ✅ si los comprueba el agente o 👁 si los juzga una persona) |
+| 8 · Primer hito y tareas | La especificación detallada y las tareas | `docs/specs/hito-1.md` (Objetivo, una sección por bloque de trabajo y «Validación funcional») y `hito-1.tareas.yaml` |
+
+- **Fase 4.** El ADR es `docs/decisiones/0001-TITULO.md`: `# ADR 0001 — Título`, las líneas
+  `- **Estado:** Aceptada`, `- **Fecha:** hoy`, `- **Tipo:** stack`, `- **Decidido por:** pedro` y
+  `- **Reversibilidad:** …`, y las secciones Contexto, Decisión, Alternativas consideradas y
+  Consecuencias. Las plantillas de stack de esta versión son `base` y `python-uv`; `stack.plantillas`
+  lleva `base` y las que elija. **Si el stack no tiene plantilla**, dilo en ese momento: el hito 0
+  incluirá crearla; anótalo en `docs/abiertas.md` (un `###` con su línea `**Justificación:**`) y deja
+  solo `base`.
+- **Fase 6.** Si Pedro aún no quiere GitHub, deja `pendiente/NOMBRE` en `proyecto.repo`; sin dueño real,
+  `/preparar-entorno` no puede crear el repo.
+- **Fase 7.** El hito 1 es el primero que se especifica (el 0 es el entorno, de `/preparar-entorno`).
+  Cambia «Primer hito» por su título en `hitos.md` y en `hito-1.tareas.yaml` (`titulo`).
+- **Fase 8.** Sigue los comentarios de las plantillas: cada ✅ de la validación acaba en ` — ` y su orden
+  entre comillas invertidas; cada tarea lleva `id` (`T-01`…), `rama`, `depende_de`, `area`,
+  `especificacion` (enlaces a anclas de `hito-1.md`) y `criterios_aceptacion` comprobables. Al cerrarla,
+  la CLI ejecuta `spec validar`: corrige sus errores.
+
+## Volver atrás
+
+Si Pedro cambia una decisión de una fase ya cerrada: `menairos spec fase reabrir N --motivo "…"`. Solo
+se reabre esa fase; las posteriores que dependen de ella (cambiar el stack toca la arquitectura, los
+entornos, los hitos y las tareas) quedan «a revisar», y `menairos spec validar` lo avisa con A05.
+Haz commit del estado (`git add -A` y `git commit -m "docs: reabre la fase N"`), rehaz la fase y sigue
+como siempre: al llegar a cada una «a revisar», revísala con Pedro antes de cerrarla otra vez.
+
+## Al terminar
+
+Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (los avisos A05 son fases
+a revisar). Después viene la validación de la especificación con su OK (`/validar-spec`, de otra tarea)
+y `/preparar-entorno`, que crea el repo en GitHub y publica los issues. No hagas push ni pidas permiso
+para hacerlo: aquí no toca.
