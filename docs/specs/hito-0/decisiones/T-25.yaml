@@ -227,3 +227,67 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Solo hace más estricta la comprobación de P14, y relajarla es un cambio pequeño
+
+  - id: T-25-D18
+    decision: >-
+      El PR de cierre lleva «Sin issue: cierre del hito N», sin preguntar. Solo si una tarea de
+      hito-N.tareas.yaml tiene su misma rama, la skill pide el número de su issue y pone Closes
+      (P15, decidida durante la prueba real)
+    motivo: En el H0, el PR de cierre es el de T-28, que sí tiene issue
+    alternativas:
+      - «Sin issue» siempre, y cerrar a mano el de T-28
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-25-D19
+    decision: >-
+      Antes de cada commit y cada push de la skill (el informe y las marcas) se pasan la N1 y la N3
+      que pida AGENTS.md, aunque solo cambie el informe (P16, decidida durante la prueba real)
+    motivo: El PR de cierre también puede llevar código, como la versión del paquete en T-28
+    alternativas:
+      - No pasarlas si solo cambia el informe, porque cierre ya exige ci en verde
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-25-D20
+    decision: >-
+      Un GET que agota el tiempo (30 s) se reintenta como un 5xx, con esperas de 1, 2 y 4 s; las
+      escrituras, nunca. Vale para todas las órdenes y sustituye lo que decía T-07-D9 sobre el
+      tiempo agotado (P17, decidida durante la prueba real)
+    motivo: >-
+      En la prueba real, un --seco paró porque gh no respondió al buscar el PR. Repetir una lectura
+      no duplica nada, que era el motivo de T-07-D9
+    alternativas:
+      - Dejarlo para otra tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-25-D21
+    decision: >-
+      El tiempo agotado tiene su propia clase de error (TimedOut). Los demás fallos sin respuesta
+      HTTP no se reintentan, y los 5xx y los tiempos agotados comparten los 3 reintentos
+    motivo: >-
+      P17 habla solo del tiempo agotado: repetir no arregla que falte gh. Con los reintentos
+      compartidos, una lectura tarda como mucho 127 s (4 de 30 s y 7 s de espera)
+    alternativas:
+      - Reintentar todo fallo sin respuesta HTTP
+      - 3 reintentos para cada tipo de fallo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la lectura más estricta de P17, y ampliarla es un cambio pequeño
+
+  - id: T-25-D22
+    decision: >-
+      Si el repo no tiene la plantilla de PR, la skill lo dice y usa solo Resumen, Issue,
+      Comprobaciones y Pendiente. Siempre enseña el cuerpo entero antes de pedir el OK del PR
+    motivo: En la prueba real faltaba la plantilla y la skill improvisó el cuerpo
+    alternativas:
+      - Parar si falta la plantilla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Pedro pidió que la skill dijera qué hacer, y solo cambia su texto

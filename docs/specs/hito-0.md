@@ -1565,6 +1565,11 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
   en verde, no se espera.
 - **La fusión** lleva el `sha` de ese commit y nunca se repite. Después se lee el PR: hace falta
   `merged: true` y que su `merge_commit_sha` sea el `sha` de la respuesta.
+  En cuanto esa lectura dice que está fusionado, `pr.fusionado` es `true` en el JSON, aunque la orden
+  pare después.
+- **Un `GET` que agota el tiempo (30 s) se reintenta como un 5xx** (P17): entre los dos, 3 reintentos
+  como mucho, con esperas de 1, 2 y 4 s (hasta 127 s por lectura). Lo hace el cliente, así que vale
+  para todas las órdenes. Ninguna escritura se repite, y los demás fallos sin respuesta tampoco.
 - **Si la etiqueta ya existe en otro commit,** o la fusión ya tiene otra `vX.Y.Z`, para (P4).
 - **Repetir es seguro:** los issues se reconocen por su marca (`<!-- menairos:cierre hito=N … -->`,
   solo de autores de confianza), los ADR por el `Origen` de su cabecera, y la fusión, la etiqueta y la
@@ -1574,6 +1579,11 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
 - **El mini-hito** es el milestone «Hito N.1 — Corrección». Las etiquetas que faltan se crean en el
   proyecto, pero no en el repo de Menairos. No se cierra el milestone del hito ni se mira si quedan
   tareas abiertas.
+- **El PR lo abre `/cerrar-hito`** con «Sin issue: cierre del hito N». Solo si una tarea del hito tiene
+  esa rama (en el H0, T-28), pide el número de su issue para poner `Closes #M` (P15). Si el repo no
+  tiene plantilla de PR, lo dice y usa cuatro secciones fijas, y siempre enseña el cuerpo antes de
+  pedir el OK. Antes de cada commit y push suyos pasa las comprobaciones de `AGENTS.md`, aunque solo
+  cambie el informe (P16).
 - **Salida:** 0 si el hito queda cerrado (con `--seco`, si nada lo impide); 1 si para o queda un paso
   `manual`; 2 si no se puede ejecutar.
 

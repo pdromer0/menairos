@@ -112,6 +112,13 @@ tareas a las que afecta.
 
 ## Comprobaciones
 
+- **Si una acción cambia un estado que sale en el JSON, un test mira ese campo después de la acción**:
+  `cierre` fusionaba bien, pero decía `"fusionado": false` porque el dato era de antes. Los tests
+  miraban GitHub y los pasos, no ese campo. *Origen:* T-25 (prueba real). *Afecta a:* toda orden que
+  escribe.
+- **Los textos que escribe Pedro se prueban con los espacios que pondría él**: en la prueba real
+  escribió `Versión:  0.1.0`, con dos. El lector lo aceptaba, pero ningún test lo comprobaba.
+  *Origen:* T-25 (prueba real). *Afecta a:* lo que lee un fichero que se marca a mano.
 - **Una orden que sube y fusiona lee de un commit, no del disco:** si acepta cualquier commit local,
   mete en `main` lo que nadie revisó. Para reconocer un intento cortado se compara el contenido, no
   los nombres de los ficheros, y el resultado no puede depender del día. *Origen:* T-25 (revisión
@@ -262,6 +269,13 @@ tareas a las que afecta.
 
 ## Plugins y Claude Code
 
+- **Durante una prueba real no se toca la copia de la que salen el plugin y la CLI**: la skill sale de
+  `--plugin-dir`, y `uv run --project` ejecuta en cada orden el código que haya en ese momento. Lo
+  que se vea se apunta fuera del repo y se corrige al acabar. *Origen:* T-25 (prueba real).
+  *Afecta a:* T-26, T-27 y T-28.
+- **Una skill que pide un fichero o un dato dice qué hacer si no existe**: sin la plantilla de PR,
+  `/cerrar-hito` improvisó el cuerpo, y preguntó por un issue que no hacía falta. *Origen:* T-25
+  (prueba real). *Afecta a:* las demás skills.
 - **Una regla `ask` o `deny` mira el texto de la orden:** `Bash(menairos cierre * --aprobar)` no cubría
   `uv run menairos…` (que otra regla permitía) ni `… --json`, y `gh pr merge` prohibido no impide
   `gh api …/merge`. Cada regla se contrasta con todas las formas que usan las skills y las que
