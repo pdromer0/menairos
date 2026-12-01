@@ -46,7 +46,8 @@ _RULE = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*")
 """A thematic break (``***``, ``- - -``): it looks like a list item and is not one."""
 _NESTED = re.compile(r"[ \t]+(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)")
 _VALUE = re.compile(rf"({KEEP}|{CHANGE}|{DISCARD})(?::[ \t]*(.*))?", re.DOTALL)
-_COMMENT = re.compile(r"<!--.*?-->")
+_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+"""An HTML comment; one that is never closed runs to the end of the section."""
 _SHOWN = 50
 
 
@@ -147,12 +148,10 @@ def _section_elements(section: str, lines: Sequence[markdown.Line]) -> list[Elem
             )
             current.clear()
 
-    in_comment = False
-    for line in lines:
+    for line, text in zip(lines, _without_comments(lines), strict=False):
         if line.in_code:
             close()
             continue
-        text, in_comment = _without_comments(line.text, in_comment)
         item = None if _RULE.fullmatch(text) else _ITEM.fullmatch(text)
         if item:
             close()
@@ -166,18 +165,14 @@ def _section_elements(section: str, lines: Sequence[markdown.Line]) -> list[Elem
     return found
 
 
-def _without_comments(text: str, inside: bool) -> tuple[str, bool]:
-    """``text`` without HTML comments; whether a comment is still open after it."""
-    if inside:
-        end = text.find("-->")
-        if end == -1:
-            return "", True
-        text, inside = text[end + 3 :], False
-    text = _COMMENT.sub("", text)
-    start = text.find("<!--")
-    if start != -1:
-        return text[:start], True
-    return text, False
+def _without_comments(lines: Sequence[markdown.Line]) -> list[str]:
+    """The text of each line without HTML comments, which may span several lines.
+
+    Code lines come out empty, so what looks like a comment in them is not one. A
+    removed comment leaves its line breaks, so every text stays on its line.
+    """
+    text = "\n".join("" if line.in_code else line.text for line in lines)
+    return _COMMENT.sub(lambda found: "\n" * found[0].count("\n"), text).split("\n")
 
 
 def _shown(text: str) -> str:

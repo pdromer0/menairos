@@ -146,6 +146,28 @@ def test_un_comentario_en_una_sola_linea_no_cuenta() -> None:
     assert _problemas(_elemento("mantener") + "<!-- - **X** — sin hueco -->\n") == []
 
 
+def test_un_comentario_de_varias_lineas_no_cuenta_ni_mueve_las_lineas() -> None:
+    comentario = "<!-- nota\n- elemento\n\nfin --> resto\n"
+    texto = _elemento("mantener") + comentario + _elemento("mantener")
+    elementos = spec_mvp.elements(_documento(texto))
+    assert [(e.line, e.text) for e in elementos] == [
+        (9, "**Apuntar** — suma un vaso."),
+        (14, "**Apuntar** — suma un vaso."),
+    ]
+
+
+def test_un_comentario_sin_cerrar_tapa_el_resto_de_la_seccion() -> None:
+    texto = _elemento("mantener") + "<!-- sin cerrar\n- elemento\n"
+    assert _problemas(texto) == []
+    assert len(spec_mvp.elements(_documento(texto))) == 1
+
+
+def test_un_comentario_abierto_en_un_bloque_de_codigo_no_tapa_nada() -> None:
+    codigo = "\n```\n<!--\n```\n"
+    texto = _elemento("mantener") + codigo + _elemento("mantener")
+    assert [e.line for e in spec_mvp.elements(_documento(texto))] == [9, 14]
+
+
 def test_el_texto_de_un_parrafo_no_es_un_elemento() -> None:
     assert _problemas(_elemento("mantener") + "\nUn párrafo sin lista.\n") == []
 
