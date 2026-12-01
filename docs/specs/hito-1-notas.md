@@ -25,7 +25,10 @@ o si es una consecuencia de lo anterior.
 
 ## Identidad y permisos de la App
 
-- **Ids (visto):** App 5980951; usuario `menairos-agente[bot]`, 362780672, tipo `Bot`.
+- **Ids (visto):** App 5980951; usuario `menairos-agente[bot]`, 362780672, tipo `Bot`. En su comentario,
+  `performed_via_github_app.id` es la App y `author_association` es `NONE`: un filtro por asociación la
+  dejaría fuera.
+- **Sus eventos disparan workflows (visto):** su comentario creó una ejecución (saltada por el filtro).
 - **Permisos que faltan para `diseno.md` (consecuencia):** sin `actions: write` el orquestador no puede
   lanzar `workflow_dispatch`, y sin permiso de variables no puede escribir `MENAIROS_PAUSA`. No se
   añadieron: lo decide Pedro.
@@ -33,8 +36,8 @@ o si es una consecuencia de lo anterior.
   Los permisos pedidos por job (`permission-*`) salen en el log; los concedidos, no, y no se probó que
   una escritura de más falle.
 - **Etiqueta y Release (visto):** con `contents: write` basta.
-- **Comentar en un PR (visto):** `issues: write` no basta (403). Se deduce que hace falta
-  `pull_requests: write`; no se probó.
+- **Comentar (visto):** con `issues: write` sale en una incidencia y da 403 en un PR. Se deduce que ahí
+  hace falta `pull_requests: write`; no se probó.
 
 ## Red y exfiltración
 

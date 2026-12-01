@@ -158,3 +158,16 @@ decisiones:
     por_que_no_escalo: >-
       El texto reconocido es una suposición, y si no coincide el check queda en rojo, que es el lado
       seguro
+
+  - id: T-26-D14
+    decision: >-
+      Tras el 403 al comentar en el PR de prueba, el comentario de la App se prueba en una incidencia
+      de menairos-prueba, sin cambiar el workflow
+    motivo: >-
+      Con issues en escritura basta para ver quién firma el comentario, y el 403 queda como resultado
+    alternativas:
+      - Un PR de arreglo que pida pull_requests en escritura
+      - Dejar el comentario real sin ver
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

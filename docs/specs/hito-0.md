@@ -4290,13 +4290,16 @@ con `permission-contents: read` y se revocó al acabar; el `GITHUB_TOKEN`, de le
 - **Reacciones:** la API da al bot de Codex con tipo `Bot` en comentarios y revisiones, y con tipo
   `User` en su reacción. El workflow pide `Bot` y no la contó; el veredicto no usa reacciones. En las dos
   rondas, mientras revisaba, hubo en el PR una reacción que luego desapareció (no se vio cuál).
-- **Comentario de la App** (46714602016): con solo `permission-issues: write`, comentar en el PR #15 dio
-  403 «Resource not accessible by integration».
+- **Comentario de la App**, con solo `permission-issues: write`: en el PR #15 dio 403 «Resource not
+  accessible by integration» (46714602016); en la incidencia #13 salió (46717136752). GitHub lo da como
+  de `menairos-agente[bot]` (362780672, `Bot`), con `performed_via_github_app.id` 5980951 y
+  `author_association` `NONE`, y disparó `t26-codex`, que saltó el job.
 
 **Decisiones del diff** (registro: `hito-0/decisiones/T-26.yaml`)
 
 - Frente al plan: `t26-codex` no usa la clave de la App ni se lanza a mano (instrucción de Pedro), y su
-  token pide además `issues` y `contents` en lectura.
+  token pide además `issues` y `contents` en lectura. Tras el 403, el comentario se probó en una
+  incidencia, sin cambiar el workflow.
 
 **Versiones incorrectas**
 
@@ -4320,6 +4323,6 @@ fallar su test.
 - **Pedro** (P6): cerrar el PR #15 sin fusionar, desactivar `t26-codex.yml` y borrar los dos secretos.
   Borrar un secreto de Actions no revoca el token de Claude ni la clave privada de la App. La etiqueta
   `prueba-app-1` y su Release se quedan.
-- El id de la App en `is_trusted` y ver un comentario real suyo (`abiertas.md`).
+- La comprobación del id de la App en `is_trusted`, con su test (`abiertas.md`).
 - **Sin probar:** los hooks dentro de Actions (anotado en T-20 para esta tarea) y `CLAUDE_CODE_REMOTE`
   allí; pasan al H1 con el resto de `hito-1-notas.md`.
