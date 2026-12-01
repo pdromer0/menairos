@@ -443,6 +443,7 @@ class _Runner:
 
     def _find_base(self) -> None:
         if self.merged:
+            self._check_origin()
             if not self.out.dry_run:
                 self.checkout.fetch_main()
             tip = self.checkout.main_tip()
@@ -579,8 +580,9 @@ class _Runner:
             raise self._stop(
                 "adr-en-otro-fichero",
                 f"el ADR de «{adr.decision}» está en el disco en «{file}» y ahora le "
-                f"toca «{adr.file}»: {MAIN} ha cambiado. Quita el ADR del disco y su "
-                "fila del índice, y repite",
+                f"toca «{adr.file}», porque {MAIN} ha cambiado. Aparta lo que escribió "
+                f"el cierre («git stash -u»), trae {MAIN} («git pull --ff-only») y "
+                "repite: se vuelve a calcular",
             )
 
     # ── The checkout, the pull request and the version ──────────────────
@@ -630,6 +632,10 @@ class _Runner:
                 f"hay cambios que no son del cierre: {shown(others)}. Haz commit o "
                 "déjalos aparte y repite",
             )
+        self._check_origin()
+
+    def _check_origin(self) -> None:
+        """Both the push and the fetch use the session of the GitHub CLI."""
         remote = Remote(
             self.checkout.root,
             self.config,
@@ -1039,8 +1045,8 @@ class _Runner:
             if self.out.dry_run:
                 self._step("fusion", WOULD, f"fusionaría el PR #{number} por squash")
                 return
-            if answer.get("merged") is True:
-                answered = self._sha(answer.get("sha"))
+            if answer.get("merged") is True and _SHA.fullmatch(str(answer.get("sha"))):
+                answered = str(answer["sha"])
         except GitHubError as error:
             if isinstance(error, RateLimited) or not _uncertain(error):
                 raise
@@ -1060,34 +1066,40 @@ class _Runner:
             known = f"GitHub respondió que fusionó el PR #{number} en {answered[:7]}"
         else:
             known = f"No se sabe si el PR #{number} se ha fusionado"
-        after = "La fusión no se repite: mira el PR y, después, lanza otra vez la orden"
-        found = ""
+        problem = found = ""
         for wait in (0.0, *MERGE_READS):
             if wait:
                 self.client.wait(wait)
             try:
                 pull = self._get_pull()
             except GitHubError as error:
-                raise self._stop(
-                    "fusion-dudosa",
-                    f"{known}, y no se puede leer el PR: {error.message} {after}",
-                ) from error
+                problem = f"{known}, y no se puede leer el PR: {error.message}"
+                if isinstance(error, RateLimited):
+                    break
+                continue
+            if not isinstance(pull, Mapping):
+                problem = f"{known}, y la lectura del PR está vacía."
+                continue
             if pull.get("merged") is not True:
+                problem = f"{known}. El PR aún no aparece como fusionado."
                 continue
             if self.out.pull is not None:
                 self.out.pull["fusionado"] = True
-            found = self._sha(pull.get("merge_commit_sha"))
-            if answered in (None, found):
+            known = f"El PR #{number} está fusionado"
+            found = str(pull.get("merge_commit_sha"))
+            if _SHA.fullmatch(found) is None:
+                problem = f"{known}, pero GitHub no da el commit de la fusión."
+            elif answered in (None, found):
                 return found
-        if found:
-            raise self._stop(
-                "fusion-dudosa",
-                f"el PR #{number} está fusionado, pero GitHub da dos "
-                f"commits ({str(answered)[:7]} y {found[:7]}): no se etiqueta nada",
-            )
+            else:
+                problem = (
+                    f"{known}, pero GitHub da dos commits ({str(answered)[:7]} y "
+                    f"{found[:7]}): no se etiqueta nada."
+                )
         raise self._stop(
             "fusion-dudosa",
-            f"{known}. El PR aún no aparece como fusionado. {after}",
+            f"{problem} La fusión no se repite: mira el PR y, después, lanza otra vez "
+            "la orden",
         )
 
     # ── 6: the tag and the Release ──────────────────────────────────────

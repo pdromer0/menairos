@@ -193,6 +193,19 @@ def test_un_origin_que_no_es_del_proyecto_para(tmp_path: Path, cual: str) -> Non
     assert "secreto" not in _para_sin_escribir(e, "origin")
 
 
+def test_con_el_pr_fusionado_origin_se_mira_antes_del_fetch(tmp_path: Path) -> None:
+    """El fetch usa la sesión de gh, que no da nada a otro usuario."""
+    e = crear(tmp_path)
+    e.fusiona()
+    _a_main(e)
+    e.sistema.git.clear()
+    e.sistema.url = f"https://otra-persona@github.com/{REPO}.git"
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["origin"]
+    assert "git remote set-url origin" in cierre.errors[0]["mensaje"]
+    assert e.sistema.escriben() == [] and e.escrituras() == []
+
+
 def test_otro_repo_en_el_commit_para(tmp_path: Path) -> None:
     e = crear(tmp_path)
     ruta = e.raiz / "menairos.toml"
@@ -662,6 +675,74 @@ def test_si_github_confirma_la_fusion_y_no_se_puede_leer_lo_dice(
     assert len(e.doble.calls_to("PUT", ".*/merge")) == 1
 
 
+@pytest.mark.parametrize(
+    "mala",
+    [
+        Response(200, {}, None, ""),
+        Response(200, {}, None, "{cortado"),
+        Response(404, {}, {"message": "Not Found"}),
+    ],
+    ids=["vacia", "cortada", "404"],
+)
+@pytest.mark.parametrize("veces", [1, 4])
+def test_una_lectura_mala_tras_fusionar_se_repite_y_si_no_lo_dice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mala: Response, veces: int
+) -> None:
+    e = crear(tmp_path)
+    original = e.doble.send
+    malas: list[Request] = []
+
+    def send(request: Request, timeout: float) -> Response:
+        respuesta = original(request, timeout)
+        fusionado = bool(e.doble.calls_to("PUT", ".*/merge"))
+        es_el_pr = request.method == "GET" and "/pulls/" in request.path
+        if fusionado and es_el_pr and len(malas) < veces:
+            malas.append(request)
+            return mala
+        return respuesta
+
+    monkeypatch.setattr(e.doble, "send", send)
+    cierre = e.cierra()
+    assert len(e.doble.calls_to("PUT", ".*/merge")) == 1 and len(malas) == veces
+    assert e.doble.sleeps == [1.0, 2.0, 4.0][:veces]
+    if veces == 1:
+        assert cierre.ok, cierre.errors
+    else:
+        assert _codigos(cierre) == ["fusion-dudosa"] and e.doble.tags == {}
+        assert "respondió que fusionó el PR" in cierre.errors[0]["mensaje"]
+
+
+def test_si_el_put_no_da_un_commit_valido_se_lee_el_pr(tmp_path: Path) -> None:
+    e = crear(tmp_path)
+    e.doble.fail(200, method="PUT", body={"merged": True, "sha": None}, apply=True)
+    cierre = e.cierra()
+    assert cierre.ok, cierre.errors
+    assert len(e.doble.calls_to("PUT", ".*/merge")) == 1
+    assert e.doble.tags["v0.1.0"]["sha"] == git(e.origen, "rev-parse", "main")
+
+
+def test_si_el_pr_fusionado_no_da_su_commit_se_repite_la_lectura(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = crear(tmp_path)
+    original = e.doble.send
+
+    def send(request: Request, timeout: float) -> Response:
+        respuesta = original(request, timeout)
+        if request.method == "GET" and respuesta.status == 200:
+            datos = respuesta.data
+            if isinstance(datos, dict) and datos.get("merged") is True:
+                datos["merge_commit_sha"] = None
+        return respuesta
+
+    monkeypatch.setattr(e.doble, "send", send)
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["fusion-dudosa"]
+    assert "GitHub no da el commit de la fusión" in cierre.errors[0]["mensaje"]
+    assert cierre.pull is not None and cierre.pull["fusionado"] is True
+    assert e.doble.sleeps == [1.0, 2.0, 4.0] and e.doble.tags == {}
+
+
 def test_si_github_confirma_la_fusion_y_el_pr_no_la_enseña_lo_dice(
     tmp_path: Path,
 ) -> None:
@@ -919,6 +1000,16 @@ def test_si_otro_pr_ocupa_el_numero_del_adr_no_se_escribe_dos_veces(
     assert "docs/decisiones/0003-decision-t-01-d4.md" in mensaje
     adrs = sorted(p.name for p in (e.raiz / "docs/decisiones").glob("*d4.md"))
     assert adrs == ["0002-decision-t-01-d4.md"]
+
+    # Lo que pide el mensaje: apartar lo que escribió el cierre y traer main.
+    assert "git stash -u" in mensaje and "git pull --ff-only" in mensaje
+    git(e.raiz, "stash", "-q", "-u")
+    git(e.raiz, "fetch", "-q", "origin", "main")
+    git(e.raiz, "merge", "-q", "--ff-only", "FETCH_HEAD")
+    otra = e.cierra()
+    assert otra.errors == [] and _pasos(otra)["adrs"] == "manual"
+    adrs = sorted(p.name for p in (e.raiz / "docs/decisiones").glob("*d4.md"))
+    assert adrs == ["0003-decision-t-01-d4.md"]
 
 
 def test_con_el_pr_fusionado_manda_el_informe_de_main(tmp_path: Path) -> None:

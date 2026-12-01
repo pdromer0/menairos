@@ -217,8 +217,19 @@ def test_un_veredicto_en_un_bloque_de_codigo_no_cuenta() -> None:
         "Veredicto: corregir\n- CORREGIR ASÍ",
         "Veredicto: corregir\n  CORREGIR ASÍ",
         "Veredicto: corregir\n\n### CORREGIR ASÍ",
+        "Veredicto: corregir\n\n> CORREGIR ASÍ",
+        "Veredicto: corregir\n- Tarea: CORREGIR ASÍ",
     ],
-    ids=["debajo", "pegado", "encima", "lista", "con-sangria", "encabezado"],
+    ids=[
+        "debajo",
+        "pegado",
+        "encima",
+        "lista",
+        "con-sangria",
+        "encabezado",
+        "cita-despues",
+        "tarea-despues",
+    ],
 )
 def test_lo_que_pedro_escribe_junto_a_un_veredicto_no_se_pierde(cambio: str) -> None:
     """No llegaría al issue de la corrección: es un error con su línea (D15)."""
@@ -230,10 +241,15 @@ def test_lo_que_pedro_escribe_junto_a_un_veredicto_no_se_pierde(cambio: str) -> 
 
 def test_un_bloque_de_codigo_junto_a_un_veredicto_es_un_error() -> None:
     texto = _completo({"Veredicto: corregir": "Veredicto: corregir\n\n```\nasí\n```"})
-    informe = _lee(texto)
-    assert {e.code for e in informe.errors} == {"C02"}
-    linea = _linea(texto, "así")
-    assert any(e.message.startswith(f"línea {linea}: ") for e in informe.errors)
+    mensaje = _error(_lee(texto), "C02")  # uno por bloque, no uno por línea
+    assert mensaje.startswith(f"línea {_linea(texto, 'así') - 1}: un bloque de código")
+
+
+def test_un_bloque_de_codigo_sin_cerrar_no_pide_quitar_lo_demas() -> None:
+    texto = _completo({"Veredicto: aceptada": "Veredicto: aceptada\n\n```"})
+    [quitar] = [e.message for e in _lee(texto).errors if "quítalo" in e.message]
+    assert "un bloque de código" in quitar
+    assert "si no está cerrado, oculta lo que sigue" in quitar
 
 
 def test_la_decision_que_falta_la_que_sobra_y_la_repetida_son_errores() -> None:

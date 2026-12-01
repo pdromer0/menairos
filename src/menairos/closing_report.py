@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 from menairos import markdown
 from menairos.milestone_report import (
+    DECISION_LINES,
     LESSONS_HELP,
     LESSONS_SECTION,
     NO_LESSONS,
@@ -36,8 +37,6 @@ VERDICTS = (ACCEPTED, TO_FIX, TO_ADR)
 
 _SECTION = "## "
 _VERDICT_LABEL = "Veredicto:"
-_GENERATED = (">", "- Tarea: ")
-"""How the lines that ``informe`` writes about a decision begin."""
 _NOT_PASSING = "No pasa:"
 _HEADING = re.compile(r"### (\S+)")
 _VERSION = re.compile(
@@ -167,11 +166,19 @@ class _Reader:
         headings: dict[str, int] = {}
         answered: set[str] = set()
         current: str | None = None
+        was_code = False
         for line in lines:
             text = line.text.rstrip()
+            starts_code = line.in_code and not was_code
+            was_code = line.in_code
             if line.in_code:
-                if current is not None:
-                    self._loose(current, line.number)
+                if starts_code and current is not None:
+                    self._error(
+                        "C02",
+                        f"un bloque de código en «{current}»: quítalo (si no está "
+                        "cerrado, oculta lo que sigue)",
+                        line.number,
+                    )
             elif heading := _HEADING.fullmatch(text):
                 current = name = heading[1]
                 if name in headings:
@@ -210,8 +217,18 @@ class _Reader:
                         f"{', '.join(VERDICTS)})",
                         line.number,
                     )
-            elif current is not None and text and not text.startswith(_GENERATED):
-                self._loose(current, line.number)
+            elif (
+                current is not None
+                and text
+                and (current in answered or not text.startswith(DECISION_LINES))
+            ):
+                self._error(
+                    "C02",
+                    f"este texto junto al veredicto de «{current}» no llegaría a "
+                    "ningún sitio: quítalo y, si hace falta, escríbelo después en "
+                    "su issue",
+                    line.number,
+                )
         for name in decisions:
             if name not in headings:
                 self._error(
@@ -222,14 +239,6 @@ class _Reader:
                     "C02", f"«{name}» no tiene su línea de veredicto", headings[name]
                 )
         return {name: found[name] for name in decisions if name in found}
-
-    def _loose(self, decision: str, line: int) -> None:
-        self._error(
-            "C02",
-            f"este texto junto al veredicto de «{decision}» no llegaría a ningún "
-            "sitio: quítalo y, si hace falta, escríbelo después en su issue",
-            line,
-        )
 
     def checks(self, lines: _Lines, checks: Sequence[str]) -> tuple[Failure, ...]:
         """The checks with ``[!]``; every check must be marked."""

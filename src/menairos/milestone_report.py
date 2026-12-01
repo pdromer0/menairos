@@ -56,6 +56,8 @@ COMMAND_TIMEOUT = 600.0
 """Seconds each ✅ command may take."""
 
 PENDING = "pendiente"
+DECISION_LINES = (">", "- Tarea: ")
+"""How the lines of a decision begin, between its heading and its verdict."""
 VERSION_LABEL = "Versión:"
 LESSONS_SECTION = "Lecciones del método"
 NO_LESSONS = "Ninguna."
@@ -300,6 +302,7 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
     carried = {d.id: d.verdict for d in decisions.marked}
     lost: list[str] = []
     current: str | None = None
+    answered = False
     section: str | None = None
     for number, line in enumerate(text.splitlines(), start=1):
         line = line.rstrip()
@@ -314,11 +317,17 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
                 lost.append(f"la línea {number}")
             continue
         if heading := _DECISION_HEADING.fullmatch(line):
-            current = heading[1]
+            current, answered = heading[1], False
         elif (verdict := _VERDICT.fullmatch(line)) and current is not None:
+            answered = True
             if verdict[1] not in (PENDING, carried.get(current)):
                 lost.append(f"{current}: {verdict[1]}")
-        elif line.startswith(("- [!]", "- [x] 👁", "- [X] 👁")):
+        elif line.startswith(("- [!]", "- [x] 👁", "- [X] 👁")) or (
+            # A note next to a verdict.
+            current is not None
+            and line
+            and (answered or not line.startswith(DECISION_LINES))
+        ):
             lost.append(f"la línea {number}")
     if not lost:
         return []

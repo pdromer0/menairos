@@ -549,6 +549,14 @@ def test_regenerar_un_informe_sin_marcas_de_pedro_es_posible_y_no_cambia_nada(
             "Veredicto: pendiente\n\n### T-01-D3",
             "Veredicto: corregir así\n\n### T-01-D3",
         ),
+        (
+            "Veredicto: pendiente\n\n### T-01-D3",
+            "Veredicto: pendiente\n\nMirar Windows antes\n\n### T-01-D3",
+        ),
+        (
+            "Veredicto: pendiente\n\n### T-01-D3",
+            "Veredicto: pendiente\n\n> Mirar Windows antes\n\n### T-01-D3",
+        ),
         ("- [ ] 👁 La segunda", "- [x] 👁 La segunda"),
         ("- [ ] 👁 La segunda", "- [X] 👁 La segunda"),
         ("- [ ] 👁 La segunda se ve bien.", "- [!] 👁 La segunda se ve bien. fallo: x"),
@@ -561,6 +569,8 @@ def test_regenerar_un_informe_sin_marcas_de_pedro_es_posible_y_no_cambia_nada(
         "veredicto-con-dos-espacios",
         "veredicto-sin-espacio",
         "veredicto-con-mas-texto",
+        "nota-tras-el-veredicto",
+        "nota-citada-tras-el-veredicto",
         "casilla-de-pedro",
         "casilla-con-mayuscula",
         "fallo-de-pedro",

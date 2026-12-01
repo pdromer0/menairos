@@ -44,7 +44,8 @@ type Changes = dict[str, bytes]
 _BOM = b"\xef\xbb\xbf"
 _ADR_NAME = re.compile(r"([0-9]{4})-.*\.md")
 _SENTENCE = re.compile(
-    # «art. 5» or «p. ej. TOML» do not end a sentence. At worst, the title is longer.
+    # «art. 5» or «p. ej. TOML» do not end a sentence. It is only a guess: another
+    # abbreviation («vs. Otro») still cuts the title, and a lowercase start joins two.
     r"(.+?)(?<!\bej)(?<!\betc)(?<!\bSr)(?<!\bSra)(?<!\bDr)(?<!\bDra)[.!?]"
     r"(?:\s+(?![a-záéíóúüñ0-9])|$)"
 )
