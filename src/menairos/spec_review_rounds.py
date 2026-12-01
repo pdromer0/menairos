@@ -21,7 +21,7 @@ from datetime import date
 from importlib.resources import files
 from pathlib import Path
 
-from menairos import spec_review
+from menairos import spec_review, spec_state
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
@@ -164,6 +164,66 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         round_number,
         {name: len(returned.of(name)) for name in spec_review.SECTIONS},
         tuple(i.id for i in spec_review.open_blockers(returned)),
+    )
+
+
+@dataclass(frozen=True)
+class Approval:
+    """What ``spec aprobar`` left written; ``new`` is false if it already was."""
+
+    milestone: int
+    day: str
+    new: bool
+    warnings: tuple[str, ...]
+
+
+def approve(
+    root: Path, milestone: int | None = None, *, today: date | None = None
+) -> Approval:
+    """Note Pedro's OK in the state of ``/crear-spec``.
+
+    It asks for ``spec validar`` without errors (so no blocker open), a report and,
+    if round 1 left a blocker that was not discarded, the second round. The
+    warnings (A05 among them) do not stop it. Raises
+    :class:`~menairos.spec_state.StateError` without a readable state (nothing to
+    note it in), :class:`~menairos.spec_validation.UsageError` and
+    :class:`ReviewRefused`.
+    """
+    state = spec_state.read(root)
+    report = validate_spec(root, milestone)
+    milestone = report.milestone
+    if not report.ok:
+        found = [
+            f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}"
+            for e in report.errors
+        ]
+        raise ReviewRefused("capa-1", found)
+    file = spec_review.report_file(milestone)
+    if not (root / file).is_file():
+        raise ReviewRefused(
+            "ronda", [f"falta {file}: el hito {milestone} no se ha revisado"]
+        )
+    review, problems = spec_review.read_report(root, milestone)
+    if problems:  # E15 already says it; kept for a file changed in between
+        raise ReviewRefused("formato", problems)
+    blockers = review.of(spec_review.BLOCKERS)
+    if review.round < spec_review.LAST_ROUND and any(
+        not item.discarded for item in blockers
+    ):
+        raise ReviewRefused(
+            "ronda",
+            ["falta la segunda ronda: la primera dejó bloqueantes que repasar"],
+        )
+    day = today or date.today()
+    marked = spec_state.approve(state, milestone, day)
+    new = marked != state
+    if new:
+        spec_state.write(root, marked)
+    return Approval(
+        milestone,
+        marked.mark(milestone).approved,
+        new,
+        tuple(f"{w.code} {w.path}: {w.message}" for w in report.warnings),
     )
 
 

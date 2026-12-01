@@ -19,17 +19,25 @@ Idempotence rests on the marker of :mod:`menairos.task_issues`:
 
 Relations are synchronised on every run, whatever the fingerprint says, so a
 run cut short between the issues and the dependencies is completed by the next.
+
+A repo that does not exist yet (``pendiente/…``, or a 404 on the first read) is
+the error ``sin-repo``: ``/preparar-entorno`` publishes after creating it. A run
+that publishes without errors notes it in the state of ``/crear-spec``, if there
+is one, and warns that it is not committed.
 """
 
 import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from menairos import labels as catalog
+from menairos import spec_state
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.schemas import apply_defaults, load_document
+from menairos.spec_new import PLACEHOLDER_OWNER
 from menairos.spec_validation import CONFIG_FILE, Finding, validate_spec
 from menairos.task_issues import (
     BODY_MAX,
@@ -117,6 +125,10 @@ def publish_spec(
     config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
     spec = apply_defaults("tareas", load_document(root / validation.tasks_file))
     publication.repo = config["proyecto"]["repo"]
+    if config["proyecto"]["repo"].split("/")[0] == PLACEHOLDER_OWNER:
+        why = f"proyecto.repo es «{publication.repo}»: aún no tiene repo"
+        publication.errors.append(_no_repo(why))
+        return publication
     publisher = _Publisher(
         client if client is not None else GitHub(write_interval=WRITE_INTERVAL),
         config["proyecto"]["repo"],
@@ -126,7 +138,48 @@ def publish_spec(
         publication,
     )
     publisher.run()
+    if publication.ok and not dry_run:
+        _note_published(root, publication)
     return publication
+
+
+def _no_repo(why: str) -> Item:
+    return notice(
+        "sin-repo",
+        f"{why}. No se ha escrito nada en GitHub. La especificación aprobada la "
+        "publica /preparar-entorno, cuando exista el repo.",
+    )
+
+
+def _note_published(root: Path, publication: Publication) -> None:
+    """Note in the state of /crear-spec that the milestone is published.
+
+    GitHub already has it, so a state that cannot be read or written is only a
+    warning. A project without a state has nowhere to note it.
+    """
+    if not spec_state.exists(root):
+        return
+    try:
+        state = spec_state.read(root)
+        marked = spec_state.publish(state, publication.milestone, date.today())
+        if marked == state:
+            return
+        spec_state.write(root, marked)
+    except spec_state.StateError as error:
+        publication.warnings.append(
+            notice(
+                "estado-sin-anotar",
+                f"publicado, pero no se ha podido anotar en el estado: {error}",
+            )
+        )
+        return
+    publication.warnings.append(
+        notice(
+            "publicada-sin-commit",
+            f"anotado en {spec_state.STATE_FILE} que el hito "
+            f"{publication.milestone} está publicado: falta su commit",
+        )
+    )
 
 
 def _finding(finding: Finding) -> Item:
@@ -297,7 +350,15 @@ class _Publisher:
     # ── Reading ─────────────────────────────────────────────────────────
 
     def _read(self) -> None:
-        for label in self.client.get_all(f"{self.base}/labels"):
+        try:
+            found_labels = self.client.get_all(f"{self.base}/labels")
+        except GitHubError as error:
+            if error.status != 404:
+                raise
+            why = f"el repo «{self.repo}» no existe o gh no lo ve (HTTP 404)"
+            self.out.errors.append(_no_repo(why))
+            raise _Stop from None
+        for label in found_labels:
             self.label_names.setdefault(label["name"].lower(), label["name"])
         milestones = self.client.get_all(f"{self.base}/milestones", {"state": "all"})
         issues = [

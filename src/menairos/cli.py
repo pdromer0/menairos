@@ -393,6 +393,19 @@ def build_parser() -> argparse.ArgumentParser:
     _root_option(reabrir)
     reabrir.set_defaults(run=_fase_reabrir)
     _revision_parsers(spec_commands)
+    aprobar: _Parser = spec_commands.add_parser(
+        "aprobar",
+        help="anota el OK de Pedro a la especificación revisada de un hito",
+        description=(
+            "Anota en .menairos/estado-spec.toml que el hito está aprobado. Exige spec "
+            "validar sin errores, el informe de la revisión y, si la primera ronda "
+            "dejó bloqueantes sin descartar, la segunda. No hace commits ni publica. "
+            "Sale con 0 si queda aprobado (o ya lo estaba), 1 si todavía no se puede "
+            "y 2 si no se puede ejecutar (sin estado de /crear-spec)."
+        ),
+    )
+    _spec_options(aprobar, "salida en JSON: ok, hito, aprobada, avisos y errores")
+    aprobar.set_defaults(run=_spec_aprobar)
     decisiones = commands.add_parser(
         "decisiones",
         help="los ficheros de decisiones de un hito",
@@ -1166,6 +1179,48 @@ def _print_saved(saved: Saved, as_json: bool) -> None:
         print("Sin bloqueantes abiertos en esta ronda.")
 
 
+def _spec_aprobar(args: argparse.Namespace) -> int:
+    order = "spec aprobar"
+    try:
+        approval = spec_review_rounds.approve(args.raiz, args.hito)
+    except (UsageError, StateError) as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    except ReviewRefused as refusal:
+        if args.json:
+            data = {"ok": False, "motivo": refusal.reason, "errores": refusal.problems}
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print(f"menairos {order}: todavía no se puede aprobar.", file=sys.stderr)
+            for problem in refusal.problems:
+                print(f"  {problem}", file=sys.stderr)
+        return 1
+    if args.json:
+        data = {
+            "ok": True,
+            "hito": approval.milestone,
+            "aprobada": approval.day,
+            "nueva": approval.new,
+            "avisos": approval.warnings,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    if approval.new:
+        print(
+            f"Hito {approval.milestone} aprobado ({approval.day}). Anotado en "
+            f"{spec_state.STATE_FILE}: falta su commit."
+        )
+    else:
+        print(
+            f"El hito {approval.milestone} ya estaba aprobado ({approval.day}): "
+            "no cambia nada."
+        )
+    for warning in approval.warnings:
+        print(f"  Aviso {warning}")
+    return 0
+
+
 # ── spec secretos ───────────────────────────────────────────────────────────
 
 
@@ -1402,14 +1457,24 @@ def _spec_estado(args: argparse.Namespace) -> int:
     except StateError as error:
         print(f"menairos spec estado: error: {error}", file=sys.stderr)
         return 2
+    milestone = _marked_milestone(args.raiz, state)
     if args.json:
-        print(json.dumps(_state_json(state), ensure_ascii=False, indent=2))
+        data = _state_json(state, milestone)
+        print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
-        _print_state(state, sys.stdout)
+        _print_state(state, sys.stdout, milestone)
     return 0
 
 
-def _state_json(state: State) -> dict[str, object]:
+def _marked_milestone(root: Path, state: State) -> int | None:
+    """The milestone whose marks ``spec estado`` shows: the last one specified."""
+    try:
+        return latest_milestone(root)
+    except UsageError:
+        return max(state.marks, default=None)
+
+
+def _state_json(state: State, milestone: int | None = None) -> dict[str, object]:
     def phase(number: int) -> dict[str, object]:
         item = state.phases[number]
         return {
@@ -1438,9 +1503,14 @@ def _state_json(state: State) -> dict[str, object]:
             "destino": state.mvp.target,
             "secretos": state.mvp.scan,
         },
-        "aprobada": None,  # sin marca hasta /validar-spec (T-18)
-        "publicada": None,
+        "hito": milestone,
+        "aprobada": _mark(state, milestone).approved or None,
+        "publicada": _mark(state, milestone).published or None,
     }
+
+
+def _mark(state: State, milestone: int | None) -> spec_state.Mark:
+    return spec_state.Mark() if milestone is None else state.mark(milestone)
 
 
 _TARGETS = {
@@ -1454,7 +1524,7 @@ _SCAN_STATES = {
 }
 
 
-def _print_state(state: State, out: TextIO) -> None:
+def _print_state(state: State, out: TextIO, milestone: int | None) -> None:
     current = state.current
     print("spec estado · /crear-spec", file=out)
     if state.mvp is not None:
@@ -1490,10 +1560,11 @@ def _print_state(state: State, out: TextIO) -> None:
     pending = [n for n in state.numbers(spec_state.PENDING) if n != current]
     if pending:
         print(f"\nPendientes: {', '.join(str(n) for n in pending)}.", file=out)
-    print(
-        "\nAprobada: no · Publicada: no (aún sin marca; la pondrá /validar-spec).",
-        file=out,
-    )
+    mark = _mark(state, milestone)
+    approved = f"sí ({mark.approved})" if mark.approved else "no"
+    published = f"sí ({mark.published})" if mark.published else "no"
+    which = "" if milestone is None else f"Hito {milestone} · "
+    print(f"\n{which}Aprobada: {approved} · Publicada: {published}.", file=out)
 
 
 def _fase_cerrar(args: argparse.Namespace) -> int:
@@ -1543,6 +1614,9 @@ def _fase_reabrir(args: argparse.Namespace) -> int:
         return 2
     number = args.numero
     print(f"Fase {number} · {_phase_name(number)} reabierta.")
+    for milestone, mark in sorted(state.marks.items()):
+        if mark.approved and not reopened.mark(milestone).approved:
+            print(f"La aprobación del hito {milestone} queda anulada.")
     marked = [
         n
         for n in spec_state.dependents(number)
