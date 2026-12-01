@@ -1,0 +1,160 @@
+# Registro de decisiones de T-26 (verificaciones en Actions). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que Pedro puso en el encargo, aprobó en el plan
+# (P1 a P7 y sus apartados) o pidió después va con decidido_por: pedro; lo que se decidió sin él,
+# con decidido_por: agente.
+tarea: T-26
+decisiones:
+  - id: T-26-D1
+    decision: >-
+      La App menairos-agente tiene los permisos mínimos del punto 18 y está instalada solo en
+      pdromer0/menairos-prueba. Pedro hace los pasos manuales y el agente no ve ningún secreto
+    motivo: Es lo que piden las verificaciones y nada más
+    alternativas:
+      - Instalarla en toda la cuenta
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-26-D2
+    decision: >-
+      checks, contents, issues y pull_requests en escritura, y metadata en lectura. Ni workflows,
+      ni actions, ni administración (P2)
+    motivo: Permisos mínimos; lo que falte para el H1 se anota y se decide al especificarlo
+    alternativas:
+      - Añadir actions y variables para el orquestador
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-26-D3
+    decision: >-
+      Los destinos de red se observan con step-security/harden-runner en modo audit, fijado por SHA,
+      solo en el job del agente de menairos-prueba
+    motivo: La lista solo sale de un job real, y registrar no rompe la sesión
+    alternativas:
+      - Bloquear desde el principio
+      - Otra herramienta de control de salida
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D4
+    decision: >-
+      Todo se prueba en menairos-prueba con workflows mínimos, por PR y lanzados por Pedro, con la
+      sesión larga sintética y la etiqueta prueba-app-1. En este repo solo entra documentación
+    motivo: >-
+      No construir todavía el modo automático ni chocar con v0.1.0; cada escritura en GitHub lleva el
+      OK de Pedro
+    alternativas:
+      - Probar en el repo de Menairos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D5
+    decision: >-
+      La verificación de /implementar en la nube no se repite: se cita la prueba hecha con T-24 (anexo
+      de T-22, PR #46)
+    motivo: Ya hay un ciclo entero real en la nube
+    alternativas:
+      - Repetir el ciclo en menairos-prueba
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D6
+    decision: >-
+      T-26 solo documenta los ids de la App. La comprobación del id en is_trusted, con su test, va en
+      una tarea aparte y la pregunta sigue abierta (P1)
+    motivo: El encargo limita este repo a documentación
+    alternativas:
+      - Cambiar is_trusted en esta tarea
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-26-D7
+    decision: >-
+      t26-codex solo reacciona a revisiones y comentarios del bot de Codex, no usa ningún secreto del
+      repo y no se puede lanzar a mano. Sustituye a P3
+    motivo: Que ni otra persona lo active ni haya credenciales que exponer
+    alternativas:
+      - Lanzarlo además a mano y leer con el token de la App
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D8
+    decision: >-
+      El agente no lee lo que escribe Codex: el workflow imprime solo metadatos y marcas, y Pedro
+      publica el «@codex review» (P4)
+    motivo: No leer comentarios ajenos
+    alternativas:
+      - Leer los comentarios por la API
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D9
+    decision: La sesión usa el token de la App con contents en lectura (P5)
+    motivo: >-
+      Es la identidad que usará el H1; el token llega a la URL del remoto, pero solo lee un repo
+      público y se revoca al acabar el job
+    alternativas:
+      - El GITHUB_TOKEN del job
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D10
+    decision: >-
+      Al acabar, Pedro cierra el PR de prueba sin fusionar, desactiva t26-codex.yml y borra los dos
+      secretos. La etiqueta y la Release se quedan (P6)
+    motivo: El hito 0 no vuelve a usarlos
+    alternativas:
+      - Dejarlo todo puesto hasta el H1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D11
+    decision: >-
+      Lo que afecta al H1 va a docs/specs/hito-1-notas.md, sin tocar diseno.md, hitos.md ni los ADR;
+      la nota lista las líneas que quedan desfasadas (P7)
+    motivo: Esos cambios son decisiones de la especificación del H1
+    alternativas:
+      - Actualizar el diseño y los ADR en esta tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-26-D12
+    decision: >-
+      El token de t26-codex pide además issues y contents en lectura
+    motivo: >-
+      Leer las reacciones del PR necesita issues, según los datos de permisos de GitHub, y el checkout
+      necesita contents
+    alternativas:
+      - No leer las reacciones
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Son permisos de lectura sobre un repo público; iban en el cuerpo del PR de prueba, que se revisó
+      antes de fusionar
+
+  - id: T-26-D13
+    decision: >-
+      codex-review solo pasa con un comentario de Codex que diga que no encontró problemas importantes
+      y nombre el commit de la cabeza; cualquier otra cosa lo deja en failure
+    motivo: >-
+      El plan pedía fallar cerrado, y la documentación no dice qué publica Codex sin hallazgos
+    alternativas:
+      - Dar por limpia una reacción
+      - Dar por limpia la ausencia de comentarios
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      El texto reconocido es una suposición, y si no coincide el check queda en rojo, que es el lado
+      seguro
