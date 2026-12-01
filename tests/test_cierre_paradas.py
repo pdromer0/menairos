@@ -26,7 +26,7 @@ from ayuda_sincronizar import git
 from doble_github import user
 
 from menairos import cli, milestone_closing
-from menairos.github import GitHub, Request, Response
+from menairos.github import GitHub, Request, Response, TimedOut
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.spec_validation import UsageError
 
@@ -558,6 +558,55 @@ def test_una_fusion_sin_respuesta_clara_se_lee_y_no_se_repite(tmp_path: Path) ->
     assert _codigos(cierre) == ["fusion-dudosa"]
     assert len(e.doble.calls_to("PUT", ".*/merge")) == 1
     assert e.doble.sleeps[-3:] == [1.0, 2.0, 4.0] and e.doble.tags == {}
+
+
+def _agota(
+    e: Escenario, monkeypatch: pytest.MonkeyPatch, metodo: str, *, veces: int
+) -> list[Request]:
+    """Agota el tiempo de las primeras ``veces`` del método, ya atendidas."""
+    original = e.doble.send
+    agotadas: list[Request] = []
+
+    def send(request: Request, timeout: float) -> Response:
+        respuesta = original(request, timeout)
+        if request.method == metodo and len(agotadas) < veces:
+            agotadas.append(request)
+            raise TimedOut(
+                "gh api no respondió.",
+                status=None,
+                method=request.method,
+                path=request.path,
+            )
+        return respuesta
+
+    monkeypatch.setattr(e.doble, "send", send)
+    return agotadas
+
+
+def test_una_lectura_que_agota_el_tiempo_no_corta_el_cierre(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pasó en la prueba real de T-25: al buscar el PR."""
+    e = crear(tmp_path)
+    agotadas = _agota(e, monkeypatch, "GET", veces=3)
+    cierre = e.cierra()
+    assert cierre.ok, cierre.errors
+    assert len(agotadas) == 3 and len({r.path for r in agotadas}) == 1
+    assert "/pulls?" in agotadas[0].path
+    assert e.doble.sleeps == [1.0, 2.0, 4.0]
+
+
+def test_una_fusion_que_agota_el_tiempo_se_lee_y_no_se_repite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub la hizo, pero ``gh`` no respondió a tiempo."""
+    e = crear(tmp_path)
+    agotadas = _agota(e, monkeypatch, "PUT", veces=1)
+    cierre = e.cierra()
+    assert cierre.ok, cierre.errors
+    assert len(agotadas) == len(e.doble.calls_to("PUT", ".*/merge")) == 1
+    assert e.doble.sleeps == []
+    assert list(e.doble.tags) == ["v0.1.0"]
 
 
 def test_una_respuesta_con_merged_false_no_es_una_fusion(tmp_path: Path) -> None:

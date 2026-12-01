@@ -7,12 +7,13 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
   a double with the same protocol (``tests/doble_github.py``);
 - the *client* :class:`GitHub` checks the path, refuses GraphQL and every
   ``DELETE`` but two, follows the ``Link`` header to paginate, retries a ``GET``
-  that gets a 5xx and turns any other failure into a :class:`GitHubError` with a
-  Spanish message. With ``write_interval`` it also waits between two writes, as
-  GitHub asks to avoid its secondary rate limit. With ``read_only`` it refuses
-  everything but ``GET`` (``menairos entorno --comprobar``). It also refuses
-  every merge, unless ``allow_merge`` is set, and then only a squash merge of a
-  pull request at a given commit (``menairos cierre --aprobar``).
+  that gets a 5xx or no answer in time, and turns any other failure into a
+  :class:`GitHubError` with a Spanish message. With ``write_interval`` it also
+  waits between two writes, as GitHub asks to avoid its secondary rate limit.
+  With ``read_only`` it refuses everything but ``GET`` (``menairos entorno
+  --comprobar``). It also refuses every merge, unless ``allow_merge`` is set, and
+  then only a squash merge of a pull request at a given commit (``menairos cierre
+  --aprobar``).
 
 The client knows nothing about issues or labels: callers build the REST paths.
 A path segment holding free text (a label name) must be percent-encoded by the
@@ -38,7 +39,7 @@ ACCEPT = "application/vnd.github+json"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_PER_PAGE = 100
 RETRY_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
-"""Waits before each retry of a ``GET`` that got a 5xx: at most 3 retries."""
+"""Waits before each retry of a ``GET`` (a 5xx or a timeout): at most 3 retries."""
 
 METHODS = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
 
@@ -110,6 +111,10 @@ class GitHubError(Exception):
         self.method = method
         self.path = path
         self.detail = detail
+
+
+class TimedOut(GitHubError):
+    """``gh`` did not answer in time: nobody knows whether GitHub got the request."""
 
 
 class RateLimited(GitHubError):
@@ -227,9 +232,12 @@ class GhCli:
                 "No se encuentra gh: instálalo y abre sesión con «gh auth login»."
             ) from None
         except subprocess.TimeoutExpired:
-            raise fail(
+            raise TimedOut(
                 f"gh api no respondió en {timeout:g} s "
-                f"({request.method} {request.path})."
+                f"({request.method} {request.path}).",
+                status=None,
+                method=request.method,
+                path=request.path,
             ) from None
         response = parse_include(done.stdout)
         if response is None:
@@ -422,7 +430,11 @@ class GitHub:
         params: Mapping[str, Any] | None = None,
         body: Any = None,
     ) -> Response:
-        """Send one request; a ``GET`` with a 5xx is retried up to 3 times."""
+        """Send one request.
+
+        A ``GET`` that gets a 5xx or times out is retried, up to 3 times in all.
+        A write never is: it may have been done.
+        """
         method = method.upper()
         if method not in METHODS:
             raise ForbiddenRequest(f"Método HTTP no admitido: «{method}».")
@@ -455,7 +467,22 @@ class GitHub:
             self._has_written = True
         retries = 0
         while True:
-            response = self._transport.send(request, self._timeout)
+            retry = method == "GET" and retries < len(RETRY_WAITS)
+            try:
+                response = self._transport.send(request, self._timeout)
+            except TimedOut as error:
+                if retry:
+                    self.wait(RETRY_WAITS[retries])
+                    retries += 1
+                    continue
+                if not retries:
+                    raise
+                raise TimedOut(
+                    f"{error.message} Se ha reintentado {retries} veces.",
+                    status=None,
+                    method=method,
+                    path=full,
+                ) from None
             if 200 <= response.status < 300:
                 if response.data is None and response.text.strip():
                     raise GitHubError(
@@ -467,11 +494,7 @@ class GitHub:
                         detail=response.text,
                     )
                 return response
-            if (
-                method == "GET"
-                and response.status >= 500
-                and retries < len(RETRY_WAITS)
-            ):
+            if retry and response.status >= 500:
                 self.wait(RETRY_WAITS[retries])
                 retries += 1
                 continue

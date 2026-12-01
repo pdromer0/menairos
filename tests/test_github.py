@@ -6,6 +6,7 @@ de GitHub están en test_doble_github.py. Ningún test lanza gh.
 """
 
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +22,7 @@ from menairos.github import (
     RateLimited,
     Request,
     Response,
+    TimedOut,
     check_path,
     next_link,
     parse_include,
@@ -781,13 +783,95 @@ def test_un_get_con_4xx_no_se_reintenta(status: int) -> None:
     assert esperas == []
 
 
-def test_un_tiempo_agotado_no_se_reintenta() -> None:
-    agotado = GitHubError("gh api no respondió", status=None, method="GET", path="user")
-    cli, transporte, esperas = cliente(agotado, ok({}))
-    with pytest.raises(GitHubError, match="no respondió"):
+def agotado(metodo: str = "GET") -> TimedOut:
+    return TimedOut("gh api no respondió.", status=None, method=metodo, path="user")
+
+
+def test_un_get_que_agota_el_tiempo_se_reintenta_como_un_5xx() -> None:
+    """P17 de T-25: cambia lo que decía T-07-D9."""
+    cli, transporte, esperas = cliente(agotado(), agotado(), agotado(), ok(["a"]))
+    assert cli.get(f"{REPO}/labels") == ["a"]
+    assert len(transporte.peticiones) == 4
+    assert esperas == [1.0, 2.0, 4.0]
+
+
+def test_un_get_que_agota_siempre_el_tiempo_falla_tras_4_llamadas() -> None:
+    cli, transporte, esperas = cliente(*[agotado() for _ in range(5)])
+    with pytest.raises(TimedOut, match="no respondió.*reintentado 3 veces") as error:
         cli.get("user")
+    assert len(transporte.peticiones) == 4
+    assert esperas == [1.0, 2.0, 4.0]
+    assert (error.value.status, error.value.path) == (None, "user")
+
+
+def test_los_5xx_y_los_tiempos_agotados_comparten_los_3_reintentos() -> None:
+    cli, transporte, esperas = cliente(
+        fallo(502), agotado(), fallo(503), agotado(), ok([])
+    )
+    with pytest.raises(TimedOut, match="reintentado 3 veces"):
+        cli.get(f"{REPO}/labels")
+    assert len(transporte.peticiones) == 4
+    assert esperas == [1.0, 2.0, 4.0]
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PATCH", "PUT"])
+def test_una_escritura_que_agota_el_tiempo_no_se_reintenta(metodo: str) -> None:
+    cli, transporte, esperas = cliente(agotado(metodo), ok({}))
+    with pytest.raises(TimedOut, match="no respondió") as error:
+        cli.request(metodo, f"{REPO}/issues", body={"title": "x"})
     assert len(transporte.peticiones) == 1
     assert esperas == []
+    assert error.value.status is None and "reintentado" not in error.value.message
+
+
+@pytest.mark.parametrize("ruta", [QUITAR, QUITAR_ETIQUETA])
+def test_un_delete_que_agota_el_tiempo_no_se_reintenta(ruta: str) -> None:
+    cli, transporte, esperas = cliente(agotado("DELETE"), ok(status=204))
+    with pytest.raises(TimedOut):
+        cli.delete(ruta)
+    assert len(transporte.peticiones) == 1
+    assert esperas == []
+
+
+def test_la_fusion_que_agota_el_tiempo_no_se_reintenta() -> None:
+    transporte = Enlatado(agotado("PUT"), ok({"merged": True}))
+    esperas: list[float] = []
+    cli = GitHub(transporte, sleep=esperas.append, allow_merge=True)
+    cuerpo = {"merge_method": "squash", "sha": "a" * 40}
+    with pytest.raises(TimedOut):
+        cli.put(f"{REPO}/pulls/7/merge", cuerpo)
+    assert len(transporte.peticiones) == 1
+    assert esperas == []
+
+
+@pytest.mark.parametrize(
+    ("ejecutor", "mensaje"),
+    [
+        (lambda: Ejecutor(lanza=FileNotFoundError("gh")), "No se encuentra gh"),
+        (lambda: Ejecutor(b"", b"error connecting\n", 1), "error connecting"),
+    ],
+    ids=["sin-gh", "sin-respuesta-http"],
+)
+def test_los_demas_fallos_sin_respuesta_no_se_reintentan(
+    ejecutor: Callable[[], Ejecutor], mensaje: str
+) -> None:
+    run, esperas = ejecutor(), list[float]()
+    with pytest.raises(GitHubError, match=mensaje) as error:
+        GitHub(GhCli(run), sleep=esperas.append).get("user")
+    assert not isinstance(error.value, TimedOut)
+    assert (len(run.llamadas), esperas) == (1, [])
+
+
+def test_el_tiempo_agotado_de_gh_llega_al_cliente_como_tal() -> None:
+    """Con el transporte real: el subproceso agota el tiempo las 4 veces."""
+    run = Ejecutor(lanza=subprocess.TimeoutExpired(["gh"], 30))
+    esperas: list[float] = []
+    with pytest.raises(
+        TimedOut, match=r"en 30 s \(GET user\)\. Se ha reintentado 3 veces"
+    ):
+        GitHub(GhCli(run), sleep=esperas.append).get("user")
+    assert [kwargs["timeout"] for _, kwargs in run.llamadas] == [30] * 4
+    assert esperas == [1.0, 2.0, 4.0]
 
 
 # ── Pausa entre escrituras (T-08) ──────────────────────────────────────────
