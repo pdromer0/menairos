@@ -110,3 +110,11 @@ Por este orden, y sin tocar un documento antes de que Pedro decida:
 4. Con otro OK de Pedro, `menairos spec publicar`. Si falla, da los errores: repetirla es seguro.
 5. Si avisa de `publicada-sin-commit`, propón el commit `docs: hito N publicado`; si `main` está
    protegida, va en una rama y un PR, que decide Pedro: aquí no se sube nada.
+6. **Backlog.** Si algún título de `hito-N.tareas.yaml` acaba en `Corrige T-05-D1, #M` (lo escribe
+   `/crear-spec --siguiente`: la tarea corrige una decisión cuyo issue está en Backlog), di qué
+   issues cubre la publicación y, por cada uno, da estas órdenes (`K` es el issue de la tarea, que
+   da `spec publicar`; `REPO`, el de `menairos.toml`):
+   `gh api --method POST "repos/REPO/issues/M/comments" -f "body=Cubierto por #K (T-xx del hito N)."`
+   y, solo si esa sale bien, `gh api --method PATCH "repos/REPO/issues/M" -f state=closed`.
+   **Esas órdenes no las ejecutas tú** ni lees esos issues: las lanza Pedro. Si el título no trae
+   número (`Corrige T-05-D1`), dilo: el issue se cierra a mano. Sin publicación, no hay nada que cubrir.

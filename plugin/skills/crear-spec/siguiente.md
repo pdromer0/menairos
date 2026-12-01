@@ -1,0 +1,70 @@
+# `/crear-spec --siguiente`: especificar el hito N+1
+
+Lo lees con `--siguiente` y, tras un `/clear` o en otra sesión, siempre que `hito_actual` de
+`menairos spec estado --json` no sea null. Aquí cambia solo lo que dice este texto: las reglas de
+«Siempre», el ciclo de «Cada fase» y «Volver atrás» de `SKILL.md` siguen valiendo, y los pasos 1 a 3
+de «Empezar o reanudar» se sustituyen por los de abajo. `N` es el hito cerrado y `N+1` el que se
+especifica (`siguiente` del JSON, o `hito_actual`). Solo se recorren las fases 7 y 8 y las que Pedro
+reabra o queden «a revisar».
+
+## Empezar
+
+1. `--siguiente` no va con `--mvp`: si vienen los dos, dilo y para.
+2. **Rama.** Si `git branch --show-current` da `main` y `git remote` lista `origin`, propón a Pedro
+   crear la rama `docs/hito-N+1` antes del primer commit (`git switch -c`), porque `main` suele estar
+   protegida y la especificación no se puede subir a ella. Tú no subes nada: el push y el PR los
+   decide Pedro. Sin su OK, sigue en la rama actual.
+3. `menairos spec siguiente --json`.
+   - Sale con 1 (`errores`: el hito no está cerrado, falta el informe…): dalos y para. Cerrar el hito
+     es cosa de Pedro (`/cerrar-hito`), y si ya lo cerró, de actualizar la copia (`git pull`).
+   - Sale con 2: da su error y para.
+   - Sale con 0: di qué hito se abre y la `version` que cerró el anterior. Con `estado_creado`, no
+     había estado: las fases 1 a 6 quedan «anteriores al estado» y no se rehacen. Da los `avisos`;
+     con fallos `[!]` (`fallos`), antes de este hito va el mini-hito de corrección, y Pedro decide si
+     sigues.
+   - Con `cambiado`, haz el commit `git add -A` y `git commit -m "docs: abre el hito N+1"`. Repetir la
+     orden es seguro: sin `cambiado`, no hay nada que guardar.
+4. `menairos spec estado --json` y sigue por `fase_actual`.
+
+## Qué lees
+
+`docs/hitos.md`, el informe `docs/specs/hito-N/informe.md` (decisiones, desviaciones y pendientes;
+los `corregir` y los fallos ya vienen en el JSON) y `docs/abiertas.md`. Un documento largo se lo das a
+un subagente de solo lectura. **Las lecciones del método no entran en este hito**: van a Menairos.
+
+## Antes de la fase 7: ¿cambia el stack, la arquitectura o los entornos?
+
+Con el informe y `abiertas.md` delante, mira si algo pide cambiar el **stack** (fase 4), la
+**arquitectura y los datos** (5) o los **entornos y el modo** (6): una desviación que contradice
+`diseno.md`, una decisión `corregir` que toca un componente, un pendiente de plataforma. Si lo ves,
+enséñaselo a Pedro con lo que dice el informe y pregúntale si reabre esa fase. **Solo con su OK**:
+`menairos spec fase reabrir N --motivo "…"` y el commit `docs: reabre la fase N`. Después se sigue por
+la fase actual: la reabierta, las que quedan «a revisar» (con Pedro; si siguen valiendo, se cierran
+igual) y, por fin, la 7 y la 8. Reabrir la 4 marca de la 5 a la 8; la 5, de la 6 a la 8; la 6, la 8.
+No reabras nada por tu cuenta.
+
+## Fase 7
+
+En `hitos.md`, añade `## Hito N+1 — Título` con sus cuatro `###` (Objetivo, Contenido, Criterios de
+salida y Demo funcional) y su fila de «Vista general», sin tocar los hitos cerrados. Cambia
+«Siguiente hito» por el título en `hitos.md`, en el encabezado de `hito-N+1.md` y en el `titulo` de
+`hito-N+1.tareas.yaml`. Los dos ficheros ya existen, con la plantilla.
+
+## Fase 8
+
+Escribe `hito-N+1.md` y `hito-N+1.tareas.yaml` como en «Cada fase»: los ids empiezan en `T-01`, las
+ramas son `feat/h{N+1}-…` y los enlaces van a `hito-N+1.md`. `spec fase cerrar 8` valida este hito.
+
+**Cada decisión `corregir`** (`corregir` del JSON; su texto está en el informe) se la enseñas a
+Pedro, una a una, y decide: **tarea de este hito** o **se queda en Backlog**.
+- Si entra, pídele el número de su issue de Backlog (`#M`; tú no lees GitHub) y acaba el `titulo` de
+  la tarea con ` (Corrige T-05-D1, #M)`, o con ` (Corrige T-05-D1)` si no hay número ni repo.
+- Si no, se queda en Backlog: dilo y sigue.
+
+No hay campo nuevo en el YAML. Al publicar, `/validar-spec` busca ese texto.
+
+## Al terminar
+
+`menairos spec validar` (el hito N+1) y cuenta el resultado. Sigue `/validar-spec`: el repo ya existe,
+así que publica ella, y `/preparar-entorno` no hace falta. No hagas push ni pidas permiso para
+hacerlo: lo decide Pedro.

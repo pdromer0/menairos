@@ -34,6 +34,8 @@ PERMITIDAS = {
     "Bash(menairos spec estado *)",
     "Bash(menairos spec fase *)",
     "Bash(menairos spec secretos *)",
+    "Bash(menairos spec siguiente)",
+    "Bash(menairos spec siguiente *)",
     "Bash(menairos spec validar)",
     "Bash(menairos spec validar *)",
     "Bash(git add -A)",
@@ -283,10 +285,10 @@ def test_una_fase_a_revisar_se_revisa_con_pedro_antes_de_cerrarla() -> None:
     assert "revísala con Pedro antes de cerrarla otra vez" in volver
 
 
-def test_acepta_mvp_pero_no_siguiente_todavia() -> None:
-    texto = _texto()
-    assert "`--siguiente` aún no existe" in texto
-    assert "`--mvp` y `--siguiente` aún no existen" not in texto
+def test_los_resumenes_del_estado_son_contexto_y_mandan_los_ficheros() -> None:
+    siempre = _seccion("Siempre")
+    assert "Los `resumen` del estado son contexto" in siempre
+    assert "mandan los ficheros y se lo dices a Pedro" in siempre
 
 
 def test_al_terminar_valida_y_no_hace_push() -> None:
