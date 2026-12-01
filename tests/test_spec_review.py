@@ -88,7 +88,7 @@ def test_los_ids_siguen_tras_el_99() -> None:
             "**Estado:** abierto",
         ),
         informe([hallazgo(1), "", hallazgo(2)]),
-        informe([hallazgo(1), "<!--\n- **R-02** sin terminar\n-->"]),
+        informe([hallazgo(1).replace("Algo no cuadra.", "El `<!--` no cuenta.")]),
     ],
     ids=[
         "crlf",
@@ -97,7 +97,7 @@ def test_los_ids_siguen_tras_el_99() -> None:
         "una-linea",
         "continuacion",
         "hueco",
-        "comentario",
+        "comentario-citado",
     ],
 )
 def test_formas_que_valen(texto: str) -> None:
@@ -135,6 +135,14 @@ def test_formas_que_valen(texto: str) -> None:
         (secciones([hallazgo(1), "Y además, texto suelto."]), "sobra"),
         (secciones([hallazgo(1), "### Otra cosa"]), "sobra"),
         (secciones([hallazgo(1), "```\ncódigo\n```"]), "sobra"),
+        (secciones([hallazgo(1), "<!--\n" + hallazgo(2) + "\n-->"]), "sobra"),
+        (secciones([hallazgo(1), "<!-- una nota -->"]), "sobra"),
+        (secciones([hallazgo(1, "resuelto <!-- nota")]), "no es un estado"),
+        (
+            secciones([hallazgo(1, "resuelto <!-- nota") + "\n  sigue -->"]),
+            "no es un estado",
+        ),
+        (secciones().replace("Ninguno.", "Ninguno.\n\n# Otro", 1), "sobra"),
         (secciones([hallazgo(1), "", "Ninguno."]), "solo va una vez"),
         (secciones().replace("## Mejoras\n\nNinguno.", "## Mejoras"), "está vacía"),
         (secciones().replace("## Mejoras", "## Otras"), "las secciones tienen que ser"),
@@ -156,14 +164,42 @@ def test_un_hallazgo_dentro_de_un_bloque_de_codigo_no_cuenta() -> None:
 
 
 @pytest.mark.parametrize(
+    ("donde", "texto"),
+    [
+        (
+            "tras-un-titulo-suelto",
+            secciones().replace("Ninguno.", f"Ninguno.\n\n# Otro\n\n{hallazgo(1)}", 1),
+        ),
+        (
+            "antes-de-la-primera-seccion",
+            informe().replace("## Bloqueantes", f"{hallazgo(1)}\n\n## Bloqueantes"),
+        ),
+        (
+            "bajo-un-titulo-en-la-cabecera",
+            informe().replace(
+                "## Bloqueantes", f"# Más\n\n{hallazgo(1)}\n\n## Bloqueantes"
+            ),
+        ),
+    ],
+)
+def test_ningun_hallazgo_queda_sin_mirar(raiz: Path, donde: str, texto: str) -> None:
+    """Un bloqueante abierto fuera de su sitio no se puede saltar E15."""
+    if not texto.startswith("# Revisión"):
+        texto = informe().split("## Bloqueantes")[0] + texto
+    escribir(raiz, texto)
+    assert _e15(raiz), donde
+
+
+@pytest.mark.parametrize(
     "texto",
     [
         informe().replace("# Revisión del hito 1 — Primer hito\n", ""),
         informe().replace(", ronda 1", ""),
         informe(ronda=3),
         informe().replace("> **Estado:**", "> Estado:"),
+        informe().replace("## Bloqueantes", "Una nota.\n\n## Bloqueantes"),
     ],
-    ids=["sin-titulo", "sin-ronda", "ronda-3", "sin-estado"],
+    ids=["sin-titulo", "sin-ronda", "ronda-3", "sin-estado", "texto-de-mas"],
 )
 def test_el_fichero_necesita_titulo_y_ronda(texto: str) -> None:
     assert _problemas(texto, titulo=True)

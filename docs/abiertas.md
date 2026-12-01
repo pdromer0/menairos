@@ -87,8 +87,13 @@ antes de crearlo, así que el ruleset no estorba. Lo borra Pedro a mano si no se
 un doble**: no se ha lanzado ninguna revisión real (decisión de Pedro, T-18). La documentación no
 dice qué bloquea exactamente `--sandbox read-only` ni con qué código sale un fallo (sin cuota, sin
 sesión). `revisores.spec` sigue siendo `codex` por defecto: si falla, la orden lo dice y ofrece
-Claude. Se cierra con la primera revisión real con Codex (como tarde en el **piloto**), comprobando
-que el informe cumple el formato y que `read-only` funciona en WSL2.
+Claude. Además, «el revisor recibe solo los documentos» no está garantizado: la documentación dice
+que Codex lee los `AGENTS.md` del proyecto y el global, no documenta cómo desactivarlo
+(`project_doc_max_bytes` solo fija un tope) y `--ignore-user-config` se refiere a `config.toml`; y no
+se ha comprobado si el subagente `revisor-spec` recibe el `CLAUDE.md` del proyecto. Un proyecto
+nuevo no tiene esos ficheros antes de `/preparar-entorno`. Se cierra con la primera revisión real con
+Codex (como tarde en el **piloto**), comprobando que el informe cumple el formato, que `read-only`
+funciona en WSL2 y qué instrucciones del proyecto recibe cada revisor.
 
 ## Repo de Menairos
 

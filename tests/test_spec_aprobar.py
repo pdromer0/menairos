@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from ayuda_revision import escribir, hallazgo, informe
+from ayuda_revision import escribir, hallazgo, informe, secciones
 from ayuda_spec import proyecto, rellenar
 from doble_github import FakeGitHub
 
@@ -204,6 +204,49 @@ def test_aprobar_sin_estado_sale_con_2(
     assert _aprobar(raiz) == 2
     assert "no existe" in capsys.readouterr().err
     assert not (raiz / ESTADO).exists()
+
+
+def test_un_informe_nuevo_anula_la_aprobacion_anterior(
+    raiz: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Otro ciclo de revisión: lo aprobado era lo del informe que se borró."""
+    ruta = escribir(raiz, APROBABLE)
+    estado = spec_state.approve(spec_state.read(raiz), 1, HOY)
+    estado = spec_state.publish(spec_state.approve(estado, 0, HOY), 0, HOY)
+    spec_state.write(raiz, estado)
+    ruta.unlink()
+    devuelto = tmp_path / "devuelto.md"
+    devuelto.write_text(secciones([hallazgo(1)]), encoding="utf-8")
+    argumentos = ["spec", "revision", "guardar", "--de", str(devuelto)]
+    assert main([*argumentos, "--raiz", str(raiz)]) == 0
+    assert "La aprobación anterior del hito 1 queda anulada." in capsys.readouterr().out
+    leido = spec_state.read(raiz)
+    assert leido.mark(1) == spec_state.Mark()
+    assert leido.mark(0) == spec_state.Mark("2026-12-01", "2026-12-01")
+
+
+def test_un_informe_nuevo_no_toca_lo_publicado(raiz: Path) -> None:
+    estado = spec_state.approve(spec_state.read(raiz), 1, HOY)
+    spec_state.write(raiz, spec_state.publish(estado, 1, HOY))
+    antes = _bytes(raiz)
+    assert not spec_review_rounds.save(raiz, 1, secciones()).withdrawn
+    assert _bytes(raiz) == antes
+
+
+def test_si_no_se_puede_anular_la_aprobacion_no_se_guarda_el_informe(
+    raiz: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec_state.write(raiz, spec_state.approve(spec_state.read(raiz), 1, HOY))
+
+    def falla(root: Path, state: spec_state.State) -> None:
+        raise spec_state.StateError("sin espacio")
+
+    monkeypatch.setattr(spec_state, "write", falla)
+    devuelto = tmp_path / "devuelto.md"
+    devuelto.write_text(secciones(), encoding="utf-8")
+    argumentos = ["spec", "revision", "guardar", "--de", str(devuelto)]
+    assert main([*argumentos, "--raiz", str(raiz)]) == 2
+    assert not (raiz / "docs/specs/revision-hito-1.md").exists()
 
 
 # ── spec estado ─────────────────────────────────────────────────────────────

@@ -185,6 +185,16 @@ def test_si_falla_dos_veces_se_informa_y_no_hay_una_tercera(
     assert not (raiz / INFORME).exists()
 
 
+def test_en_json_tambien_sale_el_segundo_informe(
+    raiz: Path, codex: DobleCodex, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codex.guion({"informe": "primero mal"}, {"informe": "segundo mal"})
+    assert _orden(raiz, "--json") == 1
+    salida = json.loads(capsys.readouterr().out)
+    assert salida["motivo"] == "formato" and salida["errores"]
+    assert salida["informe_devuelto"] == "segundo mal"
+
+
 def test_si_en_el_reintento_no_escribe_no_vale_el_primero(
     raiz: Path, codex: DobleCodex
 ) -> None:

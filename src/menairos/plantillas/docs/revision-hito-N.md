@@ -10,6 +10,7 @@ el problema, el cambio que se propone y su estado (abierto, resuelto o «descart
 - **R-01** · `docs/specs/hito-1.md` § Sección — el problema.
   **Cambio:** lo que se propone. **Estado:** abierto
 Una sección sin hallazgos lleva la línea «Ninguno.».
+Borra estos comentarios: el informe no admite nada más que sus hallazgos.
 -->
 
 ## Mejoras

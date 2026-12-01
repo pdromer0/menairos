@@ -222,3 +222,35 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es una frase de la skill y de 4.3, y sale de lo que pidió el revisor
     agente: claude-sonnet-5-5
+
+  - id: T-18-D18
+    decision: >-
+      Guardar un informe anula la aprobación del hito si no está publicado (`/code-review`); si el estado
+      no se puede escribir, tampoco se guarda el informe
+    motivo: >-
+      La aprobación era del informe anterior: borrándolo y revisando otra vez se podía publicar sin la
+      segunda ronda
+    alternativas:
+      - Dejarlo, porque solo pasa si se borra el informe a mano
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      Amplía la regla de D5 (reabrir ya la anulaba) en el mismo sentido, y `spec aprobar` la vuelve a
+      poner
+    agente: claude-sonnet-5-5
+
+  - id: T-18-D19
+    decision: >-
+      El informe no interpreta comentarios HTML: todo lo que hay en él es la cabecera, un hallazgo o un
+      error de formato (`/code-review`)
+    motivo: >-
+      Quitarlos podía romper un informe que citara `<!--`, estropearlo al añadir la ronda 2 y esconder
+      un hallazgo
+    alternativas:
+      - Quitar los comentarios respetando el código en línea y conservar todas sus líneas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es más estricto y menos código; relajarlo no rompe ningún informe
+    agente: claude-sonnet-5-5

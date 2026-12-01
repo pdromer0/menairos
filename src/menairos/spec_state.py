@@ -29,7 +29,8 @@ when it published it::
     aprobado = "2026-12-01"
     publicado = "2026-12-01"
 
-Reopening a phase removes the approval of what is not published yet.
+Reopening a phase, or saving a new report, removes the approval of what is not
+published yet.
 
 A phase is ``pendiente``, ``cerrada`` or ``a_revisar``. The current phase is the
 first one that is not ``cerrada`` (9 when the eight are). Only the CLI writes the
@@ -221,12 +222,19 @@ def reopen(state: State, phase: int, reason: str = "") -> State:
         elif other.state == TO_REVIEW:
             because = tuple(sorted({*other.because, phase}))
             phases[number] = replace(other, because=because)
-    marks = {
-        number: mark if mark.published else replace(mark, approved="")
-        for number, mark in state.marks.items()
-    }
-    kept = {n: mark for n, mark in marks.items() if mark != Mark()}
-    return replace(state, phases=phases, marks=kept)
+    reopened = replace(state, phases=phases)
+    for number in state.marks:
+        reopened = withdraw(reopened, number)
+    return reopened
+
+
+def withdraw(state: State, milestone: int) -> State:
+    """The milestone without its approval; one already published keeps its marks."""
+    mark = state.mark(milestone)
+    if mark.published or not mark.approved:
+        return state
+    marks = {n: m for n, m in state.marks.items() if n != milestone}
+    return replace(state, marks=marks)
 
 
 def approve(state: State, milestone: int, day: date) -> State:

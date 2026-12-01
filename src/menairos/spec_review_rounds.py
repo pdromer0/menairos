@@ -57,10 +57,13 @@ class Assignment:
 class Saved:
     """The report just written: its round and the new findings of each section."""
 
+    milestone: int
     file: str
     round: int
     added: dict[str, int]
     open_blockers: tuple[str, ...]
+    withdrawn: bool = False
+    """Whether an approval of the milestone, now out of date, was removed."""
 
 
 def prompt() -> str:
@@ -158,13 +161,31 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         for item in items:
             lines += item.lines
     file = spec_review.report_file(milestone)
+    # Before the report: if the state cannot be written, nothing is.
+    withdrawn = _withdraw_approval(root, milestone)
     _write(root / file, "\n".join(lines) + "\n")
     return Saved(
+        milestone,
         file,
         round_number,
         {name: len(returned.of(name)) for name in spec_review.SECTIONS},
         tuple(i.id for i in spec_review.open_blockers(returned)),
+        withdrawn,
     )
+
+
+def _withdraw_approval(root: Path, milestone: int) -> bool:
+    """Remove the approval of a milestone not published: a new report replaces what
+    was approved. A state that cannot be read is left to ``spec validar`` (A05)."""
+    try:
+        state = spec_state.read(root)
+    except spec_state.StateError:
+        return False
+    withdrawn = spec_state.withdraw(state, milestone)
+    if withdrawn == state:
+        return False
+    spec_state.write(root, withdrawn)
+    return True
 
 
 @dataclass(frozen=True)

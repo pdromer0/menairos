@@ -7,6 +7,9 @@ each one holds either findings or the line «Ninguno.», nothing else::
     - **R-01** · `docs/specs/hito-1.md` § Almacén — what is wrong.
       **Cambio:** what the reviewer proposes. **Estado:** abierto
 
+Every line belongs to the header or to a section, so no finding can be skipped.
+HTML comments are not read as such: they are text, and loose text is a problem.
+
 A finding is a first-level list item (its lines may continue below). It says the
 document and section it is about, which has to be one of the documents the
 reviewer gets (:func:`documents`), and ends in its state: ``abierto``,
@@ -45,7 +48,6 @@ _FINDING = re.compile(
     r"§[ \t]*(?P<section>[^—]+?)[ \t]*—[ \t]*(?P<problem>.*)"
 )
 _ROUND = re.compile(r">[ \t]*\*\*Estado:\*\*.*\bronda ([0-9]+)\b.*")
-_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _SHOWN = 50
 
 
@@ -123,7 +125,6 @@ def parse(
     four sections. ``allowed`` are the documents a finding may name.
     """
     document = markdown.parse(text)
-    lines = _without_comments(document.lines)
     problems: list[str] = []
     sections = [h for h in document.headings if h.level == 2]
     names = [h.text for h in sections]
@@ -134,14 +135,14 @@ def parse(
             f"las secciones tienen que ser {wanted}, en ese orden y una vez; "
             f"hay {found}"
         )
-    first = sections[0].line if sections else len(lines) + 1
-    number = _check_preamble(lines[: first - 1], title, problems)
+    # A section runs up to the next «##», whatever other headings it holds: every
+    # line is looked at.
+    ends = [h.line - 1 for h in sections] + [len(document.lines)]
+    number = _check_preamble(document.lines[: ends[0]], title, problems)
     items: list[Item] = []
-    for heading in sections:
-        if heading.text in SECTIONS:
-            body = document.section(heading)
-            span = lines[heading.line : heading.line + len(body)]
-            items += _section(heading.text, heading.line + 1, body, span, problems)
+    for heading, end in zip(sections, ends[1:], strict=True):
+        body = document.lines[heading.line : end]
+        items += _section(heading.text, body, problems)
     _check_items(items, allowed, problems)
     return Review(tuple(items), number), problems
 
@@ -167,9 +168,11 @@ def open_blockers(review: Review) -> tuple[Item, ...]:
     return tuple(item for item in review.of(BLOCKERS) if item.open)
 
 
-def _check_preamble(lines: Sequence[str], title: bool, problems: list[str]) -> int:
+def _check_preamble(
+    lines: Sequence[markdown.Line], title: bool, problems: list[str]
+) -> int:
     """What goes before the first section; returns the round of the header."""
-    text = [line for line in lines if line.strip()]
+    text = [line.text for line in lines if line.text.strip()]
     if not title:
         if text:
             problems.append(
@@ -177,32 +180,27 @@ def _check_preamble(lines: Sequence[str], title: bool, problems: list[str]) -> i
                 f"secciones («{_shown(text[0])}»)"
             )
         return 0
-    rounds = [int(m[1]) for line in text if (m := _ROUND.fullmatch(line))]
-    if not text or not text[0].startswith("# "):
-        problems.append("falta el título «# Revisión del hito N — …»")
-    if len(rounds) != 1 or not 1 <= rounds[0] <= LAST_ROUND:
+    header = _ROUND.fullmatch(text[1]) if len(text) == 2 else None
+    number = int(header[1]) if header else 0
+    if not (1 <= number <= LAST_ROUND and text[0].startswith("# ")):
         problems.append(
-            "la cabecera tiene que tener una línea «> **Estado:** fecha, ronda 1» "
-            "(o ronda 2)"
+            "antes de la primera sección van solo el título «# Revisión del hito N — "
+            "…» y la línea «> **Estado:** fecha, ronda 1» (o ronda 2)"
         )
         return 0
-    return rounds[0]
+    return number
 
 
 def _section(
-    section: str,
-    start: int,
-    raw: Sequence[markdown.Line],
-    lines: Sequence[str],
-    problems: list[str],
+    section: str, lines: Sequence[markdown.Line], problems: list[str]
 ) -> list[Item]:
-    """The findings of one section; ``lines`` are ``raw`` without comments."""
+    """The findings of one section."""
     blocks: list[tuple[int, list[str], list[str]]] = []
     loose: list[tuple[int, str]] = []
     none = 0
     current: tuple[int, list[str], list[str]] | None = None
-    for offset, (line, text) in enumerate(zip(raw, lines, strict=True)):
-        number = start + offset
+    for line in lines:
+        number, text = line.number, line.text
         if line.in_code:
             current = None
             loose.append((number, line.text))
@@ -296,12 +294,6 @@ def _check_items(
                 f"{item.id}: «{item.document}» no es uno de los documentos revisados: "
                 f"{listed}"
             )
-
-
-def _without_comments(lines: Sequence[markdown.Line]) -> list[str]:
-    """The text of each line without HTML comments; code lines come out empty."""
-    text = "\n".join("" if line.in_code else line.text for line in lines)
-    return _COMMENT.sub(lambda found: "\n" * found[0].count("\n"), text).split("\n")
 
 
 def _shown(text: str) -> str:

@@ -1056,9 +1056,19 @@ _REFUSALS = {
 }
 
 
-def _refused(order: str, refusal: ReviewRefused, as_json: bool) -> int:
+def _refused(
+    order: str,
+    refusal: ReviewRefused,
+    as_json: bool,
+    extra: dict[str, str] | None = None,
+) -> int:
     if as_json:
-        data = {"ok": False, "motivo": refusal.reason, "errores": refusal.problems}
+        data: dict[str, object] = {
+            "ok": False,
+            "motivo": refusal.reason,
+            "errores": refusal.problems,
+            **(extra or {}),
+        }
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
         print(f"menairos {order}: {_REFUSALS[refusal.reason]}", file=sys.stderr)
@@ -1103,7 +1113,7 @@ def _revision_guardar(args: argparse.Namespace) -> int:
         if milestone is None:
             milestone = latest_milestone(args.raiz)
         saved = spec_review_rounds.save(args.raiz, milestone, text)
-    except UsageError as error:
+    except (UsageError, StateError) as error:
         print(f"menairos {order}: error: {error}", file=sys.stderr)
         return 2
     except UnicodeDecodeError:
@@ -1123,7 +1133,7 @@ def _revision_codex(args: argparse.Namespace) -> int:
     order = "spec revision codex"
     try:
         saved = spec_review_codex.review(args.raiz, args.hito)
-    except UsageError as error:
+    except (UsageError, StateError) as error:
         print(f"menairos {order}: error: {error}", file=sys.stderr)
         return 2
     except CodexUnavailable as error:
@@ -1140,7 +1150,9 @@ def _revision_codex(args: argparse.Namespace) -> int:
             )
         return 2
     except CodexReportInvalid as error:
-        code = _refused(order, ReviewRefused("formato", error.problems), args.json)
+        refusal = ReviewRefused("formato", error.problems)
+        extra = {"informe_devuelto": error.report}
+        code = _refused(order, refusal, args.json, extra)
         if not args.json:
             print(
                 f"\nCodex falló dos veces. Su segundo informe:\n\n{error.report}",
@@ -1165,6 +1177,7 @@ def _print_saved(saved: Saved, as_json: bool) -> None:
             "informe": saved.file,
             "nuevos": saved.added,
             "bloqueantes_abiertos": list(saved.open_blockers),
+            "aprobacion_anulada": saved.withdrawn,
             "motivo": None,
             "errores": [],
         }
@@ -1177,6 +1190,11 @@ def _print_saved(saved: Saved, as_json: bool) -> None:
         print(f"Bloqueantes abiertos: {', '.join(saved.open_blockers)}.")
     else:
         print("Sin bloqueantes abiertos en esta ronda.")
+    if saved.withdrawn:
+        print(
+            f"La aprobación anterior del hito {saved.milestone} queda anulada. "
+            f"Anotado en {spec_state.STATE_FILE}: falta su commit."
+        )
 
 
 def _spec_aprobar(args: argparse.Namespace) -> int:
