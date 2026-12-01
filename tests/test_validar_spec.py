@@ -15,7 +15,7 @@ import pytest
 import yaml
 from ayuda_spec import proyecto, rellenar
 
-from menairos import spec_review
+from menairos import markdown, spec_review
 from menairos.cli import build_parser, main
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -195,6 +195,15 @@ def test_las_paradas_son_preguntas_adelantadas_y_quedan_en_el_hito() -> None:
     assert "**preguntas adelantadas**" in aplicar
     assert "`## Decisiones de Pedro`" in aplicar
     assert "sin tocar un documento antes de que Pedro decida" in aplicar
+
+
+def test_las_tareas_afectadas_enlazan_las_decisiones() -> None:
+    """De la prueba real: sin el enlace, quien implementa no lee las respuestas."""
+    aplicar = _seccion("Aplicar los hallazgos")
+    assert "solo lee las secciones que enlaza su tarea" in aplicar
+    assert "`hito-N.md#decisiones-de-pedro` a la `especificacion`" in aplicar
+    # El ancla que se cita es la que el título de la sección genera en GitHub.
+    assert markdown.github_slug("Decisiones de Pedro") == "decisiones-de-pedro"
 
 
 def test_tras_la_segunda_ronda_con_bloqueantes_se_vuelve_a_crear_spec() -> None:

@@ -82,7 +82,9 @@ Por este orden, y sin tocar un documento antes de que Pedro decida:
 3. **Predicción de paradas:** son **preguntas adelantadas**. Pregúntalas todas antes de aprobar.
 4. Cada respuesta a una pregunta o a una parada queda en `docs/specs/hito-N.md`, en una sección
    `## Decisiones de Pedro` (antes de «Validación funcional»; créala si no está), un punto por
-   respuesta con el id del hallazgo. Marca el hallazgo `resuelto`, o `descartado: motivo`.
+   respuesta con el id del hallazgo. **Quien implementa solo lee las secciones que enlaza su tarea:**
+   añade `hito-N.md#decisiones-de-pedro` a la `especificacion` de cada tarea a la que afecte una
+   respuesta. Marca el hallazgo `resuelto`, o `descartado: motivo`.
 5. `menairos spec validar` sin errores y, con todo tratado, commit de lo que cambiaste:
    `docs: cambios de la revisión del hito N, ronda R`.
 

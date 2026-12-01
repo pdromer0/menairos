@@ -1105,7 +1105,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
    El revisor solo escribe `abierto`; el autor cambia el estado después.
 5. **El autor aplica** los cambios que Pedro acepte; las preguntas se le hacen a Pedro; las
    **paradas predichas** se convierten en preguntas adelantadas (punto 15) y sus respuestas
-   quedan como decisiones de Pedro en el hito (`hito-N.md`, §«Decisiones de Pedro»).
+   quedan como decisiones de Pedro en el hito (`hito-N.md`, §«Decisiones de Pedro»), enlazada en
+   la `especificacion` de las tareas a las que afectan: quien implementa solo lee lo enlazado.
 6. **Segunda ronda** si la primera dejó algún bloqueante que no se descartó, cuando no queda
    ninguno `abierto`. El revisor recibe además el informe de la primera y devuelve solo lo nuevo o
    sin resolver, que se añade sin tocar lo anterior. No hay tercera: si después de la segunda sigue
