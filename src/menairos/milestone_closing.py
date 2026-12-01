@@ -38,9 +38,11 @@ from typing import Any
 
 from menairos import labels, markdown
 from menairos.closing_files import (
+    Adr,
     Changes,
     FilesError,
     adr_changes,
+    moved_adrs,
     verdict_changes,
 )
 from menairos.closing_git import (
@@ -368,9 +370,16 @@ class _Runner:
         if self.out.dry_run:
             return None
         self.pending_write = what
-        data = self.client.request(method, path, body=body).data
+        response = self.client.request(method, path, body=body)
+        if not isinstance(response.data, Mapping):
+            raise GitHubError(
+                f"GitHub respondió sin datos a {method} {path}.",
+                status=response.status,
+                method=method,
+                path=path,
+            )
         self.pending_write = ""
-        return data
+        return response.data  # pyright: ignore[reportUnknownVariableType]
 
     # ── The pull request and the commit everything is read from ─────────
 
@@ -535,10 +544,11 @@ class _Runner:
         )
         plan.verdict_count = sum(counts.values())
         to_adr = [d for d in decisions if report.verdicts[d.id] == TO_ADR]
-        plan.adrs, adrs = adr_changes(
-            self.snapshot, self.milestone, to_adr, self.checkout.day(self.base)
-        )
+        # The tip of main moves; the merge and the head of the pull request do not.
+        day = self.checkout.day(self.merge_sha or self.base)
+        plan.adrs, adrs = adr_changes(self.snapshot, self.milestone, to_adr, day)
         plan.adr_files = [adr.file for adr in adrs if adr.new]
+        self._check_adrs(adrs)
         plan.corrections = [
             correction(d, self.milestone, self.repo)
             for d in decisions
@@ -556,6 +566,22 @@ class _Runner:
         for path, data in plan.files.items():
             before = content(self.snapshot / path)
             self.out.files.append({"fichero": path, "diff": _diff(path, before, data)})
+
+    def _check_adrs(self, adrs: Sequence[Adr]) -> None:
+        """Stop if the disk has a new ADR in another file: it would be there twice.
+
+        With the pull request merged, the ADRs wait on the disk for another one,
+        and meanwhile ``main`` may take their number.
+        """
+        if not self.merged:
+            return
+        for adr, file in moved_adrs(self.checkout.root, self.milestone, adrs):
+            raise self._stop(
+                "adr-en-otro-fichero",
+                f"el ADR de «{adr.decision}» está en el disco en «{file}» y ahora le "
+                f"toca «{adr.file}»: {MAIN} ha cambiado. Quita el ADR del disco y su "
+                "fila del índice, y repite",
+            )
 
     # ── The checkout, the pull request and the version ──────────────────
 
@@ -1019,17 +1045,33 @@ class _Runner:
             if isinstance(error, RateLimited) or not _uncertain(error):
                 raise
             # Never sent again: only reading says whether GitHub did it.
-        self.merge_sha = self._merged_commit(answered)
+        # From here on, a failed reading says nothing about the write.
         self.pending_write = ""
+        self.merge_sha = self._merged_commit(answered)
         self._step("fusion", DONE, f"PR #{number} fusionado en {self.merge_sha[:7]}")
 
     def _merged_commit(self, answered: str | None) -> str:
-        """The commit of the merge, read from the pull request."""
+        """The commit of the merge, read from the pull request.
+
+        ``answered`` is the one GitHub gave when it merged, if it said so.
+        """
+        number = self.pull_number
+        if answered:
+            known = f"GitHub respondió que fusionó el PR #{number} en {answered[:7]}"
+        else:
+            known = f"No se sabe si el PR #{number} se ha fusionado"
+        after = "La fusión no se repite: mira el PR y, después, lanza otra vez la orden"
         found = ""
         for wait in (0.0, *MERGE_READS):
             if wait:
                 self.client.wait(wait)
-            pull = self._get_pull()
+            try:
+                pull = self._get_pull()
+            except GitHubError as error:
+                raise self._stop(
+                    "fusion-dudosa",
+                    f"{known}, y no se puede leer el PR: {error.message} {after}",
+                ) from error
             if pull.get("merged") is not True:
                 continue
             if self.out.pull is not None:
@@ -1040,13 +1082,12 @@ class _Runner:
         if found:
             raise self._stop(
                 "fusion-dudosa",
-                f"el PR #{self.pull_number} está fusionado, pero GitHub da dos "
+                f"el PR #{number} está fusionado, pero GitHub da dos "
                 f"commits ({str(answered)[:7]} y {found[:7]}): no se etiqueta nada",
             )
         raise self._stop(
             "fusion-dudosa",
-            f"el PR #{self.pull_number} no aparece como fusionado. La fusión no se "
-            "repite: mira el PR y, después, lanza otra vez la orden",
+            f"{known}. El PR aún no aparece como fusionado. {after}",
         )
 
     # ── 6: the tag and the Release ──────────────────────────────────────
@@ -1130,8 +1171,11 @@ class _Runner:
 
 
 def _uncertain(error: GitHubError) -> bool:
-    """Whether GitHub may have done the write that failed."""
-    return error.status is None or error.status >= 500
+    """Whether GitHub may have done the write that failed.
+
+    A 2xx here is an answer that could not be read: the write was accepted.
+    """
+    return error.status is None or error.status >= 500 or error.status < 300
 
 
 def _text(item: Mapping[str, Any], *keys: str) -> str:

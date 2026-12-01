@@ -543,7 +543,14 @@ def test_regenerar_un_informe_sin_marcas_de_pedro_es_posible_y_no_cambia_nada(
     ("viejo", "nuevo"),
     [
         ("Veredicto: pendiente\n\n### T-01-D3", "Veredicto: aceptada\n\n### T-01-D3"),
+        ("Veredicto: pendiente\n\n### T-01-D3", "Veredicto:  corregir\n\n### T-01-D3"),
+        ("Veredicto: pendiente\n\n### T-01-D3", "Veredicto:corregir\n\n### T-01-D3"),
+        (
+            "Veredicto: pendiente\n\n### T-01-D3",
+            "Veredicto: corregir así\n\n### T-01-D3",
+        ),
         ("- [ ] 👁 La segunda", "- [x] 👁 La segunda"),
+        ("- [ ] 👁 La segunda", "- [X] 👁 La segunda"),
         ("- [ ] 👁 La segunda se ve bien.", "- [!] 👁 La segunda se ve bien. fallo: x"),
         ("- [x] ✅ La tercera", "- [!] ✅ La tercera"),
         ("\nVersión: pendiente\n", "\nVersión: 0.1.0\n"),
@@ -551,7 +558,11 @@ def test_regenerar_un_informe_sin_marcas_de_pedro_es_posible_y_no_cambia_nada(
     ],
     ids=[
         "veredicto",
+        "veredicto-con-dos-espacios",
+        "veredicto-sin-espacio",
+        "veredicto-con-mas-texto",
         "casilla-de-pedro",
+        "casilla-con-mayuscula",
         "fallo-de-pedro",
         "fallo-en-una-automatica",
         "version",

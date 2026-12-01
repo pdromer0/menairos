@@ -609,6 +609,119 @@ def test_una_fusion_que_agota_el_tiempo_se_lee_y_no_se_repite(
     assert list(e.doble.tags) == ["v0.1.0"]
 
 
+def _tras_el_put(
+    e: Escenario, monkeypatch: pytest.MonkeyPatch, respuesta: Response
+) -> None:
+    """Después del ``PUT``, leer el PR da siempre ``respuesta``."""
+    original = e.doble.send
+
+    def send(request: Request, timeout: float) -> Response:
+        fusionado = bool(e.doble.calls_to("PUT", ".*/merge"))
+        if fusionado and request.method == "GET" and "/pulls/" in request.path:
+            return respuesta
+        return original(request, timeout)
+
+    monkeypatch.setattr(e.doble, "send", send)
+
+
+LIMITE = Response(
+    403, {"x-ratelimit-remaining": "0"}, {"message": "API rate limit exceeded"}
+)
+
+
+def test_si_no_se_puede_leer_una_fusion_dudosa_no_dice_que_no_se_hizo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El error de la lectura no dice nada de la escritura."""
+    e = crear(tmp_path)
+    e.doble.fail(502, method="PUT", apply=True)
+    _tras_el_put(e, monkeypatch, LIMITE)
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["fusion-dudosa"]
+    mensaje = cierre.errors[0]["mensaje"]
+    assert "No se sabe si el PR #" in mensaje and "Límite de uso" in mensaje
+    assert "No se guardó" not in mensaje
+    assert len(e.doble.calls_to("PUT", ".*/merge")) == 1 and e.doble.tags == {}
+
+
+def test_si_github_confirma_la_fusion_y_no_se_puede_leer_lo_dice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = crear(tmp_path)
+    _tras_el_put(e, monkeypatch, LIMITE)
+    cierre = e.cierra()
+    sha = git(e.origen, "rev-parse", "main")
+    assert _codigos(cierre) == ["fusion-dudosa"]
+    mensaje = cierre.errors[0]["mensaje"]
+    assert f"respondió que fusionó el PR #{e.pr} en {sha[:7]}" in mensaje
+    assert "Límite de uso" in mensaje and "No se guardó" not in mensaje
+    assert cierre.pull is not None and cierre.pull["fusionado"] is False
+
+    monkeypatch.undo()
+    assert e.cierra().ok
+    assert len(e.doble.calls_to("PUT", ".*/merge")) == 1
+
+
+def test_si_github_confirma_la_fusion_y_el_pr_no_la_enseña_lo_dice(
+    tmp_path: Path,
+) -> None:
+    e = crear(tmp_path)
+    e.doble.stale_reads = 4
+    cierre = e.cierra()
+    sha = git(e.origen, "rev-parse", "main")
+    assert _codigos(cierre) == ["fusion-dudosa"]
+    mensaje = cierre.errors[0]["mensaje"]
+    assert f"respondió que fusionó el PR #{e.pr} en {sha[:7]}" in mensaje
+    assert e.doble.tags == {}
+
+
+def _ilegible(
+    e: Escenario, monkeypatch: pytest.MonkeyPatch, metodo: str, texto: str
+) -> None:
+    """GitHub hace la primera escritura del método, pero su 2xx no se entiende."""
+    original = e.doble.send
+    cambiadas: list[Request] = []
+
+    def send(request: Request, timeout: float) -> Response:
+        respuesta = original(request, timeout)
+        if request.method == metodo and not cambiadas:
+            cambiadas.append(request)
+            return Response(respuesta.status, {}, None, texto)
+        return respuesta
+
+    monkeypatch.setattr(e.doble, "send", send)
+
+
+@pytest.mark.parametrize("texto", ["{cortado", ""], ids=["cortada", "vacia"])
+def test_una_fusion_con_una_respuesta_ilegible_se_lee_y_no_se_repite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str
+) -> None:
+    e = crear(tmp_path)
+    _ilegible(e, monkeypatch, "PUT", texto)
+    cierre = e.cierra()
+    assert cierre.ok, cierre.errors
+    assert len(e.doble.calls_to("PUT", ".*/merge")) == 1
+    assert list(e.doble.tags) == ["v0.1.0"]
+
+
+@pytest.mark.parametrize("texto", ["{cortado", ""], ids=["cortada", "vacia"])
+def test_una_escritura_con_una_respuesta_ilegible_no_se_da_por_no_hecha(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str
+) -> None:
+    e = crear(tmp_path)
+    _ilegible(e, monkeypatch, "POST", texto)
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["github"]
+    mensaje = cierre.errors[0]["mensaje"]
+    assert "resultado desconocido: crear el milestone" in mensaje
+    assert "No se guardó" not in mensaje
+    assert [m["title"] for m in e.doble.milestones] == [BACKLOG]
+
+    monkeypatch.undo()
+    assert e.cierra().ok
+    assert [m["title"] for m in e.doble.milestones].count(BACKLOG) == 1
+
+
 def test_una_respuesta_con_merged_false_no_es_una_fusion(tmp_path: Path) -> None:
     e = crear(tmp_path)
     e.doble.fail(200, method="PUT", body={"merged": False, "sha": OTRO_SHA})
@@ -754,6 +867,58 @@ def test_si_pedro_fusiono_antes_lo_que_falta_va_por_otro_pr(tmp_path: Path) -> N
     assert otra.ok, otra.errors
     assert _pasos(otra)["veredictos"] == _pasos(otra)["adrs"] == "sin cambios"
     assert e.escrituras() == escritas
+
+
+def _avanza_main(e: Escenario, fichero: str, dia: str) -> None:
+    """Otro PR entra en ``main`` ese día, con ese fichero."""
+    git(e.raiz, "stash", "-q", "-u")
+    git(e.raiz, "fetch", "-q", "origin", "main")
+    git(e.raiz, "switch", "-q", "--detach", "FETCH_HEAD")
+    (e.raiz / fichero).write_text("# Otro\n", encoding="utf-8")
+    git(e.raiz, "add", "--", fichero)
+    git(e.raiz, "commit", "-qm", "otro PR", "--date", dia)
+    git(e.raiz, "push", "-q", "origin", "HEAD:main")
+    git(e.raiz, "switch", "-q", "main")
+    git(e.raiz, "stash", "pop", "-q")
+
+
+def test_si_main_avanza_otro_dia_los_adr_ya_escritos_valen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con el PR fusionado, la fecha es la de la fusión, no la de la punta."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-01-02T12:00:00Z")
+    e = crear(tmp_path)
+    e.fusiona()
+    _a_main(e)
+    assert e.cierra().errors == []
+    adr = e.raiz / "docs/decisiones/0002-decision-t-01-d4.md"
+    antes = adr.read_bytes()
+    assert b"- **Fecha:** 2020-01-02\n" in antes
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2031-01-01T12:00:00Z")
+    _avanza_main(e, "otro.md", "2031-01-01T12:00:00Z")
+    escritas = e.escrituras()
+    otra = e.cierra()
+    assert otra.errors == [] and _pasos(otra)["adrs"] == "manual"
+    assert adr.read_bytes() == antes and e.escrituras() == escritas
+
+
+@pytest.mark.parametrize("con_indice", [True, False])
+def test_si_otro_pr_ocupa_el_numero_del_adr_no_se_escribe_dos_veces(
+    tmp_path: Path, con_indice: bool
+) -> None:
+    indice = "docs/decisiones/README.md"
+    e = crear(tmp_path, cambios=None if con_indice else {indice: None})
+    e.fusiona()
+    _a_main(e)
+    assert e.cierra().errors == []
+    _avanza_main(e, "docs/decisiones/0002-otro.md", "2020-01-02T12:00:00Z")
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["adr-en-otro-fichero"]
+    mensaje = cierre.errors[0]["mensaje"]
+    assert "docs/decisiones/0002-decision-t-01-d4.md" in mensaje
+    assert "docs/decisiones/0003-decision-t-01-d4.md" in mensaje
+    adrs = sorted(p.name for p in (e.raiz / "docs/decisiones").glob("*d4.md"))
+    assert adrs == ["0002-decision-t-01-d4.md"]
 
 
 def test_con_el_pr_fusionado_manda_el_informe_de_main(tmp_path: Path) -> None:

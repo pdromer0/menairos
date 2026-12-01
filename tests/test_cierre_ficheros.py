@@ -338,6 +338,16 @@ def test_el_titulo_es_la_primera_frase_cortada_en_una_palabra() -> None:
         "La orden lee menairos.toml y sigue"
     )
     largo = summary("palabra " * 20)
+    for texto in (
+        "Guardar la configuración en un fichero (p. ej. TOML) del proyecto",
+        "Admitir otros formatos (YAML, TOML, etc.) sin cambiar nada",
+        "Seguir el art. 5 y la pág. 12 de la guía",
+        "Lo revisa el Sr. García",
+    ):
+        assert summary(f"{texto}. Otra frase") == texto
+    assert summary("a" * 70 + ". minúscula detrás y más texto") == "a" * 70 + "…"
+    assert summary("¿Se queda así? Sí") == "¿Se queda así"
+    assert summary("Se queda en español. «menairos» lo lee") == "Se queda en español"
     assert largo == "palabra " * 9 + "palabra…" and len(largo) == 80  # 10 × 7 + 9 + 1
     assert summary("x" * 100) == "x" * 79 + "…"
     assert summary("y" * 80) == "y" * 80

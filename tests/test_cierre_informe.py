@@ -208,6 +208,34 @@ def test_un_veredicto_en_un_bloque_de_codigo_no_cuenta() -> None:
     assert _lee(texto).verdicts["T-01-D1"] == "aceptada"
 
 
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        "Veredicto: corregir\n\nCORREGIR ASÍ",
+        "Veredicto: corregir\nCORREGIR ASÍ",
+        "CORREGIR ASÍ\n\nVeredicto: corregir",
+        "Veredicto: corregir\n- CORREGIR ASÍ",
+        "Veredicto: corregir\n  CORREGIR ASÍ",
+        "Veredicto: corregir\n\n### CORREGIR ASÍ",
+    ],
+    ids=["debajo", "pegado", "encima", "lista", "con-sangria", "encabezado"],
+)
+def test_lo_que_pedro_escribe_junto_a_un_veredicto_no_se_pierde(cambio: str) -> None:
+    """No llegaría al issue de la corrección: es un error con su línea (D15)."""
+    texto = _completo({"Veredicto: corregir": cambio})
+    mensaje = _error(_lee(texto), "C02")
+    assert mensaje.startswith(f"línea {_linea(texto, 'CORREGIR ASÍ')}: ")
+    assert "no llegaría a ningún sitio" in mensaje
+
+
+def test_un_bloque_de_codigo_junto_a_un_veredicto_es_un_error() -> None:
+    texto = _completo({"Veredicto: corregir": "Veredicto: corregir\n\n```\nasí\n```"})
+    informe = _lee(texto)
+    assert {e.code for e in informe.errors} == {"C02"}
+    linea = _linea(texto, "así")
+    assert any(e.message.startswith(f"línea {linea}: ") for e in informe.errors)
+
+
 def test_la_decision_que_falta_la_que_sobra_y_la_repetida_son_errores() -> None:
     texto = _completo()
     assert "falta la decisión marcada «T-02-D1»" in _error(
@@ -291,6 +319,16 @@ def test_una_automatica_que_no_pasa_se_puede_cambiar_a_fallo(marcada: str) -> No
     informe = _lee(_completo({generada: marcada}, roja=True))
     assert informe.errors == ()
     assert informe.failures == (Failure(ROJA, "no arranca"),)
+
+
+@pytest.mark.parametrize("marca", ["x", "X"])
+def test_una_automatica_marcada_con_su_no_pasa_debajo_es_un_error(marca: str) -> None:
+    """El informe dice que falló: se arregla y se regenera, o se pasa a [!]."""
+    debajo = "\n  No pasa: salió con código 2."
+    cambio = {f"- [ ] {ROJA}{debajo}": f"- [{marca}] {ROJA}{debajo}"}
+    texto = _completo(cambio, roja=True)
+    mensaje = _error(_lee(texto), "C03")
+    assert mensaje.startswith(f"línea {_linea(texto, ROJA)}: una ✅ que no pasa")
 
 
 def test_una_comprobacion_que_cambio_despues_es_un_error() -> None:

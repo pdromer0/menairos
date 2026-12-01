@@ -248,7 +248,14 @@ def test_repetir_un_cierre_hecho_no_escribe_nada(tmp_path: Path) -> None:
     assert "ya está fusionado" in _mensaje(otra, "pr")
     assert "ya existe" in _mensaje(otra, "etiqueta")
     assert len(e.escrituras()) == escrituras and e.estado() == estado
-    assert [orden[1] for orden in e.sistema.escriben()] == ["fetch"]
+    [traer] = e.sistema.escriben()  # con la misma sesión que el push
+    assert traer[1:] == [
+        *GIT_CREDENTIAL,
+        "fetch",
+        "--no-tags",
+        "origin",
+        "refs/heads/main:refs/remotes/origin/main",
+    ]
 
 
 @pytest.fixture(scope="module")

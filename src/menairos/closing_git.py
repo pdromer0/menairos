@@ -178,13 +178,10 @@ class Checkout:
 
     def fetch_main(self) -> None:
         """Bring ``origin/main``; it touches neither a branch nor the disk."""
-        self._ok(
-            "fetch",
-            "--no-tags",
-            "origin",
-            f"refs/heads/{MAIN}:{ORIGIN_MAIN}",
-            timeout=SLOW_TIMEOUT,
-        )
+        order = ("fetch", "--no-tags", "origin", f"refs/heads/{MAIN}:{ORIGIN_MAIN}")
+        done = self._git(*GIT_CREDENTIAL, *order, timeout=SLOW_TIMEOUT)
+        if done.code != 0:
+            raise GitProblem("git", f"git fetch falló: {redact(done.tail())}")
 
     def write(self, changes: Mapping[str, bytes]) -> None:
         """Write the files, each one whole or not at all."""

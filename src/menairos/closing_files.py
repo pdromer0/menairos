@@ -43,7 +43,11 @@ type Changes = dict[str, bytes]
 
 _BOM = b"\xef\xbb\xbf"
 _ADR_NAME = re.compile(r"([0-9]{4})-.*\.md")
-_SENTENCE = re.compile(r"(.+?)[.!?](?:\s|$)")
+_SENTENCE = re.compile(
+    # «art. 5» or «p. ej. TOML» do not end a sentence. At worst, the title is longer.
+    r"(.+?)(?<!\bej)(?<!\betc)(?<!\bSr)(?<!\bSra)(?<!\bDr)(?<!\bDra)[.!?]"
+    r"(?:\s+(?![a-záéíóúüñ0-9])|$)"
+)
 _SPECIAL = re.compile(r"([\\`*_\[\]<>|#&~])")
 _TICKS = re.compile(r"`+")
 _PIECE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
@@ -85,7 +89,7 @@ def summary(text: str) -> str:
     cut = line[: TITLE_LENGTH - 1]
     if not line[TITLE_LENGTH - 1].isspace() and " " in cut:
         cut = cut.rsplit(" ", 1)[0]
-    return f"{cut.rstrip()}…"
+    return f"{cut.rstrip(' .,;:')}…"
 
 
 # ── Verdicts ────────────────────────────────────────────────────────────────
@@ -190,7 +194,7 @@ def adr_changes(
     adrs: list[Adr] = []
     rows: list[str] = []
     for decision in decisions:
-        origin = f"{decision.id}, cierre del hito {milestone}"
+        origin = _origin(decision.id, milestone)
         found = existing.get(_origin_line(origin))
         if found is not None:
             adrs.append(Adr(decision.id, found, False))
@@ -209,6 +213,19 @@ def adr_changes(
     if index is not None:
         changes[ADR_INDEX] = index
     return changes, tuple(adrs)
+
+
+def moved_adrs(
+    root: Path, milestone: int, adrs: Sequence[Adr]
+) -> list[tuple[Adr, str]]:
+    """Each new ADR that ``root`` already has in another file, and that file."""
+    new = [adr for adr in adrs if adr.new]
+    existing = _existing_adrs(root)[0] if new else {}
+    found = [
+        (adr, existing.get(_origin_line(_origin(adr.decision, milestone))))
+        for adr in new
+    ]
+    return [(adr, file) for adr, file in found if file not in (None, adr.file)]
 
 
 def _existing_adrs(root: Path) -> tuple[dict[str, str], int]:
@@ -236,6 +253,10 @@ def _existing_adrs(root: Path) -> tuple[dict[str, str], int]:
             if line.text.startswith("- **Origen:**"):
                 origins.setdefault(line.text.rstrip(), file)
     return origins, highest
+
+
+def _origin(decision: str, milestone: int) -> str:
+    return f"{decision}, cierre del hito {milestone}"
 
 
 def _origin_line(origin: str) -> str:

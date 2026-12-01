@@ -74,7 +74,7 @@ BY_HAND = "a mano"
 _TIMED_OUT = 124
 _NOT_FOUND = 127
 _DECISION_HEADING = re.compile(r"### (T-[0-9]{2,3}-D[1-9][0-9]*)")
-_VERDICT = re.compile(r"Veredicto: (\S+)")
+_VERDICT = re.compile(r"Veredicto:\s*(\S.*)")
 _ANNEX_ENTRY = re.compile(r"(T-[0-9]{2,3})\b")
 _LABEL = re.compile(r"\*\*([^*]+)\*\*(.*)")
 _DEVIATION_LABELS = ("Diferencias con", "Desviaci")
@@ -318,7 +318,7 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
         elif (verdict := _VERDICT.fullmatch(line)) and current is not None:
             if verdict[1] not in (PENDING, carried.get(current)):
                 lost.append(f"{current}: {verdict[1]}")
-        elif line.startswith("- [!]") or line.startswith("- [x] 👁"):
+        elif line.startswith(("- [!]", "- [x] 👁", "- [X] 👁")):
             lost.append(f"la línea {number}")
     if not lost:
         return []

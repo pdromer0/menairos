@@ -36,6 +36,8 @@ VERDICTS = (ACCEPTED, TO_FIX, TO_ADR)
 
 _SECTION = "## "
 _VERDICT_LABEL = "Veredicto:"
+_GENERATED = (">", "- Tarea: ")
+"""How the lines that ``informe`` writes about a decision begin."""
 _NOT_PASSING = "No pasa:"
 _HEADING = re.compile(r"### (\S+)")
 _VERSION = re.compile(
@@ -166,10 +168,11 @@ class _Reader:
         answered: set[str] = set()
         current: str | None = None
         for line in lines:
-            if line.in_code:
-                continue
             text = line.text.rstrip()
-            if heading := _HEADING.fullmatch(text):
+            if line.in_code:
+                if current is not None:
+                    self._loose(current, line.number)
+            elif heading := _HEADING.fullmatch(text):
                 current = name = heading[1]
                 if name in headings:
                     self._error("C02", f"«{name}» está repetida", line.number)
@@ -207,6 +210,8 @@ class _Reader:
                         f"{', '.join(VERDICTS)})",
                         line.number,
                     )
+            elif current is not None and text and not text.startswith(_GENERATED):
+                self._loose(current, line.number)
         for name in decisions:
             if name not in headings:
                 self._error(
@@ -217,6 +222,14 @@ class _Reader:
                     "C02", f"«{name}» no tiene su línea de veredicto", headings[name]
                 )
         return {name: found[name] for name in decisions if name in found}
+
+    def _loose(self, decision: str, line: int) -> None:
+        self._error(
+            "C02",
+            f"este texto junto al veredicto de «{decision}» no llegaría a ningún "
+            "sitio: quítalo y, si hace falta, escríbelo después en su issue",
+            line,
+        )
 
     def checks(self, lines: _Lines, checks: Sequence[str]) -> tuple[Failure, ...]:
         """The checks with ``[!]``; every check must be marked."""
@@ -263,8 +276,10 @@ class _Reader:
     def _check(self, item: _Item, expected: str) -> Failure | None:
         automatic = expected.startswith("✅")
         first, *rest = item.parts
+        failed = False
         if automatic:
-            rest = [part for part in rest if not part.startswith(_NOT_PASSING)]
+            kept = [part for part in rest if not part.startswith(_NOT_PASSING)]
+            failed, rest = len(kept) < len(rest), kept
         body = " ".join([first, *rest]).strip()
         if item.mark == "!":
             if body.startswith(expected):
@@ -287,7 +302,7 @@ class _Reader:
             )
         elif body != expected:
             self._changed(item, expected)
-        elif item.mark == " " and automatic:
+        elif automatic and (item.mark == " " or failed):
             self._error(
                 "C03",
                 "una ✅ que no pasa: arréglala y regenera el informe, o cámbiala a "
