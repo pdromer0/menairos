@@ -8,13 +8,6 @@
 
 ## Verificaciones del hito 0
 
-### ¿Puede la revisión de Codex funcionar como check bloqueante?
-
-**Justificación:** en T-26, un workflow puso el check `codex-review` en `failure` cuando Codex dejó
-un comentario; falta ver qué publica Codex cuando no encuentra nada, sin lo cual el check no puede
-pasar. Se cierra en **T-26**. Mientras tanto, el revisor bloqueante es Claude y Codex es segunda
-opinión (punto 14).
-
 ### ¿Comprueba `is_trusted` el id de la App `menairos-agente`?
 
 **Justificación:** `menairos contexto` (T-19) reconoce a la App por su login,

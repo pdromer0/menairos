@@ -33,6 +33,8 @@ o si es una consecuencia de lo anterior.
   Los permisos pedidos por job (`permission-*`) salen en el log; los concedidos, no, y no se probó que
   una escritura de más falle.
 - **Etiqueta y Release (visto):** con `contents: write` basta.
+- **Comentar en un PR (visto):** `issues: write` no basta (403). Se deduce que hace falta
+  `pull_requests: write`; no se probó.
 
 ## Red y exfiltración
 
@@ -48,15 +50,25 @@ o si es una consecuencia de lo anterior.
 
 ## Codex como check
 
-- **Mientras revisa (visto):** el comentario inicial del bot dispara el workflow y el check quedó en
-  `failure` antes de que hubiera revisión. Para un check obligatorio, mejor pendiente que rojo.
+- **Viable (visto, un PR y dos rondas):** `failure` con un comentario en línea del commit; `success` con
+  un comentario del bot que lo nombra y dice «Didn't find any major issues». La respuesta tardó entre
+  75 y 92 s.
+- **La señal limpia es texto (consecuencia):** no hay un estado ni un contrato publicado; si Codex cambia
+  la frase o el idioma, el check se queda en rojo. La reacción 👍 no dispara workflows.
+- **Identidad (visto):** id 199175422. La API lo da como `Bot` en comentarios y revisiones, y como `User`
+  en las reacciones: un filtro por login, id y tipo las descarta.
+- **Quién lo pide (visto solo con Pedro):** la revisión automática está apagada y la pidió su
+  `@codex review`; no se probó que lo atienda si lo escribe la App.
+- **Mientras revisa (visto, las dos rondas):** un comentario del bot, nuevo o editado, dispara el
+  workflow y el check queda en `failure` antes de la respuesta. Para un check obligatorio, mejor
+  pendiente que rojo.
 - **Quién lo crea (visto):** `codex-review` sale como de GitHub Actions; cualquier workflow con
   `checks: write` puede crear uno con ese nombre. Crearlo con la App permitiría exigir su origen.
 - **Disparadores (leído):** no se filtran por autor (cada comentario crea una ejecución, que sale
   saltada), una reacción no dispara nada y `pull_request_review` usa el workflow del commit de fusión
   del PR.
-- **Hallazgos (visto):** marcó P1 una inyección de órdenes sintética en la que CodeQL no dio alertas.
-  Es un solo caso.
+- **Hallazgos (visto):** marcó P1 una inyección de órdenes sintética en la que CodeQL no dio alertas, y
+  dio por limpio el commit que la quita. Es un solo caso.
 
 ## No probado
 

@@ -4249,7 +4249,7 @@ escritura en GitHub y lanzó cada workflow.*
 | El plugin en `claude-code-action` | Sí, con `plugin_marketplaces` y `plugins`. No basta el `settings.json` del repo |
 | Sesiones largas con el token OAuth de Max | Sí: 24,1 minutos sin cortes |
 | El consumo de cada sesión | Sí: del mensaje `result` del `execution_file` |
-| Codex como check bloqueante | **Pendiente de la segunda ronda** (abajo) |
+| Codex como check bloqueante | Viable con reservas: en rojo con un hallazgo y en verde sin ellos. No probado como obligatorio |
 | Etiqueta y Release con el token de la App | Sí, con `contents: write` |
 | Destinos de red del job del agente | Lista observada (abajo), no exhaustiva |
 
@@ -4278,11 +4278,20 @@ con `permission-contents: read` y se revocó al acabar; el `GITHUB_TOKEN`, de le
   `hosted-compute-request-orchestrator-prod-eus-02.githubapp.com` y
   `productionresultssa1.blob.core.windows.net`. El monitor avisó de huecos en las tres (6, 7 y 7).
 - **Codex, primera ronda** (PR #15, con una inyección de órdenes sintética en `ecae148`; `@codex review`
-  de Pedro): a los 17 s, un comentario del bot (`chatgpt-codex-connector[bot]`, id 199175422) que nombra
-  el commit, editado después; a los 87 s, una revisión `COMMENTED` sobre ese commit con un comentario
+  de Pedro): a los 22 s, un comentario del bot (`chatgpt-codex-connector[bot]`, id 199175422) que nombra
+  el commit, editado después; a los 92 s, una revisión `COMMENTED` sobre ese commit con un comentario
   en línea marcado P1. `codex-review` quedó en `failure` las tres veces: la primera sin señal (aún
   revisaba) y las otras dos por el comentario. El comentario de Pedro no activó el job. En ese commit,
   `CodeQL` dio «No new alerts».
+- **Codex, segunda ronda** (`195e0fb`, que quita la inyección; otro `@codex review` de Pedro): a los
+  16 s, el bot editó su primer comentario y el check quedó en `failure`; a los 75 s, un comentario nuevo
+  que nombra el commit con la frase que reconoce el workflow («Didn't find any major issues»), sin
+  revisión ni comentarios en línea; a los 80 s, un 👍 suyo en el PR. `codex-review` acabó en `success`.
+- **Reacciones:** la API da al bot de Codex con tipo `Bot` en comentarios y revisiones, y con tipo
+  `User` en su reacción. El workflow pide `Bot` y no la contó; el veredicto no usa reacciones. En las dos
+  rondas, mientras revisaba, hubo en el PR una reacción que luego desapareció (no se vio cuál).
+- **Comentario de la App** (46714602016): con solo `permission-issues: write`, comentar en el PR #15 dio
+  403 «Resource not accessible by integration».
 
 **Decisiones del diff** (registro: `hito-0/decisiones/T-26.yaml`)
 
