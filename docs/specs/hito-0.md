@@ -4127,3 +4127,87 @@ de la lista de órdenes de la CLI estuvo roto entre los commits `feat: menairos 
   la orden.
 - Los proyectos ya generados no reciben las reglas nuevas (solo `menairos-prueba`). **T-27:** el test
   `tests/demo/test_cierre.py`. Los restos de la prueba se quedan, salvo que Pedro los quite.
+
+### T-18 — `/validar-spec`, revisor (Claude y Codex), informe y E15
+
+*Hecha el 2026-12-01, en local (WSL2), con Claude Code (Sonnet 5.5, esfuerzo `high`, modo plan y
+después auto, modo manual), a partir del issue #26 y de un encargo con tres decisiones de Pedro. Tarea
+normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó con P1–P9 como se recomendaban
+(2026-12-01T14:01:09Z).*
+
+**Qué se hizo**
+
+- **`spec_review*.py`** (formato, rondas y Codex), **`spec revision preparar`, `guardar` y `codex`**,
+  **`spec aprobar`**, **E15** (el cierre de la fase 8 no lo cuenta), la marca `[hito.N]` en el estado y
+  el error **`sin-repo`** de `spec publicar`.
+- Subagente **`revisor-spec`** (mismo prompt que la CLI), skill **`/menairos:validar-spec`**, paso 7
+  de `/preparar-entorno` según la marca, `tests/demo/test_validar_ciclo.py`, 2.4, 3.5, 4.3 a 4.6 y
+  `diseno.md`.
+
+**Codex: opciones verificadas** (criterio 2; **sin ninguna revisión real**, decisión de Pedro)
+
+- `codex exec --help` (codex-cli 0.166.0): `-s, --sandbox <SANDBOX_MODE>` («sandbox policy to use
+  when executing model-generated shell commands», `read-only` entre sus valores); `-o,
+  --output-last-message <FILE>` («file where the last message from the agent should be written»);
+  `-C, --cd <DIR>`; `--ephemeral` («without persisting session files to disk»);
+  `--ignore-user-config` («Do not load `$CODEX_HOME/config.toml`; auth still uses `CODEX_HOME`»); sin
+  prompt o con `-`, lee de la entrada estándar.
+- [Modo no interactivo](https://learn.chatgpt.com/docs/non-interactive-mode.md) (adonde redirige
+  `developers.openai.com/codex/noninteractive`): «By default, `codex exec` runs in a read-only
+  sandbox», «This writes the final message to the file and still prints it to `stdout`» y «Use
+  `codex exec -` when you want to force that behavior explicitly».
+- [Órdenes](https://learn.chatgpt.com/docs/developer-commands.md?surface=cli): «`codex login status`
+  exits with `0` when credentials are present».
+  [Configuración](https://learn.chatgpt.com/docs/config-file/config-reference.md): «use `on-request`
+  for interactive runs or `never` for non-interactive runs» (`approval_policy`).
+- **No lo dicen** las páginas leídas: qué bloquea exactamente `read-only` ni con qué código sale un
+  fallo. La orden se prueba con un doble; `conftest.py` pone un `codex` falso en todos los tests.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-18.yaml`, D1 a D19)
+
+- Pedro (12): el encargo (D1, D2), P1–P9 (D3–D11) y, en la prueba real, el commit del informe sin
+  preguntar (D12). Agente (7): D13 a D16, D17 (de la prueba real) y D18, D19 (de `/code-review`).
+
+**Prueba real** (`~/proyectos/spec-prueba`, la de T-15; revisor Claude; CLI de la rama en `c83b262` con
+`uv tool install`, plugin con `--plugin-dir`, Opus; la sesión la llevó Pedro; sin escribir en GitHub)
+
+- **Preparación (mía, con permiso):** fases 4 a 8 cerradas con sus resúmenes anteriores (0 errores y 0
+  avisos), `revisores.spec = "claude"` y una contradicción sembrada (objetivo por defecto 10 frente a 8).
+- **Ronda 1:** R-01 bloqueante, la sembrada; 6 mejoras, ninguna pregunta y 3 paradas. Formato sin
+  problemas; `spec validar` con un E15; `publicar --seco` con E15 y, con un transporte que registra
+  las llamadas, **ninguna a GitHub**; `preparar` se negaba. La skill hizo el commit sin pedir OK (D12).
+- **Ronda 2:** R-11 y R-12, mejoras; la ronda 1 conserva su texto. Las paradas quedaron en
+  «Decisiones de Pedro». **Los dos hallazgos eran un fallo nuestro:** ninguna tarea enlazaba esa
+  sección (D17).
+- **Final:** los 12 hallazgos `resuelto`, `spec validar` limpio, `spec aprobar` anotó
+  `[hito.1] aprobado` (commit aparte, solo el estado) y `publicar --seco` dio **`sin-repo`** (un `GET`
+  real); una tercera ronda se niega. 5 commits de la skill.
+- **No probado en real:** `descartado: motivo` (no se descartó ninguno), una ronda 2 con bloqueantes,
+  el reintento por formato, Codex, `/preparar-entorno` y D17–D19, posteriores a la prueba. **No vi** la
+  conversación: ni si editó antes de que Pedro decidiera, ni cuántas preguntas hizo por turno, ni que
+  el subagente recibiera solo el encargo.
+- **CLI restaurada desde `main`** (`faf4ee4`): `spec` ya no tiene `revision` ni `aprobar`, y no lee el
+  estado con `[hito.1]` (esperado; la carpeta es desechable).
+
+**Medidas**
+
+- 1556 líneas más en `src/` y el plugin; 3296 tests en total. N3: en el PR.
+- Valores a mano, ejecutados antes y cumplidos: cerrar 4–8 en memoria (0 problemas) y un informe de
+  ejemplo (1 E15, hay ronda 2, sigue R-06).
+
+**Versiones incorrectas**
+
+31 fallan en su test (las 18 del plan, una en dos variantes; 4 más y 8 de las correcciones).
+
+**Revisión** (`/code-review` medio, 6 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 5** (14 casos fallaban antes): un bloqueante tras un título suelto o en la cabecera se
+  saltaba E15; citar `<!--` rompía el informe; un comentario de dos líneas se estropeaba al añadir la
+  ronda 2; una aprobación sobrevivía a otro ciclo; `--json` perdía el segundo informe de Codex.
+- **Sin cambiar código 1:** Codex puede cargar el `AGENTS.md` del proyecto (`abiertas.md`).
+
+**Pendiente**
+
+- **Prueba real con Codex** y qué instrucciones del proyecto recibe cada revisor (`abiertas.md`).
+- **T-27:** la publicación real, con el repo y desde `/preparar-entorno`, y `tests/demo/test_cierre.py`.
+- **Pedro:** borrar `~/proyectos/spec-prueba` a mano.
