@@ -7,6 +7,7 @@ lo haría Pedro, con sus espacios. Datos sintéticos.
 """
 
 import json
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from typing import Any
 import pytest
 from ayuda_spec import TAREAS, proyecto, rellenar
 
-from menairos import spec_next, spec_state
+from menairos import spec_next, spec_state, templates
 from menairos.cli import main
 from menairos.milestone_metrics import Metrics
 from menairos.milestone_report import (
@@ -308,6 +309,32 @@ def test_un_corte_tras_los_ficheros_se_completa_al_repetir(
     monkeypatch.setattr(spec_state, "write", escribir)
     codigo, datos, _ = _siguiente(capsys, cerrado)
     assert codigo == 0 and datos["cambiado"] is True
+    assert spec_state.read(cerrado).milestone == 2
+
+
+def test_si_fallan_los_ficheros_el_estado_no_se_escribe_y_repetir_lo_completa(
+    capsys: pytest.CaptureFixture[str],
+    cerrado: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """El estado va al final: con él escrito, repetir daría «ya abierto» y los
+    ficheros que faltan no se crearían nunca."""
+    renderizar = templates.render
+
+    def falla_el_segundo(nombre: str, valores: Mapping[str, object]) -> str:
+        if nombre == "hito-N.tareas.yaml":
+            raise OSError(5, "Input/output error")
+        return renderizar(nombre, valores)
+
+    monkeypatch.setattr(templates, "render", falla_el_segundo)
+    codigo, _, error = _cli(capsys, cerrado, "spec", "siguiente")
+    assert codigo == 2 and "Input/output error" in error
+    assert spec_state.read(cerrado).milestone is None
+    assert (cerrado / "docs/specs/hito-2.md").is_file()
+    monkeypatch.setattr(templates, "render", renderizar)
+    codigo, datos, _ = _siguiente(capsys, cerrado)
+    assert (codigo, datos["cambiado"]) == (0, True)
+    assert datos["ficheros"] == ["docs/specs/hito-2.tareas.yaml"]
     assert spec_state.read(cerrado).milestone == 2
 
 
