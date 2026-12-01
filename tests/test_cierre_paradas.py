@@ -653,6 +653,7 @@ def test_si_no_se_puede_leer_una_fusion_dudosa_no_dice_que_no_se_hizo(
     assert _codigos(cierre) == ["fusion-dudosa"]
     mensaje = cierre.errors[0]["mensaje"]
     assert "No se sabe si el PR #" in mensaje and "Límite de uso" in mensaje
+    assert e.doble.sleeps == []  # un límite de uso no se vuelve a leer
     assert "No se guardó" not in mensaje
     assert len(e.doble.calls_to("PUT", ".*/merge")) == 1 and e.doble.tags == {}
 
