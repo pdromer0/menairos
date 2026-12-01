@@ -161,7 +161,7 @@ def test_con_claves_en_la_historia_lo_anota_y_lo_dice_pero_crea(
     assert "gitleaks: 1 hallazgo(s) en la historia" in fuera
     assert "hay que limpiarla antes de hacerlo público" in fuera
     estado = spec_state.read(destino / "producto-agua")
-    assert estado.mvp is not None and estado.mvp.secrets == spec_state.WITH_FINDINGS
+    assert estado.mvp is not None and estado.mvp.scan == spec_state.WITH_FINDINGS
     for secreto in ("REDACTED", "Fulana", "example.invalid"):
         assert secreto not in fuera
 
@@ -201,7 +201,7 @@ def test_sin_secretos_no_lanza_gitleaks_y_lo_anota(
     assert codigo == 0
     assert "gitleaks: sin comprobar (--sin-secretos)." in fuera
     estado = spec_state.read(destino / "producto-agua")
-    assert estado.mvp is not None and estado.mvp.secrets == spec_state.NOT_CHECKED
+    assert estado.mvp is not None and estado.mvp.scan == spec_state.NOT_CHECKED
     assert _llamadas_a_gitleaks(doble_sistema) == []
 
 
@@ -359,7 +359,7 @@ def test_evolucionar_con_claves_lo_anota(
     assert codigo == 0
     assert "gitleaks: 1 hallazgo(s)" in fuera
     estado = spec_state.read(mvp)
-    assert estado.mvp is not None and estado.mvp.secrets == spec_state.WITH_FINDINGS
+    assert estado.mvp is not None and estado.mvp.scan == spec_state.WITH_FINDINGS
 
 
 def test_evolucionar_con_el_arbol_sucio_no_escribe_nada(
@@ -669,7 +669,7 @@ def test_un_archivo_de_ignorados_deja_el_estado_en_no_comprobado(
     assert "queda «no_comprobado»" in fuera
     assert f"Aviso: el MVP tiene {nombre}" in fuera
     estado = spec_state.read(destino / "producto")
-    assert estado.mvp is not None and estado.mvp.secrets == spec_state.NOT_CHECKED
+    assert estado.mvp is not None and estado.mvp.scan == spec_state.NOT_CHECKED
     assert spec_state.public_blocker(destino / "producto") == "no_comprobado"
 
 
@@ -690,7 +690,7 @@ def test_un_clon_superficial_deja_el_estado_en_no_comprobado(
     codigo, _, _ = _nuevo(capsys, "producto", "--mvp", str(clon), "--en", str(destino))
     assert codigo == 0
     estado = spec_state.read(destino / "producto")
-    assert estado.mvp is not None and estado.mvp.secrets == spec_state.NOT_CHECKED
+    assert estado.mvp is not None and estado.mvp.scan == spec_state.NOT_CHECKED
 
 
 def test_con_claves_y_archivo_de_ignorados_gana_con_hallazgos(
@@ -702,7 +702,7 @@ def test_con_claves_y_archivo_de_ignorados_gana_con_hallazgos(
     _con_clave(gitleaks, mvp)
     assert _nuevo(capsys, "producto", "--mvp", str(mvp), "--en", str(destino))[0] == 0
     estado = spec_state.read(destino / "producto")
-    assert estado.mvp is not None and estado.mvp.secrets == spec_state.WITH_FINDINGS
+    assert estado.mvp is not None and estado.mvp.scan == spec_state.WITH_FINDINGS
 
 
 def test_sin_secretos_tambien_bloquea_lo_publico(

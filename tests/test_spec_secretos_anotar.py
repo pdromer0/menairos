@@ -75,7 +75,7 @@ def test_anota_con_hallazgos(
     _con_respuesta(gitleaks, raiz, 42, _informe())
     codigo, fuera, _ = _anotar(capsys, "--raiz", str(raiz))
     assert codigo == 1
-    assert spec_state.read(raiz).mvp.secrets == "con_hallazgos"  # type: ignore[union-attr]
+    assert spec_state.read(raiz).mvp.scan == "con_hallazgos"  # type: ignore[union-attr]
     assert "mvp.secretos = «con_hallazgos»" in fuera
     for secreto in ("REDACTED", "Fulana", "example.invalid"):
         assert secreto not in fuera
@@ -96,7 +96,7 @@ def test_anota_no_comprobado_si_algo_puede_esconder_claves(
     _con_respuesta(gitleaks, raiz, 0)
     codigo, fuera, _ = _anotar(capsys, "--raiz", str(raiz))
     assert codigo == 1  # solo 0 si es limpio: es lo que deja publicar
-    assert spec_state.read(raiz).mvp.secrets == "no_comprobado"  # type: ignore[union-attr]
+    assert spec_state.read(raiz).mvp.scan == "no_comprobado"  # type: ignore[union-attr]
     assert "mvp.secretos = «no_comprobado»" in fuera
 
 
@@ -141,7 +141,7 @@ def test_con_una_ruta_escanea_esa_y_anota_en_la_raiz(
     _con_respuesta(gitleaks, mvp, 0)
     codigo, _, _ = _anotar(capsys, str(mvp), "--raiz", str(proyecto))
     assert codigo == 0
-    assert spec_state.read(proyecto).mvp.secrets == "limpio"  # type: ignore[union-attr]
+    assert spec_state.read(proyecto).mvp.scan == "limpio"  # type: ignore[union-attr]
 
 
 def test_sin_ruta_escanea_el_origen_con_tilde_del_estado(
@@ -153,7 +153,7 @@ def test_sin_ruta_escanea_el_origen_con_tilde_del_estado(
     _estado(proyecto, spec_state.WITH_FINDINGS, origen="~/proyectos/agua")
     _con_respuesta(gitleaks, mvp, 0)
     assert _anotar(capsys, "--raiz", str(proyecto))[0] == 0
-    assert spec_state.read(proyecto).mvp.secrets == "limpio"  # type: ignore[union-attr]
+    assert spec_state.read(proyecto).mvp.scan == "limpio"  # type: ignore[union-attr]
 
 
 def test_un_origen_que_ya_no_existe_pide_la_ruta_y_no_cambia_el_estado(
@@ -246,12 +246,12 @@ def test_mvp_path_de_cada_forma_de_origen(tmp_path: Path) -> None:
     assert ruta("/srv/mvp") == Path("/srv/mvp")
 
 
-def test_with_secrets_exige_modo_mvp_y_un_valor_valido() -> None:
+def test_with_scan_exige_modo_mvp_y_un_valor_valido() -> None:
     with pytest.raises(spec_state.StateError, match="no está en modo MVP"):
-        spec_state.with_secrets(spec_state.new_state(), "limpio")
+        spec_state.with_scan(spec_state.new_state(), "limpio")
     estado = spec_state.new_state(Mvp(".", spec_state.NEW, spec_state.CLEAN))
     with pytest.raises(spec_state.StateError, match="«mvp.secretos»"):
-        spec_state.with_secrets(estado, "tal vez")
+        spec_state.with_scan(estado, "tal vez")
 
 
 @pytest.mark.parametrize(
@@ -309,7 +309,7 @@ def test_anotar_la_ruta_del_propio_mvp_dada_a_mano_vale(
     _estado(mvp, spec_state.WITH_FINDINGS)
     _con_respuesta(gitleaks, mvp, 0)
     assert _anotar(capsys, str(mvp), "--raiz", str(mvp))[0] == 0
-    assert spec_state.read(mvp).mvp.secrets == "limpio"  # type: ignore[union-attr]
+    assert spec_state.read(mvp).mvp.scan == "limpio"  # type: ignore[union-attr]
 
 
 def test_un_origen_de_otro_usuario_no_se_adivina_y_pide_la_ruta(
@@ -327,7 +327,7 @@ def test_un_origen_de_otro_usuario_no_se_adivina_y_pide_la_ruta(
     mvp = _repo(gitleaks, tmp_path / "mvp-de-ana")
     _con_respuesta(gitleaks, mvp, 0)
     assert _anotar(capsys, str(mvp), "--raiz", str(proyecto))[0] == 0
-    assert spec_state.read(proyecto).mvp.secrets == "limpio"  # type: ignore[union-attr]
+    assert spec_state.read(proyecto).mvp.scan == "limpio"  # type: ignore[union-attr]
 
 
 def test_mvp_path_de_otro_usuario_es_un_error(tmp_path: Path) -> None:
