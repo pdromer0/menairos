@@ -53,7 +53,7 @@ Hoy, con el método v2:
 | CU-10 | Cerrar un hito (`/cerrar-hito`, y `--aprobar` tras la revisión) | Agente + Pedro | Informe del hito, correcciones encauzadas, ADRs, etiqueta y Release | H0 (básico) / H1 (completo) |
 | CU-11 | Crear la plantilla de un stack nuevo (`/preparar-entorno --plantilla-nueva`) | Agente + Pedro | Plantilla que cumple el contrato, con comprobaciones deliberadas, propuesta al repo de Menairos | Posterior |
 | CU-12 | Actualizar Menairos en un proyecto (`/actualizar-menairos`) | Agente + Pedro | PR con las migraciones de la versión nueva | Posterior |
-| CU-13 | Especificar el siguiente hito (`/crear-spec --siguiente`) | Pedro + agente | Especificación y tareas del hito N+1, con las lecciones del cierre como entrada | H0 |
+| CU-13 | Especificar el siguiente hito (`/crear-spec --siguiente`) | Pedro + agente | Especificación y tareas del hito N+1, con el informe de cierre como entrada (las lecciones del método van a Menairos) | H0 |
 
 **Reparto por hito** (aceptado):
 
