@@ -100,6 +100,38 @@ def test_una_check_que_falla_se_dice_antes_de_abrir_el_pr() -> None:
     assert "Con el OK de Pedro en cada paso" in sin
 
 
+def test_el_pr_de_cierre_va_sin_issue_salvo_que_una_tarea_sea_de_su_rama() -> None:
+    """P15. En el H0, el PR de cierre es el de T-28, que sí tiene issue."""
+    sin = _seccion("Sin --aprobar: el informe y su PR")
+    assert "`Sin issue: cierre del hito N`, sin preguntar" in sin
+    assert (
+        "Solo si una tarea de `docs/specs/hito-N.tareas.yaml` tiene RAMA en su "
+        "`rama`, pídele a Pedro el número de su issue y pon `Closes #M`"
+    ) in sin
+    tareas = yaml.safe_load((RAIZ / "docs/specs/hito-0.tareas.yaml").read_text("utf-8"))
+    de_cierre = [t["id"] for t in tareas["tareas"] if t["rama"] == closing_branch(0)]
+    assert de_cierre == ["T-28"]
+
+
+def test_sin_plantilla_de_pr_lo_dice_y_enseña_el_cuerpo_antes_del_ok() -> None:
+    """Un hallazgo de la prueba real: el repo no la tenía y la skill improvisó."""
+    sin = _seccion("Sin --aprobar: el informe y su PR")
+    assert (
+        "Si el repo no la tiene, dilo y usa solo `## Resumen`, `## Issue`, "
+        "`## Comprobaciones` y `## Pendiente`"
+    ) in sin
+    enseña = "**enséñaselo entero a Pedro antes de pedirle el OK**"
+    assert sin.index(enseña) < sin.index("repos/REPO/pulls")
+
+
+def test_antes_de_cada_commit_y_push_van_las_comprobaciones_del_repo() -> None:
+    """P16: también con solo el informe. Vale para las dos partes de la skill."""
+    assert (
+        "Antes de esos commits y push, pasa las comprobaciones que pida `AGENTS.md` "
+        "(N1 y N3), **aunque solo cambie el informe**. Si una falla, dilo y para."
+    ) in _seccion("Siempre")
+
+
 def test_primero_se_enseña_todo_y_despues_se_lanza_sola_y_en_segundo_plano() -> None:
     con = _seccion("Con --aprobar: el cierre")
     seco = con.index("menairos cierre N --seco --json")

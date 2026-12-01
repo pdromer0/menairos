@@ -146,6 +146,18 @@ def test_la_version_se_lee_con_v_o_sin_ella(version: str) -> None:
     assert _lee(texto).version == "3.0.0"
 
 
+@pytest.mark.parametrize(
+    "linea",
+    ["Versión:  0.1.0", "Versión:0.1.0", "Versión:\t0.1.0", "Versión: 0.1.0  "],
+    ids=["dos-espacios", "ninguno", "tabulador", "al-final"],
+)
+def test_los_espacios_que_sobran_o_faltan_no_cambian_la_version(linea: str) -> None:
+    """Pedro escribió la de dos espacios en la prueba real de T-25."""
+    texto = _completo({"\nVersión: 0.1.0\n": f"\n{linea}\n"})
+    informe = _lee(texto)
+    assert informe.errors == () and informe.version == "0.1.0"
+
+
 @pytest.mark.parametrize("version", ["3.0", "03.0.0", "3.0.0-dev", "V3.0.0", "٣.0.0"])
 def test_una_version_que_no_vale_es_un_error_con_su_linea(version: str) -> None:
     texto = _completo({"Versión: 0.1.0": f"Versión: {version}"})
