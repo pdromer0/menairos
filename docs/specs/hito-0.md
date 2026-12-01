@@ -4217,3 +4217,80 @@ y se repitieron las 31.
 - **Resumen de la fase 8 desfasado** tras aplicar hallazgos: en T-17 o tras el hito 0 (`abiertas.md`).
 - **T-27:** la publicación real, con el repo y desde `/preparar-entorno`, y `tests/demo/test_cierre.py`.
 - **Pedro:** borrar `~/proyectos/spec-prueba` a mano.
+
+### T-26 — Verificaciones en Actions (App `menairos-agente`)
+
+*Hecha el 2026-12-01, en local (WSL2, en un worktree), con Claude Code (Sonnet 5.5, modo plan y después
+auto, modo manual), a partir del issue #34 y de un encargo de Pedro. Tarea no crítica, sin revisión del
+plan a la contra. Pedro aprobó P1–P7 con la recomendación (2026-12-01T14:01:16Z), dio su OK a cada
+escritura en GitHub y lanzó cada workflow.*
+
+**Qué se hizo**
+
+- **En este repo, solo documentación:** esta entrada, `abiertas.md`, `hito-1-notas.md` y las decisiones.
+- **En `menairos-prueba`** (PR #14, fusionado en `01fc286`, revisado antes por el chat de Pedro):
+  `t26-app.yml` (instalación, etiqueta y Release, comentario), `t26-agente.yml` (`harden-runner` en
+  `audit` y una sesión de `claude-code-action` v1.0.291) y `t26-codex.yml`, con sus scripts en `.t26/`
+  y todas las acciones por SHA.
+- **Pasos manuales de Pedro:** permisos de la App y webhook inactivo, instalación solo en
+  `menairos-prueba`, la variable `MENAIROS_APP_CLIENT_ID`, los secretos `MENAIROS_APP_PRIVATE_KEY` y
+  `CLAUDE_CODE_OAUTH_TOKEN`, y la revisión de Codex conectada con la revisión automática apagada. El
+  agente no vio ningún secreto: solo listó nombres. En los logs leídos no apareció ninguno (búsqueda por
+  patrón). **Visto por Pedro:** las claves privadas de la App están ahora en «Credentials → Key pairs».
+- **La App:** id **5980951**, instalación 187511090, `repository_selection` `selected` y solo
+  `menairos-prueba`; `checks`, `contents`, `issues` y `pull_requests` en escritura, `metadata` en
+  lectura, y sin eventos. Su usuario es `menairos-agente[bot]`, id **362780672**, tipo `Bot`.
+
+**Resultado de las siete verificaciones** (6.5)
+
+| Verificación | Resultado |
+| --- | --- |
+| `/implementar` en la nube | Sí. No se repitió: se hizo con T-24 (anexo de T-22, «Pruebas de hecho cuando»; PR #46) |
+| El plugin en `claude-code-action` | Sí, con `plugin_marketplaces` y `plugins`. No basta el `settings.json` del repo |
+| Sesiones largas con el token OAuth de Max | Sí: 24,1 minutos sin cortes |
+| El consumo de cada sesión | Sí: del mensaje `result` del `execution_file` |
+| Codex como check bloqueante | **Pendiente de la segunda ronda** (abajo) |
+| Etiqueta y Release con el token de la App | Sí, con `contents: write` |
+| Destinos de red del job del agente | Lista observada (abajo), no exhaustiva |
+
+**Prueba real** (todo lanzado por Pedro en `menairos-prueba`; el token de la App de la sesión se pidió
+con `permission-contents: read` y se revocó al acabar; el `GITHUB_TOKEN`, de lectura y sin `id-token`)
+
+| Ejecución | Qué | Observado |
+| --- | --- | --- |
+| 46671681968 | `instalacion` | Los ids, permisos y repos de arriba |
+| 46674343254 | `release` | Etiqueta `prueba-app-1` en `01fc286` y Release 464944851 (`prerelease`), autor el bot; la última sigue siendo `v0.1.0` |
+| 46674353151 | `hola` | Responde `menairos 3.0.0.dev0` desde la caché del plugin (`faf4ee4a66a2`, el `main` de entonces) |
+| 46675861925 | `hola-sin-entradas` | **En verde sin cargar el plugin:** solo la copia `/hola` del repo, y el modelo contestó en texto |
+| 46675876009 | `larga` | Job de 24 min 43 s (tope 45); `n3.sh` y 14 pasos en orden y en primer plano, 16 turnos, 0 permisos denegados, 1334 s entre la primera y la última marca y `SUMA=791` |
+
+- **Consumo:** `usage` solo cuenta el modelo principal; el total sale de `modelUsage` y `total_cost_usd`.
+  En `larga`: Sonnet 32 de entrada, 1527 de salida, 9002 de creación y 339 622 de lectura de caché;
+  Haiku 1454 y 21; 0,0855 USD estimados. `hola`: 0,0823 USD; `hola-sin-entradas`: 0,0328 USD. **El log no
+  dice cuánta cuota de Max gasta una sesión**, y no se midió por otra vía.
+- **Destinos** (puerto 443, del `agent.log` que `harden-runner` vuelca al acabar), en las tres:
+  `api.anthropic.com`, `api.github.com`, `claude.ai`, `downloads.claude.ai`, `files.pythonhosted.org`,
+  `github.com`, `http-intake.logs.us5.datadoghq.com`, `registry.npmjs.org`,
+  `release-assets.githubusercontent.com` y `releases.astral.sh`. Solo en `larga`: `pypi.org`, y del
+  runner `results-receiver.actions.githubusercontent.com`,
+  `hosted-compute-watchdog-prod-eus-02.githubapp.com` y `168.63.129.16:80` (sin nombre). Resueltos sin
+  llamada registrada: `prod.app-api.stepsecurity.io` (en las tres) y, en `larga`,
+  `hosted-compute-request-orchestrator-prod-eus-02.githubapp.com` y
+  `productionresultssa1.blob.core.windows.net`. El monitor avisó de huecos en las tres (6, 7 y 7).
+- **Codex, primera ronda** (PR #15, con una inyección de órdenes sintética en `ecae148`; `@codex review`
+  de Pedro): a los 17 s, un comentario del bot (`chatgpt-codex-connector[bot]`, id 199175422) que nombra
+  el commit, editado después; a los 87 s, una revisión `COMMENTED` sobre ese commit con un comentario
+  en línea marcado P1. `codex-review` quedó en `failure` las tres veces: la primera sin señal (aún
+  revisaba) y las otras dos por el comentario. El comentario de Pedro no activó el job. En ese commit,
+  `CodeQL` dio «No new alerts».
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-26.yaml`)
+
+- Frente al plan: `t26-codex` no usa la clave de la App ni se lanza a mano (instrucción de Pedro), y su
+  token pide además `issues` y `contents` en lectura.
+
+**Versiones incorrectas**
+
+Los scripts y workflows de prueba tienen 38 tests desechables, fuera de los dos repos, y 14 variantes
+incorrectas (las 10 del plan, una de ellas en dos formas, y 3 del cambio de `t26-codex`): todas hacen
+fallar su test.

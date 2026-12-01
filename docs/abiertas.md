@@ -8,48 +8,19 @@
 
 ## Verificaciones del hito 0
 
-### ¿Se instala el plugin en `claude-code-action`?
-
-**Justificación:** igual que la anterior, pero en GitHub Actions; necesita un workflow mínimo. Se
-cierra en **T-26**. Si no, el plan B de `diseno.md` 2.1 (probado en T-04).
-
-### ¿Sirve el token OAuth de Max para sesiones largas en `claude-code-action`?
-
-**Justificación:** el modo automático del H1 depende de ello y no hay forma de saberlo sin una
-sesión de 20 a 30 minutos de verdad. Se cierra en **T-26**. Si no sirve, el H1 usa las tareas
-programadas de Claude Code o la ejecución en local (`diseno.md` §8).
-
-### ¿Expone `claude-code-action` el consumo de cada sesión?
-
-**Justificación:** los presupuestos de tokens del punto 17 dependen de poder leerlo. Se cierra en
-**T-26**. Si no, los presupuestos se quedan en sesiones y tiempo.
-
 ### ¿Puede la revisión de Codex funcionar como check bloqueante?
 
-**Justificación:** la revisión de Codex en GitHub se publica como comentario, no como check; hay
-que probar si un workflow puede convertirla. Se cierra en **T-26**. Mientras tanto, el revisor
-bloqueante es Claude y Codex es segunda opinión (punto 14).
+**Justificación:** en T-26, un workflow puso el check `codex-review` en `failure` cuando Codex dejó
+un comentario; falta ver qué publica Codex cuando no encuentra nada, sin lo cual el check no puede
+pasar. Se cierra en **T-26**. Mientras tanto, el revisor bloqueante es Claude y Codex es segunda
+opinión (punto 14).
 
-### ¿Se pueden crear etiquetas y Releases con el token de una GitHub App?
-
-**Justificación:** con el método v2, la nube daba 403 al crear Releases; con el token de la App puede ser
-distinto. Se cierra en **T-26**. Si no, `menairos cierre --aprobar` deja la orden para lanzarla en
-local (6.3).
-
-### ¿Cuál es el id de la App `menairos-agente`?
+### ¿Comprueba `is_trusted` el id de la App `menairos-agente`?
 
 **Justificación:** `menairos contexto` (T-19) reconoce a la App por su login,
-`menairos-agente[bot]`, y su tipo, `Bot`. Al hacer T-19, la API no la encontraba, así que falta
-comprobar los dos en un comentario real. Pedro la registra ya para reservar el nombre. Además, **el
-filtro debe comprobar también el id de la App** (`performed_via_github_app` o el id del usuario
-bot), no solo el login y el tipo (decisión de Pedro, T-19). Se cierra en **T-26**, que añade esa
-comprobación a `is_trusted` con su test.
-
-### ¿Qué destinos de red necesita el job del agente?
-
-**Justificación:** la lista de destinos permitidos contra la exfiltración (punto 18) solo se puede
-hacer observando un job real. Se cierra en **T-26**, con una herramienta de control de salida en
-modo solo registro.
+`menairos-agente[bot]`, y su tipo, `Bot`, y **el filtro debe comprobar también el id** (decisión de
+Pedro, T-19). T-26 leyó los ids (anexo): la App es la 5980951 y su usuario, el 362780672. Falta el
+código y su test, que van en una tarea aparte (decisión de Pedro, T-26).
 
 ### ¿Cabe una N3 en el tiempo máximo de Codex, y qué hace el script con un `proyecto.repo` entre comillas?
 
