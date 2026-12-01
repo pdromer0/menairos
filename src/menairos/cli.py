@@ -931,17 +931,17 @@ def _spec_secretos(args: argparse.Namespace) -> int:
                 )
             target = _anotar_target(state.mvp, target, args.raiz)
         result = spec_secrets.scan(target if target is not None else Path("."))
-        before = None if state is None or state.mvp is None else state.mvp.secrets
+        before = None if state is None or state.mvp is None else state.mvp.scan
         if state is not None and before != result.state:
-            spec_state.write(args.raiz, spec_state.with_secrets(state, result.state))
+            spec_state.write(args.raiz, spec_state.with_scan(state, result.state))
     except (spec_secrets.UsageError, StateError) as error:
         print(f"menairos spec secretos: error: {error}", file=sys.stderr)
         return 2
     noted = (before, result.state) if args.anotar else None
     if args.json:
-        print(json.dumps(_secrets_json(result, noted), ensure_ascii=False, indent=2))
+        print(json.dumps(_scan_json(result, noted), ensure_ascii=False, indent=2))
     else:
-        _print_secrets(result, sys.stdout, noted)
+        _print_scan_result(result, sys.stdout, noted)
     return 0 if result.state == spec_state.CLEAN else 1
 
 
@@ -971,7 +971,7 @@ def _anotar_target(mvp: spec_state.Mvp, given: Path | None, root: Path) -> Path:
     return given
 
 
-def _secrets_json(
+def _scan_json(
     result: spec_secrets.Scan, noted: tuple[str | None, str] | None = None
 ) -> dict[str, object]:
     return {
@@ -996,7 +996,7 @@ def _secrets_json(
     }
 
 
-def _print_secrets(
+def _print_scan_result(
     result: spec_secrets.Scan,
     out: TextIO,
     noted: tuple[str | None, str] | None = None,
@@ -1069,7 +1069,7 @@ def _spec_nuevo(args: argparse.Namespace) -> int:
                 args.nombre,
                 parent,
                 evolve=args.evolucionar,
-                check_secrets=not args.sin_secretos,
+                check_history=not args.sin_secretos,
                 repo=args.repo,
             )
     except spec_new.UsageError as error:
@@ -1186,7 +1186,7 @@ def _state_json(state: State) -> dict[str, object]:
         else {
             "origen": state.mvp.origin,
             "destino": state.mvp.target,
-            "secretos": state.mvp.secrets,
+            "secretos": state.mvp.scan,
         },
         "aprobada": None,  # sin marca hasta /validar-spec (T-18)
         "publicada": None,
@@ -1197,7 +1197,7 @@ _TARGETS = {
     spec_state.EVOLVE: "evoluciona ese repo",
     spec_state.NEW: "empieza un repo nuevo",
 }
-_SECRETS = {
+_SCAN_STATES = {
     spec_state.CLEAN: "sin hallazgos en la historia",
     spec_state.WITH_FINDINGS: "hay claves en la historia",
     spec_state.NOT_CHECKED: "sin comprobar",
@@ -1210,7 +1210,7 @@ def _print_state(state: State, out: TextIO) -> None:
     if state.mvp is not None:
         print(
             f"\nModo MVP: {state.mvp.origin} · se {_TARGETS[state.mvp.target]} · "
-            f"gitleaks: {_SECRETS[state.mvp.secrets]}",
+            f"gitleaks: {_SCAN_STATES[state.mvp.scan]}",
             file=out,
         )
     if current == spec_state.DONE:

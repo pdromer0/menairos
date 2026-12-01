@@ -82,7 +82,7 @@ TARGETS = (EVOLVE, NEW)
 CLEAN = "limpio"
 WITH_FINDINGS = "con_hallazgos"
 NOT_CHECKED = "no_comprobado"
-SECRETS = (CLEAN, WITH_FINDINGS, NOT_CHECKED)
+SCAN_STATES = (CLEAN, WITH_FINDINGS, NOT_CHECKED)
 """What gitleaks found in the history of the MVP (``no_comprobado``: it was not run)."""
 _MVP_KEYS = {"origen", "destino", "secretos"}
 OTHER_USER = "~otro"
@@ -125,7 +125,7 @@ class Mvp:
 
     origin: str
     target: str = NEW
-    secrets: str = NOT_CHECKED
+    scan: str = NOT_CHECKED
 
 
 @dataclass(frozen=True)
@@ -247,14 +247,14 @@ def public_blocker(root: Path) -> str | None:
     if not exists(root):
         return None
     mvp = read(root).mvp
-    if mvp is None or mvp.secrets == CLEAN:
+    if mvp is None or mvp.scan == CLEAN:
         return None
-    return mvp.secrets
+    return mvp.scan
 
 
-def why_not_public(secrets: str) -> str:
+def why_not_public(scan_state: str) -> str:
     """Why that ``mvp.secretos`` stops a public repo, and how to go on (Spanish)."""
-    if secrets == WITH_FINDINGS:
+    if scan_state == WITH_FINDINGS:
         reason = (
             "la historia del MVP tiene claves (mvp.secretos = con_hallazgos en "
             f"{STATE_FILE}) y lo que se borró después de un commit se publica con "
@@ -262,8 +262,9 @@ def why_not_public(secrets: str) -> str:
         )
     else:
         reason = (
-            f"la historia del MVP no se ha podido comprobar (mvp.secretos = "
-            f"{secrets} en {STATE_FILE}): para publicar en abierto hace falta «limpio»"
+            "la historia del MVP no se ha podido comprobar (mvp.secretos = "
+            f"{scan_state} en {STATE_FILE}): para publicar en abierto hace falta "
+            "«limpio»"
         )
     return (
         f"{reason}. Pon proyecto.visibilidad = «privado», o deja la historia limpia y "
@@ -272,11 +273,11 @@ def why_not_public(secrets: str) -> str:
     )
 
 
-def with_secrets(state: State, secrets: str) -> State:
+def with_scan(state: State, scan_state: str) -> State:
     """``state`` with what gitleaks found now; the project has to be in MVP mode."""
     if state.mvp is None:
         raise StateError("el proyecto no está en modo MVP: no hay «mvp» que anotar")
-    mvp = replace(state.mvp, secrets=secrets)
+    mvp = replace(state.mvp, scan=scan_state)
     _check_mvp(mvp)
     return replace(state, mvp=mvp)
 
@@ -351,8 +352,10 @@ def _check_mvp(mvp: Mvp) -> None:
     _clean(mvp.origin, "«mvp.origen»")
     if mvp.target not in TARGETS:
         raise StateError(f"«mvp.destino» tiene que ser uno de {', '.join(TARGETS)}")
-    if mvp.secrets not in SECRETS:
-        raise StateError(f"«mvp.secretos» tiene que ser uno de {', '.join(SECRETS)}")
+    if mvp.scan not in SCAN_STATES:
+        raise StateError(
+            f"«mvp.secretos» tiene que ser uno de {', '.join(SCAN_STATES)}"
+        )
 
 
 def _phase(number: int, raw: object) -> Phase:
@@ -435,7 +438,7 @@ def dump(state: State) -> str:
             "[mvp]",
             f"origen = {_quote(state.mvp.origin)}",
             f"destino = {_quote(state.mvp.target)}",
-            f"secretos = {_quote(state.mvp.secrets)}",
+            f"secretos = {_quote(state.mvp.scan)}",
         ]
     for number in sorted(state.phases):
         phase = state.phases[number]

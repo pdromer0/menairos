@@ -103,7 +103,7 @@ def test_anotar_limpio_desbloquea_el_cierre(
     """Lo que escribe `spec secretos --anotar` tras un escaneo limpio."""
     raiz = _proyecto_mvp(tmp_path / "agua", antes)
     assert _cerrar_6(capsys, raiz)[0] == 1
-    estado = spec_state.with_secrets(spec_state.read(raiz), spec_state.CLEAN)
+    estado = spec_state.with_scan(spec_state.read(raiz), spec_state.CLEAN)
     spec_state.write(raiz, estado)
     assert _cerrar_6(capsys, raiz)[0] == 0
 

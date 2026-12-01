@@ -238,7 +238,7 @@ def from_mvp(
     parent: Path,
     *,
     evolve: bool,
-    check_secrets: bool = True,
+    check_history: bool = True,
     repo: str | None = None,
     system: System | None = None,
     today: date | None = None,
@@ -247,7 +247,7 @@ def from_mvp(
     the MVP at ``source``, in a new folder or, with ``evolve``, inside its repo.
 
     gitleaks goes over the whole history first and nothing is written if it cannot
-    run (unless ``check_secrets`` is false: then the state says «no comprobado»).
+    run (unless ``check_history`` is false: then the state says «no comprobado»).
     The MVP is never changed, except for the skeleton that ``evolve`` adds.
     """
     machine = system if system is not None else core.default_system()
@@ -269,14 +269,14 @@ def from_mvp(
     if not evolve:
         _check_new_folder(name, parent, source, repo, today, machine)
     scan: spec_secrets.Scan | None = None
-    secrets = spec_state.NOT_CHECKED
-    if check_secrets:
+    scan_state = spec_state.NOT_CHECKED
+    if check_history:
         try:
             scan = spec_secrets.scan(source, machine)
         except spec_secrets.UsageError as error:
             raise UsageError(str(error)) from None
-        secrets = scan.state
-    mvp = spec_state.Mvp(origin, target, secrets)
+        scan_state = scan.state
+    mvp = spec_state.Mvp(origin, target, scan_state)
     if evolve:
         created = _evolve(
             source,
