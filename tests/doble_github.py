@@ -245,6 +245,8 @@ def _too_long(value: Any, limit: int) -> bool:
 
 
 API = "https://api.github.com"
+MAIN_SHA = "a" * 40
+"""The head of the default branch, as far as the double knows."""
 
 
 def user(login: str, kind: str = "User") -> dict[str, Any]:
@@ -288,6 +290,19 @@ class FakeGitHub:
     that remain and 404 if the issue lacks it; both come from GitHub's
     documentation and the real test of T-23.
 
+    For ``menairos cierre`` (T-25, from GitHub's documentation):
+
+    - ``PUT pulls/{n}/merge`` does **not** look at the checks, as if the user could
+      bypass the ruleset: only the code under test can stop a red ``ci``. It
+      answers 405 for a draft or a closed pull request and 409 if ``sha`` is not
+      its head. ``on_merge`` gives the commit of the merge, and ``heads`` the head
+      of a branch (tests with a real ``origin``). ``stale_reads`` is how many
+      ``GET pulls/{n}`` still see the pull request open after the merge;
+    - ``check_runs`` and ``statuses`` belong to a ``sha``, or to any with ``"*"``;
+    - a Release whose tag does not exist **creates the tag** at
+      ``target_commitish`` or at the default branch (``MAIN_SHA``);
+    - ``add_repo`` adds a second repository, which answers through this one.
+
     Issues and comments carry their author in ``user``: the owner of the
     repository unless another is given, or ``None``, which GitHub's schema
     allows. Comments are listed by ascending id (GitHub's documentation, T-19).
@@ -312,6 +327,20 @@ class FakeGitHub:
         self.comments: dict[int, list[dict[str, Any]]] = {}
         self.pulls: dict[int, dict[str, Any]] = {}
         self.reviews: dict[int, list[dict[str, Any]]] = {}
+        self.heads: Callable[[str], str | None] = lambda branch: None
+        self.on_merge: Callable[[dict[str, Any], dict[str, Any]], str] = (
+            lambda pull, body: f"{pull['number']:039x}f"
+        )
+        self.stale_reads = 0
+        self.check_runs: list[dict[str, Any]] = []
+        self.statuses: list[dict[str, Any]] = []
+        self.required_checks: list[str] = ["ci"]
+        self.behind_by = 0
+        self.tags: dict[str, dict[str, str]] = {}
+        self.tag_objects: dict[str, str] = {}
+        self.releases: list[dict[str, Any]] = []
+        self.other_repos: list[FakeGitHub] = []
+        self.session = repo.split("/")[0]
         self._failures: list[_Failure] = []
         self._ids = itertools.count(9001)
         self._route_table = [
@@ -447,6 +476,9 @@ class FakeGitHub:
         author: dict[str, Any] | None = OWNER,
         head_repo: str | None = None,
         head_sha: str | None = None,
+        draft: bool = False,
+        base: str = "main",
+        merge_commit_sha: str | None = None,
     ) -> dict[str, Any]:
         """Add a pull request directly (no call is recorded).
 
@@ -457,6 +489,7 @@ class FakeGitHub:
         fork), by default this one. Like GitHub's single-pull answer (not its
         list), it carries ``merged`` (a boolean, ``True`` only if merged) and the
         ``sha`` of its head, ``head_sha`` or the number as 40 hex digits (T-23).
+        While it is open, ``merge_commit_sha`` is the test merge, as on GitHub.
         """
         if merged:
             state = "closed"
@@ -479,16 +512,55 @@ class FakeGitHub:
             "closed_at": merged_at if state == "closed" else None,
             "merged_at": merged_at if merged else None,
             "merged": merged,
+            "draft": draft,
+            "merge_commit_sha": merge_commit_sha or f"{number:039x}e",
             "head": {
                 "ref": branch,
                 "sha": head_sha or f"{number:040x}",
                 "label": f"{source.split('/')[0]}:{branch}",
                 "repo": {"full_name": source, "owner": user(source.split("/")[0])},
             },
-            "base": {"ref": "main", "repo": {"full_name": self.repo}},
+            "base": {"ref": base, "repo": {"full_name": self.repo}},
         }
         self.pulls[number] = pull
         return pull
+
+    def add_check(
+        self,
+        name: str = "ci",
+        conclusion: str | None = "success",
+        *,
+        sha: str = "*",
+    ) -> dict[str, Any]:
+        """Add a check run; without ``conclusion`` it is still running."""
+        check: dict[str, Any] = {
+            "id": next(self._ids),
+            "name": name,
+            "status": "completed" if conclusion else "in_progress",
+            "conclusion": conclusion,
+            "head_sha": sha,
+        }
+        self.check_runs.append(check)
+        return check
+
+    def add_tag(self, name: str, sha: str, *, annotated: bool = False) -> None:
+        """Add a tag at commit ``sha``; an annotated one points to a tag object."""
+        if annotated:
+            ident = f"{next(self._ids):040x}"
+            self.tag_objects[ident] = sha
+            self.tags[name] = {"type": "tag", "sha": ident}
+        else:
+            self.tags[name] = {"type": "commit", "sha": sha}
+
+    def add_repo(self, repo: str) -> FakeGitHub:
+        """Add another repository; its calls are recorded in this double.
+
+        What is created there is by the same session: the owner of this one.
+        """
+        other = FakeGitHub(repo, repo_id=self.repo_id + len(self.other_repos) + 1)
+        other.session = self.session
+        self.other_repos.append(other)
+        return other
 
     def add_review(
         self,
@@ -618,9 +690,10 @@ class FakeGitHub:
         return self._answer(call)
 
     def _normalize(self, path: str) -> str:
-        prefix = f"repositories/{self.repo_id}/"
-        if path.startswith(prefix):
-            return f"repos/{self.repo}/{path.removeprefix(prefix)}"
+        for double in (self, *self.other_repos):
+            prefix = f"repositories/{double.repo_id}/"
+            if path.startswith(prefix):
+                return f"repos/{double.repo}/{path.removeprefix(prefix)}"
         return path
 
     def _answer(self, call: Call) -> Response:
@@ -630,6 +703,9 @@ class FakeGitHub:
             return reply.response
 
     def _route(self, call: Call) -> Response:
+        for other in self.other_repos:
+            if call.path.startswith(f"repos/{other.repo}/"):
+                return other._route(call)
         base = f"repos/{self.repo}/"
         if not call.path.startswith(base):
             raise UnsupportedRoute(f"El doble no modela {call.describe()}")
@@ -656,6 +732,17 @@ class FakeGitHub:
             ("pulls", {"GET": self._list_pulls}),
             ("pulls/([0-9]+)", {"GET": self._get_pull}),
             ("pulls/([0-9]+)/reviews", {"GET": self._list_reviews}),
+            ("pulls/([0-9]+)/merge", {"PUT": self._merge_pull}),
+            ("rules/branches/main", {"GET": self._branch_rules}),
+            (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
+            ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
+            ("commits/([0-9a-f]{40})/status", {"GET": self._status}),
+            ("tags", {"GET": self._list_tags}),
+            ("git/ref/tags/([^/]+)", {"GET": self._get_tag_ref}),
+            ("git/refs", {"POST": self._create_ref}),
+            ("git/tags/([0-9a-f]{40})", {"GET": self._get_tag_object}),
+            ("releases/tags/([^/]+)", {"GET": self._get_release}),
+            ("releases", {"POST": self._create_release}),
             (
                 "issues/([0-9]+)/dependencies/blocked_by",
                 {"GET": self._list_blocked_by, "POST": self._add_blocked_by},
@@ -826,8 +913,12 @@ class FakeGitHub:
         milestone = body.get("milestone")
         self._milestone(milestone)
         issue = self.add_issue(
-            title, body.get("body") or "", labels, milestone=milestone
-        )  # pyright: ignore[reportUnknownArgumentType]
+            title,
+            body.get("body") or "",
+            labels,  # pyright: ignore[reportUnknownArgumentType]
+            milestone=milestone,
+            author=user(self.session),
+        )
         return self._created(issue)
 
     def _get_issue(self, call: Call, number: str) -> Response:
@@ -864,9 +955,17 @@ class FakeGitHub:
         self._issue(int(number))
         return self._page(call, self.comments.get(int(number), []))
 
+    def _refresh_heads(self) -> None:
+        """The head of an open pull request follows its branch."""
+        for pull in self.pulls.values():
+            head = self.heads(pull["head"]["ref"])
+            if pull["state"] == "open" and head is not None:
+                pull["head"]["sha"] = head
+
     def _list_pulls(self, call: Call) -> Response:
         """``head=dueño:rama`` filters; a ``head`` without owner is ignored (T-22)."""
         self._only(call, "state", "head")
+        self._refresh_heads()
         pulls = self._state(
             call, sorted(self.pulls.values(), key=lambda p: -p["number"])
         )
@@ -882,9 +981,140 @@ class FakeGitHub:
 
     def _get_pull(self, call: Call, number: str) -> Response:
         self._only(call)
+        self._refresh_heads()
         if int(number) not in self.pulls:
             raise _Reply(404)
-        return Response(200, {}, copy.deepcopy(self.pulls[int(number)]))
+        pull = copy.deepcopy(self.pulls[int(number)])
+        if pull["merged"] and self.stale_reads > 0:
+            self.stale_reads -= 1
+            pull |= {"state": "open", "merged": False, "merged_at": None}
+            pull["merge_commit_sha"] = f"{pull['number']:039x}e"
+        return Response(200, {}, pull)
+
+    def _merge_pull(self, call: Call, number: str) -> Response:
+        self._only(call)
+        body = self._body(call, "commit_title", "commit_message", "sha", "merge_method")
+        self._refresh_heads()
+        pull = self.pulls.get(int(number))
+        if pull is None:
+            raise _Reply(404)
+        if pull["state"] != "open" or pull["draft"]:
+            raise _Reply(405)
+        if body.get("merge_method") != "squash":
+            raise _Reply(405)
+        if body.get("sha") not in (None, pull["head"]["sha"]):
+            raise _Reply(409)
+        sha = self.on_merge(pull, body)
+        pull |= {
+            "state": "closed",
+            "merged": True,
+            "merged_at": "2026-01-02T05:06:07Z",
+            "closed_at": "2026-01-02T05:06:07Z",
+            "merge_commit_sha": sha,
+        }
+        self.issues[int(number)]["state"] = "closed"
+        answer = {"sha": sha, "merged": True, "message": "merged"}
+        return Response(200, {}, answer)
+
+    def _branch_rules(self, call: Call) -> Response:
+        self._only(call)
+        checks = [{"context": name} for name in self.required_checks]
+        rule = {
+            "type": "required_status_checks",
+            "parameters": {
+                "strict_required_status_checks_policy": True,
+                "required_status_checks": checks,
+            },
+        }
+        return self._page(call, [{"type": "deletion"}, *([rule] if checks else [])])
+
+    def _compare(self, call: Call, sha: str) -> Response:
+        self._only(call)
+        return Response(200, {}, {"behind_by": self.behind_by, "ahead_by": 1})
+
+    def _list_checks(self, call: Call, sha: str) -> Response:
+        """The latest run of each name (``filter=latest`` is GitHub's default)."""
+        self._only(call, "check_name")
+        wanted = call.query.get("check_name")
+        latest = {
+            check["name"]: check
+            for check in self.check_runs
+            if check["head_sha"] in ("*", sha) and wanted in (None, check["name"])
+        }
+        runs = list(latest.values())
+        page = self._page(call, runs)
+        data = {"total_count": len(runs), "check_runs": page.data}
+        return Response(200, page.headers, data)
+
+    def _status(self, call: Call, sha: str) -> Response:
+        self._only(call)
+        found = [s for s in self.statuses if s["sha"] in ("*", sha)]
+        shown = [{"context": s["context"], "state": s["state"]} for s in found]
+        page = self._page(call, shown)
+        data = {"total_count": len(shown), "statuses": page.data}
+        return Response(200, page.headers, data)
+
+    def _commit_of(self, tag: Mapping[str, str]) -> str:
+        return self.tag_objects[tag["sha"]] if tag["type"] == "tag" else tag["sha"]
+
+    def _list_tags(self, call: Call) -> Response:
+        self._only(call)
+        return self._page(
+            call,
+            [
+                {"name": name, "commit": {"sha": self._commit_of(tag)}}
+                for name, tag in self.tags.items()
+            ],
+        )
+
+    def _get_tag_ref(self, call: Call, name: str) -> Response:
+        self._only(call)
+        tag = self.tags.get(unquote(name))
+        if tag is None:
+            raise _Reply(404)
+        return Response(
+            200, {}, {"ref": f"refs/tags/{unquote(name)}", "object": dict(tag)}
+        )
+
+    def _get_tag_object(self, call: Call, sha: str) -> Response:
+        self._only(call)
+        if sha not in self.tag_objects:
+            raise _Reply(404)
+        commit = {"type": "commit", "sha": self.tag_objects[sha]}
+        return Response(200, {}, {"sha": sha, "object": commit})
+
+    def _create_ref(self, call: Call) -> Response:
+        body = self._body(call, "ref", "sha")
+        ref, sha = str(body.get("ref")), str(body.get("sha"))
+        if not ref.startswith("refs/tags/") or not re.fullmatch("[0-9a-f]{40}", sha):
+            raise UnsupportedRoute(f"El doble solo crea etiquetas, no {body}")
+        name = ref.removeprefix("refs/tags/")
+        if name in self.tags:
+            raise _Reply(422)
+        self.add_tag(name, sha)
+        return self._created({"ref": ref, "object": dict(self.tags[name])})
+
+    def _get_release(self, call: Call, name: str) -> Response:
+        self._only(call)
+        for release in self.releases:
+            if release["tag_name"] == unquote(name):
+                return Response(200, {}, copy.deepcopy(release))
+        raise _Reply(404)
+
+    def _create_release(self, call: Call) -> Response:
+        body = self._body(call, "tag_name", "name", "body", "target_commitish")
+        tag = str(body.get("tag_name"))
+        if any(release["tag_name"] == tag for release in self.releases):
+            raise _invalid("Release", "tag_name", "already_exists")
+        if tag not in self.tags:
+            self.add_tag(tag, str(body.get("target_commitish") or MAIN_SHA))
+        release = {
+            **body,
+            "id": next(self._ids),
+            "html_url": f"https://github.com/{self.repo}/releases/tag/{tag}",
+        }
+        self.releases.append(release)
+        return self._created(release)
 
     def _remove_issue_label(self, call: Call, number: str, name: str) -> Response:
         """Answers 200 with the labels that remain; 404 if the issue lacks the label."""

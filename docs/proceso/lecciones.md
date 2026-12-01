@@ -96,8 +96,42 @@ tareas a las que afecta.
   `dynamic/github-code-scanning/codeql`. Sin `languages` en el `PATCH`, GitHub los elige: en
   `menairos-prueba`, `actions` y `python`, en unos 45 s. *Origen:* T-12.
 
+- **Con una excepción en el ruleset, el `ci` obligatorio no frena a quien la tiene:** GitHub dice que
+  puede «bypass any branch protections and merge that pull request». Quien fusione con esa sesión
+  comprueba los checks del commit exacto y pasa su `sha` al fusionar. *Origen:* T-25 (documentación;
+  no se probó si la API lo hace sin pedirlo). *Afecta a:* T-28 y el modo automático.
+- **Que el ruleset no exija un check no quiere decir que se pueda fusionar con él en rojo:** solo
+  exige `ci`, y el #51 se fusionó con CodeQL en rojo. Quien fusione mira todos los checks y estados
+  del commit, en todas sus páginas (son un objeto con `total_count`, no una lista). El `state`
+  combinado no sirve: sin ningún *commit status* es `pending`. *Origen:* T-25 (P14; leído en nuestros
+  dos repos). *Afecta a:* T-28 y el modo automático.
+- **`POST /releases` crea la etiqueta que falte, en la rama por defecto:** la etiqueta se crea antes, y
+  si falla no se intenta la Release. *Origen:* T-25 (documentación). *Afecta a:* T-26 y T-28.
+- **Un 403 puede ser un límite de uso:** antes de tratarlo como falta de permiso se mira si es
+  `RateLimited`. *Origen:* T-25.
+
 ## Comprobaciones
 
+- **Si una acción cambia un estado que sale en el JSON, un test mira ese campo después de la acción**:
+  `cierre` fusionaba bien, pero decía `"fusionado": false` porque el dato era de antes. Los tests
+  miraban GitHub y los pasos, no ese campo. *Origen:* T-25 (prueba real). *Afecta a:* toda orden que
+  escribe.
+- **El error de una lectura no dice si la escritura anterior se hizo**: tras una fusión dudosa, un 403
+  al leer el PR acababa en «No se guardó». Y un 2xx ilegible es una escritura aceptada. *Origen:*
+  T-25 (`/code-review`). *Afecta a:* toda orden que escribe; `spec publicar` y `entorno github` aún
+  dicen «No se guardó», o no avisan, tras un 2xx ilegible.
+- **Tras corregir una revisión se repiten todas las versiones incorrectas**: 9 ya no se podían aplicar
+  y otra dejó de fallar porque una regla nueva la tapaba. *Origen:* T-25. *Afecta a:* las críticas.
+- **Los textos que escribe Pedro se prueban con los espacios que pondría él**: en la prueba real
+  escribió `Versión:  0.1.0`, con dos. El lector lo aceptaba, pero ningún test lo comprobaba.
+  *Origen:* T-25 (prueba real). *Afecta a:* lo que lee un fichero que se marca a mano.
+- **Una orden que sube y fusiona lee de un commit, no del disco:** si acepta cualquier commit local,
+  mete en `main` lo que nadie revisó. Para reconocer un intento cortado se compara el contenido, no
+  los nombres de los ficheros, y el resultado no puede depender del día. *Origen:* T-25 (revisión
+  del plan).
+- **Para probar que repetir es seguro se corta en cada escritura,** de dos formas (rechazada, y
+  guardada con un 502), y se compara el estado final con el de una ejecución sin fallos. *Origen:*
+  T-25. *Afecta a:* toda orden con varias escrituras.
 - **Una barrera de solo lectura en el cliente de GitHub no cubre git ni el disco**: cada forma de
   escribir necesita la suya, y el doble tiene que verla (`git -c … push`, `.git/config` y las refs).
   *Origen:* T-12 (revisión del plan).
@@ -241,6 +275,18 @@ tareas a las que afecta.
 
 ## Plugins y Claude Code
 
+- **Durante una prueba real no se toca la copia de la que salen el plugin y la CLI**: la skill sale de
+  `--plugin-dir`, y `uv run --project` ejecuta en cada orden el código que haya en ese momento. Lo
+  que se vea se apunta fuera del repo y se corrige al acabar. *Origen:* T-25 (prueba real).
+  *Afecta a:* T-26, T-27 y T-28.
+- **Una skill que pide un fichero o un dato dice qué hacer si no existe**: sin la plantilla de PR,
+  `/cerrar-hito` improvisó el cuerpo, y preguntó por un issue que no hacía falta. *Origen:* T-25
+  (prueba real). *Afecta a:* las demás skills.
+- **Una regla `ask` o `deny` mira el texto de la orden:** `Bash(menairos cierre * --aprobar)` no cubría
+  `uv run menairos…` (que otra regla permitía) ni `… --json`, y `gh pr merge` prohibido no impide
+  `gh api …/merge`. Cada regla se contrasta con todas las formas que usan las skills y las que
+  permite `allow`, y aun así no es una frontera de seguridad. *Origen:* T-25 (documentación:
+  `permissions`). *Afecta a:* las plantillas y los proyectos ya generados.
 - **Un plugin de `--plugin-dir` reemplaza, sin avisar, a uno instalado con el mismo `name`**
   (`plugins/loading`, «Name conflicts»): no hay error ni carga doble, y `claude plugin list` sigue
   mostrando el instalado como habilitado. Para no dudar, la sesión de prueba lleva además

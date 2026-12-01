@@ -68,7 +68,8 @@ Las rutas de `scripts/n1.sh` son rutas de tests; cada una va a la plantilla que 
 - Commits convencionales: `feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `test:`, `refactor:`.
 - Nunca `git push` a `main` ni push forzado.
 - Nunca `--no-verify`.
-- Nunca fusionar un PR.
+- Nunca fusionar un PR. La única excepción es `menairos cierre N --aprobar`, que hay que confirmar
+  al lanzarla: esa confirmación cubre el push de la rama de cierre y la fusión de su PR, y nada más.
 - Nunca borrar nada por la API.
 
 ## Reglas de contenido

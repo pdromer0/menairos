@@ -6,6 +6,7 @@ de GitHub están en test_doble_github.py. Ningún test lanza gh.
 """
 
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +22,7 @@ from menairos.github import (
     RateLimited,
     Request,
     Response,
+    TimedOut,
     check_path,
     next_link,
     parse_include,
@@ -434,6 +436,67 @@ def test_un_cliente_de_solo_lectura_lee_y_pagina() -> None:
     assert solo_lectura.get_all(f"{REPO}/labels") == [{"id": 2}]
 
 
+FUSION = f"{REPO}/pulls/7/merge"
+SHA = "0123456789abcdef0123456789abcdef01234567"
+SQUASH = {"merge_method": "squash", "sha": SHA, "commit_title": "título"}
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta"),
+    [
+        ("PUT", FUSION),
+        ("put", FUSION),
+        ("PUT", f"{REPO}/pulls/7/merge-async"),
+        ("PUT", f"{REPO}/pulls/7/MERGE"),
+        ("PUT", f"{REPO}/pulls/7/m%65rge"),
+        ("PUT", "repositories/1234/pulls/7/merge"),
+        ("POST", f"{REPO}/merges"),
+    ],
+)
+def test_el_cliente_no_fusiona_por_defecto(metodo: str, ruta: str) -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="La CLI no fusiona"):
+        GitHub(transporte).request(metodo, ruta, body=SQUASH)
+    assert transporte.peticiones == []
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cuerpo"),
+    [
+        ("PUT", FUSION, None),
+        ("PUT", FUSION, {"merge_method": "squash"}),
+        ("PUT", FUSION, SQUASH | {"sha": "abc"}),
+        ("PUT", FUSION, SQUASH | {"merge_method": "merge"}),
+        ("PUT", FUSION, {"sha": SHA}),
+        ("POST", FUSION, SQUASH),
+        ("PUT", f"{REPO}/pulls/7/merge-async", SQUASH),
+        ("PUT", f"{FUSION}?x=1", SQUASH),
+        ("POST", f"{REPO}/merges", {"base": "main", "head": "rama"}),
+    ],
+)
+def test_con_permiso_solo_se_fusiona_por_squash_y_con_su_commit(
+    metodo: str, ruta: str, cuerpo: Any
+) -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="La CLI no fusiona"):
+        GitHub(transporte, allow_merge=True).request(metodo, ruta, body=cuerpo)
+    assert transporte.peticiones == []
+
+
+def test_con_permiso_se_envia_el_squash_y_leer_nunca_se_rechaza() -> None:
+    transporte = Enlatado(ok({"merged": True}), ok({}))
+    assert GitHub(transporte, allow_merge=True).put(FUSION, SQUASH) == {"merged": True}
+    GitHub(transporte).get(FUSION)
+    assert [p.method for p in transporte.peticiones] == ["PUT", "GET"]
+
+
+def test_con_solo_lectura_el_permiso_de_fusion_no_vale() -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="Solo se comprueba"):
+        GitHub(transporte, read_only=True, allow_merge=True).put(FUSION, SQUASH)
+    assert transporte.peticiones == []
+
+
 def test_la_credencial_de_git_vacia_antes_las_de_la_maquina() -> None:
     assert github.GIT_CREDENTIAL == (
         "-c",
@@ -720,13 +783,95 @@ def test_un_get_con_4xx_no_se_reintenta(status: int) -> None:
     assert esperas == []
 
 
-def test_un_tiempo_agotado_no_se_reintenta() -> None:
-    agotado = GitHubError("gh api no respondió", status=None, method="GET", path="user")
-    cli, transporte, esperas = cliente(agotado, ok({}))
-    with pytest.raises(GitHubError, match="no respondió"):
+def agotado(metodo: str = "GET") -> TimedOut:
+    return TimedOut("gh api no respondió.", status=None, method=metodo, path="user")
+
+
+def test_un_get_que_agota_el_tiempo_se_reintenta_como_un_5xx() -> None:
+    """P17 de T-25: cambia lo que decía T-07-D9."""
+    cli, transporte, esperas = cliente(agotado(), agotado(), agotado(), ok(["a"]))
+    assert cli.get(f"{REPO}/labels") == ["a"]
+    assert len(transporte.peticiones) == 4
+    assert esperas == [1.0, 2.0, 4.0]
+
+
+def test_un_get_que_agota_siempre_el_tiempo_falla_tras_4_llamadas() -> None:
+    cli, transporte, esperas = cliente(*[agotado() for _ in range(5)])
+    with pytest.raises(TimedOut, match="no respondió.*reintentado 3 veces") as error:
         cli.get("user")
+    assert len(transporte.peticiones) == 4
+    assert esperas == [1.0, 2.0, 4.0]
+    assert (error.value.status, error.value.path) == (None, "user")
+
+
+def test_los_5xx_y_los_tiempos_agotados_comparten_los_3_reintentos() -> None:
+    cli, transporte, esperas = cliente(
+        fallo(502), agotado(), fallo(503), agotado(), ok([])
+    )
+    with pytest.raises(TimedOut, match="reintentado 3 veces"):
+        cli.get(f"{REPO}/labels")
+    assert len(transporte.peticiones) == 4
+    assert esperas == [1.0, 2.0, 4.0]
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PATCH", "PUT"])
+def test_una_escritura_que_agota_el_tiempo_no_se_reintenta(metodo: str) -> None:
+    cli, transporte, esperas = cliente(agotado(metodo), ok({}))
+    with pytest.raises(TimedOut, match="no respondió") as error:
+        cli.request(metodo, f"{REPO}/issues", body={"title": "x"})
     assert len(transporte.peticiones) == 1
     assert esperas == []
+    assert error.value.status is None and "reintentado" not in error.value.message
+
+
+@pytest.mark.parametrize("ruta", [QUITAR, QUITAR_ETIQUETA])
+def test_un_delete_que_agota_el_tiempo_no_se_reintenta(ruta: str) -> None:
+    cli, transporte, esperas = cliente(agotado("DELETE"), ok(status=204))
+    with pytest.raises(TimedOut):
+        cli.delete(ruta)
+    assert len(transporte.peticiones) == 1
+    assert esperas == []
+
+
+def test_la_fusion_que_agota_el_tiempo_no_se_reintenta() -> None:
+    transporte = Enlatado(agotado("PUT"), ok({"merged": True}))
+    esperas: list[float] = []
+    cli = GitHub(transporte, sleep=esperas.append, allow_merge=True)
+    cuerpo = {"merge_method": "squash", "sha": "a" * 40}
+    with pytest.raises(TimedOut):
+        cli.put(f"{REPO}/pulls/7/merge", cuerpo)
+    assert len(transporte.peticiones) == 1
+    assert esperas == []
+
+
+@pytest.mark.parametrize(
+    ("ejecutor", "mensaje"),
+    [
+        (lambda: Ejecutor(lanza=FileNotFoundError("gh")), "No se encuentra gh"),
+        (lambda: Ejecutor(b"", b"error connecting\n", 1), "error connecting"),
+    ],
+    ids=["sin-gh", "sin-respuesta-http"],
+)
+def test_los_demas_fallos_sin_respuesta_no_se_reintentan(
+    ejecutor: Callable[[], Ejecutor], mensaje: str
+) -> None:
+    run, esperas = ejecutor(), list[float]()
+    with pytest.raises(GitHubError, match=mensaje) as error:
+        GitHub(GhCli(run), sleep=esperas.append).get("user")
+    assert not isinstance(error.value, TimedOut)
+    assert (len(run.llamadas), esperas) == (1, [])
+
+
+def test_el_tiempo_agotado_de_gh_llega_al_cliente_como_tal() -> None:
+    """Con el transporte real: el subproceso agota el tiempo las 4 veces."""
+    run = Ejecutor(lanza=subprocess.TimeoutExpired(["gh"], 30))
+    esperas: list[float] = []
+    with pytest.raises(
+        TimedOut, match=r"en 30 s \(GET user\)\. Se ha reintentado 3 veces"
+    ):
+        GitHub(GhCli(run), sleep=esperas.append).get("user")
+    assert [kwargs["timeout"] for _, kwargs in run.llamadas] == [30] * 4
+    assert esperas == [1.0, 2.0, 4.0]
 
 
 # ── Pausa entre escrituras (T-08) ──────────────────────────────────────────

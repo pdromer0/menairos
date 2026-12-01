@@ -1,4 +1,4 @@
-"""Tests del informe del hito (T-24): las cinco secciones, las ✅ y las marcas de Pedro.
+"""Tests del informe del hito (T-24): versión, secciones, ✅ y marcas de Pedro.
 
 Cada test construye un proyecto mínimo en una carpeta temporal (hito 1, dos
 tareas) y le cambia lo que prueba. GitHub es el doble y las órdenes de las ✅
@@ -214,10 +214,10 @@ def _secciones(texto: str) -> list[str]:
     return [linea for linea in texto.splitlines() if linea.startswith("## ")]
 
 
-# ── Las cinco secciones y las decisiones ────────────────────────────────────
+# ── Las seis secciones y las decisiones ─────────────────────────────────────
 
 
-def test_el_informe_tiene_las_cinco_secciones_en_orden(tmp_path: Path) -> None:
+def test_el_informe_tiene_las_seis_secciones_en_orden(tmp_path: Path) -> None:
     texto = _texto(_proyecto(tmp_path))
     assert texto.startswith("# Informe del hito 1\n")
     assert _secciones(texto) == [
@@ -226,9 +226,22 @@ def test_el_informe_tiene_las_cinco_secciones_en_orden(tmp_path: Path) -> None:
         "## Métricas",
         "## Desviaciones y pendientes",
         "## Disparadores del método",
+        "## Lecciones del método",
     ]
     assert texto.endswith("\n") and not texto.endswith("\n\n")
     assert "\r" not in texto
+
+
+def test_la_version_sale_pendiente_antes_de_la_primera_seccion(tmp_path: Path) -> None:
+    texto = _texto(_proyecto(tmp_path))
+    cabecera = texto.split("\n## ")[0]
+    assert cabecera.count("\nVersión: pendiente") == 1
+    assert texto.count("\nVersión:") == 1
+
+
+def test_las_lecciones_salen_vacias_al_final(tmp_path: Path) -> None:
+    texto = _texto(_proyecto(tmp_path))
+    assert texto.split("## Lecciones del método\n")[1].endswith("\n\nNinguna.\n")
 
 
 def test_solo_salen_las_decisiones_marcadas_con_veredicto_pendiente(
@@ -526,15 +539,56 @@ def test_regenerar_un_informe_sin_marcas_de_pedro_es_posible_y_no_cambia_nada(
     assert write_report(raiz, informe).read_text(encoding="utf-8") == antes
 
 
+@pytest.mark.parametrize("linea", ["Veredicto:  pendiente", "Veredicto:pendiente"])
+def test_un_veredicto_pendiente_con_otros_espacios_no_es_una_marca(
+    tmp_path: Path, linea: str
+) -> None:
+    raiz = _proyecto(tmp_path)
+    ruta = write_report(raiz, _informe(raiz))
+    texto = ruta.read_text(encoding="utf-8")
+    ruta.write_text(texto.replace("Veredicto: pendiente", linea), encoding="utf-8")
+    assert _informe(raiz).errors == ()
+
+
 @pytest.mark.parametrize(
     ("viejo", "nuevo"),
     [
         ("Veredicto: pendiente\n\n### T-01-D3", "Veredicto: aceptada\n\n### T-01-D3"),
+        ("Veredicto: pendiente\n\n### T-01-D3", "Veredicto:  corregir\n\n### T-01-D3"),
+        ("Veredicto: pendiente\n\n### T-01-D3", "Veredicto:corregir\n\n### T-01-D3"),
+        (
+            "Veredicto: pendiente\n\n### T-01-D3",
+            "Veredicto: corregir así\n\n### T-01-D3",
+        ),
+        (
+            "Veredicto: pendiente\n\n### T-01-D3",
+            "Veredicto: pendiente\n\nMirar Windows antes\n\n### T-01-D3",
+        ),
+        (
+            "Veredicto: pendiente\n\n### T-01-D3",
+            "Veredicto: pendiente\n\n> Mirar Windows antes\n\n### T-01-D3",
+        ),
         ("- [ ] 👁 La segunda", "- [x] 👁 La segunda"),
+        ("- [ ] 👁 La segunda", "- [X] 👁 La segunda"),
         ("- [ ] 👁 La segunda se ve bien.", "- [!] 👁 La segunda se ve bien. fallo: x"),
         ("- [x] ✅ La tercera", "- [!] ✅ La tercera"),
+        ("\nVersión: pendiente\n", "\nVersión: 0.1.0\n"),
+        ("\n\nNinguna.\n", "\n\n- Una lección de prueba.\n"),
     ],
-    ids=["veredicto", "casilla-de-pedro", "fallo-de-pedro", "fallo-en-una-automatica"],
+    ids=[
+        "veredicto",
+        "veredicto-con-dos-espacios",
+        "veredicto-sin-espacio",
+        "veredicto-con-mas-texto",
+        "nota-tras-el-veredicto",
+        "nota-citada-tras-el-veredicto",
+        "casilla-de-pedro",
+        "casilla-con-mayuscula",
+        "fallo-de-pedro",
+        "fallo-en-una-automatica",
+        "version",
+        "leccion",
+    ],
 )
 def test_no_se_pisan_las_marcas_de_pedro(
     tmp_path: Path, viejo: str, nuevo: str
