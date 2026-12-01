@@ -2,9 +2,10 @@
 
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
-under a root folder and returns a :class:`Report` with the errors (E01–E14) and
+under a root folder and returns a :class:`Report` with the errors (E01–E15) and
 warnings (A01–A05). A05 reads ``.menairos/estado-spec.toml``, if there is one.
-E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has.
+E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has, and
+E15 ``docs/specs/revision-hito-N.md``, which only a reviewed milestone has.
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
@@ -26,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from menairos import markdown, spec_mvp, spec_state, stacks
+from menairos import markdown, spec_mvp, spec_review, spec_state, stacks
 from menairos.schemas import (
     DuplicateKeyError,
     SchemaName,
@@ -140,6 +141,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     errors += _open_questions(root)
     errors += stack_adr(root)
     errors += _mvp_inventory(root)
+    errors += _open_blockers(root, milestone)
     if config_eff is not None:
         errors += stack_templates(config_eff)
     else:
@@ -637,6 +639,31 @@ def _in_mvp_mode(root: Path) -> bool:
         return spec_state.exists(root) and spec_state.read(root).mvp is not None
     except spec_state.StateError:
         return False  # A05 already says that it cannot be read
+
+
+def _open_blockers(root: Path, milestone: int) -> list[Finding]:
+    """E15: a blocker still ``abierto`` in the milestone's review (4.3).
+
+    A report that cannot be read in full is E15 too: nobody can tell that none
+    is open. A milestone without a report has no E15.
+    """
+    file = spec_review.report_file(milestone)
+    if not (root / file).exists():
+        return []
+    review, problems = spec_review.read_report(root, milestone)
+    if problems:
+        why = "no se puede comprobar si quedan bloqueantes abiertos"
+        return [Finding("E15", f"{why}: {p}", file, "") for p in problems]
+    return [
+        Finding(
+            "E15",
+            f"el bloqueante {item.id} («{item.document}» § {item.heading}) sigue "
+            "abierto: aplica su cambio y márcalo «resuelto», o «descartado: motivo»",
+            file,
+            "#bloqueantes",
+        )
+        for item in spec_review.open_blockers(review)
+    ]
 
 
 def stack_templates(config: Mapping[str, Any]) -> list[Finding]:

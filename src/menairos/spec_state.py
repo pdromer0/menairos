@@ -22,6 +22,16 @@ A project in MVP mode (hito-0.md 4.2) also has what phase 0 decided::
     destino = "evolucionar"   # or "nuevo"
     secretos = "limpio"       # or "con_hallazgos", "no_comprobado"
 
+A milestone that ``/validar-spec`` approved has its mark, and ``spec publicar`` adds
+when it published it::
+
+    [hito.1]
+    aprobado = "2026-12-01"
+    publicado = "2026-12-01"
+
+Reopening a phase, or saving a new report, removes the approval of what is not
+published yet.
+
 A phase is ``pendiente``, ``cerrada`` or ``a_revisar``. The current phase is the
 first one that is not ``cerrada`` (9 when the eight are). Only the CLI writes the
 file; it reads it back with the same checks, so a hand edit that breaks a rule is
@@ -32,10 +42,12 @@ Messages are in Spanish, because they are shown to the user.
 
 import json
 import os
+import re
 import tomllib
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
@@ -88,6 +100,10 @@ _MVP_KEYS = {"origen", "destino", "secretos"}
 OTHER_USER = "~otro"
 """``mvp.origen`` for a MVP in another user's folder: the name is not written."""
 
+_MARK_KEYS = {"aprobado", "publicado"}
+_MILESTONE = re.compile(r"0|[1-9][0-9]{0,8}")
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
 
 class StateError(Exception):
     """The state cannot be read, is not valid or cannot be changed; Spanish message."""
@@ -129,13 +145,26 @@ class Mvp:
 
 
 @dataclass(frozen=True)
+class Mark:
+    """When a milestone was approved and published (``YYYY-MM-DD``, or ``""``)."""
+
+    approved: str = ""
+    published: str = ""
+
+
+@dataclass(frozen=True)
 class State:
-    """The eight phases, by number, and (in MVP mode) what phase 0 decided."""
+    """The eight phases, by number, what phase 0 decided (in MVP mode) and the marks
+    of the milestones, by number."""
 
     phases: Mapping[int, Phase] = field(
         default_factory=lambda: {n: Phase(n) for n in NAMES}
     )
     mvp: Mvp | None = None
+    marks: Mapping[int, Mark] = field(default_factory=dict[int, Mark])
+
+    def mark(self, milestone: int) -> Mark:
+        return self.marks.get(milestone, Mark())
 
     @property
     def current(self) -> int:
@@ -193,7 +222,39 @@ def reopen(state: State, phase: int, reason: str = "") -> State:
         elif other.state == TO_REVIEW:
             because = tuple(sorted({*other.because, phase}))
             phases[number] = replace(other, because=because)
-    return replace(state, phases=phases)
+    reopened = replace(state, phases=phases)
+    for number in state.marks:
+        reopened = withdraw(reopened, number)
+    return reopened
+
+
+def withdraw(state: State, milestone: int) -> State:
+    """The milestone without its approval; one already published keeps its marks."""
+    mark = state.mark(milestone)
+    if mark.published or not mark.approved:
+        return state
+    marks = {n: m for n, m in state.marks.items() if n != milestone}
+    return replace(state, marks=marks)
+
+
+def approve(state: State, milestone: int, day: date) -> State:
+    """The milestone approved on ``day``; one already approved keeps its date."""
+    mark = state.mark(milestone)
+    if mark.approved:
+        return state
+    return _marked(state, milestone, replace(mark, approved=day.isoformat()))
+
+
+def publish(state: State, milestone: int, day: date) -> State:
+    """The milestone published on ``day``; one already published keeps its date."""
+    mark = state.mark(milestone)
+    if mark.published:
+        return state
+    return _marked(state, milestone, replace(mark, published=day.isoformat()))
+
+
+def _marked(state: State, milestone: int, mark: Mark) -> State:
+    return replace(state, marks={**state.marks, milestone: mark})
 
 
 def _known(phase: int) -> None:
@@ -305,7 +366,7 @@ def exists(root: Path) -> bool:
 
 def parse(data: Mapping[str, Any]) -> State:
     """The state a document describes, checking every rule of the format."""
-    unknown = set(data) - {"version", "fase_actual", "fase", "mvp"}
+    unknown = set(data) - {"version", "fase_actual", "fase", "mvp", "hito"}
     if unknown:
         raise StateError(f"clave desconocida: {_names(unknown)}")
     if data.get("version") != VERSION or isinstance(data.get("version"), bool):
@@ -317,7 +378,11 @@ def parse(data: Mapping[str, Any]) -> State:
     for number, phase in phases.items():
         if phase.state == TO_REVIEW:
             _check_because(number, phase)
-    state = State(phases, _mvp(data["mvp"]) if "mvp" in data else None)
+    state = State(
+        phases,
+        _mvp(data["mvp"]) if "mvp" in data else None,
+        _marks(data["hito"]) if "hito" in data else {},
+    )
     given = data.get("fase_actual")
     if given != state.current or isinstance(given, bool):
         raise StateError(
@@ -325,6 +390,34 @@ def parse(data: Mapping[str, Any]) -> State:
             f"{state.current}"
         )
     return state
+
+
+def _marks(raw: object) -> dict[int, Mark]:
+    if not isinstance(raw, dict):
+        raise StateError("«hito» tiene que ser una tabla por cada hito: «[hito.1]»")
+    marks: dict[int, Mark] = {}
+    for key, value in cast(dict[str, object], raw).items():
+        where = f"hito.{key}"
+        if not _MILESTONE.fullmatch(key):
+            raise StateError(f"«{where}»: «{key}» no es un número de hito")
+        if not isinstance(value, dict) or not value:
+            raise StateError(f"«{where}» tiene que ser una tabla con alguna fecha")
+        table = cast(dict[str, object], value)
+        unknown = set(table) - _MARK_KEYS
+        if unknown:
+            raise StateError(f"«{where}»: clave desconocida: {_names(unknown)}")
+        dates = {name: _day(f"{where}.{name}", table[name]) for name in table}
+        marks[int(key)] = Mark(dates.get("aprobado", ""), dates.get("publicado", ""))
+    return marks
+
+
+def _day(where: str, value: object) -> str:
+    if isinstance(value, str) and _DATE.fullmatch(value):
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            pass
+    raise StateError(f"«{where}» tiene que ser una fecha entre comillas: «2026-12-01»")
 
 
 def _mvp(raw: object) -> Mvp:
@@ -428,7 +521,7 @@ def _why(error: BaseException) -> str:
 def dump(state: State) -> str:
     """The text of the state file (TOML; texts as JSON strings, which TOML accepts)."""
     lines = [
-        "# Lo escribe «menairos spec fase»: no se edita a mano.",
+        "# Lo escribe «menairos spec»: no se edita a mano.",
         f"version = {VERSION}",
         f"fase_actual = {state.current}",
     ]
@@ -451,6 +544,13 @@ def dump(state: State) -> str:
             lines.append(f"resumen_previo = {_quote(phase.previous_summary)}")
         if phase.reason:
             lines.append(f"motivo = {_quote(phase.reason)}")
+    for milestone in sorted(state.marks):
+        mark = state.marks[milestone]
+        lines += ["", f"[hito.{milestone}]"]
+        if mark.approved:
+            lines.append(f"aprobado = {_quote(mark.approved)}")
+        if mark.published:
+            lines.append(f"publicado = {_quote(mark.published)}")
     return "\n".join(lines) + "\n"
 
 

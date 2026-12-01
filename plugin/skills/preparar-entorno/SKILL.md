@@ -64,9 +64,13 @@ puede.
    quiere medir el tiempo, cuánto tardó cada uno. Después ejecuta `menairos entorno --comprobar --json`
    hasta que `ok` sea true (los no verificables no cuentan); lo que siga en `manual` se lo dices con su
    `orden`.
-7. **Especificación sin publicar.** Si hay `docs/specs/hito-N.tareas.yaml` y Pedro dice que la
-   especificación está aprobada, ofrece publicarla: primero `menairos spec publicar --seco`, se lo
-   enseñas entero, y solo con su OK, `menairos spec publicar`. Sin `tareas.yaml`, salta el paso y dilo.
+7. **Especificación sin publicar.** Si hay `docs/specs/hito-N.tareas.yaml`, mira
+   `menairos spec estado --json`. Con `publicada`, no hay nada que hacer. Con `aprobada`, ofrece
+   publicarla. Con `aprobada` null, dile que falta `/validar-spec` y no la publiques; sin estado de
+   `/crear-spec` (sale con 2), publica solo si Pedro dice que está aprobada. Para publicar: primero
+   `menairos spec publicar --seco`, se lo enseñas entero, y solo con su OK, `menairos spec publicar`.
+   Si avisa de `publicada-sin-commit`, propón ese commit como en 3.2. Sin `tareas.yaml`, salta el
+   paso y dilo.
 
 Acaba con un resumen corto: qué quedó `hecho`, qué le queda a Pedro y la orden para repetirlo
 (`/preparar-entorno`).

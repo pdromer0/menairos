@@ -150,10 +150,14 @@ def _check_public_history(root: Path) -> list[str]:
 
 
 def _check_milestone(root: Path) -> list[str]:
+    """``spec validar`` without E15: after two review rounds with blockers open the
+    specification comes back to /crear-spec, which has to be able to close it."""
     try:
         report = validate_spec(root, FIRST_MILESTONE)
     except UsageError as error:
         return [str(error)]
     return [
-        f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}" for e in report.errors
+        f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}"
+        for e in report.errors
+        if e.code != "E15"
     ]

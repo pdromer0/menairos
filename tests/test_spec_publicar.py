@@ -1215,7 +1215,7 @@ def test_spec_con_errores_no_llama_a_github(raiz: Path, doble: FakeGitHub) -> No
 def test_un_404_al_leer_no_escribe_nada(raiz: Path, doble: FakeGitHub) -> None:
     doble.fail(404, call=1)
     resultado = publicar(raiz)
-    assert codigos(resultado.errors) == ["github"]
+    assert codigos(resultado.errors) == ["sin-repo"]
     assert "No se ha escrito nada" in resultado.errors[0]["mensaje"]
     assert len(doble.calls) == 1
 

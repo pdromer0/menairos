@@ -96,7 +96,9 @@ Actions.
 | Orden | Para qué | Usado por |
 | --- | --- | --- |
 | `menairos spec validar` | Capa 1 de `/validar-spec`: esquemas, dependencias sin ciclos, enlaces a secciones, `abiertas.md`, ADRs de stack, validación funcional, plantilla del stack | `/validar-spec`, CI |
-| `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente | `/validar-spec` (tras el OK) |
+| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe en dos rondas | `/validar-spec` |
+| `menairos spec aprobar` | Anota el OK de Pedro a la especificación revisada | `/validar-spec` |
+| `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente | `/validar-spec` (tras el OK), `/preparar-entorno` |
 | `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13) | Orquestador |
 | `menairos politica PR` | El check `politica` (punto 14) | Workflow de revisión |
@@ -296,7 +298,7 @@ escribe: se calcula (difícil de revertir o de impacto alto; `hito-0.md` 2.2).
 | Comando | Lo hace el modelo | Lo hace la CLI |
 | --- | --- | --- |
 | `/crear-spec` | La conversación por fases, las opciones de stack y coste, la redacción | Plantillas, guardado por fases, comprobación de formato al cerrar cada fase |
-| `/validar-spec` | Capa 2 (revisor con contexto limpio) | Capa 1, publicación |
+| `/validar-spec` | Capa 2 (revisor con contexto limpio) y aplicar lo que Pedro acepte | Capa 1, encargo e informe, aprobación, publicación |
 | `/preparar-entorno` | Solo lo que se sale de la plantilla | Las cuatro capas y `--comprobar` |
 | `/implementar` | Plan, implementación, revisión propia, PR | Contexto, modo, modelo y esfuerzo, N1–N3, validación del fichero de decisiones |
 | `/cerrar-hito` | Resumen de aprendizaje y redacción del informe | Métricas, agregación, cierre con `--aprobar` |

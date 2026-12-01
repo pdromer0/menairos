@@ -1,0 +1,299 @@
+"""The two rounds of ``/validar-spec`` (hito-0.md 4.3): what the reviewer gets and
+how its report is kept.
+
+:func:`prepare` checks that a review can start (layer 1 without errors, and the
+round the report allows) and writes the *encargo*, the only thing the reviewer is
+told besides its prompt. :func:`save` checks what the reviewer returned and writes
+``docs/specs/revision-hito-N.md``; the second round is added to the first without
+touching what is there. :mod:`menairos.spec_review` reads the format.
+
+Round 1 needs no report. Round 2 needs one of round 1 with some blocker that was
+not discarded and none still ``abierto``. There is no round 3: the specification
+goes back to ``/crear-spec``, and a new cycle starts when the report is deleted.
+
+Messages are in Spanish, because they are shown to the user.
+"""
+
+import os
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from importlib.resources import files
+from pathlib import Path
+
+from menairos import spec_review, spec_state
+from menairos.schemas import apply_defaults, load_document
+from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
+
+_PROMPT = files("menairos") / "plantillas" / "revisor" / "revisor-spec.md"
+
+
+class ReviewRefused(Exception):
+    """The review cannot go on; ``problems`` has one line each, in Spanish.
+
+    ``reason`` is ``capa-1`` (``spec validar`` has errors), ``ronda`` (the report
+    does not allow another round) or ``formato`` (a report that is not valid).
+    """
+
+    def __init__(self, reason: str, problems: Sequence[str]) -> None:
+        self.reason = reason
+        self.problems = tuple(problems)
+        super().__init__("\n".join(problems))
+
+
+@dataclass(frozen=True)
+class Assignment:
+    """What a round gives the reviewer; ``text`` is the encargo, as it is passed."""
+
+    milestone: int
+    round: int
+    reviewer: str
+    """``revisores.spec`` of ``menairos.toml``: ``claude`` or ``codex``."""
+    documents: tuple[str, ...]
+    text: str
+
+
+@dataclass(frozen=True)
+class Saved:
+    """The report just written: its round and the new findings of each section."""
+
+    milestone: int
+    file: str
+    round: int
+    added: dict[str, int]
+    open_blockers: tuple[str, ...]
+    withdrawn: bool = False
+    """Whether an approval of the milestone, now out of date, was removed."""
+
+
+def prompt() -> str:
+    """The reviewer's instructions: the same text as the plugin's ``revisor-spec``."""
+    return _PROMPT.read_text(encoding="utf-8")
+
+
+def prepare(root: Path, milestone: int | None = None) -> Assignment:
+    """The encargo of the next round.
+
+    Raises :class:`menairos.spec_validation.UsageError` if ``spec validar`` cannot
+    run, and :class:`ReviewRefused` if the review cannot start.
+    """
+    report = validate_spec(root, milestone)
+    root = root.resolve()
+    milestone = report.milestone
+    errors = [e for e in report.errors if e.code != "E15"]
+    if errors:
+        found = [
+            f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}" for e in errors
+        ]
+        raise ReviewRefused("capa-1", found)
+    previous = _previous(root, milestone)
+    round_number = 1 if previous is None else previous.round + 1
+    config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
+    documents = spec_review.documents(milestone)
+    lines = [
+        f"Revisa la especificación del hito {milestone}, ronda {round_number}.",
+        f"Raíz del proyecto: {root}",
+        "Documentos (lee solo estos):",
+        *(f"- {name}" for name in documents),
+    ]
+    if previous is not None:
+        file = spec_review.report_file(milestone)
+        lines.append(f"- {file} (la revisión de la ronda 1)")
+        documents = (*documents, file)
+    first = 1 if previous is None else previous.next_number
+    lines.append(f"Empieza los ids en {spec_review.finding_id(first)}.")
+    return Assignment(
+        milestone,
+        round_number,
+        config["revisores"]["spec"],
+        documents,
+        "\n".join(lines) + "\n",
+    )
+
+
+def check_returned(
+    root: Path, milestone: int, text: str
+) -> tuple[spec_review.Review, spec_review.Review | None]:
+    """What the reviewer returned, checked, and the report it adds to (if any).
+
+    Raises :class:`ReviewRefused`: ``ronda`` if the report allows no more rounds,
+    ``formato`` if the text does not follow it.
+    """
+    previous = _previous(root, milestone)
+    allowed = spec_review.documents(milestone)
+    if previous is not None:
+        allowed = (*allowed, spec_review.report_file(milestone))
+    returned, problems = spec_review.parse(text, allowed, title=False)
+    first = 1 if previous is None else previous.next_number
+    for item in returned.items:
+        if not item.open:
+            problems.append(
+                f"{item.id}: el revisor solo escribe «{spec_review.OPEN}», no "
+                f"«{item.state}»"
+            )
+        if item.number < first:
+            problems.append(
+                f"{item.id}: los ids empiezan en {spec_review.finding_id(first)}"
+            )
+    if problems:
+        raise ReviewRefused("formato", problems)
+    return returned, previous
+
+
+def save(root: Path, milestone: int, text: str, *, today: date | None = None) -> Saved:
+    """Write the report with what the reviewer returned, or raise without writing."""
+    returned, previous = check_returned(root, milestone, text)
+    tasks_file = f"{spec_review.SPECS_DIR}/hito-{milestone}.tareas.yaml"
+    title = " ".join(load_required(root, tasks_file, "tareas")["titulo"].split())
+    round_number = 1 if previous is None else previous.round + 1
+    old = () if previous is None else previous.items
+    lines = [
+        f"# Revisión del hito {milestone} — {title}",
+        "",
+        f"> **Estado:** {today or date.today()}, ronda {round_number}. La escribe el "
+        "revisor de `/validar-spec`.",
+    ]
+    for section in spec_review.SECTIONS:
+        lines += ["", f"## {section}", ""]
+        items = [i for i in (*old, *returned.items) if i.section == section]
+        if not items:
+            lines.append(spec_review.NONE)
+        for item in items:
+            lines += item.lines
+    file = spec_review.report_file(milestone)
+    # Before the report: if the state cannot be written, nothing is.
+    withdrawn = _withdraw_approval(root, milestone)
+    _write(root / file, "\n".join(lines) + "\n")
+    return Saved(
+        milestone,
+        file,
+        round_number,
+        {name: len(returned.of(name)) for name in spec_review.SECTIONS},
+        tuple(i.id for i in spec_review.open_blockers(returned)),
+        withdrawn,
+    )
+
+
+def _withdraw_approval(root: Path, milestone: int) -> bool:
+    """Remove the approval of a milestone not published: a new report replaces what
+    was approved. A state that cannot be read is left to ``spec validar`` (A05)."""
+    try:
+        state = spec_state.read(root)
+    except spec_state.StateError:
+        return False
+    withdrawn = spec_state.withdraw(state, milestone)
+    if withdrawn == state:
+        return False
+    spec_state.write(root, withdrawn)
+    return True
+
+
+@dataclass(frozen=True)
+class Approval:
+    """What ``spec aprobar`` left written; ``new`` is false if it already was."""
+
+    milestone: int
+    day: str
+    new: bool
+    warnings: tuple[str, ...]
+
+
+def approve(
+    root: Path, milestone: int | None = None, *, today: date | None = None
+) -> Approval:
+    """Note Pedro's OK in the state of ``/crear-spec``.
+
+    It asks for ``spec validar`` without errors (so no blocker open), a report and,
+    if round 1 left a blocker that was not discarded, the second round. The
+    warnings (A05 among them) do not stop it. Raises
+    :class:`~menairos.spec_state.StateError` without a readable state (nothing to
+    note it in), :class:`~menairos.spec_validation.UsageError` and
+    :class:`ReviewRefused`.
+    """
+    state = spec_state.read(root)
+    report = validate_spec(root, milestone)
+    milestone = report.milestone
+    if not report.ok:
+        found = [
+            f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}"
+            for e in report.errors
+        ]
+        raise ReviewRefused("capa-1", found)
+    file = spec_review.report_file(milestone)
+    if not (root / file).is_file():
+        raise ReviewRefused(
+            "ronda", [f"falta {file}: el hito {milestone} no se ha revisado"]
+        )
+    review, problems = spec_review.read_report(root, milestone)
+    if problems:  # E15 already says it; kept for a file changed in between
+        raise ReviewRefused("formato", problems)
+    blockers = review.of(spec_review.BLOCKERS)
+    if review.round < spec_review.LAST_ROUND and any(
+        not item.discarded for item in blockers
+    ):
+        raise ReviewRefused(
+            "ronda",
+            ["falta la segunda ronda: la primera dejó bloqueantes que repasar"],
+        )
+    day = today or date.today()
+    marked = spec_state.approve(state, milestone, day)
+    new = marked != state
+    if new:
+        spec_state.write(root, marked)
+    return Approval(
+        milestone,
+        marked.mark(milestone).approved,
+        new,
+        tuple(f"{w.code} {w.path}: {w.message}" for w in report.warnings),
+    )
+
+
+def _previous(root: Path, milestone: int) -> spec_review.Review | None:
+    """The report that the next round adds to, ``None`` for round 1."""
+    file = spec_review.report_file(milestone)
+    if not (root / file).exists():
+        return None
+    review, problems = spec_review.read_report(root, milestone)
+    if problems:
+        raise ReviewRefused(
+            "formato", [f"{file} no cumple el formato: {p}" for p in problems]
+        )
+    if review.round >= spec_review.LAST_ROUND:
+        raise ReviewRefused(
+            "ronda",
+            [
+                f"{file} ya es de la ronda {review.round}: no hay una tercera. Si "
+                "quedan bloqueantes, vuelve a /crear-spec; para empezar otro ciclo "
+                "de revisión, borra el fichero (queda en la historia de git)"
+            ],
+        )
+    pending = spec_review.open_blockers(review)
+    if pending:
+        listed = ", ".join(item.id for item in pending)
+        raise ReviewRefused(
+            "ronda",
+            [
+                f"quedan bloqueantes abiertos ({listed}): antes de la segunda ronda, "
+                "cada uno tiene que estar «resuelto» o «descartado: motivo»"
+            ],
+        )
+    if all(item.discarded for item in review.of(spec_review.BLOCKERS)):
+        raise ReviewRefused(
+            "ronda",
+            [
+                "no hace falta una segunda ronda: la primera no dejó ningún "
+                f"bloqueante que repasar. Para empezar otro ciclo, borra {file}"
+            ],
+        )
+    return review
+
+
+def _write(path: Path, text: str) -> None:
+    """Atomically: a failure leaves the previous report as it was."""
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(temporary, path)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise

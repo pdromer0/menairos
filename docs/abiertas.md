@@ -80,11 +80,20 @@ la prueba real de `/preparar-entorno` con `menairos entorno github` (repo, `main
 la primera creación real). En un repo nuevo, la especificación de `/crear-spec` ya está en `main`
 antes de crearlo, así que el ruleset no estorba. Lo borra Pedro a mano si no se usa.
 
-### ¿Qué opciones de `codex exec` dan solo lectura y salida a fichero?
+### ¿Funciona en real la revisión de la especificación con Codex?
 
-**Justificación:** el revisor Codex de `/validar-spec` depende de ellas y no se dan por supuestas
-de memoria. Se cierra en **T-18**. Si no hay una forma limpia, `revisores.spec` usa Claude por
-defecto.
+**Justificación:** `menairos spec revision codex` (T-18) usa opciones verificadas en
+`codex exec --help` (codex-cli 0.166.0) y en la documentación oficial, pero **solo se ha probado con
+un doble**: no se ha lanzado ninguna revisión real (decisión de Pedro, T-18). La documentación no
+dice qué bloquea exactamente `--sandbox read-only` ni con qué código sale un fallo (sin cuota, sin
+sesión). `revisores.spec` sigue siendo `codex` por defecto: si falla, la orden lo dice y ofrece
+Claude. Además, «el revisor recibe solo los documentos» no está garantizado: la documentación dice
+que Codex lee los `AGENTS.md` del proyecto y el global, no documenta cómo desactivarlo
+(`project_doc_max_bytes` solo fija un tope) y `--ignore-user-config` se refiere a `config.toml`; y no
+se ha comprobado si el subagente `revisor-spec` recibe el `CLAUDE.md` del proyecto. Un proyecto
+nuevo no tiene esos ficheros antes de `/preparar-entorno`. Se cierra con la primera revisión real con
+Codex (como tarde en el **piloto**), comprobando que el informe cumple el formato, que `read-only`
+funciona en WSL2 y qué instrucciones del proyecto recibe cada revisor.
 
 ## Repo de Menairos
 
@@ -109,6 +118,18 @@ cerrar el H0 (T-28).
 versión publicada, y todavía no hay ninguna (decisión de Pedro, T-10). Con una versión previa, el
 script de la nube la instala desde `main`, y un CI así dejaría de ser reproducible (decisión de
 Pedro, T-12). Se cierra en **T-28**, con `v3.0.0`.
+
+### ¿Quién avisa de que el resumen de la fase 8 se ha quedado atrás?
+
+**Justificación:** en la prueba real de T-18, al aplicar un hallazgo de `/validar-spec`, T-01 pasó a
+crítica en `hito-1.tareas.yaml`, pero el resumen de la fase 8 en `.menairos/estado-spec.toml` siguió
+diciendo «cuatro tareas no críticas». La skill no edita ese fichero, y así debe seguir; `spec validar`
+no compara los resúmenes con los documentos, y `/crear-spec` los lee al reanudar. Los hallazgos
+tocan también otros documentos, así que puede pasar con el resumen de otra fase. Opciones: que
+`menairos spec aprobar` avise si el YAML cambió tras cerrar la fase 8 (el estado no guarda fecha ni
+huella al cerrar una fase, así que habría que anotar algo), o que el informe de la revisión lo marque.
+Se decide en **T-17**, que lee ese estado con `--siguiente`, o después del hito 0 (decisión de Pedro,
+revisión del PR de T-18).
 
 ### ¿Deben ir los scripts del contrato en un macOS de serie?
 
