@@ -2,8 +2,9 @@
 
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
-under a root folder and returns a :class:`Report` with the errors (E01–E13) and
+under a root folder and returns a :class:`Report` with the errors (E01–E14) and
 warnings (A01–A05). A05 reads ``.menairos/estado-spec.toml``, if there is one.
+E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has.
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
@@ -25,7 +26,7 @@ from typing import Any
 
 import yaml
 
-from menairos import markdown, spec_state, stacks
+from menairos import markdown, spec_mvp, spec_state, stacks
 from menairos.schemas import (
     DuplicateKeyError,
     SchemaName,
@@ -138,6 +139,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     errors += check_functional_section(root, spec_file)
     errors += _open_questions(root)
     errors += stack_adr(root)
+    errors += _mvp_inventory(root)
     if config_eff is not None:
         errors += stack_templates(config_eff)
     else:
@@ -606,6 +608,35 @@ def stack_adr(root: Path) -> list[Finding]:
         )
         found.append(Finding("E12", message, f"{ADR_DIR}/", ""))
     return found
+
+
+def _mvp_inventory(root: Path) -> list[Finding]:
+    """E14: an element of ``inventario-mvp.md`` without a decision.
+
+    A project in MVP mode (``[mvp]`` in its state, or just the inventory) is checked;
+    one without either, never.
+    """
+    file = spec_mvp.INVENTORY_FILE
+    if not (root / file).is_file():
+        if _in_mvp_mode(root):
+            message = f"el proyecto está en modo MVP y falta el inventario «{file}»"
+            return [Finding("E14", message, file, "")]
+        return []
+    document = read_markdown(root / file)
+    if isinstance(document, str):
+        return [Finding("E14", document, file, "")]
+    return [
+        Finding("E14", p.message, file, f"#{p.anchor}" if p.anchor else "")
+        for p in spec_mvp.check(document)
+    ]
+
+
+def _in_mvp_mode(root: Path) -> bool:
+    """Whether the state of ``/crear-spec`` says the project started from an MVP."""
+    try:
+        return spec_state.exists(root) and spec_state.read(root).mvp is not None
+    except spec_state.StateError:
+        return False  # A05 already says that it cannot be read
 
 
 def stack_templates(config: Mapping[str, Any]) -> list[Finding]:

@@ -1,0 +1,383 @@
+# Registro de decisiones de T-16 (modo MVP, inventario-mvp y E14). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo que Pedro dijo
+# después en la sesión, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-16
+decisiones:
+  - id: T-16-D1
+    decision: >-
+      `/crear-spec --mvp RUTA` no para por falta de estado: hace la fase 0 y crea el estado con
+      `spec nuevo … --mvp` (carpeta nueva o `--evolucionar`) (P1)
+    motivo: >-
+      El encargo pide lanzarlo sobre la carpeta del MVP, que no tiene `.menairos`; 4.2 solo cubría
+      la carpeta creada con `spec nuevo NOMBRE`
+    alternativas:
+      - Exigir `spec nuevo --mvp` a mano antes de lanzar la skill
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D2
+    decision: >-
+      `spec nuevo --mvp RUTA --evolucionar` pone el esqueleto dentro del repo del MVP, con un commit
+      encima, y exige repo con rama y commits, árbol limpio y que no exista ninguno de los ficheros:
+      nunca sobrescribe (P2)
+    motivo: >-
+      Es lo que 3.5 ya dice del modo MVP en `/preparar-entorno` («nunca sobrescribe») y un árbol sucio
+      mezclaría el trabajo de Pedro con el esqueleto
+    alternativas:
+      - No ofrecer evolucionar en T-16
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D3
+    decision: >-
+      `inventario-mvp` es de solo lectura (`Read`, `Grep` y `Glob`): devuelve el texto y lo escribe la
+      skill. 4.2 se corrige: decía «solo lectura» y «escribe» a la vez (P3)
+    motivo: >-
+      Sin herramientas de escritura no puede tocar el MVP ni nada más aunque un fichero del MVP le
+      diga que lo haga; el texto lo revisa la skill antes de escribirlo
+    alternativas:
+      - Dar `Write` al subagente
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D4
+    decision: >-
+      `menairos spec secretos RUTA` busca gitleaks en el PATH y, si no, en la caché de pre-commit, y
+      sin ninguno sale con 2 con la orden para instalarlo (P4)
+    motivo: >-
+      En esta máquina gitleaks solo existe compilado por pre-commit; la CLI no instala herramientas
+      del sistema (hito-0.md 3.4)
+    alternativas:
+      - Que la skill llame a pre-commit
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D5
+    decision: >-
+      Con claves en la historia el estado anota `con_hallazgos` y la skill no deja pasar la fase 6 con
+      `proyecto.visibilidad = "publico"` (P5)
+    motivo: >-
+      4.6 dice que las claves bloquean hacerlo público hasta limpiarlas; lo que se borró después de
+      un commit sigue publicado
+    alternativas:
+      - Solo avisar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D6
+    decision: >-
+      El estado lleva una tabla opcional y estricta `[mvp]` (`origen`, `destino`, `secretos`); la
+      fase 0 no es una fase del estado (siguen siendo ocho) (P6)
+    motivo: >-
+      Tras un `/clear` hay que saber que se está en modo MVP y qué se decidió; es más barato
+      ser estricto ahora, porque relajar un contrato no rompe ficheros y endurecerlo sí
+    alternativas:
+      - Guardarlo solo en el inventario
+      - Una novena fase «0» en el estado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D7
+    decision: >-
+      Cada elemento del inventario se decide en la fase que le toca: Funcionalidades en la 3 (la 1
+      empieza por ellas, sin decidir), Stack detectado en la 4, Estructura y Datos en la 5, Calidad y
+      Riesgos en la 6 (P7)
+    motivo: >-
+      4.2 pide que cada fase empiece por el inventario; así Pedro decide cada elemento donde tiene el
+      contexto
+    alternativas:
+      - Decidirlos todos al final
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D8
+    decision: >-
+      La prueba real usa un MVP de juguete en una carpeta temporal fuera de los repos (el scratchpad
+      de la sesión), sin GitHub, con una clave falsa con formato real en un commit antiguo borrada en
+      otro posterior; la lanza Pedro con Opus y la CLI y el plugin de la rama (P8 y el encargo)
+    motivo: >-
+      Es lo que dijo Pedro: ejercita la fase 0 con gitleaks sobre la historia, el inventario y la fase
+      1 sin tocar ningún repo real
+    alternativas:
+      - Una carpeta en `~/proyectos`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D9
+    decision: >-
+      Un elemento del inventario es un punto de lista de primer nivel de una de las seis secciones con
+      su hueco `**Decisión:** pendiente` al final; se decide con `mantener`, `cambiar: motivo` o
+      `descartar: motivo`. Un anidado, un bloque de código o un comentario HTML no son elementos
+    motivo: >-
+      4.2 pide «un hueco de decisión por elemento» y 4.5 «un elemento sin decisión», pero no dicen
+      cómo se escribe; el formato tiene que ser el que E14 lee y el que escribe el subagente
+    alternativas:
+      - Casillas `[ ] mantener [ ] cambiar [ ] descartar`
+      - Una tabla con una columna de decisión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D10
+    decision: >-
+      E14 corre si el proyecto está en modo MVP (hay `[mvp]` en el estado o existe el inventario). Con
+      `[mvp]` y sin inventario, es E14; un inventario sin ningún elemento, o con una sección que falta
+      o repetida, también
+    motivo: >-
+      Sin esa regla, borrar el inventario haría desaparecer el error; un proyecto sin modo MVP no
+      cambia (A05 hace lo mismo con su fichero de estado)
+    alternativas:
+      - Solo si existe el fichero
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D11
+    decision: >-
+      gitleaks se lanza con `--redact`, el informe JSON por la salida estándar y `--exit-code 42`, y
+      solo se guardan la regla, el fichero, la línea y el commit corto; el autor, su correo y la
+      clave no salen del módulo
+    motivo: >-
+      gitleaks sale con 1 tanto con hallazgos como con un error; con 42 se distingue. La clave y los
+      datos personales no deben llegar a la salida ni a la conversación
+    alternativas:
+      - Dejar el 1 por defecto y mirar el texto del error
+      - Escribir el informe en un fichero temporal
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un detalle de cómo se invoca una herramienta, cubierto por tests con el gitleaks real
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D12
+    decision: >-
+      `spec nuevo --mvp` tiene `--sin-secretos`, que no pasa gitleaks y deja `secretos = no_comprobado`;
+      sin él, que gitleaks no se pueda ejecutar es un error (2) y no se escribe nada
+    motivo: >-
+      El valor `no_comprobado` del plan necesitaba una forma de llegar al estado; hacerlo opcional por
+      defecto dejaría pasar un MVP sin comprobar sin que Pedro lo decida
+    alternativas:
+      - Continuar sin comprobar si falta gitleaks
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es estricto por defecto y se relaja con una opción explícita; cambiarlo es un argumento
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D13
+    decision: >-
+      Con `--evolucionar`, `NOMBRE` es opcional (por defecto, el de la carpeta del MVP) y `--en` no se
+      admite; `--mvp` se lee como texto para poder decir que un repo remoto se clona antes
+    motivo: >-
+      El esqueleto va en la carpeta del MVP, así que `--en` no tiene sentido; con `Path`, una URL
+      pierde una barra y salía «no existe» en vez de la orden de clonar
+    alternativas:
+      - "`NOMBRE` obligatorio siempre"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son argumentos de una orden nueva, con tests de cada combinación
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D14
+    decision: >-
+      `spec secretos` resuelve la ruta antes de lanzar gitleaks, que corre dentro del repo
+    motivo: >-
+      El ensayo con el MVP de juguete falló con una ruta relativa («stat mvp: no such file»): lo
+      encontró la prueba con herramientas reales, no los tests con el doble
+    alternativas:
+      - Lanzarlo sin ruta, con la carpeta actual
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una corrección con test de regresión también contra el gitleaks real
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D15
+    decision: >-
+      La skill deja sin pedir permiso `spec secretos` (lee y, con `--anotar`, solo anota el estado: el
+      commit lo propone a Pedro) y no `spec nuevo`, que escribe y con
+      `--evolucionar` lo hace en el repo del MVP; el modo MVP es una subsección `###` de «Empezar o
+      reanudar», para conservar las cinco secciones de la skill
+    motivo: >-
+      Que Pedro vea el permiso antes de que se escriba en su repo; el test de T-15 fija las secciones
+    alternativas:
+      - Permitir `spec nuevo *` sin preguntar
+      - Una sección `##` nueva
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una línea de permisos y un encabezado, con tests de ambos
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D16
+    decision: >-
+      El estado escribe `mvp.origen` sin el nombre de usuario: `.` si el esqueleto va dentro del MVP,
+      `~/…` si el MVP está bajo la carpeta personal y la ruta si no. La skill lo lee así
+    motivo: >-
+      `.menairos/estado-spec.toml` se versiona y `/preparar-entorno` lo publica con el repo; una ruta
+      absoluta pondría «/home/usuario» en un repo público (AGENTS: nada personal en el repositorio).
+      Lo encontró la revisión propia, no la prueba real
+    alternativas:
+      - Guardar la ruta absoluta, que es lo que decía el plan
+      - No guardar el origen
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cambia un valor de un campo nuevo, sin ficheros previos, y un test comprueba que el estado no lleva la carpeta personal
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D17
+    decision: >-
+      Las claves en la historia no dependen solo de la skill: `spec fase cerrar 6` no cierra con
+      `proyecto.visibilidad = "publico"` si el estado dice `mvp.secretos = con_hallazgos`, y `entorno
+      github` no crea ni publica un repo público en ese caso (paso `error`, sin escribir nada en GitHub)
+      (ajuste de la revisión)
+    motivo: >-
+      Lo que se borró después de un commit se publica con el repo y publicar no se deshace; una regla
+      que solo está en el texto de una skill se salta con solo no seguirla
+    alternativas:
+      - Dejarlo en la skill, como en el plan aprobado (D5)
+      - Un aviso en `spec validar`
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D18
+    decision: >-
+      El tope de elementos del inventario no se pone ahora: se anota en `docs/abiertas.md` para ajustarlo
+      con un MVP real en el piloto (ajuste de la revisión)
+    motivo: >-
+      Con un MVP de juguete de 3 ficheros no hay datos para fijar un tope razonable
+    alternativas:
+      - Un tope por sección en el subagente
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D19
+    decision: >-
+      La negativa de `entorno github` está al principio de `publication_step`, así que también es `error`
+      (y no `manual`) sin permiso para publicar y con `--comprobar`; un estado ilegible bloquea un repo
+      público; y los mensajes de la fase 6 y de `entorno github` citan `menairos spec secretos --anotar`
+      como la salida (D21 a D23 cambiaron lo que bloquea y cómo se sale)
+    motivo: >-
+      Con permiso o sin él, la orden no debe ofrecer como siguiente paso lo que no va a poder hacer; ante un
+      estado que no se puede leer, publicar sin saberlo no se deshace
+    alternativas:
+      - Dejar pasar un estado ilegible
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son los bordes de una regla que Pedro fijó, y cada uno tiene su test
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D20
+    decision: >-
+      Tras `/code-review`: `spec nuevo --mvp` hace antes del escaneo lo barato (nombre, carpeta y estado
+      válidos) y no deja crear la carpeta nueva dentro del MVP; `--evolucionar` mira el `.gitignore` del MVP
+      antes de escribir; el origen también sustituye otras carpetas de usuario (`/mnt/c/Users/<n>`,
+      `/Users/<n>`, `/home/<n>`); una lista numerada cuenta como elemento del inventario; y `spec secretos`
+      avisa de un clon superficial
+    motivo: >-
+      El escaneo puede tardar minutos y no debe ir antes de un error de nombre; una carpeta dentro del MVP
+      lo deja sucio; un `.gitignore` que excluye `docs/` rompía el commit a medias; en WSL la ruta del MVP
+      suele ser `/mnt/c/Users/<nombre>`, que se publicaría
+    alternativas:
+      - Dejarlo, que la skill avise
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son comprobaciones de una orden nueva que no cambian ningún contrato, cada una con su test y su versión incorrecta
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D21
+    decision: >-
+      Una clave que pueda estar oculta por un `.gitleaksignore` o un `.gitleaks.toml` del MVP, o un clon
+      superficial, da `mvp.secretos = "no_comprobado"` y no `"limpio"` (segunda ronda de ajustes)
+    motivo: >-
+      El resultado de un escaneo que algo puede esconder no prueba que la historia esté limpia; con
+      `limpio` pasaban las dos negativas de D17 y se publicaba la clave
+    alternativas:
+      - Solo un aviso, que es como estaba
+      - Escanear ignorando los ficheros del MVP, con una configuración propia
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D22
+    decision: >-
+      `no_comprobado` bloquea lo público igual que `con_hallazgos` (fase 6 y `entorno github`): para publicar
+      en abierto hace falta `limpio`. Vale también para `--sin-secretos`, que dejaba de ser «solo si será
+      privado» sin que nadie lo hiciera cumplir (segunda ronda de ajustes)
+    motivo: >-
+      Publicar no se deshace; una historia sin comprobar puede tener claves. Antes solo bloqueaba
+      `con_hallazgos`
+    alternativas:
+      - Bloquear solo `con_hallazgos`, como en D17
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D23
+    decision: >-
+      `menairos spec secretos [RUTA] --anotar` vuelve a escanear y escribe el resultado (`limpio`,
+      `con_hallazgos` o `no_comprobado`) en `mvp.secretos` del estado, y propone el commit sin hacerlo;
+      los mensajes de la fase 6 y de `entorno github` lo citan en vez de «déjalo a mano» (segunda ronda de
+      ajustes)
+    motivo: >-
+      Tras limpiar la historia, la única salida era editar a mano un fichero que se dice que no se edita;
+      con el escaneo como prueba, Pedro solo revisa un commit de una línea
+    alternativas:
+      - Dejarlo a mano en el estado, como estaba
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D24
+    decision: >-
+      `spec secretos` sale con 0 solo si el resultado es `limpio` (1 con hallazgos o sin comprobar, 2 si no
+      se puede ejecutar); con `--anotar` y sin `RUTA` escanea `mvp.origen` (`.` es la raíz, `~/…` la carpeta
+      personal) y falla con 2, sin escribir, si no existe, pidiendo la ruta; no hace el commit
+    motivo: >-
+      El 0 tiene que significar «se puede publicar», que es lo que lee la skill; el origen de un MVP fuera de
+      la carpeta personal (por ejemplo `/mnt/c/Users/<nombre>`) se guarda como `~/…` para no publicar el
+      usuario y no se puede reconstruir, así que ahí se pasa la ruta
+    alternativas:
+      - Salir con 0 con `no_comprobado`, que se confundiría con limpio
+      - Guardar la ruta absoluta (D16 lo descartó)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el significado del código de salida de una orden nueva y el origen lo fijó D16; cada caso tiene su test
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D25
+    decision: >-
+      Tras `/code-review` de la segunda ronda: un fallo de `git rev-list` es un error de uso y no «sin
+      historia»; `--anotar` solo anota el MVP del estado (con `RUTA`, tiene que ser él; si el origen no se
+      puede reconstruir, se da); la carpeta de otro usuario se guarda como `~otro/…`, que no se resuelve;
+      gitleaks va con `--ignore-gitleaks-allow` y `GITLEAKS_CONFIG[_TOML]` dejan el resultado en
+      `no_comprobado`; el deshacer de `--evolucionar` cubre el fichero a medio escribir; y una línea
+      horizontal no es un elemento
+    motivo: >-
+      Cada uno era una forma de dejar `limpio` un estado que nadie comprobó (la clave de D17 a D22), o de
+      resolver `~/…` contra el home de otro usuario; los otros son errores pequeños de la misma orden
+    alternativas:
+      - >-
+        Guardar una huella del MVP (su primer commit) y compararla al anotar, que cierra el hueco de
+        verdad pero cambia el formato del estado; queda como propuesta para Pedro
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son comprobaciones más estrictas dentro de las reglas que Pedro fijó, cada una con su test y su versión incorrecta; la huella se propone aparte
+    agente: claude-sonnet-5-5

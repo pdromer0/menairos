@@ -20,6 +20,7 @@ from menairos import (
     hooks,
     spec_new,
     spec_phases,
+    spec_secrets,
     spec_state,
 )
 from menairos.decision_validation import (
@@ -28,6 +29,7 @@ from menairos.decision_validation import (
     is_task_id,
     validate_decisions,
 )
+from menairos.environment import core
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
@@ -185,7 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validar: _Parser = spec_commands.add_parser(
         "validar",
-        help="comprueba la especificación (errores E01–E13 y avisos A01–A05)",
+        help="comprueba la especificación (errores E01–E14 y avisos A01–A05)",
         description=(
             "Comprueba menairos.toml, docs/specs/hito-N.md y hito-N.tareas.yaml, "
             "docs/abiertas.md y docs/decisiones/. Sale con 0 sin errores (aunque "
@@ -224,12 +226,20 @@ def build_parser() -> argparse.ArgumentParser:
             "documentos (producto, diseño, hitos, abiertas y el hito 1), un borrador "
             "de menairos.toml, .menairos/estado-spec.toml y el primer commit. No toca "
             "GitHub: el repo lo crea /preparar-entorno. Después, dentro de la carpeta, "
-            "/crear-spec recorre las ocho fases. Sale con 0, con 1 si la carpeta se "
-            "creó pero falló el primer commit y con 2 si no se puede ejecutar."
+            "/crear-spec recorre las ocho fases. Con --mvp parte de un MVP (también "
+            "deja el inventario por rellenar); con --mvp --evolucionar el esqueleto "
+            "va dentro del repo del MVP. Sale con 0, con 1 si se escribieron los "
+            "ficheros pero falló el commit y con 2 si no se puede ejecutar."
         ),
     )
     nuevo.add_argument_group("argumentos").add_argument(
-        "nombre", metavar="NOMBRE", help="el nombre del proyecto y de su carpeta"
+        "nombre",
+        nargs="?",
+        metavar="NOMBRE",
+        help=(
+            "el nombre del proyecto y de su carpeta (con --evolucionar es opcional: "
+            "por defecto, el de la carpeta del MVP)"
+        ),
     )
     nuevo.options.add_argument(
         "--repo",
@@ -239,11 +249,78 @@ def build_parser() -> argparse.ArgumentParser:
     nuevo.options.add_argument(
         "--en",
         type=Path,
-        default=Path("."),
+        default=None,
         metavar="CARPETA",
         help="la carpeta donde crear NOMBRE (por defecto, la actual)",
     )
+    nuevo.options.add_argument(
+        "--mvp",
+        metavar="RUTA",
+        help=(
+            "modo MVP: parte del MVP que hay en RUTA (una carpeta de git). Pasa "
+            "gitleaks por toda su historia antes de escribir nada, deja "
+            "docs/inventario-mvp.md y anota en el estado lo que decidió la fase 0"
+        ),
+    )
+    nuevo.options.add_argument(
+        "--evolucionar",
+        action="store_true",
+        help=(
+            "con --mvp: añade el esqueleto dentro del repo del MVP (con el árbol "
+            "limpio y sin sobrescribir nada) en vez de crear una carpeta nueva"
+        ),
+    )
+    nuevo.options.add_argument(
+        "--sin-secretos",
+        action="store_true",
+        help=(
+            "con --mvp: no pasa gitleaks (solo si el resultado va a ser privado); "
+            "el estado lo anota como «sin comprobar»"
+        ),
+    )
     nuevo.set_defaults(run=_spec_nuevo)
+    secretos: _Parser = spec_commands.add_parser(
+        "secretos",
+        help="pasa gitleaks por toda la historia de un MVP (fase 0 del modo MVP)",
+        description=(
+            "Escanea con gitleaks todos los commits de todas las ramas del repo RUTA "
+            "(no solo su árbol actual): una clave borrada después sigue en la historia "
+            "y se publica con ella. Busca gitleaks en el PATH y en la caché de "
+            "pre-commit. Nunca muestra la clave: solo la regla, el fichero, la línea "
+            "y el commit. El resultado es «limpio», «con_hallazgos» o «no_comprobado» "
+            "(sin hallazgos, pero con un .gitleaksignore, un .gitleaks.toml o un clon "
+            "superficial que pueden esconder claves). Con --anotar lo escribe en "
+            "mvp.secretos de .menairos/estado-spec.toml, y para publicar en abierto "
+            "hace falta «limpio». Sale con 0 si es limpio, 1 si hay hallazgos o no es "
+            "fiable y 2 si no se puede ejecutar (sin git, sin gitleaks, sin [mvp])."
+        ),
+    )
+    secretos.add_argument_group("argumentos").add_argument(
+        "ruta",
+        nargs="?",
+        type=Path,
+        default=None,
+        metavar="RUTA",
+        help=(
+            "la raíz del repo del MVP (por defecto, la carpeta actual; con --anotar, "
+            "la de mvp.origen del estado)"
+        ),
+    )
+    secretos.options.add_argument(
+        "--anotar",
+        action="store_true",
+        help=(
+            "escribe el resultado en mvp.secretos del estado de /crear-spec (no hace "
+            "commit: propone el que hay que hacer)"
+        ),
+    )
+    secretos.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, resultado, commits, hallazgos, avisos y anotado",
+    )
+    _root_option(secretos)
+    secretos.set_defaults(run=_spec_secretos)
     estado: _Parser = spec_commands.add_parser(
         "estado",
         help="dónde se quedó /crear-spec: fase actual, cerradas y a revisar",
@@ -839,12 +916,162 @@ def _describe(item: Item, *, removed: bool = False) -> str:
     )
 
 
+# ── spec secretos ───────────────────────────────────────────────────────────
+
+
+def _spec_secretos(args: argparse.Namespace) -> int:
+    state: State | None = None
+    target = args.ruta
+    try:
+        if args.anotar:
+            state = spec_state.read(args.raiz)
+            if state.mvp is None:
+                raise StateError(
+                    "el proyecto no está en modo MVP: no hay «mvp» que anotar"
+                )
+            target = _anotar_target(state.mvp, target, args.raiz)
+        result = spec_secrets.scan(target if target is not None else Path("."))
+        before = None if state is None or state.mvp is None else state.mvp.secrets
+        if state is not None and before != result.state:
+            spec_state.write(args.raiz, spec_state.with_secrets(state, result.state))
+    except (spec_secrets.UsageError, StateError) as error:
+        print(f"menairos spec secretos: error: {error}", file=sys.stderr)
+        return 2
+    noted = (before, result.state) if args.anotar else None
+    if args.json:
+        print(json.dumps(_secrets_json(result, noted), ensure_ascii=False, indent=2))
+    else:
+        _print_secrets(result, sys.stdout, noted)
+    return 0 if result.state == spec_state.CLEAN else 1
+
+
+def _anotar_target(mvp: spec_state.Mvp, given: Path | None, root: Path) -> Path:
+    """The repo that ``--anotar`` scans: the MVP of the state, never another one.
+
+    A result written for any other repo could unlock a public publication that the
+    MVP does not deserve. If the origin cannot be rebuilt (another user's folder)
+    the path has to be given; if it can and exists, ``given`` has to be it.
+    """
+    try:
+        known: Path | None = spec_state.mvp_path(
+            mvp, root, core.default_system().home()
+        )
+    except StateError:
+        if given is None:
+            raise
+        known = None
+    if given is None:
+        assert known is not None
+        return known
+    if known is not None and known.is_dir() and known.resolve() != given.resolve():
+        raise StateError(
+            f"«{given}» no es el MVP del estado ({mvp.origin}): --anotar solo anota el "
+            "resultado del MVP de su proyecto"
+        )
+    return given
+
+
+def _secrets_json(
+    result: spec_secrets.Scan, noted: tuple[str | None, str] | None = None
+) -> dict[str, object]:
+    return {
+        "ok": result.state == spec_state.CLEAN,
+        "resultado": result.state,
+        "ruta": str(result.root),
+        "gitleaks": result.program,
+        "commits": result.commits,
+        "hallazgos": [
+            {
+                "regla": leak.rule,
+                "fichero": leak.file,
+                "linea": leak.line,
+                "commit": leak.commit,
+            }
+            for leak in result.leaks
+        ],
+        "avisos": list(result.warnings),
+        "anotado": None
+        if noted is None
+        else {"antes": noted[0], "despues": noted[1], "cambia": noted[0] != noted[1]},
+    }
+
+
+def _print_secrets(
+    result: spec_secrets.Scan,
+    out: TextIO,
+    noted: tuple[str | None, str] | None = None,
+) -> None:
+    print(
+        f"spec secretos · {result.root} · {result.commits} commits, todas las ramas",
+        file=out,
+    )
+    for warning in result.warnings:
+        print(f"Aviso: {warning}", file=out)
+    if result.clean:
+        if result.program is None:
+            print("\nSin commits: no hay historia que escanear.", file=out)
+        elif result.unreliable:
+            print(
+                f"\nSin hallazgos (gitleaks: {result.program}), pero el resultado no "
+                "es fiable: queda «no_comprobado», y para publicar en abierto hace "
+                "falta «limpio».",
+                file=out,
+            )
+        else:
+            print(f"\nSin hallazgos (gitleaks: {result.program}).", file=out)
+    else:
+        print(f"\nHallazgos ({len(result.leaks)}):", file=out)
+        for leak in result.leaks:
+            line = f"  {leak.rule}  {leak.file}:{leak.line}  commit {leak.commit}"
+            print(line, file=out)
+        print(
+            "\nBorrar el fichero no quita la clave de la historia: si el resultado va "
+            "a ser público, hay que reescribir la historia o empezar un repo nuevo, y "
+            "revocar la clave.",
+            file=out,
+        )
+    if noted is not None:
+        _print_noted(*noted, out)
+
+
+def _print_noted(before: str | None, after: str, out: TextIO) -> None:
+    if before == after:
+        print(f"\nmvp.secretos ya decía «{after}»: el estado no cambia.", file=out)
+        return
+    print(
+        f"\nAnotado en {spec_state.STATE_FILE}: mvp.secretos = «{after}» "
+        f"(antes: «{before}»).",
+        file=out,
+    )
+    print(
+        "Propón a Pedro este commit (no lo hago yo):\n"
+        f"  git add -- {spec_state.STATE_FILE} && "
+        f'git commit -m "docs: gitleaks del MVP, secretos = {after}"',
+        file=out,
+    )
+
+
 # ── spec estado y spec fase ─────────────────────────────────────────────────
 
 
 def _spec_nuevo(args: argparse.Namespace) -> int:
+    problem = _nuevo_usage(args)
+    if problem:
+        print(f"menairos spec nuevo: error: {problem}", file=sys.stderr)
+        return 2
+    parent = args.en if args.en is not None else Path(".")
     try:
-        created = spec_new.create(args.nombre, args.en, repo=args.repo)
+        if args.mvp is None:
+            created = spec_new.create(args.nombre, parent, repo=args.repo)
+        else:
+            created = spec_new.from_mvp(
+                args.mvp,
+                args.nombre,
+                parent,
+                evolve=args.evolucionar,
+                check_secrets=not args.sin_secretos,
+                repo=args.repo,
+            )
     except spec_new.UsageError as error:
         print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
         return 2
@@ -852,10 +1079,67 @@ def _spec_nuevo(args: argparse.Namespace) -> int:
         print(f"menairos spec nuevo: error: {error}", file=sys.stderr)
         return 1
     folder = created.folder.resolve()
-    print(f"Creada la especificación «{args.nombre}» en {folder}")
-    print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    if args.mvp is None:
+        print(f"Creada la especificación «{args.nombre}» en {folder}")
+        print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    elif args.evolucionar:
+        print(f"Añadido el esqueleto de la especificación al repo del MVP, {folder}")
+        print(f"  {len(created.files)} ficheros y un commit en su rama actual.")
+    else:
+        print(f"Creada la especificación desde el MVP {args.mvp} en {folder}")
+        print(f"  git init (main), {len(created.files)} ficheros y el primer commit.")
+    if created.scan is not None:
+        _print_scan_line(created.scan)
+    elif args.mvp is not None:
+        print("  gitleaks: sin comprobar (--sin-secretos).")
+    if args.mvp is not None:
+        print(
+            "  docs/inventario-mvp.md está por rellenar: lo hace el subagente "
+            "inventario-mvp, desde /crear-spec."
+        )
     print(f"\nSigue: entra en la carpeta (cd {folder}) y lanza /crear-spec.")
     return 0
+
+
+def _nuevo_usage(args: argparse.Namespace) -> str | None:
+    """What is wrong with the arguments of ``spec nuevo``, if anything."""
+    if args.mvp is None:
+        for flag, used in (
+            ("--evolucionar", args.evolucionar),
+            ("--sin-secretos", args.sin_secretos),
+        ):
+            if used:
+                return f"{flag} solo va con --mvp"
+        if args.nombre is None:
+            return "falta NOMBRE: el nombre del proyecto y de su carpeta"
+        return None
+    if args.evolucionar and args.en is not None:
+        return "--en no va con --evolucionar: el esqueleto va dentro del repo del MVP"
+    if args.nombre is None and not args.evolucionar:
+        return "falta NOMBRE: la carpeta nueva de la especificación"
+    return None
+
+
+def _print_scan_line(scan: spec_secrets.Scan) -> None:
+    if scan.commits == 0:
+        print("  gitleaks: el MVP no tiene commits, no hay historia que escanear.")
+    elif scan.clean and scan.unreliable:
+        print(
+            f"  gitleaks: sin hallazgos en {scan.commits} commits, pero el resultado "
+            "no es fiable: queda «no_comprobado» (y para publicar en abierto hace "
+            "falta «limpio»; spec secretos --anotar lo vuelve a comprobar)."
+        )
+    elif scan.clean:
+        print(
+            f"  gitleaks: sin hallazgos en toda la historia ({scan.commits} commits)."
+        )
+    else:
+        print(
+            f"  gitleaks: {len(scan.leaks)} hallazgo(s) en la historia (spec secretos "
+            "los lista): hay que limpiarla antes de hacerlo público."
+        )
+    for warning in scan.warnings:
+        print(f"  Aviso: {warning}")
 
 
 def _phase_name(number: int) -> str:
@@ -897,14 +1181,38 @@ def _state_json(state: State) -> dict[str, object]:
         "cerradas": list(state.numbers(spec_state.CLOSED)),
         "a_revisar": list(state.numbers(spec_state.TO_REVIEW)),
         "fases": [phase(n) for n in sorted(state.phases)],
+        "mvp": None
+        if state.mvp is None
+        else {
+            "origen": state.mvp.origin,
+            "destino": state.mvp.target,
+            "secretos": state.mvp.secrets,
+        },
         "aprobada": None,  # sin marca hasta /validar-spec (T-18)
         "publicada": None,
     }
 
 
+_TARGETS = {
+    spec_state.EVOLVE: "evoluciona ese repo",
+    spec_state.NEW: "empieza un repo nuevo",
+}
+_SECRETS = {
+    spec_state.CLEAN: "sin hallazgos en la historia",
+    spec_state.WITH_FINDINGS: "hay claves en la historia",
+    spec_state.NOT_CHECKED: "sin comprobar",
+}
+
+
 def _print_state(state: State, out: TextIO) -> None:
     current = state.current
     print("spec estado · /crear-spec", file=out)
+    if state.mvp is not None:
+        print(
+            f"\nModo MVP: {state.mvp.origin} · se {_TARGETS[state.mvp.target]} · "
+            f"gitleaks: {_SECRETS[state.mvp.secrets]}",
+            file=out,
+        )
     if current == spec_state.DONE:
         print("\nFase actual: ninguna, las ocho están cerradas.", file=out)
     else:
