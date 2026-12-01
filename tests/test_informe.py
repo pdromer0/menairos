@@ -539,6 +539,17 @@ def test_regenerar_un_informe_sin_marcas_de_pedro_es_posible_y_no_cambia_nada(
     assert write_report(raiz, informe).read_text(encoding="utf-8") == antes
 
 
+@pytest.mark.parametrize("linea", ["Veredicto:  pendiente", "Veredicto:pendiente"])
+def test_un_veredicto_pendiente_con_otros_espacios_no_es_una_marca(
+    tmp_path: Path, linea: str
+) -> None:
+    raiz = _proyecto(tmp_path)
+    ruta = write_report(raiz, _informe(raiz))
+    texto = ruta.read_text(encoding="utf-8")
+    ruta.write_text(texto.replace("Veredicto: pendiente", linea), encoding="utf-8")
+    assert _informe(raiz).errors == ()
+
+
 @pytest.mark.parametrize(
     ("viejo", "nuevo"),
     [
