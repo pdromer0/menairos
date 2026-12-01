@@ -459,6 +459,12 @@ menairos spec publicar [--hito N] [--seco] [--json] [--raiz RUTA]
 
 - **Precondición:** `spec validar` sin errores. Si los hay, no publica nada, no llama a GitHub y
   sale con `1`. Sus avisos pasan a la salida.
+- **Sin repo (T-18):** con `proyecto.repo = pendiente/…` no llama a GitHub, y con un 404 en la
+  primera lectura para ahí; en los dos casos el error es `sin-repo`, sale con `1` y la publica
+  `/preparar-entorno` cuando exista el repo.
+- **La marca (T-18):** tras publicar sin errores (nunca con `--seco`), anota `[hito.N] publicado` en
+  el estado de `/crear-spec`, si lo hay, y avisa de que falta su commit (`publicada-sin-commit`; si
+  no se puede anotar, `estado-sin-anotar`).
 - **Siempre por `gh api`** (ADR 0016), con un envoltorio fino que en los tests se sustituye por un
   doble con tope: el envoltorio es `menairos.github` y el doble, `tests/doble_github.py` (T-07).
 - **El repo** es `proyecto.repo` de `menairos.toml`.
@@ -904,8 +910,9 @@ El comando del plugin, una capa fina sobre la CLI:
 5. Lanza las comprobaciones deliberadas (3.6).
 6. Enseña la lista de pasos manuales y, cuando Pedro dice que están hechos, ejecuta
    `menairos entorno --comprobar` hasta tenerlo en verde.
-7. Si la especificación del hito está aprobada y sin publicar (4.3), ofrece publicarla ahora,
-   con el `--seco` delante y el OK de Pedro.
+7. Si la especificación del hito está aprobada y sin publicar (4.3; `spec estado`), ofrece
+   publicarla ahora, con el `--seco` delante y el OK de Pedro. Sin aprobar, falta `/validar-spec`;
+   un proyecto sin estado de `/crear-spec` se publica si Pedro dice que está aprobada.
 
 En modo didáctico, explica antes qué es cada pieza (ruleset, pre-commit, gitleaks…).
 
@@ -1065,28 +1072,48 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 ```
 
 1. **Capa 1:** `menairos spec validar`. Si hay errores, los enseña y para; el agente autor puede
-   corregirlos con Pedro antes de repetir.
-2. **Capa 2, según `revisores.spec` de `menairos.toml`:**
-   - `claude`: el subagente `revisor-spec` (Opus, solo lectura, contexto limpio);
-   - `codex`: `codex exec` en modo no interactivo y de solo lectura, con el prompt del revisor en
-     un fichero y la salida a otro. *Por verificar en la tarea:* las opciones exactas de
-     `codex exec` para solo lectura y salida a fichero. Si Codex no está disponible (sin sesión,
-     sin cuota), lo dice y ofrece usar Claude.
+   corregirlos con Pedro antes de repetir. E15 no para aquí: son los bloqueantes que quedan por
+   tratar en el informe.
+2. **Capa 2, según `revisores.spec` de `menairos.toml`.** `menairos spec revision preparar` escribe
+   el *encargo* (hito, ronda, raíz, documentos y primer id), que es lo único que recibe el revisor
+   además de sus instrucciones (las mismas para los dos):
+   - `claude`: el subagente `revisor-spec` (Opus, solo `Read`, `Grep` y `Glob`, contexto limpio);
+     su respuesta se guarda con `menairos spec revision guardar`;
+   - `codex`: `menairos spec revision codex`, que comprueba la sesión (`codex login status`) y lanza
+     `codex exec --sandbox read-only --ephemeral --ignore-user-config -c approval_policy="never"
+     --cd RAÍZ --output-last-message SALIDA -`, con el prompt en un fichero por la entrada estándar y
+     la salida a otro, los dos fuera del proyecto (opciones verificadas en T-18; la prueba real con
+     Codex sigue pendiente, `abiertas.md`). Si Codex no está disponible (no está, sin sesión, sin
+     cuota, falla, tarda más de 20 minutos o no escribe nada), lo dice y ofrece usar Claude.
 3. **El revisor recibe solo los documentos** (`producto.md`, `diseno.md`, `hitos.md`, el hito y
    sus tareas, `abiertas.md`), nunca la conversación de `/crear-spec`, y revisa lo del punto 10:
    coherencia entre documentos, ambigüedad, criterios comprobables, cobertura de los casos de uso,
    tamaño de las tareas, etiqueta `critica` y predicción de paradas.
-4. **Informe con formato fijo**, en `docs/specs/revision-hito-N.md`:
-   - secciones **Bloqueantes**, **Mejoras**, **Preguntas para Pedro** y **Predicción de paradas**;
-   - cada hallazgo con id (`R-01`), el documento y la sección a los que se refiere, el cambio que
-     propone y un estado (`abierto`, `resuelto`, `descartado` con motivo).
+4. **Informe con formato fijo**, en `docs/specs/revision-hito-N.md`, que escribe la CLI:
+   - una cabecera con la fecha y la ronda;
+   - secciones **Bloqueantes**, **Mejoras**, **Preguntas para Pedro** y **Predicción de paradas**,
+     cada una con sus hallazgos o la línea `Ninguno.`;
+   - cada hallazgo con id (`R-01`), el documento (uno de los que recibe el revisor) y la sección a
+     los que se refiere, el problema, el cambio que propone y un estado (`abierto`, `resuelto`,
+     `descartado: motivo`):
+
+     ```
+     - **R-01** · `docs/specs/hito-1.md` § Sección — el problema.
+       **Cambio:** lo que propone. **Estado:** abierto
+     ```
+
+   El revisor solo escribe `abierto`; el autor cambia el estado después.
 5. **El autor aplica** los cambios que Pedro acepte; las preguntas se le hacen a Pedro; las
    **paradas predichas** se convierten en preguntas adelantadas (punto 15) y sus respuestas
-   quedan como decisiones de Pedro en el hito.
-6. **Segunda ronda** si quedaron bloqueantes. Si después de la segunda sigue habiendo, se vuelve
-   a `/crear-spec` (punto 10).
-7. **Publicación:** `menairos spec publicar --seco`, que Pedro ve, y con su OK la publicación de
-   verdad. Si el repo aún no existe, la especificación queda aprobada y la publica
+   quedan como decisiones de Pedro en el hito (`hito-N.md`, §«Decisiones de Pedro»).
+6. **Segunda ronda** si la primera dejó algún bloqueante que no se descartó, cuando no queda
+   ninguno `abierto`. El revisor recibe además el informe de la primera y devuelve solo lo nuevo o
+   sin resolver, que se añade sin tocar lo anterior. No hay tercera: si después de la segunda sigue
+   habiendo bloqueantes, se vuelve a `/crear-spec` (punto 10), y el ciclo siguiente empieza cuando
+   Pedro borra el informe.
+7. **Aprobación y publicación:** con el OK de Pedro, `menairos spec aprobar` lo anota en el estado.
+   Después `menairos spec publicar --seco`, que Pedro ve, y con otro OK la publicación de verdad.
+   Si el repo aún no existe (`sin-repo`), la especificación queda aprobada y la publica
    `/preparar-entorno`.
 
 ### 4.4 Lo que aporta la CLI
@@ -1096,16 +1123,20 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
 | `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
 | `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea el MVP del estado (`mvp.origen`; `RUTA` solo si es ese, o si el origen no se puede reconstruir) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): nunca anota el resultado de otro repo, y no hace el commit, lo propone. gitleaks se lanza con `--ignore-gitleaks-allow`, y `GITLEAKS_CONFIG` o `GITLEAKS_CONFIG_TOML` también dejan el resultado sin comprobar; un fallo de git al contar los commits es un error (2), no «sin historia» |
-| `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y si el hito está aprobado o publicado (`null` hasta que `/validar-spec` ponga la marca, T-18) |
+| `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y la fecha en que se aprobó y se publicó el último hito especificado (`hito`, `aprobada` y `publicada`; `null` sin marca) |
+| `menairos spec revision preparar [--hito N] [--json]` | Pasa la capa 1 (sin contar E15), mira qué ronda toca y escribe el encargo del revisor. No escribe ficheros. Sale con 0, con 1 si ahora no se puede revisar (`capa-1`, `ronda` o `formato`) y 2 si no se puede ejecutar |
+| `menairos spec revision guardar --de FICHERO [--hito N]` | Comprueba el formato de lo que devolvió el revisor (también que todo esté `abierto` y que los ids no se repitan ni vuelvan atrás) y escribe o amplía el informe. Sale con 1 sin escribir si no cumple o no toca otra ronda |
+| `menairos spec revision codex [--hito N]` | La ronda que toca con `codex exec` (4.3): prepara, lanza y guarda; si el informe no cumple el formato, lo pide una vez más y, si falla, enseña el segundo. Sale con 0, 1 (ronda, capa 1 o formato) y 2 (Codex no disponible o no se puede ejecutar) |
+| `menairos spec aprobar [--hito N]` | Anota `[hito.N] aprobado` en el estado. Exige `spec validar` sin errores, el informe y, si la primera ronda dejó bloqueantes sin descartar, la segunda; los avisos no lo impiden. Repetirla conserva la fecha. Sale con 1 si todavía no se puede y 2 sin estado de `/crear-spec` |
 | `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
-| `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). No hace commits: los hace `/crear-spec` |
+| `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). Anula la aprobación de los hitos sin publicar. No hace commits: los hace `/crear-spec` |
 
 ### 4.5 Comprobaciones nuevas de `spec validar`
 
 | Código | Comprobación |
 | --- | --- |
 | E14 | Un elemento de `inventario-mvp.md` sin decisión (solo en modo MVP: hay `[mvp]` en el estado o existe el fichero). Elemento = punto de lista de primer nivel de las seis secciones, con su `**Decisión:**` (`mantener`, `cambiar: motivo` o `descartar: motivo`). También es E14: `pendiente` o un valor ajeno, `cambiar` o `descartar` sin motivo, un elemento sin hueco o con dos, una sección que falta o repetida, un inventario sin ningún elemento y, con `[mvp]`, que falte el fichero |
-| E15 | `revision-hito-N.md` con bloqueantes en estado `abierto`: no se puede publicar |
+| E15 | `revision-hito-N.md` con bloqueantes en estado `abierto`: no se puede publicar. Un error por cada uno. También es E15 un informe que no se puede leer entero o no cumple el formato de 4.3 (no se sabe si queda alguno). Sin informe, no hay E15. El cierre de la fase 8 de `/crear-spec` no lo cuenta, porque a ella se vuelve cuando quedan bloqueantes |
 | A05 | Fases marcadas «a revisar» en `.menairos/estado-spec.toml` (un aviso por fase, con la ruta `fase.N`; un estado ilegible también es un aviso; sin fichero de estado, ninguno) |
 
 ### 4.6 Casos límite
@@ -1119,7 +1150,7 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 - Un MVP sin tests, sin CI o con claves en la historia: lo recoge el inventario como riesgo; las
   claves bloquean hacerlo público hasta limpiarlas (lo imponen `spec fase cerrar 6` y `entorno github`,
   no solo la skill).
-- Codex sin sesión o sin cuota: se dice y se ofrece Claude.
+- Codex sin sesión o sin cuota: se dice y se ofrece Claude (sale con 2 y no guarda nada).
 - El revisor devuelve un informe que no cumple el formato: se le pide una vez que lo rehaga; si
   vuelve a fallar, se informa a Pedro.
 - Dos hallazgos contradictorios: van los dos a «Preguntas para Pedro».

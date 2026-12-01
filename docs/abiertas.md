@@ -80,11 +80,15 @@ la prueba real de `/preparar-entorno` con `menairos entorno github` (repo, `main
 la primera creación real). En un repo nuevo, la especificación de `/crear-spec` ya está en `main`
 antes de crearlo, así que el ruleset no estorba. Lo borra Pedro a mano si no se usa.
 
-### ¿Qué opciones de `codex exec` dan solo lectura y salida a fichero?
+### ¿Funciona en real la revisión de la especificación con Codex?
 
-**Justificación:** el revisor Codex de `/validar-spec` depende de ellas y no se dan por supuestas
-de memoria. Se cierra en **T-18**. Si no hay una forma limpia, `revisores.spec` usa Claude por
-defecto.
+**Justificación:** `menairos spec revision codex` (T-18) usa opciones verificadas en
+`codex exec --help` (codex-cli 0.166.0) y en la documentación oficial, pero **solo se ha probado con
+un doble**: no se ha lanzado ninguna revisión real (decisión de Pedro, T-18). La documentación no
+dice qué bloquea exactamente `--sandbox read-only` ni con qué código sale un fallo (sin cuota, sin
+sesión). `revisores.spec` sigue siendo `codex` por defecto: si falla, la orden lo dice y ofrece
+Claude. Se cierra con la primera revisión real con Codex (como tarde en el **piloto**), comprobando
+que el informe cumple el formato y que `read-only` funciona en WSL2.
 
 ## Repo de Menairos
 
