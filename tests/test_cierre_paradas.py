@@ -612,7 +612,9 @@ def test_una_fusion_que_agota_el_tiempo_se_lee_y_no_se_repite(
 def test_una_respuesta_con_merged_false_no_es_una_fusion(tmp_path: Path) -> None:
     e = crear(tmp_path)
     e.doble.fail(200, method="PUT", body={"merged": False, "sha": OTRO_SHA})
-    assert _codigos(e.cierra()) == ["fusion-dudosa"]
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["fusion-dudosa"]
+    assert cierre.pull is not None and cierre.pull["fusionado"] is False
     assert e.doble.tags == {} and e.doble.releases == []
 
 
@@ -635,6 +637,7 @@ def test_si_los_dos_commits_de_la_fusion_no_coinciden_no_se_etiqueta(
     cierre = e.cierra()
     assert _codigos(cierre) == ["fusion-dudosa"]
     assert "no se etiqueta nada" in cierre.errors[0]["mensaje"]
+    assert cierre.pull is not None and cierre.pull["fusionado"] is True
     assert e.doble.tags == {}
 
 

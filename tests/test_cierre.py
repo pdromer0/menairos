@@ -28,6 +28,7 @@ from ayuda_cierre import (
 )
 from ayuda_sincronizar import git
 
+from menairos import cli
 from menairos.github import GIT_CREDENTIAL
 from menairos.milestone_closing import STEPS, Closing
 from menairos.milestone_report import LESSONS_HELP
@@ -104,6 +105,21 @@ def test_lo_que_queda_en_main_es_lo_calculado(tmp_path: Path) -> None:
     assert "- **Origen:** T-01-D4, cierre del hito 1\n" in adr
     assert "- **Decidido por:** agente, validado por Pedro\n" in adr
     assert "[0002](0002-decision-t-01-d4.md)" in e.en_main("docs/decisiones/README.md")
+
+
+def test_la_salida_dice_que_el_pr_quedo_fusionado(tmp_path: Path) -> None:
+    """En la prueba real decía ``false`` tras fusionarlo. En seco sigue abierto."""
+    e = crear(tmp_path)
+    seco = e.cierra(seco=True)
+    assert seco.pull is not None and seco.pull["fusionado"] is False
+    cierre = e.cierra()
+    assert cierre.ok and _pasos(cierre)["fusion"] == "hecho"
+    datos = cli._closing_json(cierre)  # pyright: ignore[reportPrivateUsage]
+    assert datos["pr"] == {
+        "numero": e.pr,
+        "url": f"https://github.com/{REPO}/pull/{e.pr}",
+        "fusionado": True,
+    }
 
 
 def test_la_fusion_es_un_squash_del_commit_subido(tmp_path: Path) -> None:

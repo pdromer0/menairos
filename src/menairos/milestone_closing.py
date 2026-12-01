@@ -1032,6 +1032,8 @@ class _Runner:
             pull = self._get_pull()
             if pull.get("merged") is not True:
                 continue
+            if self.out.pull is not None:
+                self.out.pull["fusionado"] = True
             found = self._sha(pull.get("merge_commit_sha"))
             if answered in (None, found):
                 return found
