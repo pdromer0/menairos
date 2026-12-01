@@ -12,7 +12,8 @@ see :mod:`menairos.closing_git`. Then, in this order:
 4. ``mini-hito``: the milestone «Hito N.1 — Corrección» and an issue per failure;
 5. ``adrs``: an ADR for each ``elevar-a-adr``;
 6. ``rama``, ``ci`` and ``fusion``: the commit and the push of those files, the
-   required checks **on that very commit** and the squash merge at that commit.
+   checks **on that very commit** (any red one stops it, required or not) and the
+   squash merge at that commit.
    Pedro can bypass the ruleset, so it is not trusted to stop a red ``ci``;
 7. ``etiqueta`` and ``release``, on the commit of the merge. Without the tag the
    Release is never tried: GitHub would create the tag on the default branch;
@@ -662,35 +663,50 @@ class _Runner:
             )
 
     def _checks_state(self, sha: str) -> tuple[str, str]:
-        """How the required checks of a commit are, and the words for it."""
+        """How the checks of a commit are, and the words for it.
+
+        A required check has to be there. Any other check or commit status that is
+        there counts too: the ruleset may not require it (P14). Only ``CHECK`` cannot
+        be skipped. The combined ``state`` is not used: it is ``pending`` when there
+        are no statuses.
+        """
         commit = f"{self.base_path}/commits/{sha}"
+        runs, all_runs = self._listed(f"{commit}/check-runs", "check_runs")
+        statuses, all_statuses = self._listed(f"{commit}/status", "statuses")
         running: list[str] = []
-        statuses: list[Mapping[str, Any]] | None = None
-        for name in self.required:
-            answer = self.client.get(
-                f"{commit}/check-runs", {"check_name": name, "per_page": 100}
-            )
-            runs = [run for run in answer["check_runs"] if run["name"] == name]
-            if not runs:
-                if statuses is None:
-                    found = self.client.get(f"{commit}/status", {"per_page": 100})
-                    statuses = found["statuses"]
-                states = [s["state"] for s in statuses or [] if s["context"] == name]
-                if any(state not in ("success", "pending") for state in states):
-                    return _RED, f"el check «{name}» ha fallado"
-                if not states or "pending" in states:
-                    running.append(name)
-                continue
+        for run in runs:
+            name = run["name"]
             allowed = frozenset({"success"}) if name == CHECK else _PASSED
-            for run in runs:
-                if run["status"] != "completed":
-                    running.append(name)
-                elif run["conclusion"] not in allowed:
-                    return _RED, f"el check «{name}» acabó en «{run['conclusion']}»"
+            if run["status"] != "completed":
+                running.append(name)
+            elif run["conclusion"] not in allowed:
+                return _RED, f"el check «{name}» acabó en «{run['conclusion']}»"
+        for status in statuses:
+            if status["state"] == "pending":
+                running.append(status["context"])
+            elif status["state"] != "success":
+                return _RED, f"el check «{status['context']}» ha fallado"
+        present = {run["name"] for run in runs} | {s["context"] for s in statuses}
+        running += [name for name in self.required if name not in present]
         if running:
             names = ", ".join(f"«{name}»" for name in dict.fromkeys(running))
             return _RUNNING, f"sin terminar: {names}"
+        if not (all_runs and all_statuses):
+            return _RUNNING, "GitHub no ha dado todos los checks"
         return _GREEN, "checks en verde"
+
+    def _listed(self, path: str, key: str) -> tuple[list[Mapping[str, Any]], bool]:
+        """Every page of a list inside an object, and whether it is complete."""
+        found: list[Mapping[str, Any]] = []
+        page = 1
+        while True:
+            answer = self.client.get(path, {"per_page": 100, "page": page})
+            found.extend(answer[key])
+            if len(found) >= answer["total_count"]:
+                return found, True
+            if not answer[key]:
+                return found, False
+            page += 1
 
     def _check_version(self) -> None:
         existing = self._tag_commit()

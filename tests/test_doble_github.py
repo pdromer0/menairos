@@ -864,6 +864,20 @@ def test_los_checks_son_los_ultimos_de_cada_nombre_en_su_commit() -> None:
     assert _cliente(doble).get(otro_commit)["total_count"] == 1
 
 
+def test_los_checks_y_los_estados_van_por_paginas_con_el_total() -> None:
+    """Como en GitHub: ``total_count`` es el total, no lo que trae la página."""
+    doble = FakeGitHub()
+    for n in range(3):
+        doble.add_check(f"check {n}", sha=SHA)
+        estado = {"sha": SHA, "context": f"estado {n}", "state": "success"}
+        doble.statuses.append(estado)
+    for ruta, clave in (("check-runs", "check_runs"), ("status", "statuses")):
+        pagina = _cliente(doble).get(
+            f"{REPO}/commits/{SHA}/{ruta}", {"per_page": 2, "page": 2}
+        )
+        assert (pagina["total_count"], len(pagina[clave])) == (3, 1)
+
+
 def test_el_segundo_repo_contesta_y_sus_llamadas_se_anotan_en_el_primero() -> None:
     doble = FakeGitHub()
     otro = doble.add_repo("ejemplo/metodo")

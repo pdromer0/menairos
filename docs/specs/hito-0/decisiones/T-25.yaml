@@ -1,6 +1,7 @@
 # Registro de decisiones de T-25 (menairos cierre --aprobar y /cerrar-hito). Formato:
 # src/menairos/esquemas/decisiones.schema.json. Lo aprobado en el plan (P1 a P12 y sus apartados)
-# va con decidido_por: pedro; lo decidido durante la implementación, con decidido_por: agente.
+# y P14, que decidió Pedro en la prueba real, van con decidido_por: pedro; lo que se decidió sin
+# él durante la implementación, con decidido_por: agente.
 tarea: T-25
 decisiones:
   - id: T-25-D1
@@ -197,3 +198,32 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es estricto donde es barato, y relajarlo después no rompe ningún informe
+
+  - id: T-25-D16
+    decision: >-
+      Además de ci y de los checks que exige el ruleset, cierre para si cualquier check run o commit
+      status de la cabeza del PR ha terminado en failure, cancelled, timed_out o action_required,
+      aunque el ruleset no lo exija. Los que sigan en marcha se esperan dentro de los mismos 20
+      minutos; skipped y neutral valen (P14, decidida durante la prueba real)
+    motivo: El PR 51 se fusionó con CodeQL en rojo porque el ruleset solo exige ci
+    alternativas:
+      - Mirar solo ci y los checks exigidos, como decía el plan
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-25-D17
+    decision: >-
+      Lo que P14 no nombra también para el cierre: cualquier final que no sea success, skipped o
+      neutral (como stale) y el error de un commit status. Se leen todas las páginas, y una lista
+      incompleta cuenta como en marcha
+    motivo: >-
+      Un resultado desconocido o sin leer no es un verde, y la fusión no se deshace. Los checks
+      exigidos ya funcionaban así, y GitHub da por fallido un commit con un status en error
+    alternativas:
+      - Parar solo con los cuatro finales de P14
+      - Usar el state combinado, que sin ningún status es pending y haría esperar siempre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo hace más estricta la comprobación de P14, y relajarla es un cambio pequeño

@@ -1556,6 +1556,13 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
   hasta 20 minutos a los checks. Pedro es una excepción del ruleset, así que la orden no se fía de él:
   exige `ci` en `success` **en ese commit** (los demás checks exigidos admiten `skipped` y `neutral`)
   y la rama al día. Agotar la espera (`ci-en-marcha`) no es un fallo: se repite la orden.
+- **También para un check que el ruleset no exige** (P14): mira **todos** los *check runs* y *commit
+  statuses* de la cabeza del PR, antes de escribir y otra vez en el commit que fusiona. Si alguno
+  acabó en `failure`, `cancelled`, `timed_out` o `action_required`, para; `skipped` y `neutral`
+  valen, y los que siguen en marcha se esperan dentro de los mismos 20 minutos. También para con
+  cualquier otro final (`stale`, o `error` en un *status*), y una lista incompleta no cuenta como
+  verde. **Límite:** si un check no exigido aún no ha aparecido en GitHub cuando los demás ya están
+  en verde, no se espera.
 - **La fusión** lleva el `sha` de ese commit y nunca se repite. Después se lee el PR: hace falta
   `merged: true` y que su `merge_commit_sha` sea el `sha` de la respuesta.
 - **Si la etiqueta ya existe en otro commit,** o la fusión ya tiene otra `vX.Y.Z`, para (P4).

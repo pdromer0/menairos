@@ -100,6 +100,11 @@ tareas a las que afecta.
   puede «bypass any branch protections and merge that pull request». Quien fusione con esa sesión
   comprueba los checks del commit exacto y pasa su `sha` al fusionar. *Origen:* T-25 (documentación;
   no se probó si la API lo hace sin pedirlo). *Afecta a:* T-28 y el modo automático.
+- **Que el ruleset no exija un check no quiere decir que se pueda fusionar con él en rojo:** solo
+  exige `ci`, y el #51 se fusionó con CodeQL en rojo. Quien fusione mira todos los checks y estados
+  del commit, en todas sus páginas (son un objeto con `total_count`, no una lista). El `state`
+  combinado no sirve: sin ningún *commit status* es `pending`. *Origen:* T-25 (P14; leído en nuestros
+  dos repos). *Afecta a:* T-28 y el modo automático.
 - **`POST /releases` crea la etiqueta que falte, en la rama por defecto:** la etiqueta se crea antes, y
   si falla no se intenta la Release. *Origen:* T-25 (documentación). *Afecta a:* T-26 y T-28.
 - **Un 403 puede ser un límite de uso:** antes de tratarlo como falta de permiso se mira si es

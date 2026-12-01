@@ -26,7 +26,7 @@ from ayuda_sincronizar import git
 from doble_github import user
 
 from menairos import cli, milestone_closing
-from menairos.github import GitHub
+from menairos.github import GitHub, Request, Response
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.spec_validation import UsageError
 
@@ -316,6 +316,112 @@ def test_un_check_exigido_puede_ser_un_commit_status(tmp_path: Path) -> None:
     assert "«externo» ha fallado" in _para_sin_escribir(e, "ci-rojo")
     estado["state"] = "success"
     assert e.cierra().ok
+
+
+@pytest.mark.parametrize(
+    "final",
+    ["failure", "cancelled", "timed_out", "action_required", "stale"],
+)
+def test_un_check_que_el_ruleset_no_exige_tambien_para_en_rojo(
+    tmp_path: Path, final: str
+) -> None:
+    """P14: el #51 se fusionó con CodeQL en rojo, porque solo se exige ``ci``."""
+    e = crear(tmp_path)
+    e.doble.add_check("CodeQL", final)
+    mensaje = _para_sin_escribir(e, "ci-rojo")
+    assert f"«CodeQL» acabó en «{final}»" in mensaje
+    for vale in ("skipped", "neutral", "success"):
+        e.doble.add_check("CodeQL", vale)
+        assert e.cierra(seco=True).ok
+    assert e.cierra().ok
+
+
+@pytest.mark.parametrize("final", ["failure", "error"])
+def test_un_estado_que_el_ruleset_no_exige_tambien_para_en_rojo(
+    tmp_path: Path, final: str
+) -> None:
+    e = crear(tmp_path)
+    estado = {"sha": "*", "context": "externo", "state": final}
+    e.doble.statuses.append(estado)
+    assert "«externo» ha fallado" in _para_sin_escribir(e, "ci-rojo")
+    estado["state"] = "success"
+    assert e.cierra().ok
+
+
+@pytest.mark.parametrize("clase", ["check", "estado"])
+def test_lo_no_exigido_que_sigue_en_marcha_se_espera_20_minutos(
+    tmp_path: Path, clase: str
+) -> None:
+    e = crear(tmp_path)
+    estado = {"sha": "*", "context": "lento", "state": "pending"}
+    if clase == "check":
+        e.doble.add_check("lento", None)
+    else:
+        e.doble.statuses.append(estado)
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["ci-en-marcha"]
+    assert "sin terminar: «lento»" in cierre.errors[0]["mensaje"]
+    assert sum(e.doble.sleeps) == 1200
+    assert e.doble.calls_to("PUT", ".*/merge") == []
+    estado["state"] = "success"
+    e.doble.add_check("lento")
+    assert e.cierra().ok
+
+
+def test_lo_no_exigido_que_acaba_en_rojo_durante_la_espera_para(
+    tmp_path: Path,
+) -> None:
+    """``ci`` ya está en verde: sin P14 no se habría esperado a ``CodeQL``."""
+    e = crear(tmp_path)
+    e.doble.add_check("CodeQL", None)
+
+    def espera(segundos: float) -> None:
+        e.doble.sleeps.append(segundos)
+        if len(e.doble.sleeps) == 2:
+            e.doble.add_check("CodeQL", "failure")
+
+    cliente = GitHub(e.doble, sleep=espera, allow_merge=True)
+    cierre = close_milestone(e.raiz, 1, client=cliente, system=e.sistema)
+    assert _codigos(cierre) == ["ci-rojo"]
+    assert e.doble.sleeps == [20.0, 20.0]
+    assert e.doble.calls_to("PUT", ".*/merge") == []
+
+
+@pytest.mark.parametrize("clase", ["check", "estado"])
+def test_un_rojo_de_la_segunda_pagina_tambien_para(tmp_path: Path, clase: str) -> None:
+    """GitHub da 100 por página como máximo; el rojo es el 101 o posterior."""
+    e = crear(tmp_path)
+    for n in range(100):
+        if clase == "check":
+            e.doble.add_check(f"check {n}")
+        else:
+            estado = {"sha": "*", "context": f"estado {n}", "state": "success"}
+            e.doble.statuses.append(estado)
+    if clase == "check":
+        e.doble.add_check("último", "failure")
+    else:
+        rojo = {"sha": "*", "context": "último", "state": "failure"}
+        e.doble.statuses.append(rojo)
+    assert "«último»" in _para_sin_escribir(e, "ci-rojo")
+
+
+def test_una_lista_de_checks_incompleta_no_es_un_verde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = crear(tmp_path)
+    original = e.doble.send
+
+    def send(request: Request, timeout: float) -> Response:
+        respuesta = original(request, timeout)
+        if "/check-runs" in request.path:
+            respuesta.data["total_count"] += 1
+        return respuesta
+
+    monkeypatch.setattr(e.doble, "send", send)
+    cierre = e.cierra()
+    assert _codigos(cierre) == ["ci-en-marcha"]
+    assert "no ha dado todos los checks" in cierre.errors[0]["mensaje"]
+    assert e.doble.calls_to("PUT", ".*/merge") == []
 
 
 def test_el_verde_del_commit_anterior_no_vale_para_el_del_cierre(

@@ -1041,14 +1041,18 @@ class FakeGitHub:
             for check in self.check_runs
             if check["head_sha"] in ("*", sha) and wanted in (None, check["name"])
         }
-        runs = copy.deepcopy(list(latest.values()))
-        return Response(200, {}, {"total_count": len(runs), "check_runs": runs})
+        runs = list(latest.values())
+        page = self._page(call, runs)
+        data = {"total_count": len(runs), "check_runs": page.data}
+        return Response(200, page.headers, data)
 
     def _status(self, call: Call, sha: str) -> Response:
         self._only(call)
         found = [s for s in self.statuses if s["sha"] in ("*", sha)]
         shown = [{"context": s["context"], "state": s["state"]} for s in found]
-        return Response(200, {}, {"total_count": len(shown), "statuses": shown})
+        page = self._page(call, shown)
+        data = {"total_count": len(shown), "statuses": page.data}
+        return Response(200, page.headers, data)
 
     def _commit_of(self, tag: Mapping[str, str]) -> str:
         return self.tag_objects[tag["sha"]] if tag["type"] == "tag" else tag["sha"]
