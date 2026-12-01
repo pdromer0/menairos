@@ -20,6 +20,8 @@ from menairos import (
     hooks,
     spec_new,
     spec_phases,
+    spec_review,
+    spec_review_rounds,
     spec_secrets,
     spec_state,
 )
@@ -34,6 +36,7 @@ from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
+from menairos.spec_review_rounds import ReviewRefused, Saved
 from menairos.spec_state import State, StateError
 from menairos.spec_validation import (
     CONFIG_CHECKS,
@@ -41,6 +44,7 @@ from menairos.spec_validation import (
     Finding,
     Report,
     UsageError,
+    latest_milestone,
     validate_spec,
 )
 from menairos.synchronization import Synchronization, synchronize
@@ -386,6 +390,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(reabrir)
     reabrir.set_defaults(run=_fase_reabrir)
+    _revision_parsers(spec_commands)
     decisiones = commands.add_parser(
         "decisiones",
         help="los ficheros de decisiones de un hito",
@@ -638,6 +643,55 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hook.set_defaults(run=_hook)
     return parser
+
+
+def _revision_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
+    """``spec revision``: the layer 2 review of ``/validar-spec``."""
+    revision: _Parser = spec_commands.add_parser(
+        "revision",
+        help="la revisión de la especificación (capa 2 de /validar-spec)",
+        description=(
+            "El revisor devuelve el informe y estas órdenes lo comprueban y lo "
+            "guardan en docs/specs/revision-hito-N.md, en dos rondas como mucho."
+        ),
+    )
+    actions = revision.add_subparsers(
+        title="órdenes", dest="accion", metavar="ORDEN", required=True
+    )
+    preparar: _Parser = actions.add_parser(
+        "preparar",
+        help="comprueba que se puede revisar y escribe el encargo del revisor",
+        description=(
+            "Pasa la capa 1 (spec validar, sin contar E15), mira qué ronda toca y "
+            "escribe el encargo, que es lo único que recibe el revisor además de sus "
+            "instrucciones. No escribe nada. Sale con 0, con 1 si ahora no se puede "
+            "revisar y 2 si no se puede ejecutar."
+        ),
+    )
+    _spec_options(
+        preparar, "salida en JSON: ok, ronda, revisor, encargo, motivo y errores"
+    )
+    preparar.set_defaults(run=_revision_preparar)
+    guardar: _Parser = actions.add_parser(
+        "guardar",
+        help="comprueba lo que devolvió el revisor y lo guarda en el informe",
+        description=(
+            "Comprueba el formato de lo que devolvió el revisor y escribe "
+            "docs/specs/revision-hito-N.md; en la segunda ronda añade los hallazgos "
+            "sin tocar los anteriores. No hace commits. Sale con 0 si lo guardó, 1 "
+            "si no cumple el formato o no toca otra ronda (no escribe nada) y 2 si "
+            "no se puede ejecutar."
+        ),
+    )
+    guardar.options.add_argument(
+        "--de",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el fichero con lo que devolvió el revisor",
+    )
+    _spec_options(guardar, "salida en JSON: ok, ronda, informe, motivo y errores")
+    guardar.set_defaults(run=_revision_guardar)
 
 
 def _root_option(parser: _Parser) -> None:
@@ -962,6 +1016,100 @@ def _describe(item: Item, *, removed: bool = False) -> str:
         f"dependencia  {_number(item['numero'])} {item['tarea']} {verb} "
         f"{_number(item['bloqueado_por'])} {item['depende_de']}"
     )
+
+
+# ── spec revision ───────────────────────────────────────────────────────────
+
+_REFUSALS = {
+    "capa-1": "La capa 1 tiene errores: se corrigen antes de revisar.",
+    "ronda": "Ahora no toca una ronda de revisión.",
+    "formato": "El informe no cumple el formato.",
+}
+
+
+def _refused(order: str, refusal: ReviewRefused, as_json: bool) -> int:
+    if as_json:
+        data = {"ok": False, "motivo": refusal.reason, "errores": refusal.problems}
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print(f"menairos {order}: {_REFUSALS[refusal.reason]}", file=sys.stderr)
+        for problem in refusal.problems:
+            print(f"  {problem}", file=sys.stderr)
+    return 1
+
+
+def _revision_preparar(args: argparse.Namespace) -> int:
+    order = "spec revision preparar"
+    try:
+        assignment = spec_review_rounds.prepare(args.raiz, args.hito)
+    except UsageError as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    except ReviewRefused as refusal:
+        return _refused(order, refusal, args.json)
+    file = spec_review.report_file(assignment.milestone)
+    if args.json:
+        data = {
+            "ok": True,
+            "hito": assignment.milestone,
+            "ronda": assignment.round,
+            "revisor": assignment.reviewer,
+            "informe": file,
+            "encargo": assignment.text,
+            "motivo": None,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print(f"Revisor: {assignment.reviewer} · informe: {file}\n")
+        print(assignment.text, end="")
+    return 0
+
+
+def _revision_guardar(args: argparse.Namespace) -> int:
+    order = "spec revision guardar"
+    try:
+        text = args.de.read_text(encoding="utf-8-sig")
+        milestone = args.hito
+        if milestone is None:
+            milestone = latest_milestone(args.raiz)
+        saved = spec_review_rounds.save(args.raiz, milestone, text)
+    except UsageError as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    except UnicodeDecodeError:
+        print(f"menairos {order}: error: «{args.de}» no está en UTF-8", file=sys.stderr)
+        return 2
+    except OSError as error:
+        name = error.filename or args.de
+        print(f"menairos {order}: error: «{name}»: {error.strerror}", file=sys.stderr)
+        return 2
+    except ReviewRefused as refusal:
+        return _refused(order, refusal, args.json)
+    _print_saved(saved, args.json)
+    return 0
+
+
+def _print_saved(saved: Saved, as_json: bool) -> None:
+    if as_json:
+        data = {
+            "ok": True,
+            "ronda": saved.round,
+            "informe": saved.file,
+            "nuevos": saved.added,
+            "bloqueantes_abiertos": list(saved.open_blockers),
+            "motivo": None,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    print(f"Informe guardado en {saved.file} (ronda {saved.round}).")
+    counts = " · ".join(f"{name} {count}" for name, count in saved.added.items())
+    print(f"Hallazgos nuevos: {counts}.")
+    if saved.open_blockers:
+        print(f"Bloqueantes abiertos: {', '.join(saved.open_blockers)}.")
+    else:
+        print("Sin bloqueantes abiertos en esta ronda.")
 
 
 # ── spec secretos ───────────────────────────────────────────────────────────
