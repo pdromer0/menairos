@@ -124,11 +124,12 @@ Pedro, T-12). Se cierra en **T-28**, con `v3.0.0`.
 **Justificación:** en la prueba real de T-18, al aplicar un hallazgo de `/validar-spec`, T-01 pasó a
 crítica en `hito-1.tareas.yaml`, pero el resumen de la fase 8 en `.menairos/estado-spec.toml` siguió
 diciendo «cuatro tareas no críticas». La skill no edita ese fichero, y así debe seguir; `spec validar`
-no compara los resúmenes con los documentos, y `/crear-spec` los lee al reanudar. Opciones: que
+no compara los resúmenes con los documentos, y `/crear-spec` los lee al reanudar. Los hallazgos
+tocan también otros documentos, así que puede pasar con el resumen de otra fase. Opciones: que
 `menairos spec aprobar` avise si el YAML cambió tras cerrar la fase 8 (el estado no guarda fecha ni
-huella del cierre, T-18-D5, así que habría que anotar algo al cerrarla), o que el informe de la
-revisión lo marque. Se decide en **T-17**, que lee ese estado con `--siguiente`, o después del hito 0
-(decisión de Pedro, revisión del PR de T-18).
+huella al cerrar una fase, así que habría que anotar algo), o que el informe de la revisión lo marque.
+Se decide en **T-17**, que lee ese estado con `--siguiente`, o después del hito 0 (decisión de Pedro,
+revisión del PR de T-18).
 
 ### ¿Deben ir los scripts del contrato en un macOS de serie?
 
