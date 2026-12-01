@@ -21,6 +21,7 @@ from menairos import (
     spec_new,
     spec_phases,
     spec_review,
+    spec_review_codex,
     spec_review_rounds,
     spec_secrets,
     spec_state,
@@ -36,6 +37,7 @@ from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.spec_publication import Item, Publication, publish_spec
+from menairos.spec_review_codex import CodexReportInvalid, CodexUnavailable
 from menairos.spec_review_rounds import ReviewRefused, Saved
 from menairos.spec_state import State, StateError
 from menairos.spec_validation import (
@@ -692,6 +694,20 @@ def _revision_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> Non
     )
     _spec_options(guardar, "salida en JSON: ok, ronda, informe, motivo y errores")
     guardar.set_defaults(run=_revision_guardar)
+    codex: _Parser = actions.add_parser(
+        "codex",
+        help="hace la ronda que toca con Codex (codex exec, de solo lectura)",
+        description=(
+            "Prepara el encargo, lanza codex exec en solo lectura con el prompt del "
+            "revisor y guarda lo que devuelve; si no cumple el formato, se lo pide "
+            "una vez más. Envía los documentos a OpenAI. Sale con 0 si guardó el "
+            "informe, 1 si ahora no se puede revisar o el informe sigue mal y 2 si "
+            "Codex no está disponible (usa entonces el revisor de Claude) o no se "
+            "puede ejecutar."
+        ),
+    )
+    _spec_options(codex, "salida en JSON: ok, ronda, informe, motivo y errores")
+    codex.set_defaults(run=_revision_codex)
 
 
 def _root_option(parser: _Parser) -> None:
@@ -1086,6 +1102,44 @@ def _revision_guardar(args: argparse.Namespace) -> int:
         return 2
     except ReviewRefused as refusal:
         return _refused(order, refusal, args.json)
+    _print_saved(saved, args.json)
+    return 0
+
+
+def _revision_codex(args: argparse.Namespace) -> int:
+    order = "spec revision codex"
+    try:
+        saved = spec_review_codex.review(args.raiz, args.hito)
+    except UsageError as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    except CodexUnavailable as error:
+        message = f"Codex no está disponible: {error}"
+        if args.json:
+            data = {"ok": False, "motivo": "codex", "errores": [message]}
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print(f"menairos {order}: {message}", file=sys.stderr)
+            print(
+                "No se ha guardado ningún informe. Puedes revisar con Claude (el "
+                "subagente revisor-spec).",
+                file=sys.stderr,
+            )
+        return 2
+    except CodexReportInvalid as error:
+        code = _refused(order, ReviewRefused("formato", error.problems), args.json)
+        if not args.json:
+            print(
+                f"\nCodex falló dos veces. Su segundo informe:\n\n{error.report}",
+                file=sys.stderr,
+            )
+        return code
+    except ReviewRefused as refusal:
+        return _refused(order, refusal, args.json)
+    except OSError as error:
+        name = error.filename or "el informe"
+        print(f"menairos {order}: error: «{name}»: {error.strerror}", file=sys.stderr)
+        return 2
     _print_saved(saved, args.json)
     return 0
 

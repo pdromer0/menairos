@@ -1,5 +1,7 @@
 """Fixtures comunes de los tests.
 
+- ``_sin_codex_real`` (autouse): un ``codex`` falso, primero en el ``PATH``, sale
+  con 97 sin llamar a nada: ningún test envía documentos a OpenAI.
 - ``_sin_github_real`` (autouse): ningún test puede lanzar ``gh``. En el proceso
   de pytest, ``subprocess.Popen`` lo rechaza con ``RealGitHubCall``; en los
   procesos hijos y en ``os.system``, un ``gh`` falso, primero en el ``PATH``,
@@ -42,6 +44,32 @@ def _carpeta_gh_falso(tmp_path_factory: pytest.TempPathFactory) -> Path:
     gh.write_text(GH_FALSO, encoding="utf-8")
     gh.chmod(0o755)
     return carpeta
+
+
+CODEX_FALSO = """#!/bin/sh
+echo "codex bloqueado en los tests: usa el doble de tests/doble_codex.py" >&2
+exit 97
+"""
+
+
+@pytest.fixture(scope="session")
+def _carpeta_codex_falso(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Carpeta con un ``codex`` falso que sale con 97."""
+    carpeta = tmp_path_factory.mktemp("codex-falso")
+    codex = carpeta / "codex"
+    codex.write_text(CODEX_FALSO, encoding="utf-8")
+    codex.chmod(0o755)
+    return carpeta
+
+
+@pytest.fixture(autouse=True)
+def _sin_codex_real(
+    monkeypatch: pytest.MonkeyPatch, _carpeta_codex_falso: Path
+) -> None:
+    """Hace fallar cualquier ejecución de ``codex``, también en los procesos hijos."""
+    monkeypatch.setenv(
+        "PATH", f"{_carpeta_codex_falso}{os.pathsep}{os.environ.get('PATH', '')}"
+    )
 
 
 @pytest.fixture(autouse=True)
