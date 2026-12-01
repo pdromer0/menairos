@@ -11,9 +11,11 @@
 ### ¿Comprueba `is_trusted` el id de la App `menairos-agente`?
 
 **Justificación:** `menairos contexto` (T-19) reconoce a la App por su login,
-`menairos-agente[bot]`, y su tipo, `Bot`, y **el filtro debe comprobar también el id** (decisión de
-Pedro, T-19). T-26 leyó los ids (anexo): la App es la 5980951 y su usuario, el 362780672. Falta el
-código y su test, que van en una tarea aparte (decisión de Pedro, T-26).
+`menairos-agente[bot]`, y su tipo, `Bot`, y **el filtro debe comprobar también el id de la App**
+(`performed_via_github_app` o el id del usuario bot; decisión de Pedro, T-19). T-26 leyó los ids
+(anexo): la App es la 5980951 y su usuario, el 362780672. Sigue sin verse un comentario real de la
+App (el intento de T-26 dio 403) y faltan el código y su test, que van en una tarea aparte (decisión
+de Pedro, T-26), aún sin crear: se decide cuál antes de **T-28**.
 
 ### ¿Cabe una N3 en el tiempo máximo de Codex, y qué hace el script con un `proyecto.repo` entre comillas?
 

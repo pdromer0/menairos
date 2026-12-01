@@ -4247,7 +4247,7 @@ escritura en GitHub y lanzó cada workflow.*
 | --- | --- |
 | `/implementar` en la nube | Sí. No se repitió: se hizo con T-24 (anexo de T-22, «Pruebas de hecho cuando»; PR #46) |
 | El plugin en `claude-code-action` | Sí, con `plugin_marketplaces` y `plugins`. No basta el `settings.json` del repo |
-| Sesiones largas con el token OAuth de Max | Sí: 24,1 minutos sin cortes |
+| Sesiones largas con el token OAuth de Max | Sí: 24,1 minutos sin cortes (`duration_ms` del `result`) |
 | El consumo de cada sesión | Sí: del mensaje `result` del `execution_file` |
 | Codex como check bloqueante | Viable con reservas: en rojo con un hallazgo y en verde sin ellos. No probado como obligatorio |
 | Etiqueta y Release con el token de la App | Sí, con `contents: write` |
@@ -4303,3 +4303,23 @@ con `permission-contents: read` y se revocó al acabar; el `GITHUB_TOKEN`, de le
 Los scripts y workflows de prueba tienen 38 tests desechables, fuera de los dos repos, y 14 variantes
 incorrectas (las 10 del plan, una de ellas en dos formas, y 3 del cambio de `t26-codex`): todas hacen
 fallar su test.
+
+**Medidas**
+
+- En este repo, solo documentación. N3: en el PR. En `menairos-prueba`, dos PR: el #14, fusionado, y el
+  #15, de prueba, que no se fusiona.
+
+**Revisión**
+
+- El PR #14 lo revisó el chat de Pedro antes de fusionarlo y de crear ningún secreto.
+- **`/code-review medium` (todo el diff):** 5 hallazgos (1 importante y 4 menores), clasificados antes
+  de corregir; los 5 corregidos.
+
+**Pendiente**
+
+- **Pedro** (P6): cerrar el PR #15 sin fusionar, desactivar `t26-codex.yml` y borrar los dos secretos.
+  Borrar un secreto de Actions no revoca el token de Claude ni la clave privada de la App. La etiqueta
+  `prueba-app-1` y su Release se quedan.
+- El id de la App en `is_trusted` y ver un comentario real suyo (`abiertas.md`).
+- **Sin probar:** los hooks dentro de Actions (anotado en T-20 para esta tarea) y `CLAUDE_CODE_REMOTE`
+  allí; pasan al H1 con el resto de `hito-1-notas.md`.

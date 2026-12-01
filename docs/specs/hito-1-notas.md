@@ -14,7 +14,7 @@ o si es una consecuencia de lo anterior.
   una referencia; sale de la rama por defecto. Claude Code y sus dependencias se descargan al ejecutar.
 - **Consumo (visto):** `execution_file`, mensaje `result`. Los presupuestos de tokens usan `modelUsage`
   (`usage` omite el modelo secundario). La cuota de Max gastada no aparece en el log.
-- **Sesiones largas (visto):** 24,1 minutos con el token OAuth de Max y `timeout-minutes: 45`. Una orden
+- **Sesiones largas (visto):** 24,1 minutos (`duration_ms`) con el token OAuth de Max y `timeout-minutes: 45`. Una orden
   de Bash que pase de 120 s necesita `BASH_DEFAULT_TIMEOUT_MS`.
 - **Lanzador (leído):** la acción rechaza una ejecución lanzada por un bot si no está en `allowed_bots`:
   afecta a un orquestador que lance `implementar` con el token de la App. Lanzada por Pedro, no hizo
@@ -84,6 +84,9 @@ No se han tocado (decisión de Pedro, T-26):
 - `docs/diseno.md` 2.1, «GitHub Actions (`claude-code-action`): pendiente de verificar en T-26», y §8,
   los riesgos del plugin en Actions y del token OAuth.
 - `docs/hitos.md`, «Verificaciones del hito 0»: el «(pendiente)» de `claude-code-action`.
+- `docs/producto.md`, «etiquetas y Releases, por verificar»: con el token de la App salen; con la sesión
+  de la nube de Claude no se probó.
+- ADR 0002, el plugin en Actions «por verificar» (y su actualización de T-04).
 - ADR 0010, «Codex como revisor bloqueante: pendiente de verificar».
 - ADR 0014, la lista de destinos de red «por evaluar».
 - `src/menairos/environment/github_settings.py`, el paso de la App: «cuando la App tenga permisos
