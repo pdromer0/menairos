@@ -116,6 +116,12 @@ tareas a las que afecta.
   `cierre` fusionaba bien, pero decía `"fusionado": false` porque el dato era de antes. Los tests
   miraban GitHub y los pasos, no ese campo. *Origen:* T-25 (prueba real). *Afecta a:* toda orden que
   escribe.
+- **El error de una lectura no dice si la escritura anterior se hizo**: tras una fusión dudosa, un 403
+  al leer el PR acababa en «No se guardó». Y un 2xx ilegible es una escritura aceptada. *Origen:*
+  T-25 (`/code-review`). *Afecta a:* toda orden que escribe; `spec publicar` y `entorno github` aún
+  dicen «No se guardó», o no avisan, tras un 2xx ilegible.
+- **Tras corregir una revisión se repiten todas las versiones incorrectas**: 9 ya no se podían aplicar
+  y otra dejó de fallar porque una regla nueva la tapaba. *Origen:* T-25. *Afecta a:* las críticas.
 - **Los textos que escribe Pedro se prueban con los espacios que pondría él**: en la prueba real
   escribió `Versión:  0.1.0`, con dos. El lector lo aceptaba, pero ningún test lo comprobaba.
   *Origen:* T-25 (prueba real). *Afecta a:* lo que lee un fichero que se marca a mano.

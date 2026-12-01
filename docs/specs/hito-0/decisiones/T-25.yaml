@@ -291,3 +291,62 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Pedro pidió que la skill dijera qué hacer, y solo cambia su texto
+
+  - id: T-25-D23
+    decision: >-
+      Tras pedir la fusión, cualquier lectura del PR que falle, o que llegue vacía o sin el commit, se
+      repite (1, 2 y 4 s); un límite de uso para en el acto. Si no se aclara, para con fusion-dudosa
+      y dice lo que se sabe. pr.fusionado solo es true cuando lo dice una lectura. Un 2xx ilegible o
+      vacío es una escritura de resultado desconocido
+    motivo: >-
+      La fusión no se deshace, y un fallo al leerla no quiere decir que no se hiciera (revisiones
+      del código)
+    alternativas:
+      - Parar con el error de la lectura, que llegaba a decir «No se guardó»
+      - Poner pr.fusionado a true solo con la respuesta del PUT
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia lo que se dice y cuántas veces se lee; la fusión sigue sin repetirse
+
+  - id: T-25-D24
+    decision: >-
+      Con el PR ya fusionado, la fecha de los ADR nuevos es la del commit de la fusión. Si uno está en
+      el disco con otro nombre (otro PR ocupó su número), para con adr-en-otro-fichero. El fetch usa
+      la sesión de gh, como el push, y antes se miran las URL de origin
+    motivo: >-
+      La punta de main cambia: con su fecha, repetir otro día paraba, y con otro número el ADR se
+      escribía dos veces. Sin la sesión de gh, el fetch podía fallar donde el push había ido bien
+    alternativas:
+      - Renombrar o borrar el ADR del disco
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que ya prometía el plan (repetir es seguro), y no borra nada
+
+  - id: T-25-D25
+    decision: >-
+      Son errores con su línea el texto que Pedro escriba tras un veredicto (también citado) o entre
+      las líneas generadas sin citar, un bloque de código en una decisión y una ✅ en [x] que conserva
+      su «No pasa». I01 protege las mismas marcas que lee cierre y esas notas
+    motivo: El texto no llegaría al issue, y la ✅ publicaría un fallo anotado (revisiones del código)
+    alternativas:
+      - Llevar el texto al issue de la corrección
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Aplica T-25-D15 y P6 donde no llegaban; relajarlo no rompe ningún informe
+
+  - id: T-25-D26
+    decision: >-
+      Si hay varios check runs con el mismo nombre y uno acabó en rojo, cierre para, aunque otro más
+      nuevo esté en verde. No se elige el más nuevo
+    motivo: >-
+      Podría tapar el rojo de otro workflow con ese nombre y relajaría P14. La documentación no dice
+      cómo agrupa GitHub filter=latest, y el caso no se ha reproducido
+    alternativas:
+      - Quedarse con el más nuevo de cada aplicación y nombre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que ya pedía P14; se le pregunta a Pedro en el PR

@@ -1463,7 +1463,8 @@ seis secciones:
 - En las decisiones, cambia `Veredicto: pendiente` por `aceptada`, `corregir` o `elevar-a-adr`.
 - En la validación funcional, marca `[x]` lo que funciona o escribe `[!] fallo: …` con lo que ha
   visto (detrás del texto, debajo con sangría o en su lugar). Una ✅ que no pasa también se puede
-  cambiar a `[!]`; sin marcar, para el cierre (P6 de T-25).
+  cambiar a `[!]`; sin marcar, o en `[x]` con su «No pasa: …» debajo, para el cierre (P6 de T-25).
+- No escribe notas junto a un veredicto: no llegarían al issue, así que son un error con su línea.
 - Cambia `Versión: pendiente` por `X.Y.Z` (vale con `v` delante; sin prerelease). Esa será la etiqueta
   `vX.Y.Z`. La orden no cambia la versión del paquete: si hay que subirla, va en el mismo PR.
 - Escribe las lecciones sobre el método, o deja «Ninguna.».
@@ -1494,8 +1495,8 @@ sin orden es un error. Las 👁 son solo de Pedro.
 - **Desviaciones:** los bloques «Pendiente», «Diferencias con…» y «Desviaci…» del anexo.
 - **Disparadores:** el estado de cada módulo y el disparador escrito (hoy solo el de `mutante`);
   su evaluación es a mano.
-- **Un informe con marcas de Pedro** que el nuevo no llevaría (también la versión y las lecciones)
-  no se sobrescribe (`I01`): se borra para regenerarlo.
+- **Un informe con marcas de Pedro** que el nuevo no llevaría (también la versión, las lecciones y
+  una nota junto a un veredicto) no se sobrescribe (`I01`): se borra para regenerarlo.
 
 ### 6.3 `menairos cierre N --aprobar`
 
@@ -1562,11 +1563,14 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
   valen, y los que siguen en marcha se esperan dentro de los mismos 20 minutos. También para con
   cualquier otro final (`stale`, o `error` en un *status*), y una lista incompleta no cuenta como
   verde. **Límite:** si un check no exigido aún no ha aparecido en GitHub cuando los demás ya están
-  en verde, no se espera.
+  en verde, no se espera. Si hay varios con el mismo nombre, uno en rojo para el cierre aunque otro
+  más nuevo esté en verde: se relanza el antiguo o se sube otro commit.
 - **La fusión** lleva el `sha` de ese commit y nunca se repite. Después se lee el PR: hace falta
   `merged: true` y que su `merge_commit_sha` sea el `sha` de la respuesta.
-  En cuanto esa lectura dice que está fusionado, `pr.fusionado` es `true` en el JSON, aunque la orden
-  pare después.
+  Si la lectura falla, o llega vacía o sin ese commit, se repite (1, 2 y 4 s); un límite de uso para en
+  el acto. Si no se aclara, para con `fusion-dudosa` y dice lo que se sabe. `pr.fusionado` es `true`
+  cuando lo dice una lectura, aunque la orden pare después; con `fusion-dudosa`, un `false` **no**
+  quiere decir que no se fusionara. Un 2xx ilegible o vacío es una escritura de resultado desconocido.
 - **Un `GET` que agota el tiempo (30 s) se reintenta como un 5xx** (P17): entre los dos, 3 reintentos
   como mucho, con esperas de 1, 2 y 4 s (hasta 127 s por lectura). Lo hace el cliente, así que vale
   para todas las órdenes. Ninguna escritura se repite, y los demás fallos sin respuesta tampoco.
@@ -1574,8 +1578,11 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
 - **Repetir es seguro:** los issues se reconocen por su marca (`<!-- menairos:cierre hito=N … -->`,
   solo de autores de confianza), los ADR por el `Origen` de su cabecera, y la fusión, la etiqueta y la
   Release por su estado en GitHub.
-- **Los ADR** llevan el tipo `arquitectura` (P8), la fecha del commit base y «Decidido por: Pedro» si
-  el YAML dice `pedro`. El texto libre de issues y ADR va en un bloque de código.
+- **Los ADR** llevan el tipo `arquitectura` (P8) y «Decidido por: Pedro» si el YAML dice `pedro`. Su
+  fecha es la del commit de la cabeza del PR o, si ya está fusionado, la de la fusión. El texto libre
+  de issues y ADR va en un bloque de código. Con el PR fusionado, si otro PR ha ocupado el número de
+  un ADR que espera en el disco, para (`adr-en-otro-fichero`) y dice cómo seguir. El título es la
+  primera frase; es una aproximación, y alguna abreviatura puede cortarlo.
 - **El mini-hito** es el milestone «Hito N.1 — Corrección». Las etiquetas que faltan se crean en el
   proyecto, pero no en el repo de Menairos. No se cierra el milestone del hito ni se mira si quedan
   tareas abiertas.
@@ -4003,3 +4010,87 @@ probar `create` directamente.
   «aprobada/publicada» (hoy `null`).
 
 **Después (2026-12-01, `fix/codeql-t16`):** corregidas en el código las 4 alertas de CodeQL del PR #51.
+
+### T-25 — `menairos cierre --aprobar` y `/cerrar-hito`
+
+*Hecha el 2026-11-30 y el 2026-12-01, en local (WSL2), con Claude Code (Opus 5.5 con esfuerzo `high`,
+modo plan y después auto, modo manual), a partir del issue #33 y de un encargo del chat (A, B y C).
+Tarea crítica. Pedro aprobó P1–P12 con la recomendación (2026-11-30T19:01:04Z) y decidió P13–P17
+durante la prueba real.*
+
+**Criterio de T-22, comprobado con este plan** (lo dio por comprobado Pedro): la skill lanzó
+`revisor-plan` antes de presentar el plan, y su informe y la criba fueron al principio. Dio 1 hallazgo
+bloqueante (podía fusionar commits que Pedro no había visto), 7 importantes y 7 menores: todos
+entraron. El plan corregido no pasó otra revisión con subagente.
+
+**Qué se hizo**
+
+- **`menairos cierre N (--aprobar | --seco)`:** `closing_report.py` lee el informe, `closing_files.py`
+  los YAML y los ADR, `closing_issues.py` los issues, `closing_git.py` git y `milestone_closing.py` los
+  pasos. Todo sale de un commit, se valida antes de escribir y ninguna escritura se repite.
+- **`github.py`:** rechaza toda fusión menos la del cierre (squash y con `sha`). Para todas las órdenes,
+  un `GET` que agota el tiempo se reintenta como un 5xx (P17; cambia T-07-D9).
+- **Reglas y skill:** la `ask` y dos `deny` en la plantilla `base` y en este repo, la excepción en los
+  `AGENTS.md`, y `/cerrar-hito`. En el informe, la versión y las lecciones (P1 y P5). Detalle en 6.2 y 6.3.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-25.yaml`, D1 a D26)
+
+- Pedro (16): D1–D12, D16 (P14) y D18–D20 (P15–P17). Agente (10): D13–D15, D17 y D21–D26. P13 (la
+  excepción en el `AGENTS.md` de `menairos-prueba`) no cambia este repo.
+- **Frente al plan:** `core.autocrlf` no se cambia al extraer el commit (D13), el PR se busca antes de
+  leer el informe (D14) y el texto suelto del informe es un error (D15 y D25). Dos rebases pedidos por
+  Pedro (tras el #51 y el #52); el único conflicto fue en los `import` de `cli.py`.
+
+**Prueba real** (`menairos-prueba`, hito 1 sintético, sin lecciones; Pedro dio su OK a cada escritura, y
+una sola confirmación cubrió las del cierre, después de ver el `--seco`, P10)
+
+- **Antes:** PR #10 de preparación; `spec publicar` creó 1 etiqueta, 1 milestone y el issue #11. La skill
+  abrió el #12. `--seco` paró con el informe sin marcar (C01–C03, con sus líneas) y con las marcas sin
+  commit (`informe-distinto`), con 0 escrituras en los dos casos.
+- **Permisos** (sesión en modo auto; lo vio Pedro): `uv run menairos cierre 99 --seco` no preguntó. Las
+  cuatro formas con `--aprobar` sí, también partida en dos líneas con `\`, y las negó. El `deny` bloqueó
+  el `PUT pulls/0/merge` («rule from shared project settings»); el de `merges` no se probó en real.
+- **Cierre:** salió con 0. Fusionó el #12 (`d7b7b88`, con el mismo árbol que `f3d067a`) y creó `v0.1.0` en
+  ese commit, la Release, «Hito 1.1 — Corrección» con el #13 y el ADR 0002, igual que en el `--seco`. El
+  YAML conservó sus comentarios. **Al repetirlo:** 0 escrituras; en las fotos de git, los ficheros y
+  GitHub solo cambió `origin/main` en local, por el `fetch`.
+- **Lo que se vio y se corrigió:** `"fusionado": false` tras fusionar; la skill, sin plantilla de PR,
+  improvisó el cuerpo y preguntó por el issue (P15, D22); N1 y N3 con solo el informe (P16: se quedan);
+  un `GET` agotó los 30 s (P17); y `Versión:  0.1.0`, con dos espacios, valía pero no tenía test.
+  **Nada de lo corregido después se ha probado en real:** ni la skill, ni los reintentos, ni lo de las
+  dos revisiones. Solo tiene tests.
+
+**Medidas**
+
+- 2711 líneas más en `src/` y el plugin; 3118 tests en total. N3: en el PR.
+- **El límite de P14 sigue:** en las 4 veces medidas, `CodeQL` empezó después de acabar `ci` (a los 16,
+  18, 24 y 16 s), siempre con los `Analyze` en marcha. Por eso se le esperó, pero nada lo garantiza.
+
+**Versiones incorrectas**
+
+61 (99 variantes): 42 del plan, 1 de P14, 4 de la prueba real y 14 de las revisiones. Todas fallan en su
+test. En la pasada completa final, la 53a sobrevivió porque la tapaba una regla nueva: se añadió el test
+que faltaba. Antes hubo que adaptar 9 variantes que las correcciones habían dejado sin aplicar. El test
+de la lista de órdenes de la CLI estuvo roto entre los commits `feat: menairos cierre` y `test: la lista…`.
+
+**Revisión**
+
+- **`/code-review high` (todo el diff):** 10 hallazgos, clasificados antes de corregir. 9 corregidos
+  (25 casos fallaban antes; 107 líneas nuevas en `src/`) y 1 sin tocar (D26). El primer arreglo de los
+  títulos iba demasiado lejos, y lo cazaron los tests que ya había; con el final, de los 322 títulos del
+  H0 solo cambia uno.
+- **Segunda, media (solo las correcciones):** 10 hallazgos, también clasificados antes; 3 eran fallos
+  que habían causado las correcciones. 8 corregidos (17 casos fallaban antes; 67 líneas nuevas). Del de
+  los títulos solo se corrigió el comentario, y otro es anterior a T-25 (abajo). No hubo tercera revisión.
+
+**Pendiente**
+
+- **Pedro, antes de T-28:** si CodeQL tiene que ser obligatorio, en el ruleset o en `cierre`; y si, con
+  varios checks del mismo nombre, vale el más nuevo (D26).
+- **`spec publicar` y `entorno github`:** tras un 2xx ilegible, la primera dice «No se guardó» y la
+  segunda no avisa de que el cambio pudo guardarse. Es anterior a T-25 y pide su propia tarea.
+- **No probado en real:** si la API se salta un `ci` en rojo, un 403 en la etiqueta o la Release (T-26),
+  `corregir` y las lecciones, la fila del índice de los ADR (allí no hay índice) y otras formas de partir
+  la orden.
+- Los proyectos ya generados no reciben las reglas nuevas (solo `menairos-prueba`). **T-27:** el test
+  `tests/demo/test_cierre.py`. Los restos de la prueba se quedan, salvo que Pedro los quite.
