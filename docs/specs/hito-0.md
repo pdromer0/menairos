@@ -3929,3 +3929,5 @@ probar `create` directamente.
   formato del estado. Tope del inventario: `abiertas.md`.
 - **No probado:** de la fase 2 en adelante en una sesión real. **T-17 y T-18:** `--siguiente` y la marca
   «aprobada/publicada» (hoy `null`).
+
+**Después (2026-12-01, `fix/codeql-t16`):** corregidas en el código las 4 alertas de CodeQL del PR #51.

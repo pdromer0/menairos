@@ -124,6 +124,15 @@ tareas a las que afecta.
   sanitization», alta), aunque no valide ninguna URL: el test compara con la URL completa, tomada
   de la constante del módulo, y no con el dominio suelto. La alerta se corrige en el código, no se
   descarta. *Origen:* T-11 (PR #39).
+- **CodeQL marca los datos sensibles por el nombre**: una variable, función, atributo o constante con
+  «secret» es una fuente aunque solo guarde un estado (`limpio`, `con_hallazgos`), e imprimirlo es una
+  alerta alta («clear-text logging»). Se nombra por lo que guarda (`Mvp.scan`, `_SCAN_STATES`), sin
+  cambiar la clave del TOML ni la CLI. De qué nombre sale cada alerta se ve en el SARIF del análisis
+  (`Accept: application/sarif+json`). Tampoco ve el estado que se arrastra entre líneas: marcó la
+  expresión de comentarios del inventario, que no daba ningún E14 falso. *Origen:* T-16
+  (`fix/codeql-t16`).
+- **La comprobación y la fusión van encadenadas con `&&`**: con `;` o en órdenes sueltas, la fusión
+  se hace aunque la comprobación falle. *Origen:* T-16 (sus alertas de CodeQL llegaron a `main`).
 
 ## Contratos
 
