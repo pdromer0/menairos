@@ -254,3 +254,15 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es más estricto y menos código; relajarlo no rompe ningún informe
     agente: claude-sonnet-5-5
+
+  - id: T-18-D20
+    decision: >-
+      El resumen de la fase 8 que queda desfasado al aplicar un hallazgo no se toca en esta tarea: queda
+      como pregunta en `abiertas.md`, que se decide en T-17 o después del hito 0 (revisión del PR)
+    motivo: Es la decisión de Pedro al revisar el PR, que pidió solo documentación
+    alternativas:
+      - Que `spec aprobar` avise si el YAML cambió tras cerrar la fase 8
+      - Que el informe de la revisión lo marque
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

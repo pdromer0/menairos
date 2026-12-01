@@ -4163,10 +4163,11 @@ normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó con P1–P
 - **No lo dicen** las páginas leídas: qué bloquea exactamente `read-only` ni con qué código sale un
   fallo. La orden se prueba con un doble; `conftest.py` pone un `codex` falso en todos los tests.
 
-**Decisiones del diff** (registro: `hito-0/decisiones/T-18.yaml`, D1 a D19)
+**Decisiones del diff** (registro: `hito-0/decisiones/T-18.yaml`, D1 a D20)
 
-- Pedro (12): el encargo (D1, D2), P1–P9 (D3–D11) y, en la prueba real, el commit del informe sin
-  preguntar (D12). Agente (7): D13 a D16, D17 (de la prueba real) y D18, D19 (de `/code-review`).
+- Pedro (13): el encargo (D1, D2), P1–P9 (D3–D11), el commit del informe sin preguntar (D12, en la
+  prueba real) y el resumen desfasado como pregunta abierta (D20, revisión del PR). Agente (7): D13 a
+  D16, D17 (de la prueba real) y D18, D19 (de `/code-review`).
 
 **Prueba real** (`~/proyectos/spec-prueba`, la de T-15; revisor Claude; CLI de la rama en `c83b262` con
 `uv tool install`, plugin con `--plugin-dir`, Opus; la sesión la llevó Pedro; sin escribir en GitHub)
@@ -4182,6 +4183,8 @@ normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó con P1–P
 - **Final:** los 12 hallazgos `resuelto`, `spec validar` limpio, `spec aprobar` anotó
   `[hito.1] aprobado` (commit aparte, solo el estado) y `publicar --seco` dio **`sin-repo`** (un `GET`
   real); una tercera ronda se niega. 5 commits de la skill.
+- **Resumen desfasado (revisión del PR):** la ronda 1 hizo crítica T-01 (`93ecb99`), pero el resumen
+  de la fase 8 en el estado sigue diciendo «cuatro tareas no críticas».
 - **No probado en real:** `descartado: motivo` (no se descartó ninguno), una ronda 2 con bloqueantes,
   el reintento por formato, Codex, `/preparar-entorno` y D17–D19, posteriores a la prueba. **No vi** la
   conversación: ni si editó antes de que Pedro decidiera, ni cuántas preguntas hizo por turno, ni que
@@ -4211,5 +4214,6 @@ y se repitieron las 31.
 **Pendiente**
 
 - **Prueba real con Codex** y qué instrucciones del proyecto recibe cada revisor (`abiertas.md`).
+- **Resumen de la fase 8 desfasado** tras aplicar hallazgos: en T-17 o tras el hito 0 (`abiertas.md`).
 - **T-27:** la publicación real, con el repo y desde `/preparar-entorno`, y `tests/demo/test_cierre.py`.
 - **Pedro:** borrar `~/proyectos/spec-prueba` a mano.
