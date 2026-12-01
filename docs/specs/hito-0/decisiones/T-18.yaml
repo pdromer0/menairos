@@ -1,0 +1,224 @@
+# Registro de decisiones de T-18 (/validar-spec, revisor, informe y E15). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo que Pedro dijo
+# en la sesión, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió sin estar en el
+# plan, con decidido_por: agente.
+tarea: T-18
+decisiones:
+  - id: T-18-D1
+    decision: >-
+      La prueba real del revisor es solo con Claude. El camino de Codex se implementa con las opciones
+      verificadas en `codex exec --help` y en la documentación, se prueba con un doble, y su prueba real
+      queda en `abiertas.md` (encargo, 1)
+    motivo: Es la decisión de Pedro en el encargo
+    alternativas:
+      - Lanzar una revisión real con Codex
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D2
+    decision: >-
+      Nada se publica de verdad: la publicación se prueba con `--seco`, con el doble de GitHub y con el
+      caso sin repo; la real es la de la demo de T-27 (encargo, 3)
+    motivo: Es la decisión de Pedro en el encargo
+    alternativas:
+      - Publicar en el repo de prueba
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D3
+    decision: >-
+      El revisor solo devuelve texto y la CLI lo comprueba y lo escribe (`spec revision preparar` y
+      `guardar`; con Codex, `spec revision codex`). La skill solo cambia estados (P1)
+    motivo: >-
+      El formato, las rondas y los ids se comprueban sin modelo, y los dos revisores reciben el mismo
+      encargo
+    alternativas:
+      - Que lo escriba la skill
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D4
+    decision: >-
+      Hay segunda ronda si la primera tuvo algún bloqueante no descartado, y empieza sin ninguno
+      abierto. El revisor recibe los documentos y el informe anterior, y lo nuevo se añade sin tocar lo
+      anterior. No hay tercera: un ciclo nuevo empieza borrando el informe (P2)
+    motivo: >-
+      Con el informe anterior comprueba lo resuelto y no repite lo descartado, sin ver la conversación
+    alternativas:
+      - Repetir una revisión desde cero y reescribir el informe
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D5
+    decision: >-
+      `spec aprobar` anota `[hito.N] aprobado` en el estado y `spec publicar` añade `publicado`, sin
+      hacer commits. Reabrir una fase anula la aprobación de lo no publicado. Sin estado no hay marca y
+      publicar no depende de ella; los A05 no impiden aprobar y no hay huella de los documentos (P3)
+    motivo: >-
+      Es la marca que T-15 dejó para esta tarea. Una CLI anterior no lee un estado con `[hito.N]`
+    alternativas:
+      - Una huella de los documentos revisados
+      - Que publicar exija la aprobación
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D6
+    decision: >-
+      Sin repo, `spec publicar` da `sin-repo`: con `pendiente/…` sin llamar a GitHub, y con un 404 en
+      la primera lectura tras esa sola llamada. Cambia el código de un test que había (P4)
+    motivo: La skill distingue «queda aprobada para /preparar-entorno» de un fallo cualquiera
+    alternativas:
+      - Que la skill pregunte a GitHub con `gh api` antes de publicar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D7
+    decision: >-
+      Un E15 por bloqueante abierto, y también si el informe no se puede leer entero; sin informe no hay
+      E15. El cierre de la fase 8 no lo cuenta y la skill sigue si en la capa 1 solo hay E15 (P5)
+    motivo: >-
+      Lo que no se puede leer no demuestra que no quede ninguno abierto, y sin la excepción no se
+      podría volver a `/crear-spec`
+    alternativas:
+      - Dejar pasar un informe ilegible con un aviso
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D8
+    decision: >-
+      `codex exec --sandbox read-only --ephemeral --ignore-user-config -c approval_policy="never"
+      --cd RAÍZ --output-last-message SALIDA -`, tras `codex login status`; sin Codex, sale con 2 y
+      ofrece Claude; un informe mal formado se pide una vez más. `revisores.spec` sigue siendo `codex`
+      por defecto (P6)
+    motivo: >-
+      Aísla la revisión de la configuración de la máquina. Si en real no funciona, la orden lo dice y
+      ofrece Claude
+    alternativas:
+      - Claude por defecto hasta la prueba real
+      - Cargar el config.toml del usuario
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D9
+    decision: >-
+      Prueba real en `spec-prueba`: cerrar las fases 4 a 8 con sus resúmenes anteriores, poner
+      `revisores.spec = "claude"` y sembrar una contradicción (objetivo por defecto 10 frente a 8) para
+      que haya segunda ronda (P7; el encargo pedía la carpeta y las fases)
+    motivo: Sin lo segundo se habría lanzado Codex, y sin un bloqueante no hay segunda ronda ni E15
+    alternativas:
+      - Probar sin sembrar nada
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D10
+    decision: Añadir `tests/demo/test_validar_ciclo.py`, que cita la validación funcional del hito (P8)
+    motivo: No existía y ninguna tarea lo nombraba
+    alternativas:
+      - Dejarlo para T-27
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D11
+    decision: >-
+      Ponerse al día con `git rebase origin/main` de la rama aún sin subir, antes de la N3 (P9)
+    motivo: T-26 corre a la vez y toca los mismos documentos
+    alternativas:
+      - Un merge de main en la rama
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D12
+    decision: >-
+      La skill hace el commit del informe nada más guardarlo, sin preguntar (decidido por Pedro durante
+      la prueba real, al ver que no se le pidió OK)
+    motivo: >-
+      Es local, de un solo fichero y reversible, y deja en la historia lo que dijo el revisor antes de
+      tocar nada
+    alternativas:
+      - Pedir OK antes del commit
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D13
+    decision: >-
+      El prompt del revisor va en la CLI (`plantillas/revisor/revisor-spec.md`) y el agente del plugin
+      lleva el mismo texto, vigilado por un test
+    motivo: >-
+      La CLI instalada no ve el plugin y Codex necesita el mismo texto que Claude
+    alternativas:
+      - Que la skill pase el prompt al subagente en cada llamada
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es dónde vive un texto; el patrón de la copia vigilada ya se usa en los scripts
+    agente: claude-sonnet-5-5
+
+  - id: T-18-D14
+    decision: >-
+      Bordes del formato: las líneas de continuación van sangradas, no cabe texto suelto en una sección,
+      el documento citado es uno de los del encargo y los ids de una ronda empiezan donde acabó la
+      anterior
+    motivo: Estricto donde es barato; si falla, se le pide al revisor que lo rehaga
+    alternativas:
+      - Aceptar texto suelto o renumerar los ids al guardar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Relajar una regla no rompe ningún informe ya escrito
+    agente: claude-sonnet-5-5
+
+  - id: T-18-D15
+    decision: >-
+      En la ronda 2, Pedro puede descartar un bloqueante con motivo; si queda alguno abierto, la skill
+      para y manda a `/crear-spec` sin aplicar cambios, aprobar ni publicar
+    motivo: >-
+      4.3 manda volver si «sigue habiendo»; uno que Pedro no da por bueno no tiene por qué obligar
+    alternativas:
+      - Volver siempre, aunque Pedro lo rechace
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: >-
+      El estado «descartado» ya está en el formato de 4.3 y es Pedro quien lo usa; se cambia en el texto
+      de la skill
+    agente: claude-sonnet-5-5
+
+  - id: T-18-D16
+    decision: >-
+      `conftest.py` pone un `codex` falso primero en el `PATH` de todos los tests, y el doble usa un
+      `PATH` con solo su carpeta
+    motivo: Ningún test ni versión incorrecta puede enviar documentos a OpenAI
+    alternativas:
+      - Confiar en que cada test use el doble
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo afecta a los tests y sigue el patrón del `gh` falso
+    agente: claude-sonnet-5-5
+
+  - id: T-18-D17
+    decision: >-
+      Las respuestas de «Decisiones de Pedro» se enlazan en la `especificacion` de las tareas a las que
+      afectan (fallo visto en la prueba real: R-11 y R-12)
+    motivo: >-
+      `contexto` solo da las secciones enlazadas, así que quien implementa no las leería
+    alternativas:
+      - Escribir cada respuesta en la sección que la tarea ya enlaza
+      - Dejar que lo encuentre la segunda ronda
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una frase de la skill y de 4.3, y sale de lo que pidió el revisor
+    agente: claude-sonnet-5-5
