@@ -30,7 +30,15 @@ when it published it::
     publicado = "2026-12-01"
 
 Reopening a phase, or saving a new report, removes the approval of what is not
-published yet.
+published yet, except for the milestones before the one being specified.
+
+``menairos spec siguiente`` (``/crear-spec --siguiente``) specifies the milestone
+after a closed one: it reopens phase 7 and writes which milestone the phases are
+about, at the top (a key ``hito`` would clash with the tables ``[hito.N]``)::
+
+    hito_actual = 2
+
+Without it the phases are about the first milestone (:data:`FIRST_MILESTONE`).
 
 A phase is ``pendiente``, ``cerrada`` or ``a_revisar``. The current phase is the
 first one that is not ``cerrada`` (9 when the eight are). Only the CLI writes the
@@ -56,6 +64,10 @@ VERSION = 1
 LAST = 8
 DONE = LAST + 1
 """``fase_actual`` once the eight phases are closed."""
+FIRST_MILESTONE = 1
+"""The milestone the phases are about while the state has no ``hito_actual``."""
+BEFORE_STATE = "anteriores al estado"
+"""The summary of the phases closed before the project had a state file."""
 
 PENDING = "pendiente"
 CLOSED = "cerrada"
@@ -162,6 +174,12 @@ class State:
     )
     mvp: Mvp | None = None
     marks: Mapping[int, Mark] = field(default_factory=dict[int, Mark])
+    milestone: int | None = None
+
+    @property
+    def specifying(self) -> int:
+        """The milestone the phases are about."""
+        return FIRST_MILESTONE if self.milestone is None else self.milestone
 
     def mark(self, milestone: int) -> Mark:
         return self.marks.get(milestone, Mark())
@@ -183,6 +201,29 @@ def new_state(mvp: Mvp | None = None) -> State:
     if mvp is not None:
         _check_mvp(mvp)
     return State(mvp=mvp)
+
+
+def before_state() -> State:
+    """The state of a project that specified its milestones without ``/crear-spec``:
+    the eight phases closed, as they were before the state file existed."""
+    state = State()
+    for number in sorted(NAMES):
+        state = _with(state, Phase(number, CLOSED, BEFORE_STATE))
+    return state
+
+
+def begin(state: State, milestone: int, reason: str) -> State:
+    """The phases about ``milestone``, which comes after a closed one.
+
+    Phase 7 is reopened (and 8 goes to review) unless it is already open. The
+    marks of the milestones before ``milestone`` stay: they are closed.
+    """
+    if milestone < 1 or milestone <= (state.milestone or 0):
+        raise StateError(f"el hito {milestone} no sigue al que ya se especifica")
+    moved = replace(state, milestone=milestone)
+    if moved.phases[7].state == PENDING:
+        return moved
+    return reopen(moved, 7, reason)
 
 
 def close(state: State, phase: int, summary: str) -> State:
@@ -224,7 +265,8 @@ def reopen(state: State, phase: int, reason: str = "") -> State:
             phases[number] = replace(other, because=because)
     reopened = replace(state, phases=phases)
     for number in state.marks:
-        reopened = withdraw(reopened, number)
+        if number >= state.specifying:
+            reopened = withdraw(reopened, number)
     return reopened
 
 
@@ -366,7 +408,14 @@ def exists(root: Path) -> bool:
 
 def parse(data: Mapping[str, Any]) -> State:
     """The state a document describes, checking every rule of the format."""
-    unknown = set(data) - {"version", "fase_actual", "fase", "mvp", "hito"}
+    unknown = set(data) - {
+        "version",
+        "fase_actual",
+        "fase",
+        "mvp",
+        "hito",
+        "hito_actual",
+    }
     if unknown:
         raise StateError(f"clave desconocida: {_names(unknown)}")
     if data.get("version") != VERSION or isinstance(data.get("version"), bool):
@@ -382,6 +431,7 @@ def parse(data: Mapping[str, Any]) -> State:
         phases,
         _mvp(data["mvp"]) if "mvp" in data else None,
         _marks(data["hito"]) if "hito" in data else {},
+        _milestone(data["hito_actual"]) if "hito_actual" in data else None,
     )
     given = data.get("fase_actual")
     if given != state.current or isinstance(given, bool):
@@ -390,6 +440,14 @@ def parse(data: Mapping[str, Any]) -> State:
             f"{state.current}"
         )
     return state
+
+
+def _milestone(raw: object) -> int:
+    if type(raw) is not int or raw < 1:
+        raise StateError(
+            "«hito_actual» tiene que ser un número de hito entero, 1 o más"
+        )
+    return raw
 
 
 def _marks(raw: object) -> dict[int, Mark]:
@@ -525,6 +583,8 @@ def dump(state: State) -> str:
         f"version = {VERSION}",
         f"fase_actual = {state.current}",
     ]
+    if state.milestone is not None:
+        lines.append(f"hito_actual = {state.milestone}")
     if state.mvp is not None:
         lines += [
             "",

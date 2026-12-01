@@ -27,7 +27,7 @@ from menairos.spec_validation import (
     validate_spec,
 )
 
-FIRST_MILESTONE = 1
+FIRST_MILESTONE = spec_state.FIRST_MILESTONE
 """The first milestone a new project specifies (hito-0.md 4.2)."""
 
 _COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", flags=re.DOTALL)
@@ -73,13 +73,29 @@ SECTIONS: Mapping[int, tuple[Sections, ...]] = {
         ),
     ),
 }
-"""Where each phase writes (the table of hito-0.md 4.2), by phase number."""
+"""Where each phase writes (the table of hito-0.md 4.2), by phase number, with
+phase 8 about the first milestone; :func:`sections_of` gives it for another."""
 
 
-def check_phase(root: Path, phase: int) -> list[str]:
-    """The problems that keep ``phase`` from closing; none means it can close."""
+def sections_of(phase: int, milestone: int = FIRST_MILESTONE) -> tuple[Sections, ...]:
+    """Where ``phase`` writes when it specifies ``milestone`` (only phase 8 depends)."""
+    if phase != 8:
+        return SECTIONS[phase]
+    return (
+        Sections(
+            f"{SPECS_DIR}/hito-{milestone}.md", ("Objetivo", "Validación funcional")
+        ),
+    )
+
+
+def check_phase(root: Path, phase: int, milestone: int = FIRST_MILESTONE) -> list[str]:
+    """The problems that keep ``phase`` from closing; none means it can close.
+
+    ``milestone`` is the one being specified (``hito_actual`` of the state): phase 8
+    writes and validates its document and its tasks.
+    """
     problems: list[str] = []
-    for sections in SECTIONS[phase]:
+    for sections in sections_of(phase, milestone):
         problems += _check_sections(root, sections)
     if phase in (4, 6):
         problems += _check_config(root, with_stack=phase == 4)
@@ -88,7 +104,7 @@ def check_phase(root: Path, phase: int) -> list[str]:
     if phase == 4:
         problems += [f"{f.file}: {f.message}" for f in stack_adr(root)]
     if phase == 8:
-        problems += _check_milestone(root)
+        problems += _check_milestone(root, milestone)
     return problems
 
 
@@ -149,11 +165,11 @@ def _check_public_history(root: Path) -> list[str]:
     return ["proyecto.visibilidad es «publico» y " + spec_state.why_not_public(blocker)]
 
 
-def _check_milestone(root: Path) -> list[str]:
+def _check_milestone(root: Path, milestone: int) -> list[str]:
     """``spec validar`` without E15: after two review rounds with blockers open the
     specification comes back to /crear-spec, which has to be able to close it."""
     try:
-        report = validate_spec(root, FIRST_MILESTONE)
+        report = validate_spec(root, milestone)
     except UsageError as error:
         return [str(error)]
     return [
