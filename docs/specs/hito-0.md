@@ -4197,7 +4197,9 @@ normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó con P1–P
 
 **Versiones incorrectas**
 
-31 fallan en su test (las 18 del plan, una en dos variantes; 4 más y 8 de las correcciones).
+31 fallan en su test (las 18 del plan, una en dos variantes; 4 más y 8 de las correcciones). La
+primera N3 falló: el script había dejado el `.pyc` de una de ellas (`lecciones.md`). Se aisló la caché
+y se repitieron las 31.
 
 **Revisión** (`/code-review` medio, 6 hallazgos, clasificados antes de corregir)
 

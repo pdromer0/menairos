@@ -273,6 +273,12 @@ tareas a las que afecta.
   `git checkout`**: así no depende de lo que haya sin commit y no pide permiso. *Origen:* T-14 y
   T-15.
 
+- **Un script de versiones incorrectas corre sin caché de bytecode** (`PYTHONDONTWRITEBYTECODE=1` y
+  un `PYTHONPYCACHEPREFIX` vacío): Python da por válido un `.pyc` si coinciden la fecha en segundos y
+  el tamaño de la fuente. Una versión que solo cambiaba dos líneas de orden se restauró en el mismo
+  segundo, quedó su `.pyc` y la N3 falló con el código bien. *Origen:* T-18. *Afecta a:* toda tarea
+  con versiones incorrectas.
+
 ## Plugins y Claude Code
 
 - **Durante una prueba real no se toca la copia de la que salen el plugin y la CLI**: la skill sale de
