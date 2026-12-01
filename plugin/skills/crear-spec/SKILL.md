@@ -125,6 +125,6 @@ como siempre: al llegar a cada una «a revisar», revísala con Pedro antes de c
 ## Al terminar
 
 Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (los avisos A05 son fases
-a revisar). Después viene la validación de la especificación con su OK (`/validar-spec`, de otra tarea)
-y `/preparar-entorno`, que crea el repo en GitHub y publica los issues. No hagas push ni pidas permiso
-para hacerlo: aquí no toca.
+a revisar; un E15, bloqueantes de `/validar-spec`: Pedro borra ese informe cuando esté rehecho). Después
+viene la validación con su OK (`/validar-spec`) y `/preparar-entorno`, que crea el repo en GitHub y
+publica los issues. No hagas push ni pidas permiso para hacerlo: aquí no toca.
