@@ -4352,3 +4352,75 @@ fallar su test.
 - La comprobación del id de la App en `is_trusted`, con su test (`abiertas.md`).
 - **Sin probar:** los hooks dentro de Actions (anotado en T-20 para esta tarea) y `CLAUDE_CODE_REMOTE`
   allí; pasan al H1 con el resto de `hito-1-notas.md`.
+
+### T-17 — `/crear-spec --siguiente`
+
+*Hecha el 2026-12-01 y el 2026-12-02, en local (WSL2), con Claude Code (Sonnet 5.5, esfuerzo `high`,
+modo plan y después auto, modo manual), a partir del issue #25 y de un encargo con cuatro decisiones
+de Pedro (P1–P4). Tarea normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó con P5–P9
+como se recomendaban (2026-12-01T19:20:26Z). Se reanudó en otra sesión con el plan aprobado.*
+
+**Qué se hizo**
+
+- **`menairos spec siguiente`** (`spec_next.py`): exige el hito N cerrado (`Versión:` `X.Y.Z`),
+  reabre la fase 7, anota **`hito_actual`** en el estado, crea el estado si falta y los documentos
+  del hito N+1 si faltan, y da las decisiones `corregir` y los fallos `[!]`, sin las lecciones.
+  `read_outlook` en `closing_report.py`.
+- Estado y fases: `hito_actual`, la fase 8 sobre el hito que se especifica y `reopen`, que respeta
+  las marcas de los hitos anteriores.
+- Skill: `siguiente.md` aparte (`SKILL.md` estaba a 70 caracteres del tope), con la rama, reabrir 4,
+  5 o 6 solo con el OK de Pedro y cada `corregir` como tarea o Backlog. `/validar-spec` da las
+  órdenes de cierre de Backlog, que lanza Pedro. 4.2, 4.4, 4.6, CU-13, `diseno.md` y `abiertas.md`.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-17.yaml`, D1 a D18)
+
+- Pedro (13): P1–P9 (D1–D9), D10–D12 del plan y D13 (el commit de la fase 8, en la prueba real).
+- Agente (5): D14 (título provisional) y D15–D18, de `/code-review`.
+
+**Prueba real** (`~/proyectos/spec-prueba`, la de T-15 y T-18; CLI de la rama en `c4316ac` con
+`uv tool install`, plugin con `--plugin-dir`, Opus; la sesión la llevó Pedro; sin GitHub)
+
+- **Preparación (mía):** un informe del hito 1 de ejemplo (`63b39c4`): `Versión: 0.1.0`, T-02-D1
+  `corregir`, un `[!]` (0,61 s frente a 0,5), una lección y una desviación que pide cambiar la
+  arquitectura.
+- **Lo visto:** leyó el informe (aviso del `[!]`, T-02-D1 y la desviación salieron de él); preguntó
+  antes de reabrir la 5, con su consecuencia; la 6 la repasó y la cerró sin cambios; en la 7 vio una
+  contradicción en las respuestas de Pedro y la resolvieron; el hito 1 de `hitos.md` quedó intacto;
+  T-02-D1 se ofreció y Pedro la dejó en Backlog; la lección no entró; no propuso rama (sin `origin`).
+  6 commits de la skill (`4e44830` a `1efb411`); `4e44830` lo hizo la skill (lleva su
+  `Co-Authored-By`), no `spec siguiente`, que no llama a git.
+- **Comprobado (yo, solo lectura):** `hito_actual = 2`, `[hito.1] aprobado` intacto, las ocho fases
+  cerradas, `hito-2.md` y su YAML, `spec validar` sin errores ni avisos y `publicar --seco` →
+  **`sin-repo`** (un `GET`).
+- **Fallo encontrado:** el commit de la fase 8 decía «Primer hito y tareas»; ahora nombra el hito
+  (D13).
+- **No probado en real:** el camino «entra como tarea» con «(Corrige T-02-D1)», el cierre de
+  Backlog de `/validar-spec` (sin repo), el camino sin estado, la propuesta de rama y las
+  correcciones de la revisión, posteriores a la prueba. **No vi** la conversación.
+- **CLI restaurada desde `main`:** no tiene `spec siguiente` (esperado; la carpeta es desechable).
+
+**Medidas**
+
+- 670 líneas más en `src/` y el plugin; 3403 tests en total. N3: en el PR.
+
+**Versiones incorrectas**
+
+26 fallan en su test: las 18 del plan (la 12 en dos variantes; la 15 falla por una excepción, no por
+el mensaje) y 8 de las correcciones. Se aplicaron de nuevo el 2026-12-02, sin caché de bytecode: de
+la sesión anterior no quedó registro.
+
+**Revisión** (`/code-review` medio, 8 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 7:** el hito 1 implícito (sin `hito_actual`) se reabría al cerrar el hito 0 (D15);
+  repetir no recreaba un documento borrado (D16); la ayuda de `--hito` hablaba del YAML; la fase 7
+  se cerraba sin `## Hito N+1` (D17); `git branch` sin permiso (D18); el paso 4 de `SKILL.md` mandaba
+  leer `hito-1.md`; el test de `/validar-spec` no miraba lo que va tras el paso 6.
+- **Sin cambiar 1:** «Fase 7 reabierta» con la 7 ya pendiente y la 8 cerrada: no se llega a ese
+  estado (`close` exige el orden). El texto distingue ya el caso del hito abierto.
+
+**Pendiente**
+
+- **Probar en real** «(Corrige …, #M)» y el cierre de Backlog, con un repo (H1).
+- **Menairos mismo:** su `hitos.md` no pasa la fase 7 (faltan los `###` «Objetivo», «Contenido» y
+  «Demo funcional»; `## Hito 1 — …` sí está); se rehace en el H1.
+- **Pedro:** borrar `~/proyectos/spec-prueba` a mano.
