@@ -417,7 +417,8 @@ def build_parser() -> argparse.ArgumentParser:
             ".menairos/estado-spec.toml (lo crea, con las ocho fases «anteriores al "
             "estado», si no existe) y crea hito-N+1.md y su YAML si faltan, sin "
             "sobrescribir nada. Da las decisiones «corregir» y los fallos [!] del "
-            "informe. Repetirla no cambia nada. No hace commits. Sale con 0, con 1 "
+            "informe. Repetirla no reabre nada: solo vuelve a crear los documentos "
+            "que falten. No hace commits. Sale con 0, con 1 "
             "si todavía no se puede y con 2 si no se puede ejecutar."
         ),
     )
@@ -425,6 +426,8 @@ def build_parser() -> argparse.ArgumentParser:
         siguiente,
         "salida en JSON: ok, hito, siguiente, version, estado_creado, cambiado, "
         "ficheros, corregir, fallos, fase_actual, avisos y errores",
+        "número del hito cerrado, no del que se abre (por defecto, el mayor con "
+        "docs/specs/hito-N/informe.md)",
     )
     siguiente.set_defaults(run=_spec_siguiente)
     decisiones = commands.add_parser(
@@ -755,14 +758,20 @@ def _root_option(parser: _Parser) -> None:
     )
 
 
-def _spec_options(parser: _Parser, json_help: str) -> None:
+def _spec_options(
+    parser: _Parser,
+    json_help: str,
+    milestone_help: str = (
+        "número del hito (por defecto, el mayor con hito-N.tareas.yaml)"
+    ),
+) -> None:
     """``--hito``, ``--json`` and ``--raiz``, common to the ``spec`` commands."""
     options = parser.options
     options.add_argument(
         "--hito",
         type=_milestone,
         metavar="N",
-        help="número del hito (por defecto, el mayor con hito-N.tareas.yaml)",
+        help=milestone_help,
     )
     options.add_argument("--json", action="store_true", help=json_help)
     options.add_argument(
@@ -1310,12 +1319,17 @@ def _print_next(found: spec_next.Next, state: State) -> None:
             f"\nNo había {spec_state.STATE_FILE}: creado, con las ocho fases "
             f"«{spec_state.BEFORE_STATE}»."
         )
-    if found.changed:
+    if found.opened:
         print(f"Fase 7 · {_phase_name(7)} reabierta; la 8 queda a revisar.")
-        for name in found.files:
-            print(f"Creado {name}.")
+    elif found.changed:
+        print(
+            f"\nEl hito {found.following} ya se estaba especificando: se completa lo "
+            "que faltaba, sin reabrir ninguna fase."
+        )
     else:
         print(f"\nEl hito {found.following} ya estaba abierto: no cambia nada.")
+    for name in found.files:
+        print(f"Creado {name}.")
     if found.to_fix:
         print(
             f"\nDecisiones «corregir» del informe ({len(found.to_fix)}): "

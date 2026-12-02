@@ -1065,7 +1065,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 - **`menairos spec siguiente`** lo prepara (4.4): exige el hito N cerrado (su informe con una
   `Versión:` `X.Y.Z`), reabre la fase 7 (la 8 queda «a revisar»), anota `hito_actual = N+1` en el
   estado y crea `hito-N+1.md` y su YAML si faltan. Sin estado de `/crear-spec` (un proyecto hecho a
-  mano) lo crea con las ocho fases «anteriores al estado» y lo dice. Es idempotente y no hace commits.
+  mano) lo crea con las ocho fases «anteriores al estado» y lo dice. Repetirla no reabre nada y no hace
+  commits.
   Si el informe tiene fallos `[!]`, avisa: antes va el mini-hito de corrección N.1, y Pedro decide.
 - Solo recorre las fases 7 y 8; antes de la 7, la skill pregunta a Pedro si el informe pide cambiar
   el stack, la arquitectura o los entornos y, solo con su OK, reabre la 4, la 5 o la 6 (las que
@@ -1147,9 +1148,9 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | `menairos spec revision guardar --de FICHERO [--hito N]` | Comprueba el formato de lo que devolvió el revisor (también que todo esté `abierto` y que los ids no se repitan ni vuelvan atrás) y escribe o amplía el informe. Anula la aprobación del hito si no está publicado (el informe aprobado ya no es el que hay). Sale con 1 sin escribir si no cumple o no toca otra ronda |
 | `menairos spec revision codex [--hito N]` | La ronda que toca con `codex exec` (4.3): prepara, lanza y guarda; si el informe no cumple el formato, lo pide una vez más y, si falla, enseña el segundo. Sale con 0, 1 (ronda, capa 1 o formato) y 2 (Codex no disponible o no se puede ejecutar) |
 | `menairos spec aprobar [--hito N]` | Anota `[hito.N] aprobado` en el estado. Exige `spec validar` sin errores, el informe y, si la primera ronda dejó bloqueantes sin descartar, la segunda; los avisos no lo impiden. Repetirla conserva la fecha. Sale con 1 si todavía no se puede y 2 sin estado de `/crear-spec` |
-| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
+| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 7, la sección `## Hito M — …` del hito que se especifica en `hitos.md`; la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
 | `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). Anula la aprobación de los hitos sin publicar, salvo los anteriores al que se especifica (`hito_actual`). No hace commits: los hace `/crear-spec` |
-| `menairos spec siguiente [--hito N] [--json]` | Abre la especificación del hito N+1 (4.2, `--siguiente`). N es el mayor hito con `docs/specs/hito-N/informe.md`. Exige su `Versión:` `X.Y.Z`; reabre la fase 7, anota `hito_actual`, crea el estado si falta y `hito-N+1.md` y su YAML si faltan (no sobrescribe), y da `corregir` y `fallos`. Escribe el estado al final y no hace commits. Repetirla no cambia nada. Sale con 0, con 1 si no se puede todavía (hito sin cerrar o sin informe, `hito_actual` posterior, hito N+1 ya aprobado) y con 2 si no se puede ejecutar |
+| `menairos spec siguiente [--hito N] [--json]` | Abre la especificación del hito N+1 (4.2, `--siguiente`). N es el mayor hito con `docs/specs/hito-N/informe.md`. Exige su `Versión:` `X.Y.Z`; reabre la fase 7, anota `hito_actual`, crea el estado si falta y `hito-N+1.md` y su YAML si faltan (no sobrescribe), y da `corregir` y `fallos`. Escribe el estado al final y no hace commits. Repetirla no reabre nada: solo vuelve a crear los documentos del hito que falten. Con un estado sin `hito_actual` (el hito 1 ya se especifica), anota `hito_actual = 1` sin reabrir ninguna fase. Sale con 0, con 1 si no se puede todavía (hito sin cerrar o sin informe, `hito_actual` posterior, hito N+1 ya aprobado) y con 2 si no se puede ejecutar |
 
 ### 4.5 Comprobaciones nuevas de `spec validar`
 
@@ -1176,7 +1177,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 - Dos hallazgos contradictorios: van los dos a «Preguntas para Pedro».
 - Un hito que, tras la revisión, se queda sin tareas: E02 (el esquema exige al menos una).
 - `--siguiente` con el hito N sin cerrar (sin informe o con `Versión: pendiente`): sale con 1 y no
-  cambia nada. Repetir `spec siguiente` con el hito ya abierto no cambia nada.
+  cambia nada. Repetir `spec siguiente` con el hito ya abierto no reabre ninguna fase; solo vuelve a
+  crear `hito-N+1.md` o su YAML si faltan.
 - `--siguiente` en un proyecto sin estado de `/crear-spec`: lo crea, con las fases 1 a 6 «anteriores
   al estado», y lo dice (el primer uso real es el H1 de Menairos: su `hitos.md` no tiene aún los
   `###` «Objetivo», «Contenido» y «Demo funcional» que la fase 7 exige).

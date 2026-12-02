@@ -103,9 +103,25 @@ def check_phase(root: Path, phase: int, milestone: int = FIRST_MILESTONE) -> lis
         problems += _check_public_history(root)
     if phase == 4:
         problems += [f"{f.file}: {f.message}" for f in stack_adr(root)]
+    if phase == 7:
+        problems += _check_roadmap(root, milestone)
     if phase == 8:
         problems += _check_milestone(root, milestone)
     return problems
+
+
+def _check_roadmap(root: Path, milestone: int) -> list[str]:
+    """``hitos.md`` has the ``## Hito M — …`` of the milestone being specified."""
+    file = SECTIONS[7][0].file
+    document = read_markdown(root / file)
+    if isinstance(document, str):
+        return []  # _check_sections already says why
+    own = re.compile(rf"Hito {milestone}(?:\s+[—–-].*)?")
+    if any(h.level == 2 and own.fullmatch(h.text) for h in document.headings):
+        return []
+    return [
+        f"{file}: falta la sección «## Hito {milestone} — …» del hito que se especifica"
+    ]
 
 
 def has_content(lines: tuple[markdown.Line, ...]) -> bool:

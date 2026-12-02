@@ -6,16 +6,17 @@ does what needs no conversation: it checks that N is closed (its report
 say that the phases are now about N+1 (reopening phase 7, so phase 8 goes to
 review) and writes the two documents of N+1 that do not exist yet.
 
-It is idempotent: with the state already about N+1 it writes nothing. It never
-overwrites a file, writes the state last (a cut run is repeated), and makes no
-commit. Reading the report does not touch the lessons about the method: they go
-to the repository of Menairos, not to the next milestone.
+It is idempotent: with the state already about N+1 it reopens nothing and only
+writes the documents of N+1 that went missing. It never overwrites a file,
+writes the state last (a cut run is repeated), and makes no commit. Reading the
+report does not touch the lessons about the method: they go to the repository of
+Menairos, not to the next milestone.
 
 Messages are in Spanish, because they are shown to the user.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -44,6 +45,8 @@ class Next:
     version: str = ""
     state_created: bool = False
     changed: bool = False
+    opened: bool = False
+    """Whether this run opened the milestone (phase 7 reopened, ``hito_actual``)."""
     files: tuple[str, ...] = ()
     to_fix: tuple[str, ...] = ()
     failures: tuple[str, ...] = ()
@@ -119,9 +122,14 @@ def open_next(
         warnings=warnings,
         state=state,
     )
-    if state.milestone == following:
-        return seen  # already open: nothing to write
     refusal = _refusal(state, following)
+    if state.milestone == following:
+        return _completed(root, config, seen, today)  # already open
+    if existing and state.specifying == following and not refusal:
+        # The first milestone, already being specified without hito_actual: say
+        # which one it is, but keep its phases as they are.
+        named = replace(seen, state=replace(state, milestone=following))
+        return _completed(root, config, named, today, write_state=True)
     if refusal:
         return _with_errors(seen, refusal)
 
@@ -137,12 +145,36 @@ def open_next(
         outlook.version,
         state_created=not existing,
         changed=True,
+        opened=True,
         files=files,
         to_fix=outlook.to_fix,
         failures=outlook.failures,
         warnings=warnings,
         state=opened,
     )
+
+
+def _completed(
+    root: Path,
+    config: dict[str, object],
+    seen: Next,
+    today: date | None,
+    *,
+    write_state: bool = False,
+) -> Next:
+    """The milestone already being specified: no phase is reopened. Only what is
+    missing is written: its documents (never overwritten) and, with
+    ``write_state``, the state that names it, last."""
+    assert seen.following is not None and seen.state is not None
+    try:
+        files = _skeleton(root, config, seen.following, today or date.today())
+        if write_state:
+            spec_state.write(root, seen.state)
+    except spec_state.StateError as error:
+        raise UsageError(str(error)) from None
+    if not files and not write_state:
+        return seen
+    return replace(seen, changed=True, files=files)
 
 
 def _closed_milestone(root: Path, milestone: int | None) -> int | str:

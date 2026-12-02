@@ -147,7 +147,16 @@ def cerrado(hito1: Path) -> Path:
     return hito1
 
 
+def _hito2_en_hitos(raiz: Path) -> None:
+    """La fase 7 del hito 2: su sección en hitos.md."""
+    hitos = raiz / "docs/hitos.md"
+    texto = hitos.read_text(encoding="utf-8")
+    if "## Hito 2 " not in texto:
+        hitos.write_text(texto + "\n## Hito 2 — Otro\n\nEl siguiente.\n", "utf-8")
+
+
 def _hito2_escrito(raiz: Path) -> None:
+    _hito2_en_hitos(raiz)
     (raiz / "docs/specs/hito-2.md").write_text(
         "# Hito 2 — Otro\n\n## Objetivo\n\nAlgo más.\n\n"
         "## Validación funcional\n\n- ✅ Funciona — `uv run pytest`\n",
@@ -284,6 +293,24 @@ def test_repetirla_con_las_fases_ya_cerradas_no_las_reabre(
     assert _arbol(cerrado) == antes
 
 
+def test_repetirla_vuelve_a_crear_un_documento_que_falta_sin_tocar_el_estado(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    """Revisión de T-17: con el hito ya abierto, repetir no recreaba lo borrado."""
+    _siguiente(capsys, cerrado)
+    (cerrado / "docs/specs/hito-2.tareas.yaml").unlink()
+    estado = (cerrado / ESTADO).read_bytes()
+    codigo, datos, _ = _siguiente(capsys, cerrado)
+    assert (codigo, datos["cambiado"]) == (0, True)
+    assert datos["ficheros"] == ["docs/specs/hito-2.tareas.yaml"]
+    assert (cerrado / "docs/specs/hito-2.tareas.yaml").is_file()
+    assert (cerrado / ESTADO).read_bytes() == estado
+    (cerrado / "docs/specs/hito-2.md").unlink()
+    codigo, fuera, _ = _cli(capsys, cerrado, "spec", "siguiente")
+    assert codigo == 0 and "sin reabrir ninguna fase" in fuera
+    assert "Creado docs/specs/hito-2.md." in fuera and "reabierta" not in fuera
+
+
 def test_repetir_en_texto_dice_que_ya_estaba_abierto(
     capsys: pytest.CaptureFixture[str], cerrado: Path
 ) -> None:
@@ -374,6 +401,7 @@ def test_recorre_solo_las_fases_7_y_8_y_deja_el_hito_2_validable(
     capsys: pytest.CaptureFixture[str], cerrado: Path
 ) -> None:
     _siguiente(capsys, cerrado)
+    _hito2_en_hitos(cerrado)
     assert _cerrar(capsys, cerrado, 7) == 0
     codigo, _, error = _cli(
         capsys, cerrado, "spec", "fase", "cerrar", "8", "--resumen", "x"
@@ -390,10 +418,25 @@ def test_recorre_solo_las_fases_7_y_8_y_deja_el_hito_2_validable(
     assert codigo == 0 and "hito 2" in fuera.lower()
 
 
+def test_la_fase_7_del_hito_2_no_se_cierra_sin_su_seccion_en_hitos(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    """Revisión de T-17: la sección del hito 1 bastaba para cerrar la 7 del 2."""
+    _siguiente(capsys, cerrado)
+    codigo, _, error = _cli(
+        capsys, cerrado, "spec", "fase", "cerrar", "7", "--resumen", "x"
+    )
+    assert codigo == 1
+    assert "docs/hitos.md: falta la sección «## Hito 2 — …»" in error
+    _hito2_en_hitos(cerrado)
+    assert _cerrar(capsys, cerrado, 7) == 0
+
+
 def test_la_fase_8_del_hito_2_no_se_cierra_con_lo_del_hito_1(
     capsys: pytest.CaptureFixture[str], cerrado: Path
 ) -> None:
     _siguiente(capsys, cerrado)
+    _hito2_en_hitos(cerrado)
     assert _cerrar(capsys, cerrado, 7) == 0
     (cerrado / "docs/specs/hito-2.md").write_text(
         (cerrado / "docs/specs/hito-1.md").read_text(encoding="utf-8"),
@@ -543,6 +586,34 @@ def test_el_hito_0_cerrado_abre_el_1(
     codigo, datos, _ = _siguiente(capsys, raiz)
     assert (codigo, datos["siguiente"], datos["ficheros"]) == (0, 1, [])
     assert spec_state.read(raiz).milestone == 1
+
+
+def test_el_hito_1_a_medias_sin_hito_actual_no_se_reabre_al_cerrar_el_0(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Revisión de T-17: sin hito_actual, las fases ya hablan del hito 1."""
+    raiz = proyecto(tmp_path / "ejemplo")
+    for fase in range(1, 8):
+        rellenar(raiz, fase)
+        assert _cerrar(capsys, raiz, fase) == 0
+    _escribir_informe(raiz, _marcar(_informe(0), version="0.1.0"), hito=0)
+    codigo, datos, _ = _siguiente(capsys, raiz)
+    assert (codigo, datos["siguiente"], datos["fase_actual"]) == (0, 1, 8)
+    estado = spec_state.read(raiz)
+    assert estado.milestone == 1
+    assert estado.numbers(spec_state.CLOSED) == (1, 2, 3, 4, 5, 6, 7)
+    assert estado.phases[7].summary == "f7"
+
+
+def test_el_hito_1_aprobado_sin_hito_actual_no_se_reabre(
+    capsys: pytest.CaptureFixture[str], hito1: Path
+) -> None:
+    spec_state.write(hito1, spec_state.approve(spec_state.read(hito1), 1, DIA))
+    _escribir_informe(hito1, _marcar(_informe(0), version="0.1.0"), hito=0)
+    antes = _arbol(hito1)
+    codigo, datos, _ = _siguiente(capsys, hito1, "--hito", "0")
+    assert codigo == 1 and "el hito 1 ya está aprobado" in datos["errores"][0]
+    assert _arbol(hito1) == antes
 
 
 # ── Lo que lee del informe ──────────────────────────────────────────────────
@@ -720,3 +791,6 @@ def test_la_ayuda_de_la_orden_existe(capsys: pytest.CaptureFixture[str]) -> None
     assert salida.value.code == 0
     fuera = capsys.readouterr().out
     assert "--hito N" in fuera and "hito_actual" in fuera and "Sale con 0" in fuera
+    ayuda = " ".join(fuera.split())
+    assert "número del hito cerrado, no del que se abre" in ayuda
+    assert "hito-N.tareas.yaml" not in ayuda
