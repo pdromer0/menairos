@@ -373,7 +373,7 @@ tareas:
     donde: local
     especificacion: ["hito-0.md#64-la-prueba-de-punta-a-punta"]
     criterios_aceptacion:
-      - "La demo funcional se recorre entera en menairos-prueba y pasa las siete comprobaciones"
+      - "La demo funcional se recorre entera en menairos-demo y pasa las siete comprobaciones"
       - "Los tiempos de Pedro están medidos y anotados en el anexo"
 
   - id: T-28

@@ -35,17 +35,6 @@ available») y si el auto-merge da un error o no se guarda; en uno vacío, si la
 `[]` o un 409. Lo del repo vacío se cierra en **T-27**, si crea uno; lo del privado, con el primer
 proyecto privado.
 
-### ¿Qué repo usa la prueba de punta a punta?
-
-**Justificación:** desde T-12, la rama `main` de `pdromer0/menairos-prueba` está protegida: los
-commits de `/crear-spec` no pueden subirse a ella directamente y tendrían que ir por un PR. Con un
-repo nuevo, T-27 sería además la primera creación real con `menairos entorno github`, que T-12 solo
-probó con el doble; habría que cambiar 6.4, la demo y el criterio de T-27. Lo decide Pedro antes de
-**T-27**. **Candidato (T-14, 2026-11-30):** `pdromer0/menairos-demo`, público y desechable, creado en
-la prueba real de `/preparar-entorno` con `menairos entorno github` (repo, `main` y los ajustes, con
-la primera creación real). En un repo nuevo, la especificación de `/crear-spec` ya está en `main`
-antes de crearlo, así que el ruleset no estorba. Lo borra Pedro a mano si no se usa.
-
 ### ¿Funciona en real la revisión de la especificación con Codex?
 
 **Justificación:** `menairos spec revision codex` (T-18) usa opciones verificadas en

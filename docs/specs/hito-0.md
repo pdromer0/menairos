@@ -1494,7 +1494,7 @@ push (T-22).
 - **`/cerrar-hito` básico**, con `menairos informe` y `menairos cierre --aprobar`, sin las partes
   del modo automático (consumo, guardarraíles, ajuste de autonomía, resumen de aprendizaje), que
   llegan en el H1.
-- **La prueba de punta a punta** en `pdromer0/menairos-prueba`: la demo funcional del hito.
+- **La prueba de punta a punta** en `pdromer0/menairos-demo`: la demo funcional del hito.
 - **Las verificaciones pendientes** que alimentan el diseño del H1.
 - **El cierre del propio H0** con el propio Menairos y la versión `v3.0.0`.
 
@@ -1655,7 +1655,8 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
 
 ### 6.4 La prueba de punta a punta
 
-En `pdromer0/menairos-prueba`, con una idea pequeña inventada para la prueba, se recorre la demo
+En `pdromer0/menairos-demo`, un repo nuevo que crea la propia demo con `/preparar-entorno`
+(`menairos entorno github`), con una idea pequeña inventada para la prueba, se recorre la demo
 funcional del hito (`../hitos.md`) de principio a fin: `/crear-spec` → `/validar-spec` con un ciclo
 sembrado → publicación → `/preparar-entorno` → una tarea con `/implementar` en la nube → otra en
 local y en modo didáctico → `/cerrar-hito` con `--aprobar`.
@@ -1719,7 +1720,7 @@ anexo, a `abiertas.md` y a la especificación del H1:
 
 ## Validación funcional
 
-La demo funcional de `../hitos.md` (hito 0), en `pdromer0/menairos-prueba`. Las ✅ las comprueba
+La demo funcional de `../hitos.md` (hito 0), en `pdromer0/menairos-demo`. Las ✅ las comprueba
 el agente con su orden antes del PR de cierre (6.2); las 👁 las juzga Pedro.
 
 - 👁 `/crear-spec` en modo lluvia de ideas con una idea pequeña: la conversación es guiada y los
@@ -1727,7 +1728,7 @@ el agente con su orden antes del PR de cierre (6.2); las 👁 las juzga Pedro.
 - ✅ `/validar-spec`: la capa 1 detecta un ciclo de dependencias sembrado a propósito — `uv run pytest tests/demo/test_validar_ciclo.py`
 - 👁 `/validar-spec`: el informe del revisor tiene sentido; con el OK, se publican el milestone,
   los issues, las dependencias y las etiquetas.
-- ✅ `/preparar-entorno`: `--comprobar` en verde sobre el repo de prueba — `menairos entorno --comprobar --raiz ../menairos-prueba`
+- ✅ `/preparar-entorno`: `--comprobar` en verde sobre el repo de prueba — `menairos entorno --comprobar --raiz ../menairos-demo`
 - 👁 `/implementar` de una tarea en una sesión en la nube: plan de 8 apartados, PR con anexo y
   fichero de decisiones.
 - 👁 `/implementar` de otra tarea en local y en modo didáctico: los conceptos se explican antes.
