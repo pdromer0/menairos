@@ -184,3 +184,65 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es un texto provisional que la fase 7 sustituye siempre; la prueba real lo cambió sin problema
     agente: claude-sonnet-5-5
+
+  - id: T-17-D15
+    decision: >-
+      Con un estado sin `hito_actual` (las fases ya hablan del hito 1) y el hito 0 cerrado,
+      `spec siguiente` anota `hito_actual = 1` sin reabrir ninguna fase; si el hito 1 ya está
+      aprobado o publicado, sale con 1
+    motivo: >-
+      Hallazgo de `/code-review`: reabría la fase 7 del hito que se estaba especificando y perdía su
+      cierre. El plan pedía «hito 0 cerrado → abre el 1», y así se cumple sin perder trabajo
+    alternativas:
+      - Tratarlo como ya abierto sin anotar nada
+      - Reabrir la 7, como antes
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Corrige un fallo dentro de lo aprobado; no cambia el caso que el plan describe
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D16
+    decision: >-
+      Repetir `spec siguiente` con el hito ya abierto vuelve a crear `hito-N+1.md` o su YAML si faltan
+      (nunca sobrescribe) y no toca el estado; el plan decía que no escribía nada
+    motivo: >-
+      Hallazgo de `/code-review`: repetir es la recuperación que la orden promete, y no recreaba un
+      documento borrado
+    alternativas:
+      - No escribir nada y que la fase 8 falle por el fichero que falta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo escribe lo que falta, como la primera ejecución; está cubierto por tests
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D17
+    decision: >-
+      `spec fase cerrar 7` exige en `hitos.md` la sección `## Hito M — …` del hito que se especifica
+      (en todos los hitos, también el 1)
+    motivo: >-
+      Hallazgo de `/code-review`: con el hito 1 escrito, la fase 7 del hito 2 se cerraba sin su
+      sección. La plantilla de `hitos.md` ya trae `## Hito 1 — …`
+    alternativas:
+      - Comprobarlo solo con `hito_actual` mayor que 1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una comprobación de formato más, que la plantilla y la prueba real ya cumplen
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D18
+    decision: >-
+      La rama se mira con `git status -sb` y `git remote` (permitidos en la skill); `git switch -c`
+      sigue sin permiso para que el aviso de Claude Code sea el OK de Pedro
+    motivo: >-
+      Hallazgo de `/code-review`: `git branch --show-current` no estaba permitido. `SKILL.md` tiene
+      13 caracteres libres bajo el tope, que no dan para los tres permisos
+    alternativas:
+      - Permitir también `git branch --show-current` y `git switch -c *`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un detalle de permisos dentro de lo aprobado (P9), sin escrituras nuevas
+    agente: claude-sonnet-5-5
