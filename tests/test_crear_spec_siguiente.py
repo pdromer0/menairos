@@ -35,7 +35,7 @@ def test_la_skill_remite_a_siguiente_md_con_el_flag_o_con_hito_actual() -> None:
     texto = _texto(SKILL)
     assert "Con `--siguiente`, o si `hito_actual` del estado no es null" in texto
     assert "`${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/siguiente.md`" in texto
-    assert "en vez de los 1 a 3 de «Empezar o reanudar»" in texto
+    assert "en vez de los 1 a 4 de «Empezar o reanudar»" in texto
     assert SIGUIENTE.is_file()
 
 
@@ -130,6 +130,24 @@ def test_la_rama_se_propone_si_main_tiene_origin_y_no_se_sube_nada() -> None:
     rama = _seccion("Empezar")
     assert "`docs/hito-N+1`" in rama and "`git remote`" in rama
     assert "Tú no subes nada" in rama
+
+
+def test_lo_que_mira_antes_de_la_rama_no_pide_permiso() -> None:
+    """Revisión de T-17: `git branch` no estaba en los permisos de la skill."""
+    rama = _seccion("Empezar")
+    permitidas = SKILL.read_text(encoding="utf-8").split("---")[1]
+    assert "`git status -sb`" in rama and "Bash(git status *)" in permitidas
+    assert "`git remote`" in rama and "Bash(git remote)" in permitidas
+    assert "git branch" not in rama
+    assert "que le pide permiso: ese es su OK" in rama  # git switch -c, a propósito
+
+
+def test_lee_el_documento_del_hito_siguiente_y_no_el_del_1() -> None:
+    """Revisión de T-17: el paso 4 de SKILL.md mandaba leer hito-1.md."""
+    assert "los pasos 1 a 4 de «Empezar o reanudar» se sustituyen" in _texto(SIGUIENTE)
+    lees = _seccion("Qué lees")
+    assert "`docs/specs/hito-N+1.md` (no el `hito-1.md`)" in lees
+    assert "Si `git status` muestra cambios sin commit" in lees
 
 
 def test_el_final_manda_a_validar_spec_sin_preparar_entorno() -> None:

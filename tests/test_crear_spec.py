@@ -43,6 +43,7 @@ PERMITIDAS = {
     "Bash(git status *)",
     "Bash(git diff *)",
     "Bash(git log *)",
+    "Bash(git remote)",  # --siguiente: ¿hay origin? (T-17)
 }
 
 

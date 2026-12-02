@@ -2,7 +2,7 @@
 name: crear-spec
 description: Especifica un producto nuevo por fases (lluvia de ideas), con preguntas cerradas, un commit por fase y el progreso en ficheros para retomarlo tras un /clear.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec siguiente) Bash(menairos spec siguiente *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec siguiente) Bash(menairos spec siguiente *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git remote)
 ---
 
 Argumentos: $ARGUMENTS
@@ -11,7 +11,7 @@ Capa fina sobre `menairos spec` (4.2 y 4.4 del hito 0): la CLI guarda el estado 
 formato; tú llevas la conversación. **La lleva Opus** (`modelos.crear_spec`):
 si no lo eres, dilo a Pedro al empezar. Con `--siguiente`, o si `hito_actual` del estado no es
 null, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/siguiente.md` y sigue sus pasos en vez de los 1
-a 3 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo MVP».
+a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo MVP».
 
 ## Siempre
 

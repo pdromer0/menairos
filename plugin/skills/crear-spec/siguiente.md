@@ -2,18 +2,19 @@
 
 Lo lees con `--siguiente` y, tras un `/clear` o en otra sesión, siempre que `hito_actual` de
 `menairos spec estado --json` no sea null. Aquí cambia solo lo que dice este texto: las reglas de
-«Siempre», el ciclo de «Cada fase» y «Volver atrás» de `SKILL.md` siguen valiendo, y los pasos 1 a 3
-de «Empezar o reanudar» se sustituyen por los de abajo. `N` es el hito cerrado y `N+1` el que se
+«Siempre», el ciclo de «Cada fase» y «Volver atrás» de `SKILL.md` siguen valiendo, y los pasos 1 a 4
+de «Empezar o reanudar» se sustituyen por los de abajo y por «Qué lees». `N` es el hito cerrado y `N+1` el que se
 especifica (`siguiente` del JSON, o `hito_actual`). Solo se recorren las fases 7 y 8 y las que Pedro
 reabra o queden «a revisar».
 
 ## Empezar
 
 1. `--siguiente` no va con `--mvp`: si vienen los dos, dilo y para.
-2. **Rama.** Si `git branch --show-current` da `main` y `git remote` lista `origin`, propón a Pedro
-   crear la rama `docs/hito-N+1` antes del primer commit (`git switch -c`), porque `main` suele estar
-   protegida y la especificación no se puede subir a ella. Tú no subes nada: el push y el PR los
-   decide Pedro. Sin su OK, sigue en la rama actual.
+2. **Rama.** Si la primera línea de `git status -sb` dice que la rama es `main` y `git remote` lista
+   `origin`, propón a Pedro crear la rama `docs/hito-N+1` antes del primer commit (`git switch -c`,
+   que le pide permiso: ese es su OK), porque `main` suele estar protegida y la especificación no se
+   puede subir a ella. Tú no subes nada: el push y el PR los decide Pedro. Sin su OK, sigue en la
+   rama actual.
 3. `menairos spec siguiente --json`.
    - Sale con 1 (`errores`: el hito no está cerrado, falta el informe…): dalos y para. Cerrar el hito
      es cosa de Pedro (`/cerrar-hito`), y si ya lo cerró, de actualizar la copia (`git pull`).
@@ -29,8 +30,10 @@ reabra o queden «a revisar».
 ## Qué lees
 
 `docs/hitos.md`, el informe `docs/specs/hito-N/informe.md` (decisiones, desviaciones y pendientes;
-los `corregir` y los fallos ya vienen en el JSON) y `docs/abiertas.md`. Un documento largo se lo das a
-un subagente de solo lectura. **Las lecciones del método no entran en este hito**: van a Menairos.
+los `corregir` y los fallos ya vienen en el JSON) y `docs/abiertas.md`; para la fase en curso,
+`docs/producto.md`, `docs/diseno.md` y `docs/specs/hito-N+1.md` (no el `hito-1.md`), con los `resumen`
+de las fases cerradas. Si `git status` muestra cambios sin commit, son de una fase cortada: léelos y
+pregunta si los da por buenos. Un documento largo se lo das a un subagente de solo lectura. **Las lecciones del método no entran en este hito**: van a Menairos.
 
 ## Antes de la fase 7: ¿cambia el stack, la arquitectura o los entornos?
 

@@ -253,6 +253,8 @@ def test_las_unicas_ordenes_de_gh_son_las_del_cierre_de_backlog_y_las_lanza_pedr
         "gh api --method POST ",
         "gh api --method PATCH ",
     ]
+    resto = [c for c in re.findall(r"`([^`]+)`", paso) if c not in ordenes]
+    assert not any(c.startswith(("gh ", "git push")) or c == "gh" for c in resto)
     assert "**Esas órdenes no las ejecutas tú**" in re.sub(r"\s+", " ", paso)
     permitidas = _partes()[0]["allowed-tools"]
     assert "gh" not in permitidas.split()
