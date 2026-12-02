@@ -54,6 +54,7 @@ salida y Demo funcional) y su fila de «Vista general», sin tocar los hitos cer
 
 Escribe `hito-N+1.md` y `hito-N+1.tareas.yaml` como en «Cada fase»: los ids empiezan en `T-01`, las
 ramas son `feat/h{N+1}-…` y los enlaces van a `hito-N+1.md`. `spec fase cerrar 8` valida este hito.
+Su commit nombra el hito: `docs: fase 8 · Hito N+1 y tareas` (el número, no «Primer hito»).
 
 **Cada decisión `corregir`** (`corregir` del JSON; su texto está en el informe) se la enseñas a
 Pedro, una a una, y decide: **tarea de este hito** o **se queda en Backlog**.

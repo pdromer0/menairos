@@ -121,6 +121,11 @@ def test_la_fase_8_ofrece_cada_corregir_a_pedro() -> None:
     assert "No hay campo nuevo en el YAML" in fase
 
 
+def test_el_commit_de_la_fase_8_nombra_el_hito_siguiente() -> None:
+    """La prueba real dio «docs: fase 8 · Primer hito y tareas» con el hito 2."""
+    assert "`docs: fase 8 · Hito N+1 y tareas`" in _seccion("Fase 8")
+
+
 def test_la_rama_se_propone_si_main_tiene_origin_y_no_se_sube_nada() -> None:
     rama = _seccion("Empezar")
     assert "`docs/hito-N+1`" in rama and "`git remote`" in rama
