@@ -98,6 +98,7 @@ Actions.
 | `menairos spec validar` | Capa 1 de `/validar-spec`: esquemas, dependencias sin ciclos, enlaces a secciones, `abiertas.md`, ADRs de stack, validación funcional, plantilla del stack | `/validar-spec`, CI |
 | `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe en dos rondas | `/validar-spec` |
 | `menairos spec aprobar` | Anota el OK de Pedro a la especificación revisada | `/validar-spec` |
+| `menairos spec siguiente` | Abre la especificación del hito N+1 tras cerrar el N: reabre la fase 7, anota `hito_actual` y crea sus documentos | `/crear-spec --siguiente` |
 | `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente | `/validar-spec` (tras el OK), `/preparar-entorno` |
 | `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13) | Orquestador |

@@ -1060,10 +1060,26 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 
 **`--siguiente`** (especificar el hito N+1):
 
-- Entrada: `hitos.md`, el informe de cierre del hito anterior (decisiones «corregir», lecciones,
-  desviaciones, pendientes) y `abiertas.md`.
-- Solo recorre las fases 7 y 8; reabre la 4, la 5 o la 6 si el cierre pide cambiar el stack, la
-  arquitectura o los entornos.
+- Entrada: `hitos.md`, el informe de cierre del hito anterior (decisiones «corregir», desviaciones y
+  pendientes) y `abiertas.md`. **Las lecciones del método no entran**: van a Menairos (6.3, paso 7).
+- **`menairos spec siguiente`** lo prepara (4.4): exige el hito N cerrado (su informe con una
+  `Versión:` `X.Y.Z`), reabre la fase 7 (la 8 queda «a revisar»), anota `hito_actual = N+1` en el
+  estado y crea `hito-N+1.md` y su YAML si faltan. Sin estado de `/crear-spec` (un proyecto hecho a
+  mano) lo crea con las ocho fases «anteriores al estado» y lo dice. Repetirla no reabre nada y no hace
+  commits.
+  Si el informe tiene fallos `[!]`, avisa: antes va el mini-hito de corrección N.1, y Pedro decide.
+- Solo recorre las fases 7 y 8; antes de la 7, la skill pregunta a Pedro si el informe pide cambiar
+  el stack, la arquitectura o los entornos y, solo con su OK, reabre la 4, la 5 o la 6 (las que
+  dependen de ella quedan «a revisar» y se repasan en orden). Las marcas de los hitos anteriores
+  (`[hito.N]`) no se anulan al reabrir.
+- **Decisiones «corregir»:** la fase 8 las enseña una a una y Pedro decide si entran como tarea del
+  hito N+1 o se quedan en Backlog. Si entra, el título de la tarea acaba en
+  ` (Corrige T-05-D1, #123)` (el issue de Backlog que da Pedro; sin número, solo la decisión). Sin
+  campo nuevo en el YAML ni cambio en `spec publicar`: al publicar, `/validar-spec` dice qué issues
+  de Backlog quedan cubiertos y da las órdenes que Pedro lanza para cerrarlos con un comentario que
+  apunte a la tarea (alternativa automática en `abiertas.md`).
+- **Mandan los documentos:** los `resumen` del estado son contexto; si no cuadran con los ficheros,
+  prevalecen los ficheros y se le dice a Pedro.
 
 ### 4.3 `/validar-spec`
 
@@ -1116,7 +1132,9 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 7. **Aprobación y publicación:** con el OK de Pedro, `menairos spec aprobar` lo anota en el estado.
    Después `menairos spec publicar --seco`, que Pedro ve, y con otro OK la publicación de verdad.
    Si el repo aún no existe (`sin-repo`), la especificación queda aprobada y la publica
-   `/preparar-entorno`.
+   `/preparar-entorno`. Tras publicar, si el título de una tarea acaba en `Corrige T-05-D1, #M`
+   (`--siguiente`, 4.2), la skill dice qué issues de Backlog quedan cubiertos y da las órdenes
+   (`gh api`, un comentario y el cierre) que lanza Pedro: ella no las ejecuta.
 
 ### 4.4 Lo que aporta la CLI
 
@@ -1125,13 +1143,14 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 | `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
 | `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
 | `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea el MVP del estado (`mvp.origen`; `RUTA` solo si es ese, o si el origen no se puede reconstruir) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): nunca anota el resultado de otro repo, y no hace el commit, lo propone. gitleaks se lanza con `--ignore-gitleaks-allow`, y `GITLEAKS_CONFIG` o `GITLEAKS_CONFIG_TOML` también dejan el resultado sin comprobar; un fallo de git al contar los commits es un error (2), no «sin historia» |
-| `menairos spec estado [--json]` | Fase actual, fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y la fecha en que se aprobó y se publicó el último hito especificado (`hito`, `aprobada` y `publicada`; `null` sin marca) |
+| `menairos spec estado [--json]` | Fase actual, hito que se especifica (`hito_actual`, o `null`: el 1), fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y la fecha en que se aprobó y se publicó el último hito especificado (`hito`, `aprobada` y `publicada`; `null` sin marca) |
 | `menairos spec revision preparar [--hito N] [--json]` | Pasa la capa 1 (sin contar E15), mira qué ronda toca y escribe el encargo del revisor. No escribe ficheros. Sale con 0, con 1 si ahora no se puede revisar (`capa-1`, `ronda` o `formato`) y 2 si no se puede ejecutar |
 | `menairos spec revision guardar --de FICHERO [--hito N]` | Comprueba el formato de lo que devolvió el revisor (también que todo esté `abierto` y que los ids no se repitan ni vuelvan atrás) y escribe o amplía el informe. Anula la aprobación del hito si no está publicado (el informe aprobado ya no es el que hay). Sale con 1 sin escribir si no cumple o no toca otra ronda |
 | `menairos spec revision codex [--hito N]` | La ronda que toca con `codex exec` (4.3): prepara, lanza y guarda; si el informe no cumple el formato, lo pide una vez más y, si falla, enseña el segundo. Sale con 0, 1 (ronda, capa 1 o formato) y 2 (Codex no disponible o no se puede ejecutar) |
 | `menairos spec aprobar [--hito N]` | Anota `[hito.N] aprobado` en el estado. Exige `spec validar` sin errores, el informe y, si la primera ronda dejó bloqueantes sin descartar, la segunda; los avisos no lo impiden. Repetirla conserva la fecha. Sale con 1 si todavía no se puede y 2 sin estado de `/crear-spec` |
-| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
-| `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). Anula la aprobación de los hitos sin publicar. No hace commits: los hace `/crear-spec` |
+| `menairos spec fase cerrar N --resumen TEXTO` | Cierra la fase actual si lo que escribió cumple el formato: las secciones de la tabla de 4.2 existen y dicen algo (un comentario no cuenta); la 4, además, un ADR `stack` y plantillas de stack que existan; la 6, un `menairos.toml` válido y, en modo MVP con `mvp.secretos` distinto de `limpio`, que `proyecto.visibilidad` no sea `publico` (un estado ilegible tampoco deja cerrarla); la 7, la sección `## Hito M — …` del hito que se especifica en `hitos.md`; la 8, `spec validar` sin errores. Sale con 1 sin cambiar nada si falla |
+| `menairos spec fase reabrir N [--motivo TEXTO]` | La fase pasa a pendiente y las posteriores cerradas que dependen de ella, a «a revisar» (A05). Anula la aprobación de los hitos sin publicar, salvo los anteriores al que se especifica (`hito_actual`). No hace commits: los hace `/crear-spec` |
+| `menairos spec siguiente [--hito N] [--json]` | Abre la especificación del hito N+1 (4.2, `--siguiente`). N es el mayor hito con `docs/specs/hito-N/informe.md`. Exige su `Versión:` `X.Y.Z`; reabre la fase 7, anota `hito_actual`, crea el estado si falta y `hito-N+1.md` y su YAML si faltan (no sobrescribe), y da `corregir` y `fallos`. Escribe el estado al final y no hace commits. Repetirla no reabre nada: solo vuelve a crear los documentos del hito que falten. Con un estado sin `hito_actual` (el hito 1 ya se especifica), anota `hito_actual = 1` sin reabrir ninguna fase. Sale con 0, con 1 si no se puede todavía (hito sin cerrar o sin informe, `hito_actual` posterior, hito N+1 ya aprobado) y con 2 si no se puede ejecutar |
 
 ### 4.5 Comprobaciones nuevas de `spec validar`
 
@@ -1157,6 +1176,12 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
   vuelve a fallar, se informa a Pedro.
 - Dos hallazgos contradictorios: van los dos a «Preguntas para Pedro».
 - Un hito que, tras la revisión, se queda sin tareas: E02 (el esquema exige al menos una).
+- `--siguiente` con el hito N sin cerrar (sin informe o con `Versión: pendiente`): sale con 1 y no
+  cambia nada. Repetir `spec siguiente` con el hito ya abierto no reabre ninguna fase; solo vuelve a
+  crear `hito-N+1.md` o su YAML si faltan.
+- `--siguiente` en un proyecto sin estado de `/crear-spec`: lo crea, con las fases 1 a 6 «anteriores
+  al estado», y lo dice (el primer uso real es el H1 de Menairos: su `hitos.md` no tiene aún los
+  `###` «Objetivo», «Contenido» y «Demo funcional» que la fase 7 exige).
 
 ### 4.7 Hecho cuando
 
@@ -1167,7 +1192,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 - La publicación funciona en los dos caminos: con el repo ya creado y desde `/preparar-entorno`.
 - El modo MVP funciona sobre un MVP de ejemplo pequeño (en los datos de test), con el inventario
   completo y E14 detectando un elemento sin decidir.
-- `--siguiente` funciona con un informe de cierre de ejemplo.
+- `--siguiente` funciona con un informe de cierre de ejemplo: `spec siguiente` abre el hito N+1,
+  recorre solo las fases 7 y 8 y, si Pedro lo acepta, reabre la 4, la 5 o la 6, con test.
 - E14, E15 y A05 tienen test, y los casos límite de 4.6 tienen test donde son deterministas.
 
 ---
@@ -4326,3 +4352,75 @@ fallar su test.
 - La comprobación del id de la App en `is_trusted`, con su test (`abiertas.md`).
 - **Sin probar:** los hooks dentro de Actions (anotado en T-20 para esta tarea) y `CLAUDE_CODE_REMOTE`
   allí; pasan al H1 con el resto de `hito-1-notas.md`.
+
+### T-17 — `/crear-spec --siguiente`
+
+*Hecha el 2026-12-01 y el 2026-12-02, en local (WSL2), con Claude Code (Sonnet 5.5, esfuerzo `high`,
+modo plan y después auto, modo manual), a partir del issue #25 y de un encargo con cuatro decisiones
+de Pedro (P1–P4). Tarea normal, no crítica: plan sin revisión a la contra; Pedro lo aprobó con P5–P9
+como se recomendaban (2026-12-01T19:20:26Z). Se reanudó en otra sesión con el plan aprobado.*
+
+**Qué se hizo**
+
+- **`menairos spec siguiente`** (`spec_next.py`): exige el hito N cerrado (`Versión:` `X.Y.Z`),
+  reabre la fase 7, anota **`hito_actual`** en el estado, crea el estado si falta y los documentos
+  del hito N+1 si faltan, y da las decisiones `corregir` y los fallos `[!]`, sin las lecciones.
+  `read_outlook` en `closing_report.py`.
+- Estado y fases: `hito_actual`, la fase 8 sobre el hito que se especifica y `reopen`, que respeta
+  las marcas de los hitos anteriores.
+- Skill: `siguiente.md` aparte (`SKILL.md` estaba a 70 caracteres del tope), con la rama, reabrir 4,
+  5 o 6 solo con el OK de Pedro y cada `corregir` como tarea o Backlog. `/validar-spec` da las
+  órdenes de cierre de Backlog, que lanza Pedro. 4.2, 4.4, 4.6, CU-13, `diseno.md` y `abiertas.md`.
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-17.yaml`, D1 a D18)
+
+- Pedro (13): P1–P9 (D1–D9), D10–D12 del plan y D13 (el commit de la fase 8, en la prueba real).
+- Agente (5): D14 (título provisional) y D15–D18, de `/code-review`.
+
+**Prueba real** (`~/proyectos/spec-prueba`, la de T-15 y T-18; CLI de la rama en `c4316ac` con
+`uv tool install`, plugin con `--plugin-dir`, Opus; la sesión la llevó Pedro; sin GitHub)
+
+- **Preparación (mía):** un informe del hito 1 de ejemplo (`63b39c4`): `Versión: 0.1.0`, T-02-D1
+  `corregir`, un `[!]` (0,61 s frente a 0,5), una lección y una desviación que pide cambiar la
+  arquitectura.
+- **Lo visto:** leyó el informe (aviso del `[!]`, T-02-D1 y la desviación salieron de él); preguntó
+  antes de reabrir la 5, con su consecuencia; la 6 la repasó y la cerró sin cambios; en la 7 vio una
+  contradicción en las respuestas de Pedro y la resolvieron; el hito 1 de `hitos.md` quedó intacto;
+  T-02-D1 se ofreció y Pedro la dejó en Backlog; la lección no entró; no propuso rama (sin `origin`).
+  6 commits de la skill (`4e44830` a `1efb411`); `4e44830` lo hizo la skill (lleva su
+  `Co-Authored-By`), no `spec siguiente`, que no llama a git.
+- **Comprobado (yo, solo lectura):** `hito_actual = 2`, `[hito.1] aprobado` intacto, las ocho fases
+  cerradas, `hito-2.md` y su YAML, `spec validar` sin errores ni avisos y `publicar --seco` →
+  **`sin-repo`** (un `GET`).
+- **Fallo encontrado:** el commit de la fase 8 decía «Primer hito y tareas»; ahora nombra el hito
+  (D13).
+- **No probado en real:** el camino «entra como tarea» con «(Corrige T-02-D1)», el cierre de
+  Backlog de `/validar-spec` (sin repo), el camino sin estado, la propuesta de rama y las
+  correcciones de la revisión, posteriores a la prueba. **No vi** la conversación.
+- **CLI restaurada desde `main`:** no tiene `spec siguiente` (esperado; la carpeta es desechable).
+
+**Medidas**
+
+- 670 líneas más en `src/` y el plugin; 3403 tests en total. N3: en el PR.
+
+**Versiones incorrectas**
+
+26 fallan en su test: las 18 del plan (la 12 en dos variantes; la 15 falla por una excepción, no por
+el mensaje) y 8 de las correcciones. Se aplicaron de nuevo el 2026-12-02, sin caché de bytecode: de
+la sesión anterior no quedó registro.
+
+**Revisión** (`/code-review` medio, 8 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 7:** el hito 1 implícito (sin `hito_actual`) se reabría al cerrar el hito 0 (D15);
+  repetir no recreaba un documento borrado (D16); la ayuda de `--hito` hablaba del YAML; la fase 7
+  se cerraba sin `## Hito N+1` (D17); `git branch` sin permiso (D18); el paso 4 de `SKILL.md` mandaba
+  leer `hito-1.md`; el test de `/validar-spec` no miraba lo que va tras el paso 6.
+- **Sin cambiar 1:** «Fase 7 reabierta» con la 7 ya pendiente y la 8 cerrada: no se llega a ese
+  estado (`close` exige el orden). El texto distingue ya el caso del hito abierto.
+
+**Pendiente**
+
+- **Probar en real** «(Corrige …, #M)» y el cierre de Backlog, con un repo (H1).
+- **Menairos mismo:** su `hitos.md` no pasa la fase 7 (faltan los `###` «Objetivo», «Contenido» y
+  «Demo funcional»; `## Hito 1 — …` sí está); se rehace en el H1.
+- **Pedro:** borrar `~/proyectos/spec-prueba` a mano.

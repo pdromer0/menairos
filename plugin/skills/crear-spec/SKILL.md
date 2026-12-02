@@ -2,36 +2,39 @@
 name: crear-spec
 description: Especifica un producto nuevo por fases (lluvia de ideas), con preguntas cerradas, un commit por fase y el progreso en ficheros para retomarlo tras un /clear.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec siguiente) Bash(menairos spec siguiente *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git remote)
 ---
 
 Argumentos: $ARGUMENTS
 
-Es una capa fina sobre `menairos spec` (4.2 y 4.4 de la especificación del hito 0): la CLI guarda el
-estado y comprueba el formato; tú llevas la conversación. **La lleva Opus** (`modelos.crear_spec`):
-si no lo eres, dilo a Pedro al empezar. `--siguiente` aún no existe: si viene en los argumentos,
-dilo y para. Con `--mvp RUTA`, antes del paso 1 de «Empezar o reanudar», sigue «Modo MVP».
+Capa fina sobre `menairos spec` (4.2 y 4.4 del hito 0): la CLI guarda el estado y comprueba el
+formato; tú llevas la conversación. **La lleva Opus** (`modelos.crear_spec`):
+si no lo eres, dilo a Pedro al empezar. Con `--siguiente`, o si `hito_actual` del estado no es
+null, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/siguiente.md` y sigue sus pasos en vez de los 1
+a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo MVP».
 
 ## Siempre
 
 - **Decide Pedro, tú propones.** Preguntas cerradas: 2 a 4 opciones con su pro y su contra, la que
   recomiendas la primera y una vía abierta («otra»); como mucho tres preguntas por turno. Si responde
-  corto, no insistas: pregunta lo que falte y sigue. Nada de lo que decide se da por supuesto.
+  corto, pregunta lo que falte y sigue. Nada de lo que decide se da por supuesto.
 - **La conversación no es la memoria.** Lo que vale está en los ficheros y en `menairos spec estado`.
-  Tras un `/clear`, o en otra sesión, no se reconstruye desde el historial: se lee el estado y los
-  documentos.
+  Tras un `/clear` no se reconstruye desde el historial: se lee el estado y los documentos. Los
+  `resumen` del estado son contexto: si no cuadran con los ficheros, mandan los ficheros y se lo dices
+  a Pedro.
 - **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
-  Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase` y `spec secretos --anotar`.
+  Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase`,
+  `spec siguiente` y `spec secretos --anotar`.
 - **Escribe solo donde dice la tabla**, sin cambiar los encabezados (son fijos y los comprueba
-  `menairos spec validar`): sustituye el comentario `<!-- … -->` de debajo de cada uno por el texto.
-- Una lectura grande (un documento largo) se la das a un subagente de solo lectura que te devuelva un
-  resumen; no la traigas entera a esta conversación.
-- `menairos` es la CLI instalada. Cada orden da el motivo si falla: léelo antes de seguir.
+  `spec validar`): sustituye el comentario `<!-- … -->` de debajo de cada uno por el texto.
+- Una lectura grande se la das a un subagente de solo lectura que te devuelva un
+  resumen; no la traigas entera.
+- `menairos` es la CLI instalada. Si una orden falla, da el motivo: léelo antes de seguir.
 
 ## Empezar o reanudar
 
 1. Si en la carpeta no existe `.menairos/estado-spec.toml`, para: pide a Pedro que cree la carpeta
-   con `menairos spec nuevo NOMBRE` (desde donde guarde sus proyectos, por ejemplo `~/proyectos`),
+   con `menairos spec nuevo NOMBRE`,
    entre en ella y lance `/crear-spec` de nuevo. Con `--mvp`, esto lo hace la fase 0.
 2. `menairos spec estado --json`. Si sale con 2, da su error y para.
 3. Según el estado:
@@ -39,13 +42,12 @@ dilo y para. Con `--mvp RUTA`, antes del paso 1 de «Empezar o reanudar», sigue
    - `fase_actual` está «a revisar» (`fases[].estado`): se reabrió una fase de la que depende
      (`por`). Lee lo escrito y su `resumen`, y pregunta a Pedro si sigue valiendo. Si sí, ciérrala igual
      (paso 3 de «Cada fase»); si no, rehazla.
-   - `fase_actual` está reabierta (lleva `resumen_previo`): dilo, con su `motivo` y lo que decía antes.
+   - `fase_actual` está reabierta (`resumen_previo`): dilo, con su `motivo` y lo que decía antes.
 4. Lee los documentos que la fase necesita (`docs/producto.md`, `docs/diseno.md`, `docs/hitos.md`,
    `docs/abiertas.md`, `docs/specs/hito-1.md`) y los `resumen` de las fases cerradas. Si `git status`
-   muestra cambios sin commit, son de una fase cortada a medias: léelos y pregunta si los da por buenos.
-5. Di en tres o cuatro líneas dónde se quedó el trabajo y sigue por la `fase_actual`. En la fase 1, con
-   nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar cuando
-   quiera.
+   muestra cambios sin commit, son de una fase cortada: léelos y pregunta si los da por buenos.
+5. Di en tres o cuatro líneas dónde se quedó el trabajo y sigue por la `fase_actual`. En la fase 1,
+   con nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar.
 
 ### Modo MVP
 
@@ -54,8 +56,8 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 
 1. **Fase 0** (no es una de las ocho, no se cierra con `spec fase`). `menairos spec secretos RUTA`
    pasa gitleaks por toda la historia. Sale con 1: lista los hallazgos (regla, fichero, commit) y
-   di que borrar el fichero no basta, o que el resultado no es fiable (`no_comprobado`); nunca busques ni
-   repitas la clave. Sale con 2: su error y para.
+   di que borrar el fichero no basta, o que el resultado no es fiable (`no_comprobado`); nunca busques
+   ni repitas la clave. Sale con 2: su error y para.
 2. Pregunta a Pedro: **evolucionar** el repo del MVP (el esqueleto va dentro, un commit encima, con
    el árbol limpio) o **empezar uno nuevo** (el MVP solo se lee), y si el resultado será público.
    Con hallazgos recomienda uno nuevo y no hay nada público hasta limpiar la historia. Lanza
@@ -72,9 +74,9 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
    Estructura y Datos; la 6, Calidad y Riesgos. Pedro decide cada elemento y tú escribes en su hueco
    `mantener`, `cambiar: motivo` o `descartar: motivo` (sustituye `pendiente`). Con
    `mvp.secretos` en `con_hallazgos` o `no_comprobado`, la fase 6 no deja `proyecto.visibilidad = "publico"`
-   (la CLI tampoco la cierra, ni `entorno github` publica): hace falta `limpio`. Tras limpiar la historia,
-   `menairos spec secretos --anotar` la escanea y lo anota; propón a Pedro el commit que da.
-   `menairos spec validar` da E14 por cada elemento sin decidir y la fase 8 no cierra con alguno.
+   (la CLI tampoco la cierra, ni `entorno github` publica): hace falta `limpio`. Tras limpiar la
+   historia, `menairos spec secretos --anotar` la escanea y lo anota; propón a Pedro el commit que da.
+   `menairos spec validar` da E14 por cada elemento sin decidir, y la fase 8 no cierra con alguno.
 
 ## Cada fase
 
@@ -95,7 +97,7 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 | 5 · Arquitectura y datos | Componentes, datos, riesgos | `diseno.md` §Arquitectura, §Componentes, §Datos, §Riesgos |
 | 6 · Entornos y modo | Dónde corre, visibilidad, modo de trabajo | `diseno.md` §Entornos; `menairos.toml` (`proyecto.repo` con el dueño real, `proyecto.visibilidad`, `modo.defecto`) |
 | 7 · Hitos | La hoja de ruta con objetivo y demo de cada hito | `hitos.md`: §Vista general y, por hito, Objetivo, Contenido, Criterios de salida y Demo funcional (pasos con ✅ si los comprueba el agente o 👁 si los juzga una persona) |
-| 8 · Primer hito y tareas | La especificación detallada y las tareas | `docs/specs/hito-1.md` (Objetivo, una sección por bloque de trabajo y «Validación funcional») y `hito-1.tareas.yaml` |
+| 8 · Primer hito y tareas | La especificación detallada y las tareas | `docs/specs/hito-1.md` (Objetivo, una sección por bloque de trabajo y «Validación funcional») y `hito-1.tareas.yaml`; con `hito_actual`, los de ese hito |
 
 - **Fase 4.** El ADR es `docs/decisiones/0001-TITULO.md`: `# ADR 0001 — Título`, las líneas
   `- **Estado:** Aceptada`, `- **Fecha:** hoy`, `- **Tipo:** stack`, `- **Decidido por:** pedro` y
@@ -104,9 +106,9 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
   lleva `base` y las que elija. **Si el stack no tiene plantilla**, dilo en ese momento: el hito 0
   incluirá crearla; anótalo en `docs/abiertas.md` (un `###` con su línea `**Justificación:**`) y deja
   solo `base`.
-- **Fase 6.** Si Pedro aún no quiere GitHub, deja `pendiente/NOMBRE` en `proyecto.repo`; sin dueño real,
-  `/preparar-entorno` no puede crear el repo.
-- **Fase 7.** El hito 1 es el primero que se especifica (el 0 es el entorno, de `/preparar-entorno`).
+- **Fase 6.** Si Pedro aún no quiere GitHub, deja `pendiente/NOMBRE` en `proyecto.repo`: sin dueño
+  real, `/preparar-entorno` no crea el repo.
+- **Fase 7.** El hito 1 es el primero que se especifica (el 0 es el entorno).
   Cambia «Primer hito» por su título en `hitos.md`, en el encabezado de `hito-1.md` y en
   `hito-1.tareas.yaml` (`titulo`).
 - **Fase 8.** Sigue los comentarios de las plantillas: cada ✅ de la validación acaba en ` — ` y su orden
@@ -119,12 +121,12 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 Si Pedro cambia una decisión de una fase ya cerrada: `menairos spec fase reabrir N --motivo "…"`. Solo
 se reabre esa fase; las posteriores que dependen de ella (cambiar el stack toca la arquitectura, los
 entornos, los hitos y las tareas) quedan «a revisar», y `menairos spec validar` lo avisa con A05.
-Haz commit del estado (`git add -A` y `git commit -m "docs: reabre la fase N"`), rehaz la fase y sigue
-como siempre: al llegar a cada una «a revisar», revísala con Pedro antes de cerrarla otra vez.
+Haz commit (`git add -A` y `git commit -m "docs: reabre la fase N"`), rehaz la fase y sigue como
+siempre: al llegar a cada una «a revisar», revísala con Pedro antes de cerrarla otra vez.
 
 ## Al terminar
 
-Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (los avisos A05 son fases
-a revisar; un E15, bloqueantes de `/validar-spec`: Pedro borra ese informe cuando esté rehecho). Después
-viene la validación con su OK (`/validar-spec`) y `/preparar-entorno`, que crea el repo en GitHub y
-publica los issues. No hagas push ni pidas permiso para hacerlo: aquí no toca.
+Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (un A05 es una fase a
+revisar; un E15, bloqueantes de `/validar-spec`: Pedro borra ese informe cuando esté rehecho). Después
+`/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues. No hagas push
+ni pidas permiso para hacerlo: aquí no toca.

@@ -236,10 +236,29 @@ def test_no_hace_push_ni_usa_gh() -> None:
     assert "Nunca `git push`, ni `gh`, ni leer issues o PR, ni `--no-verify`" in texto
     assert "No crees el repo" in texto
     assert "No edites `.menairos/estado-spec.toml`" in texto
-    for codigo in re.findall(r"`([^`]+)`", _partes()[1]):
+    cuerpo = _partes()[1].split("6. **Backlog.**")[0]
+    for codigo in re.findall(r"`([^`]+)`", cuerpo):
         if codigo in {"git push", "gh"}:  # la prohibición misma
             continue
         assert not codigo.startswith(("gh ", "git push")), codigo
+
+
+def test_las_unicas_ordenes_de_gh_son_las_del_cierre_de_backlog_y_las_lanza_pedro() -> (
+    None
+):
+    """T-17: tras publicar, la skill da dos órdenes de `gh api` y no las ejecuta."""
+    paso = _partes()[1].split("6. **Backlog.**")[1]
+    ordenes = [c for c in re.findall(r"`([^`]+)`", paso) if c.startswith("gh ")]
+    assert [o.split('"')[0] for o in ordenes] == [
+        "gh api --method POST ",
+        "gh api --method PATCH ",
+    ]
+    resto = [c for c in re.findall(r"`([^`]+)`", paso) if c not in ordenes]
+    assert not any(c.startswith(("gh ", "git push")) or c == "gh" for c in resto)
+    assert "**Esas órdenes no las ejecutas tú**" in re.sub(r"\s+", " ", paso)
+    permitidas = _partes()[0]["allowed-tools"]
+    assert "gh" not in permitidas.split()
+    assert "Bash(gh" not in permitidas
 
 
 # ── Las otras dos skills ────────────────────────────────────────────────────

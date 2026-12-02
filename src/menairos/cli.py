@@ -19,6 +19,7 @@ from menairos import (
     environment,
     hooks,
     spec_new,
+    spec_next,
     spec_phases,
     spec_review,
     spec_review_codex,
@@ -406,6 +407,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _spec_options(aprobar, "salida en JSON: ok, hito, aprobada, avisos y errores")
     aprobar.set_defaults(run=_spec_aprobar)
+    siguiente: _Parser = spec_commands.add_parser(
+        "siguiente",
+        help="abre la especificación del hito siguiente a uno cerrado",
+        description=(
+            "Prepara /crear-spec --siguiente: exige el hito N cerrado (su informe "
+            "docs/specs/hito-N/informe.md con una «Versión:» X.Y.Z), reabre la fase 7 "
+            "(la 8 queda a revisar), anota hito_actual = N+1 en "
+            ".menairos/estado-spec.toml (lo crea, con las ocho fases «anteriores al "
+            "estado», si no existe) y crea hito-N+1.md y su YAML si faltan, sin "
+            "sobrescribir nada. Da las decisiones «corregir» y los fallos [!] del "
+            "informe. Repetirla no reabre nada: solo vuelve a crear los documentos "
+            "que falten. No hace commits. Sale con 0, con 1 "
+            "si todavía no se puede y con 2 si no se puede ejecutar."
+        ),
+    )
+    _spec_options(
+        siguiente,
+        "salida en JSON: ok, hito, siguiente, version, estado_creado, cambiado, "
+        "ficheros, corregir, fallos, fase_actual, avisos y errores",
+        "número del hito cerrado, no del que se abre (por defecto, el mayor con "
+        "docs/specs/hito-N/informe.md)",
+    )
+    siguiente.set_defaults(run=_spec_siguiente)
     decisiones = commands.add_parser(
         "decisiones",
         help="los ficheros de decisiones de un hito",
@@ -734,14 +758,20 @@ def _root_option(parser: _Parser) -> None:
     )
 
 
-def _spec_options(parser: _Parser, json_help: str) -> None:
+def _spec_options(
+    parser: _Parser,
+    json_help: str,
+    milestone_help: str = (
+        "número del hito (por defecto, el mayor con hito-N.tareas.yaml)"
+    ),
+) -> None:
     """``--hito``, ``--json`` and ``--raiz``, common to the ``spec`` commands."""
     options = parser.options
     options.add_argument(
         "--hito",
         type=_milestone,
         metavar="N",
-        help="número del hito (por defecto, el mayor con hito-N.tareas.yaml)",
+        help=milestone_help,
     )
     options.add_argument("--json", action="store_true", help=json_help)
     options.add_argument(
@@ -1239,6 +1269,78 @@ def _spec_aprobar(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── spec siguiente ──────────────────────────────────────────────────────────
+
+
+def _spec_siguiente(args: argparse.Namespace) -> int:
+    order = "spec siguiente"
+    try:
+        found = spec_next.open_next(args.raiz, args.hito)
+    except UsageError as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(_next_json(found), ensure_ascii=False, indent=2))
+        return 0 if found.ok else 1
+    if not found.ok:
+        print(f"menairos {order}: todavía no se puede.", file=sys.stderr)
+        for message in found.errors:
+            print(f"  {message}", file=sys.stderr)
+        return 1
+    assert found.state is not None
+    _print_next(found, found.state)
+    return 0
+
+
+def _next_json(found: spec_next.Next) -> dict[str, object]:
+    return {
+        "ok": found.ok,
+        "hito": found.milestone,
+        "siguiente": found.following,
+        "version": found.version or None,
+        "estado_creado": found.state_created,
+        "cambiado": found.changed,
+        "ficheros": list(found.files),
+        "corregir": list(found.to_fix),
+        "fallos": list(found.failures),
+        "fase_actual": None if found.state is None else found.state.current,
+        "avisos": list(found.warnings),
+        "errores": list(found.errors),
+    }
+
+
+def _print_next(found: spec_next.Next, state: State) -> None:
+    print(
+        f"spec siguiente · hito {found.following}, tras el cierre del hito "
+        f"{found.milestone} (versión {found.version})"
+    )
+    if found.state_created:
+        print(
+            f"\nNo había {spec_state.STATE_FILE}: creado, con las ocho fases "
+            f"«{spec_state.BEFORE_STATE}»."
+        )
+    if found.opened:
+        print(f"Fase 7 · {_phase_name(7)} reabierta; la 8 queda a revisar.")
+    elif found.changed:
+        print(
+            f"\nEl hito {found.following} ya se estaba especificando: se completa lo "
+            "que faltaba, sin reabrir ninguna fase."
+        )
+    else:
+        print(f"\nEl hito {found.following} ya estaba abierto: no cambia nada.")
+    for name in found.files:
+        print(f"Creado {name}.")
+    if found.to_fix:
+        print(
+            f"\nDecisiones «corregir» del informe ({len(found.to_fix)}): "
+            f"{', '.join(found.to_fix)}. La fase 8 las enseña a Pedro."
+        )
+    for warning in found.warnings:
+        print(f"\nAviso: {warning}.")
+    print(f"\n{_next_phase(state)}")
+    print("No hace commits: los hace /crear-spec.")
+
+
 # ── spec secretos ───────────────────────────────────────────────────────────
 
 
@@ -1521,6 +1623,7 @@ def _state_json(state: State, milestone: int | None = None) -> dict[str, object]
             "destino": state.mvp.target,
             "secretos": state.mvp.scan,
         },
+        "hito_actual": state.milestone,
         "hito": milestone,
         "aprobada": _mark(state, milestone).approved or None,
         "publicada": _mark(state, milestone).published or None,
@@ -1545,6 +1648,8 @@ _SCAN_STATES = {
 def _print_state(state: State, out: TextIO, milestone: int | None) -> None:
     current = state.current
     print("spec estado · /crear-spec", file=out)
+    if state.milestone is not None:
+        print(f"\nEspecificando el hito {state.milestone}.", file=out)
     if state.mvp is not None:
         print(
             f"\nModo MVP: {state.mvp.origin} · se {_TARGETS[state.mvp.target]} · "
@@ -1593,7 +1698,7 @@ def _fase_cerrar(args: argparse.Namespace) -> int:
             print(f"La fase {number} ya está cerrada: no cambia nada.")
             return 0
         closed = spec_state.close(state, number, args.resumen)
-        problems = spec_phases.check_phase(args.raiz, number)
+        problems = spec_phases.check_phase(args.raiz, number, state.specifying)
         if problems:
             print(
                 f"La fase {number} · {_phase_name(number)} no se puede cerrar todavía "

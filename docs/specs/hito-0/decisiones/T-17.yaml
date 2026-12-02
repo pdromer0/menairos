@@ -1,0 +1,248 @@
+# Registro de decisiones de T-17 (/crear-spec --siguiente y menairos spec siguiente). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que está en el plan aprobado, o lo que Pedro dijo
+# después en la sesión, va con decidido_por: pedro (hito-0.md 5.4); lo que el agente decidió sin estar
+# en el plan, con decidido_por: agente.
+tarea: T-17
+decisiones:
+  - id: T-17-D1
+    decision: >-
+      `--siguiente` lo prepara una orden nueva, `menairos spec siguiente`: exige el hito N cerrado,
+      reabre la fase 7, anota el hito en el estado y crea sus documentos, sin commits. Las lecciones
+      del método no entran en el hito N+1 (van a Menairos); 4.2 y CU-13 se corrigen (P1)
+    motivo: >-
+      Lo que no necesita conversación lo hace la CLI, con tests; la skill hace los commits, como en el
+      resto de `/crear-spec`. Las lecciones son sobre el método, no sobre el proyecto
+    alternativas:
+      - Que la skill edite el estado a mano
+      - Dar las lecciones como entrada de la fase 7
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D2
+    decision: >-
+      Cada decisión «corregir» la enseña la fase 8 y Pedro decide si entra como tarea del hito N+1 o se
+      queda en Backlog. El cierre del issue de Backlog es a mano: `/validar-spec` da las órdenes y las
+      lanza Pedro. La alternativa automática queda en `abiertas.md` para el H1 (P2)
+    motivo: >-
+      No cambia el esquema de tareas ni añade escrituras en GitHub a `spec publicar`; si cerrar a mano
+      molesta en el piloto, se automatiza
+    alternativas:
+      - Campo `corrige:` en el YAML y cierre en `spec publicar`
+      - Que todas las «corregir» entren como tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D3
+    decision: >-
+      Mandan los documentos: los `resumen` del estado son contexto y, si no cuadran con los ficheros,
+      prevalecen los ficheros y se le dice a Pedro. Cierra la pregunta de `abiertas.md` sobre el
+      resumen de la fase 8 que se queda atrás (P3)
+    motivo: >-
+      Los resúmenes no se vuelven a escribir al aplicar hallazgos de `/validar-spec`; comprobarlos
+      exigiría guardar huellas en el estado
+    alternativas:
+      - Que `spec aprobar` avise si el YAML cambió tras cerrar la fase 8
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D4
+    decision: >-
+      Prueba real en `spec-prueba` con un informe de cierre de ejemplo del hito 1 (datos sintéticos),
+      la CLI de la rama instalada y el plugin con `--plugin-dir`; la lanza Pedro (P4)
+    motivo: >-
+      Los tests comprueban el contrato del texto de la skill, no que el modelo lo siga
+    alternativas:
+      - Solo tests
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D5
+    decision: >-
+      El hito que se especifica va en la clave `hito_actual` del estado, junto a `fase_actual`; sin
+      ella, el hito 1 (P5)
+    motivo: >-
+      TOML no admite `hito = 2` junto a las subtablas `[hito.N]` (`Cannot overwrite a value`)
+    alternativas:
+      - Tabla `[hito]` con `actual = 2` mezclada con las subtablas
+    reversibilidad: dificil
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D6
+    decision: >-
+      `spec siguiente` crea `hito-N+1.md` y su YAML desde las plantillas si faltan, nunca sobrescribe y
+      escribe el estado al final, para que repetir una ejecución cortada sea seguro (P6)
+    motivo: >-
+      Las plantillas ya pasan las comprobaciones de forma; la skill solo rellena
+    alternativas:
+      - Que la skill escriba los ficheros sin plantilla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D7
+    decision: >-
+      El número del issue de Backlog de una «corregir» se lo pregunta la skill a Pedro; sin número ni
+      repo, la tarea dice solo «Corrige T-05-D1» (P7)
+    motivo: >-
+      La skill no lee GitHub; buscar los issues por su marca sería más código y red
+    alternativas:
+      - Que `spec siguiente` busque los issues con `GET`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D8
+    decision: >-
+      «(Corrige T-05-D1, #M)» va al final del `titulo` de la tarea, sin campo nuevo en el YAML (P8)
+    motivo: >-
+      Se ve en el issue publicado y `/validar-spec` lo encuentra
+    alternativas:
+      - Un criterio de aceptación (saldría como casilla)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D9
+    decision: >-
+      Con `--siguiente`, si la rama es `main` y hay `origin`, la skill propone crear `docs/hito-N+1`
+      antes del primer commit; no sube nada (P9)
+    motivo: >-
+      `main` suele estar protegida y la especificación no se podría subir a ella
+    alternativas:
+      - Dejarlo como está y anotarlo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D10
+    decision: >-
+      Un hito está cerrado si su informe tiene una sola línea `Versión:` con `X.Y.Z` válida (la regla
+      de `cierre`). Los fallos `[!]` avisan de que antes va el mini-hito N.1, sin bloquear: decide
+      Pedro
+    motivo: >-
+      «No pendiente» dejaría pasar `Versión: pronto`; bloquear por un `[!]` quitaría a Pedro la
+      decisión que 4.2 le da
+    alternativas:
+      - Aceptar cualquier valor distinto de `pendiente`
+      - Bloquear con fallos `[!]`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D11
+    decision: >-
+      Reabrir una fase no anula la aprobación de los hitos anteriores a `hito_actual`, solo la del que
+      se especifica; `spec siguiente` tampoco la toca
+    motivo: >-
+      Sin el cambio, reabrir la fase 7 borraba la marca `[hito.1] aprobado` de un hito ya cerrado
+    alternativas:
+      - Dejar `reopen` como estaba y volver a aprobar el hito cerrado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D12
+    decision: >-
+      Lo de `--siguiente` va en `plugin/skills/crear-spec/siguiente.md`, que `SKILL.md` manda leer con
+      el flag o si `hito_actual` no es null (también tras un `/clear`)
+    motivo: >-
+      `SKILL.md` estaba a 70 caracteres del tope de 10 000
+    alternativas:
+      - Recortar `SKILL.md` para meterlo todo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D13
+    decision: >-
+      Con `--siguiente`, el commit de la fase 8 nombra el hito: `docs: fase 8 · Hito N+1 y tareas`
+    motivo: >-
+      En la prueba real salió «docs: fase 8 · Primer hito y tareas» al especificar el hito 2 (lo pidió
+      Pedro en la sesión)
+    alternativas:
+      - Dejarlo y anotarlo en Pendiente
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D14
+    decision: >-
+      Los documentos que crea `spec siguiente` llevan el título provisional «Siguiente hito», que la
+      fase 7 cambia por el real en `hitos.md`, `hito-N+1.md` y el `titulo` del YAML
+    motivo: >-
+      La orden no conversa: el título lo decide Pedro en la fase 7, y el YAML necesita uno para pasar
+      el esquema
+    alternativas:
+      - Pedir el título como argumento de `spec siguiente`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un texto provisional que la fase 7 sustituye siempre; la prueba real lo cambió sin problema
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D15
+    decision: >-
+      Con un estado sin `hito_actual` (las fases ya hablan del hito 1) y el hito 0 cerrado,
+      `spec siguiente` anota `hito_actual = 1` sin reabrir ninguna fase; si el hito 1 ya está
+      aprobado o publicado, sale con 1
+    motivo: >-
+      Hallazgo de `/code-review`: reabría la fase 7 del hito que se estaba especificando y perdía su
+      cierre. El plan pedía «hito 0 cerrado → abre el 1», y así se cumple sin perder trabajo
+    alternativas:
+      - Tratarlo como ya abierto sin anotar nada
+      - Reabrir la 7, como antes
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Corrige un fallo dentro de lo aprobado; no cambia el caso que el plan describe
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D16
+    decision: >-
+      Repetir `spec siguiente` con el hito ya abierto vuelve a crear `hito-N+1.md` o su YAML si faltan
+      (nunca sobrescribe) y no toca el estado; el plan decía que no escribía nada
+    motivo: >-
+      Hallazgo de `/code-review`: repetir es la recuperación que la orden promete, y no recreaba un
+      documento borrado
+    alternativas:
+      - No escribir nada y que la fase 8 falle por el fichero que falta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo escribe lo que falta, como la primera ejecución; está cubierto por tests
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D17
+    decision: >-
+      `spec fase cerrar 7` exige en `hitos.md` la sección `## Hito M — …` del hito que se especifica
+      (en todos los hitos, también el 1)
+    motivo: >-
+      Hallazgo de `/code-review`: con el hito 1 escrito, la fase 7 del hito 2 se cerraba sin su
+      sección. La plantilla de `hitos.md` ya trae `## Hito 1 — …`
+    alternativas:
+      - Comprobarlo solo con `hito_actual` mayor que 1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una comprobación de formato más, que la plantilla y la prueba real ya cumplen
+    agente: claude-sonnet-5-5
+
+  - id: T-17-D18
+    decision: >-
+      La rama se mira con `git status -sb` y `git remote` (permitidos en la skill); `git switch -c`
+      sigue sin permiso para que el aviso de Claude Code sea el OK de Pedro
+    motivo: >-
+      Hallazgo de `/code-review`: `git branch --show-current` no estaba permitido. `SKILL.md` tiene
+      13 caracteres libres bajo el tope, que no dan para los tres permisos
+    alternativas:
+      - Permitir también `git branch --show-current` y `git switch -c *`
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un detalle de permisos dentro de lo aprobado (P9), sin escrituras nuevas
+    agente: claude-sonnet-5-5

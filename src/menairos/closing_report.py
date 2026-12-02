@@ -56,6 +56,22 @@ class Failure:
 
 
 @dataclass(frozen=True)
+class Outlook:
+    """What ``/crear-spec --siguiente`` needs of a closed milestone's report.
+
+    ``version`` is empty while the milestone is not closed (``problems`` says why).
+    ``to_fix`` are the decisions marked ``corregir`` and ``failures`` the text of
+    each check marked ``[!]``. The lessons about the method are not read: they
+    go to Menairos, not to the next milestone.
+    """
+
+    version: str = ""
+    problems: tuple[str, ...] = ()
+    to_fix: tuple[str, ...] = ()
+    failures: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ClosingReport:
     """The marks of a report. Only complete and reliable if there are no errors."""
 
@@ -86,6 +102,25 @@ def read_report(
     failures = reader.checks(sections.get(FUNCTIONAL_SECTION, []), checks)
     lessons = reader.lessons(sections.get(LESSONS_SECTION, []))
     return ClosingReport(version, verdicts, failures, lessons, tuple(reader.errors))
+
+
+def read_outlook(text: str, file: str) -> Outlook:
+    """The version, the ``corregir`` decisions and the ``[!]`` checks of ``text``.
+
+    It does not compare the report with the YAML files or with ``hito-N.md``, as
+    :func:`read_report` does: the milestone is already closed, and the next one
+    only needs what Pedro marked. Lines in code and in quotes are never marks.
+    """
+    reader = _Reader(file)
+    header, sections = reader.split(markdown.parse(text))
+    version = reader.version(header)
+    problems = tuple(e.message for e in reader.errors if e.code == "C01")
+    return Outlook(
+        version,
+        problems,
+        reader.to_fix(sections.get(DECISIONS_SECTION, [])),
+        reader.failures(sections.get(FUNCTIONAL_SECTION, [])),
+    )
 
 
 type _Lines = list[markdown.Line]
@@ -158,6 +193,32 @@ class _Reader:
                 line.number,
             )
         return ""
+
+    def to_fix(self, lines: _Lines) -> tuple[str, ...]:
+        """The decisions whose first verdict is ``corregir``, in order."""
+        found: list[str] = []
+        answered: set[str] = set()
+        current: str | None = None
+        for line in lines:
+            text = line.text.rstrip()
+            if line.in_code:
+                continue
+            if heading := _HEADING.fullmatch(text):
+                current = heading[1]
+            elif text.startswith(_VERDICT_LABEL) and current is not None:
+                if current not in answered:
+                    answered.add(current)
+                    if text.removeprefix(_VERDICT_LABEL).strip() == TO_FIX:
+                        found.append(current)
+        return tuple(found)
+
+    def failures(self, lines: _Lines) -> tuple[str, ...]:
+        """The text of each check marked ``[!]``, with its indented lines."""
+        return tuple(
+            " ".join(part for part in item.parts if part)
+            for item in self._items(lines)
+            if item.mark == "!"
+        )
 
     def verdicts(self, lines: _Lines, decisions: Sequence[str]) -> dict[str, str]:
         """The verdict of each decision; each one exactly once."""

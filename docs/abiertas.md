@@ -85,17 +85,14 @@ versión publicada, y todavía no hay ninguna (decisión de Pedro, T-10). Con un
 script de la nube la instala desde `main`, y un CI así dejaría de ser reproducible (decisión de
 Pedro, T-12). Se cierra en **T-28**, con `v3.0.0`.
 
-### ¿Quién avisa de que el resumen de la fase 8 se ha quedado atrás?
+### ¿Debe `spec publicar` cerrar los issues de Backlog que cubre una tarea?
 
-**Justificación:** en la prueba real de T-18, al aplicar un hallazgo de `/validar-spec`, T-01 pasó a
-crítica en `hito-1.tareas.yaml`, pero el resumen de la fase 8 en `.menairos/estado-spec.toml` siguió
-diciendo «cuatro tareas no críticas». La skill no edita ese fichero, y así debe seguir; `spec validar`
-no compara los resúmenes con los documentos, y `/crear-spec` los lee al reanudar. Los hallazgos
-tocan también otros documentos, así que puede pasar con el resumen de otra fase. Opciones: que
-`menairos spec aprobar` avise si el YAML cambió tras cerrar la fase 8 (el estado no guarda fecha ni
-huella al cerrar una fase, así que habría que anotar algo), o que el informe de la revisión lo marque.
-Se decide en **T-17**, que lee ese estado con `--siguiente`, o después del hito 0 (decisión de Pedro,
-revisión del PR de T-18).
+**Justificación:** hoy una decisión `corregir` que entra como tarea del hito siguiente lo dice en el
+título (`Corrige T-05-D1, #123`) y `/validar-spec` da las órdenes para cerrar el issue de Backlog, que
+lanza Pedro (T-17, decisión suya). La alternativa es un campo `corrige:` en el YAML de tareas, con su
+esquema, y que `spec publicar` comente y cierre el issue en la misma publicación (idempotente, con su
+marca). Cuesta un cambio de esquema y una escritura nueva en GitHub. Se decide en el **H1**, según si
+cerrar a mano molesta en el piloto.
 
 ### ¿Deben ir los scripts del contrato en un macOS de serie?
 
