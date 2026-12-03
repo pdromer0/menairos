@@ -78,7 +78,10 @@ def test_el_informe_se_genera_y_aprobar_cierra_etiqueta_y_publica(
         ("👁", None),
         ("✅", True),
     ]
-    assert len(maquina.ordenes) == 2
+    assert maquina.ordenes == [
+        ["uv", "run", "pytest", "tests/uno.py"],
+        ["menairos", "entorno", "--comprobar"],
+    ]
     assert "\nVersión: pendiente\n" in (e.raiz / INFORME).read_text("utf-8")
 
     # Pedro lo marca en el PR de cierre: todo aceptado, la 👁 bien y sin lecciones.
