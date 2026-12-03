@@ -32,7 +32,7 @@ propuso el chat al redactarlos y la revisó Pedro en el PR.
 | [0019](0019-estado-de-los-modulos-en-menairos-toml.md) | Estado de los módulos en `menairos.toml` | `diseno.md` 3.1 | arquitectura | reversible |
 | [0020](0020-stack-python-3-14-con-uv.md) | Stack de Menairos: Python 3.14 con uv | `diseno.md` 5 | stack | difícil de revertir |
 | [0021](0021-la-marca-oculta-lleva-una-huella-de-tres-partes.md) | La marca oculta lleva una huella de tres partes… | T-08-D1, cierre del hito 0 | arquitectura | difícil de revertir |
-| [0022](0022-no-comprobado-bloquea-lo-publico-igual-que-con-hallazgos.md) | \`no\_comprobado\` bloquea lo público igual que \`con\_hallazgos\` (fase 6 y \`entorno… | T-16-D22, cierre del hito 0 | arquitectura | reversible |
+| [0022](0022-no-comprobado-bloquea-lo-publico-igual-que-con-hallazgos.md) | `no_comprobado` bloquea lo público igual que `con_hallazgos` (fase 6 y \`entorno… | T-16-D22, cierre del hito 0 | arquitectura | reversible |
 | [0023](0023-un-solo-filtro-pasan-el-dueno-de-proyecto-repo-type-user-y.md) | Un solo filtro: pasan el dueño de proyecto.repo (type User) y… | T-19-D1, cierre del hito 0 | arquitectura | reversible |
 | [0024](0024-el-envoltorio-de-github-permite-un-segundo-delete-quitar-la.md) | El envoltorio de GitHub permite un segundo DELETE: quitar la etiqueta… | T-23-D1, cierre del hito 0 | arquitectura | reversible |
 | [0025](0025-el-formato-del-informe-es-fijo-y-es-el-contrato-con-cierre.md) | El formato del informe es fijo y es el contrato con «cierre --aprobar» (T-25)… | T-24-D3, cierre del hito 0 | arquitectura | reversible |

@@ -312,6 +312,56 @@ def test_la_marca_de_t_08_d23_se_ve_en_su_adr(tmp_path: Path) -> None:
     assert f"[{adr.file.split('/')[-1][:4]}](" in cambios[ADR_INDEX].decode()
 
 
+@pytest.mark.parametrize(
+    ("decision", "titulo", "fila"),
+    [
+        (
+            "Usar `no_comprobado` y `a|b` con *x*",
+            "Usar `no_comprobado` y `a|b` con \\*x\\*",
+            "Usar `no_comprobado` y `a\\|b` con \\*x\\*",
+        ),
+        ("Con ``a`b`` y c_d", "Con ``a`b`` y c\\_d", "Con ``a`b`` y c\\_d"),
+        ("Sin cerrar `a_b", "Sin cerrar \\`a\\_b", "Sin cerrar \\`a\\_b"),
+        (
+            "Con `\\` dentro y \\ fuera",
+            "Con `\\` dentro y \\\\ fuera",
+            "Con `\\` dentro y \\\\ fuera",
+        ),
+    ],
+    ids=["codigo-y-especiales", "dos-comillas", "sin-cerrar", "barra"],
+)
+def test_el_codigo_del_titulo_no_se_escapa(
+    tmp_path: Path, decision: str, titulo: str, fila: str
+) -> None:
+    """#70: solo se escapa lo que va fuera del código, en el ADR y en su fila."""
+    cambios, [adr] = adr_changes(
+        _adrs(tmp_path), 1, [_decision(decision=decision)], DIA
+    )
+    assert cambios[adr.file].decode().split("\n")[0] == f"# ADR 0002 — {titulo}"
+    assert f"| {fila} |" in cambios[ADR_INDEX].decode()
+
+
+def test_el_titulo_del_adr_0022_es_el_que_daria_el_cierre() -> None:
+    """El ADR que el cierre del H0 escribió con el código escapado, ya corregido."""
+    decisiones, _ = read_decisions(RAIZ, 0)
+    [real] = [d for d in decisiones.marked if d.id == "T-16-D22"]
+    titulo = summary(real.decision)
+    esperado = (
+        "`no_comprobado` bloquea lo público igual que `con_hallazgos` "
+        "(fase 6 y \\`entorno…"
+    )
+    adr = (
+        RAIZ
+        / ADR_DIR
+        / "0022-no-comprobado-bloquea-lo-publico-igual-que-con-hallazgos.md"
+    )
+    assert adr.read_text(encoding="utf-8").split("\n")[0] == f"# ADR 0022 — {esperado}"
+    assert f"| {esperado} | T-16-D22, cierre del hito 0 |" in (
+        RAIZ / ADR_INDEX
+    ).read_text(encoding="utf-8")
+    assert titulo.endswith("(fase 6 y `entorno…")
+
+
 def test_sin_decisiones_no_hay_cambios_ni_hace_falta_la_carpeta(
     tmp_path: Path,
 ) -> None:
