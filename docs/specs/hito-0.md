@@ -100,7 +100,7 @@ menairos/
 │   └── marketplace.json       marketplace de un solo plugin, source ./plugin
 ├── plugin/
 │   ├── .claude-plugin/
-│   │   └── plugin.json        manifiesto del plugin, sin `version` hasta la 3.0.0 (T-22)
+│   │   └── plugin.json        manifiesto del plugin, con la `version` del paquete desde la 3.0.0 (T-28)
 │   ├── agents/                revisor-plan (T-22)
 │   ├── hooks/                 hooks.json y run.sh (T-20)
 │   └── skills/

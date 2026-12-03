@@ -73,8 +73,11 @@ tokens.
     (`claude plugin marketplace add "pdromer0/menairos#v<versión>"`, sin ref en una versión previa
     como `3.0.0-dev`, y `claude plugin install menairos@menairos`); `menairos entorno` lo genera
     con las plantillas, la capa nube lo comprueba y Pedro lo pega en el entorno.
-  - *Versión y actualizaciones (decisión de Pedro, T-22):* hasta la 3.0.0, `plugin.json` no lleva
-    `version`, y la versión es el commit. **En local**, la CLI se actualiza con
+  - *Versión y actualizaciones (decisiones de Pedro, T-22 y T-28):* hasta la 3.0.0, `plugin.json` no
+    llevaba `version`, y la versión era el commit. Desde la 3.0.0 lleva la del paquete (un test vigila
+    que coincidan), y **el plugin solo se actualiza en los proyectos cuando sube esa versión**: cada
+    versión nueva, también un parche como la 3.0.1, la sube en `pyproject.toml` y en `plugin.json`.
+    El marketplace no fija ninguna. **En local**, la CLI se actualiza con
     `uv tool install --reinstall git+https://github.com/pdromer0/menairos`, y el plugin, con
     `claude plugin update menairos@menairos` y una sesión nueva (o `/reload-plugins`); no se
     actualizan solos. **En la nube**, los dos llegan cuando se repite el script de entorno: al

@@ -103,7 +103,7 @@ def test_el_borrador_de_menairos_toml_es_valido(
     datos = tomllib.loads((donde / "mi-app/menairos.toml").read_text(encoding="utf-8"))
     assert validate("menairos", datos) == []
     assert datos == {
-        "menairos": {"version": "3.0.0-dev"},
+        "menairos": {"version": spec_new.semver(__version__)},
         "proyecto": {"nombre": "mi-app", "repo": "pendiente/mi-app"},
         "stack": {"plantillas": ["base"]},
     }
