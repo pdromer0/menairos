@@ -4574,3 +4574,14 @@ plan con P1–P4 (2026-12-03T10:27:34Z).*
 - El parche v3.0.1 sube la versión en `pyproject.toml` y en `plugin.json`.
 - Entre la fusión de este PR y `cierre --aprobar`, `spec nuevo` escribe `version = "3.0.0"` y fija el
   marketplace a `v3.0.0`, que aún no existe.
+- **Para el H1:** nada impide publicar una etiqueta sin subir la versión del paquete y del plugin (el
+  test solo exige que coincidan); `cierre` podría comprobar que la etiqueta nueva es `v` + esa versión.
+
+**Revisión** (`/code-review` medio, 5 hallazgos, clasificados antes de corregir)
+
+- **Corregido 1:** el test del borrador de `menairos.toml` comparaba con `semver(__version__)`, la misma
+  función que prueba: vuelve al literal (`3.0.0`).
+- **Anotado 1:** la etiqueta sin subir la versión, en «Pendiente» para el H1.
+- **Sin cambiar 3:** la ventana hasta `v3.0.0` estaba en el plan; que este repo (con `3.0.0-dev` en
+  `menairos.toml` hasta el cierre) no reciba cambios del plugin sin subir la versión es D1; el árbol de
+  1.3 es el del arranque y ya no listaba todas las skills.
