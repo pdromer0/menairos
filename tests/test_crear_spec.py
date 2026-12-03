@@ -22,6 +22,7 @@ from menairos.cli import (
 
 RAIZ = Path(__file__).resolve().parents[1]
 SKILL = RAIZ / "plugin" / "skills" / "crear-spec" / "SKILL.md"
+VOLVER = SKILL.parent / "volver-atras.md"
 
 # Al compactar, Claude Code conserva los primeros 5 000 tokens de una skill
 # (code.claude.com/docs/en/skills). El tope en caracteres es un margen.
@@ -115,7 +116,6 @@ def test_la_skill_cabe_tras_compactar_y_tiene_sus_secciones() -> None:
         "Siempre",
         "Empezar o reanudar",
         "Cada fase",
-        "Volver atrás",
         "Al terminar",
     ]
 
@@ -135,7 +135,6 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
         "menairos spec nuevo NOMBRE",
         "menairos spec estado --json",
         'menairos spec fase cerrar N --resumen "lo decidido, en una línea"',
-        'menairos spec fase reabrir N --motivo "…"',
         "menairos spec validar",
     } <= set(ordenes)
     for orden in ordenes:
@@ -255,7 +254,7 @@ def test_las_preguntas_son_cerradas_y_pocas_por_turno() -> None:
 def test_sin_estado_para_y_pide_spec_nuevo() -> None:
     reanudar = _seccion("Empezar o reanudar")
     assert reanudar.lstrip().startswith(
-        "1. Si en la carpeta no existe `.menairos/estado-spec.toml`, para"
+        "1. Si en la carpeta de la sesión no existe `.menairos/estado-spec.toml`, para."
     )
     assert "`menairos spec nuevo NOMBRE`" in reanudar
     assert "Si sale con 2, da su error y para" in reanudar
@@ -279,11 +278,45 @@ def test_una_fase_a_revisar_se_revisa_con_pedro_antes_de_cerrarla() -> None:
     assert (
         "«a revisar»" in reanudar and "pregunta a Pedro si sigue valiendo" in reanudar
     )
-    volver = _seccion("Volver atrás")
+    volver = re.sub(r"\s+", " ", VOLVER.read_text(encoding="utf-8"))
     assert "`menairos spec fase reabrir N --motivo" in volver
     assert "Solo se reabre esa fase" in volver
     assert "A05" in volver
     assert "revísala con Pedro antes de cerrarla otra vez" in volver
+
+
+def test_volver_atras_esta_en_su_fichero_y_la_skill_remite_a_el() -> None:
+    """Para que el aviso de la carpeta (#61) quepa en el tope de la skill."""
+    assert VOLVER.is_file()
+    assert "`${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/volver-atras.md`" in _texto()
+    assert "Si Pedro cambia una decisión de una fase ya cerrada" in _texto()
+    for orden in re.findall(r"`(menairos [^`]+)`", VOLVER.read_text("utf-8")):
+        args = shlex.split(orden.replace("N", "1").replace("…", "x"))[1:]
+        build_parser().parse_args(args)
+
+
+def test_la_sesion_tiene_que_abrirse_en_la_carpeta_del_proyecto() -> None:
+    """#61: tras un /clear se retoma desde la carpeta de la sesión."""
+    siempre = _seccion("Siempre")
+    assert "de la carpeta de la sesión" in siempre
+    assert "**la sesión tiene que estar abierta en la carpeta del proyecto**" in siempre
+    assert siempre.index("de la carpeta de la sesión") > siempre.index("`/clear`")
+
+
+def test_si_el_proyecto_esta_en_otra_carpeta_pide_abrir_claude_code_alli() -> None:
+    uno = _seccion("Empezar o reanudar").split(" 2. ", 1)[0]
+    assert "Si el error de `menairos spec estado` dice dónde está el proyecto" in uno
+    assert "pide a Pedro que abra Claude Code en esa carpeta" in uno
+    assert "abra Claude Code en su carpeta (un `cd` no vale)" in uno
+    assert "Con `--mvp`, esto lo hace la fase 0" in uno
+
+
+def test_el_primer_arranque_avisa_de_como_retomar_tras_un_clear() -> None:
+    reanudar = _seccion("Empezar o reanudar")
+    assert "para retomar tras un `/clear` o una pausa, abra siempre Claude Code" in (
+        reanudar
+    )
+    assert "en esta carpeta (`claude --continue`)" in reanudar
 
 
 def test_los_resumenes_del_estado_son_contexto_y_mandan_los_ficheros() -> None:

@@ -19,23 +19,25 @@ a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo 
   recomiendas la primera y una vía abierta («otra»); como mucho tres preguntas por turno. Si responde
   corto, pregunta lo que falte y sigue. Nada de lo que decide se da por supuesto.
 - **La conversación no es la memoria.** Lo que vale está en los ficheros y en `menairos spec estado`.
-  Tras un `/clear` no se reconstruye desde el historial: se lee el estado y los documentos. Los
-  `resumen` del estado son contexto: si no cuadran con los ficheros, mandan los ficheros y se lo dices
-  a Pedro.
+  Tras un `/clear` no se reconstruye desde el historial: se lee el estado y los documentos de la
+  carpeta de la sesión, así que **la sesión tiene que estar abierta en la carpeta del proyecto**.
+  Los `resumen` del estado son contexto: si no cuadran con los ficheros, mandan los ficheros y se lo
+  dices a Pedro.
 - **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
   Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase`,
   `spec siguiente` y `spec secretos --anotar`.
 - **Escribe solo donde dice la tabla**, sin cambiar los encabezados (son fijos y los comprueba
   `spec validar`): sustituye el comentario `<!-- … -->` de debajo de cada uno por el texto.
-- Una lectura grande se la das a un subagente de solo lectura que te devuelva un
-  resumen; no la traigas entera.
+- Una lectura grande, a un subagente de solo lectura que te devuelva un resumen.
 - `menairos` es la CLI instalada. Si una orden falla, da el motivo: léelo antes de seguir.
 
 ## Empezar o reanudar
 
-1. Si en la carpeta no existe `.menairos/estado-spec.toml`, para: pide a Pedro que cree la carpeta
-   con `menairos spec nuevo NOMBRE`,
-   entre en ella y lance `/crear-spec` de nuevo. Con `--mvp`, esto lo hace la fase 0.
+1. Si en la carpeta de la sesión no existe `.menairos/estado-spec.toml`, para. Si el error de
+   `menairos spec estado` dice dónde está el proyecto, pide a Pedro que abra Claude Code en esa
+   carpeta y lance `/crear-spec` de nuevo; si no, que cree el proyecto con
+   `menairos spec nuevo NOMBRE` y abra Claude Code en su carpeta (un `cd` no vale). Con `--mvp`,
+   esto lo hace la fase 0.
 2. `menairos spec estado --json`. Si sale con 2, da su error y para.
 3. Según el estado:
    - `completa` es true: las ocho fases están cerradas; ve a «Al terminar».
@@ -47,7 +49,8 @@ a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo 
    `docs/abiertas.md`, `docs/specs/hito-1.md`) y los `resumen` de las fases cerradas. Si `git status`
    muestra cambios sin commit, son de una fase cortada: léelos y pregunta si los da por buenos.
 5. Di en tres o cuatro líneas dónde se quedó el trabajo y sigue por la `fase_actual`. En la fase 1,
-   con nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar.
+   con nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar; y que, para retomar
+   tras un `/clear` o una pausa, abra siempre Claude Code en esta carpeta (`claude --continue`).
 
 ### Modo MVP
 
@@ -115,18 +118,11 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
   entre comillas invertidas; cada tarea lleva `id` (`T-01`…), `rama`, `depende_de`, `area`,
   `especificacion` (enlaces a anclas de `hito-1.md`) y `criterios_aceptacion` comprobables. Al cerrarla,
   la CLI ejecuta `spec validar`: corrige sus errores.
-
-## Volver atrás
-
-Si Pedro cambia una decisión de una fase ya cerrada: `menairos spec fase reabrir N --motivo "…"`. Solo
-se reabre esa fase; las posteriores que dependen de ella (cambiar el stack toca la arquitectura, los
-entornos, los hitos y las tareas) quedan «a revisar», y `menairos spec validar` lo avisa con A05.
-Haz commit (`git add -A` y `git commit -m "docs: reabre la fase N"`), rehaz la fase y sigue como
-siempre: al llegar a cada una «a revisar», revísala con Pedro antes de cerrarla otra vez.
+- **Volver atrás.** Si Pedro cambia una decisión de una fase ya cerrada, lee
+  `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/volver-atras.md` y sigue sus pasos.
 
 ## Al terminar
 
 Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (un A05 es una fase a
 revisar; un E15, bloqueantes de `/validar-spec`: Pedro borra ese informe cuando esté rehecho). Después
-`/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues. No hagas push
-ni pidas permiso para hacerlo: aquí no toca.
+`/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues. No hagas push: aquí no toca.
