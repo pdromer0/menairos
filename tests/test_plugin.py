@@ -1,15 +1,12 @@
-"""Tests del marketplace, del manifiesto del plugin y de la skill hola."""
+"""Tests del marketplace y del manifiesto del plugin."""
 
 import json
-import re
-from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
 RAIZ = Path(__file__).resolve().parents[1]
 MARKETPLACE = RAIZ / ".claude-plugin" / "marketplace.json"
 PLUGIN = RAIZ / "plugin" / ".claude-plugin" / "plugin.json"
-SKILL = RAIZ / "plugin" / "skills" / "hola" / "SKILL.md"
 
 
 def _leer_json(ruta: Path) -> dict[str, Any]:
@@ -63,11 +60,3 @@ def test_el_plugin_no_fija_su_version_hasta_la_3_0_0() -> None:
     """
     assert "version" not in _leer_json(PLUGIN)
     assert "version" not in _leer_json(MARKETPLACE)["plugins"][0]
-
-
-def test_la_version_de_la_skill_es_la_del_paquete() -> None:
-    """La línea de respuesta de la skill hola lleva la versión del paquete."""
-    texto = SKILL.read_text(encoding="utf-8")
-    encontrada = re.search(r"menairos (\S+) · cargado desde:", texto)
-    assert encontrada is not None, "SKILL.md no tiene la línea de respuesta"
-    assert encontrada.group(1) == version("menairos")

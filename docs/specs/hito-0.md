@@ -104,8 +104,7 @@ menairos/
 │   ├── agents/                revisor-plan (T-22)
 │   ├── hooks/                 hooks.json y run.sh (T-20)
 │   └── skills/
-│       ├── implementar/       /implementar (T-22)
-│       └── hola/              skill mínima para la verificación temprana (1.6); se retira en H0.5
+│       └── implementar/       /implementar (T-22)
 ├── src/menairos/
 │   ├── __init__.py            __version__
 │   ├── cli.py                 punto de entrada `menairos` (argparse, sin dependencias)
