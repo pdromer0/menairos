@@ -4425,3 +4425,79 @@ la sesión anterior no quedó registro.
 - **Menairos mismo:** su `hitos.md` no pasa la fase 7 (faltan los `###` «Objetivo», «Contenido» y
   «Demo funcional»; `## Hito 1 — …` sí está); se rehace en el H1.
 - **Pedro:** borrar `~/proyectos/spec-prueba` a mano.
+
+### T-27 — Prueba de punta a punta
+
+*Hecha entre el 2026-12-02 y el 2026-12-03, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y
+después auto, modo manual), a partir del issue #35 y de un encargo de Pedro con P1–P4. Tarea no
+crítica, sin revisión del plan a la contra. Pedro aprobó el plan con P5–P8 (2026-12-02T08:32:48Z). La
+demo la hizo Pedro en `~/proyectos/menairos-demo`, en otras sesiones; aquí, sus resultados.*
+
+**Qué se hizo en este repo**
+
+- La demo pasa a `pdromer0/menairos-demo` (6.1, 6.4, la «Validación funcional» y el criterio 1 del
+  YAML, que desfasa el cuerpo de #35: D5).
+- `tests/demo/test_cierre.py`, la ✅ de `/cerrar-hito`, por la CLI: `menairos informe` escribe el
+  informe, Pedro lo marca y `menairos cierre --aprobar` fusiona, etiqueta `v0.1.0` en el commit de la
+  fusión y publica la Release (3 escrituras en el doble). `tests/demo` pasa a ser un paquete (D10).
+- `abiertas.md`: cerradas la pregunta del repo de la demo, lo del repo vacío y la revisión real con
+  Codex; abierta la de `--comprobar` (D9).
+
+**Decisiones del diff** (registro: `hito-0/decisiones/T-27.yaml`, D1 a D11)
+
+- Pedro (9): P1–P4 del encargo (D1–D4), P5–P8 del plan (D5–D8) y D9 (la ✅ en rojo).
+- Agente (2): D10 (`tests/demo/__init__.py`) y D11 (el test borra el informe de la preparación).
+
+**La demo** (idea «reparto»; tiempo de reloj de Pedro, cronometrado por su chat; sin la hora de comer)
+
+| Paso | Resultado | Tiempo |
+| --- | --- | --- |
+| 1. `/crear-spec` | ✅ 👁. El `/clear` se retoma abriendo la sesión en la carpeta del proyecto; desde la de arriba no encuentra el estado | ~40 min |
+| 2. Ciclo sembrado | ✅ E07 (T-01 → T-03 → T-01); la capa 1 paró sin pasar a la 2 | ~2 min |
+| 3. `/validar-spec` con Codex | ✅ 👁. Primera revisión real: dos rondas, 22 hallazgos (18 resueltos, 4 descartados), aprobada; `--seco` dio `sin-repo` | ~23 min |
+| 4. `/preparar-entorno` | ✅. Repo creado vacío con `menairos entorno github`; publicación (12 escrituras: milestone, 4 issues, 3 dependencias, 4 etiquetas); `--comprobar` con `ok: true` | ~27 min, 17 de pasos manuales |
+| 5. T-02 en la nube | ✅ 👁. Crítica, Opus, con `revisor-plan`; PR #7. El push necesitó la autorización explícita de Pedro | ~1 h 3 min |
+| 6. T-01 en local, didáctico | ✅ 👁. Los conceptos antes de implementar; PR #6. El push lo lanzó Pedro con `!` | ~44 min |
+| 7. `/cerrar-hito 1` | ✅. Las 5 ✅ del informe pasan; `--seco` y `--aprobar`: PR #10 fusionado en `f777074`, `v0.1.0`, Release y 7 issues de lecciones en `pdromer0/menairos` | ~20 min |
+
+- Suma de los siete pasos: 3 h 39 min; los pasos 5 y 6 se solaparon, así que el reloj fue menos.
+- Pasos manuales: 17 min, 2 por encima de los 15 del criterio; unos 5 se fueron en la segunda línea
+  del script de la nube. La App `menairos-agente` y el entorno de la nube ya existían.
+- Para cerrar el hito entero, T-03 (#8) y T-04 (#9) se hicieron sin cronometrar. El 👁 del viaje real
+  se hizo con un viaje inventado (desviación aceptada, T-04-D10 de la demo). El #9 esperó una noche
+  por una incidencia de GitHub Actions: el ruleset impidió fusionarlo sin `ci`.
+- **Repo vacío:** la creación real funcionó; no se anotó si la lista de ramas dio `[]` o un 409.
+
+**Las ✅ de la «Validación funcional»** (lanzadas por mí el 2026-12-03, antes del PR)
+
+- `uv run pytest tests/demo/test_validar_ciclo.py` y `uv run pytest tests/demo/test_cierre.py`: pasan.
+- `uv run menairos entorno --comprobar --raiz ../menairos-demo`: **sale con 1**. Solo falla el paso
+  «plantillas»: `.gitignore` y `pyproject.toml` «existen con otro contenido» porque los cambiaron, como
+  debían, T-01, T-03 y T-04. El `ok: true` del paso 4 era de antes. Pasan 6 de las 7 comprobaciones:
+  el criterio 1 queda sin cumplir hasta la corrección (D9), y `menairos informe 0` fallaría igual.
+
+**Hallazgos**
+
+- Las 7 lecciones del informe de la demo, ya issues `tipo:idea` en este repo.
+- `/implementar` dejó un `viaje.json` sin seguimiento en el repo de la demo (T-03).
+- El modo auto bloquea una orden que junta crear la rama y poner la etiqueta `en-curso`. En esta
+  tarea pasó lo mismo: separadas, pasaron.
+- `--comprobar` da rojo con plantillas que el proyecto cambió después (D9).
+
+**Versiones incorrectas**
+
+Las 5 del plan fallan en su test (sin la Release, la etiqueta en la punta de la rama, la CLI sin
+`write_report`, una ✅ que falla y `--seco` en vez de `--aprobar`). La de `write_report` pasaba con el
+informe de la preparación en el disco (D11).
+
+**Revisión** (`/code-review` medio, 6 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 5:** faltaba esta entrada; `abiertas.md` perdía lo de `--sandbox read-only`; D9 se
+  contradecía; la ✅ decía «el repo de prueba»; el test no miraba qué órdenes lanzan las ✅.
+- **Sin cambiar 1:** el criterio 1 dice «pasa las siete»: se deja como está y se dice aquí y en el PR
+  (D9).
+
+**Pendiente**
+
+- **Una tarea de corrección de `--comprobar`**, antes de T-28 (sin crear).
+- **Pedro:** si quiere el cuerpo de #35 al día, `menairos spec publicar` (D5).
