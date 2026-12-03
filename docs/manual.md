@@ -1,12 +1,10 @@
-# Menairos v3.0.0 — manual de usuario
-
-Dec 3, 2026 · @Pedro
+# Menairos v3.0.1 — manual de usuario
 
 ## Qué es Menairos
 
 Menairos lleva un proyecto de software de la idea a una versión publicada con agentes de IA (Claude Code, y Codex como revisor). Tú decides el producto, apruebas los planes y validas lo que se entrega. Los agentes especifican contigo, implementan y revisan. Es la v3 del método: continúa el método v2 y lo convierte en un plugin de Claude Code más una CLI en Python.
 
-**Qué hace la v3.0.0:**
+**Qué hace la v3.0.1** (un parche de la v3.0.0: lo que cambia está en `docs/versiones.md`):
 
 - **Especificar** un proyecto nuevo por fases, conversando contigo, o a partir de una demo que ya existe (modo MVP).
 - **Validar** la especificación con reglas sin modelo y con un revisor de contexto limpio (Claude o Codex), y publicarla en GitHub como milestone, issues y dependencias.
@@ -14,7 +12,7 @@ Menairos lleva un proyecto de software de la idea a una versión publicada con a
 - **Implementar** cada tarea de la rama al PR, en local o en la nube, en modo **manual** (apruebas el plan y fusionas tú) o **didáctico** (lo mismo, explicándote los conceptos).
 - **Cerrar el hito** con su informe, tu revisión, la etiqueta de versión y la Release; y **especificar el siguiente** a partir de ese informe.
 
-**Qué no hace todavía:** el modo **automático** (un orquestador que lanza las tareas solo, revisores que bloquean el PR y fusión por política) llega en el hito 1 de Menairos. En la v3.0.0, cada puerta la pasas tú.
+**Qué no hace todavía:** el modo **automático** (un orquestador que lanza las tareas solo, revisores que bloquean el PR y fusión por política) llega en el hito 1 de Menairos. En la v3.0.1, cada puerta la pasas tú.
 
 **Para quién:** una persona que lleva sus propios proyectos en GitHub (cuenta personal), trabaja en WSL2 y usa Claude Code con una suscripción Max. Equipos de varias personas, proyectos fuera de GitHub y despliegue a producción quedan fuera por ahora.
 
@@ -31,13 +29,13 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 | gh | 2.103.3, con sesión abierta (`gh auth login`) | Toda la conversación con GitHub, solo por REST |
 | Claude Code | 2.1.326 | Las sesiones de trabajo |
 | uv | 0.13.10 | Instala la CLI y gestiona Python 3.14 |
-| Codex | 0.166.0 (opcional) | Revisor de la especificación |
+| Codex | Opcional, sin versión mínima (se probó con 0.166.0) | Revisor de la especificación |
 
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.0.0
-claude plugin marketplace add "pdromer0/menairos#v3.0.0"
+uv tool install git+https://github.com/pdromer0/menairos@v3.0.1
+claude plugin marketplace add "pdromer0/menairos#v3.0.1"
 claude plugin install menairos@menairos --scope user
 ```
 
@@ -52,7 +50,9 @@ uv tool install --reinstall git+https://github.com/pdromer0/menairos@v<versión>
 claude plugin marketplace update menairos && claude plugin update menairos@menairos
 ```
 
-Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: Claude Code solo lo actualiza cuando esa versión sube.
+Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: Claude Code solo lo actualiza cuando esa versión sube, también con un parche como la v3.0.1.
+
+**Los proyectos ya generados** (con una versión anterior) no reciben solos lo nuevo de la v3.0.1: sus `.claude/settings.json` y `AGENTS.md` siguen como estaban, con `Bash(git push *)` como regla de push y sin las reglas `deny` nuevas. `menairos entorno --comprobar` los lista en `cambiados_por_el_proyecto`, y `menairos entorno repo` nunca sobrescribe un fichero: copia tú a mano lo que quieras tomar. Las reglas de la v3.0.1 son las de [`.claude/settings.json`](https://github.com/pdromer0/menairos/blob/v3.0.1/.claude/settings.json) (sus `deny` y sus reglas `git push` de `allow` son las de la plantilla `base`), y el ciclo, el de su `AGENTS.md`.
 
 **La nube** (sesiones en claude.ai/code), por proyecto. Lo guía `/preparar-entorno` como pasos manuales:
 
@@ -61,13 +61,25 @@ Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: Claude Code solo 
 3. En «Network access», «Custom», con la lista por defecto y `releases.astral.sh`.
 4. Comprobar en una sesión nueva que responden `menairos --version`, `gh --version`, que `echo $BASH_DEFAULT_TIMEOUT_MS` da 900000 y que `scripts/n3.sh` termina.
 
-**La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta. En la v3.0.0 no se usa: es para el modo automático.
+**La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta. En la v3.0.1 no se usa: es para el modo automático.
 
 ## El flujo de trabajo
 
 Un proyecto avanza por hitos, y cada hito recorre el mismo ciclo. `/preparar-entorno` solo hace falta la primera vez; después, cada hito empieza en `/crear-spec --siguiente` y vuelve a pasar por `/validar-spec`.
 
-&#91;embedded content: el ciclo de un hito · 8 pasos y la vuelta al siguiente\]
+```mermaid
+flowchart TD
+    A["1 · Especificar<br/>/crear-spec<br/>(--siguiente desde el 2.º hito)"] --> B["2 · Validar<br/>/validar-spec"]
+    B --> C["3 · Aprobar<br/>y publicar si el repo ya existe"]
+    C -->|"primer hito"| D["4 · Preparar el entorno<br/>/preparar-entorno<br/>(publica la especificación)"]
+    C -->|"hitos siguientes"| E
+    D --> E["5 · Implementar una tarea<br/>/implementar N"]
+    E --> F["6 · Fusionar el PR<br/>siempre tú"]
+    F --> G["7 · Sincronizar<br/>/sincronizar"]
+    G -->|"quedan tareas"| E
+    G -->|"hito completo"| H["8 · Cerrar el hito<br/>/cerrar-hito N"]
+    H -->|"el hito siguiente"| A
+```
 
 Las puertas son siempre tuyas: el producto en `/crear-spec`, el OK de la especificación, cada escritura en GitHub, cada plan, cada fusión y la revisión del cierre. Los agentes nunca fusionan ni publican una versión sin tu confirmación.
 
@@ -89,7 +101,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Para qué:** de una idea a los documentos de la especificación: `producto.md`, `diseno.md`, `hitos.md`, `specs/hito-1.md` y sus tareas en YAML, los ADR y `abiertas.md`.
 - **Cuándo:** al empezar un proyecto. Con `--mvp RUTA`, a partir de una demo que ya existe. Con `--siguiente`, al cerrar un hito.
 - **Qué te pide:** que contestes por fases, con preguntas cerradas: (1) visión, (2) usuarios y casos de uso, (3) alcance y restricciones, (4) stack y coste, (5) arquitectura y datos, (6) entornos y modo, (7) hitos, (8) el primer hito y sus tareas. En el stack te da opciones con pros y contras; decides tú.
-- **Qué esperar:** un commit por fase cerrada. Cada cierre lo comprueba la CLI (secciones con contenido, ADR del stack, `menairos.toml` válido). Reabrir una fase marca «a revisar» las que dependen de ella. Se retoma tras un `/clear` si abres la sesión **dentro** de la carpeta del proyecto.
+- **Qué esperar:** un commit por fase cerrada. Cada cierre lo comprueba la CLI (secciones con contenido, ADR del stack, `menairos.toml` válido). Reabrir una fase marca «a revisar» las que dependen de ella. Se retoma tras un `/clear` si abres la sesión **dentro** de la carpeta del proyecto (`claude --continue` retoma la última conversación de la carpeta desde la que lo lances): la skill lo comprueba y, si abriste la sesión en otra carpeta, te dice dónde está el proyecto. Un `cd` dentro de la sesión no sirve.
 - **`--mvp`:** fase 0 que pasa gitleaks por toda la historia de la demo y un inventario de lo que hay. Con claves en la historia, no deja publicar el repo en abierto.
 - **`--siguiente`:** lee el informe del hito cerrado, avisa de los fallos `[!]`, te ofrece cada decisión «corregir» (entra como tarea o se queda en Backlog) y solo recorre las fases 7 y 8, salvo que el cierre pida reabrir la 4, la 5 o la 6.
 
@@ -103,14 +115,14 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 ### /preparar-entorno
 
 - **Para qué:** dejar el proyecto listo para trabajar, en cuatro capas: local, repo, GitHub y nube.
-- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero; crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada; genera el script de la nube y siete comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera).
-- **Qué te pide:** permiso antes de cada escritura en GitHub; resolver cada conflicto con un fichero tuyo, uno a uno; y unos pasos manuales (unos 15 minutos) que la API no deja hacer. Al final, `--comprobar` tiene que salir en verde.
+- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero; crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
+- **Qué te pide:** permiso antes de cada escritura en GitHub (el de publicar incluye el PR de la marca); resolver cada conflicto con un fichero tuyo, uno a uno; y unos pasos manuales (unos 15 minutos) que la API no deja hacer. Al final, `--comprobar` tiene que salir en verde.
 
 ### /implementar N
 
 - **Para qué:** una tarea (el issue N) de la rama al PR.
-- **Qué esperar:** lee el issue con `menairos contexto N` (solo lo que la tarea necesita), pone `en-curso` y trabaja en la rama del YAML. Hace un plan de 8 apartados; en las tareas críticas lo revisa antes el subagente `revisor-plan`. Después implementa con un commit por paso y su N1, aplica versiones incorrectas para ver que los tests las cazan, pasa `/code-review` y una sola N3, escribe el anexo y el fichero de decisiones, y abre el PR con `Closes #N` y sus métricas.
-- **Qué te pide:** aprobar el plan (en las críticas, mejor tras revisarlo con calma), las decisiones que no estén claras y, a veces, el push: el modo auto de Claude Code puede bloquearlo, y entonces lo lanzas tú con `!`. Nunca fusiona.
+- **Qué esperar:** lee el issue con `menairos contexto N` (solo lo que la tarea necesita), pone `en-curso` y trabaja en la rama del YAML. Hace un plan de 8 apartados; en las tareas críticas lo revisa antes el subagente `revisor-plan`. Después implementa con un commit por paso y su N1, aplica versiones incorrectas para ver que los tests las cazan, pasa `/code-review` y una sola N3, escribe el anexo y el fichero de decisiones, y abre el PR con `Closes #N` y sus métricas. Al acabar mira que no queden ficheros sin seguimiento: si hay alguno, te lo dice y te pregunta, no lo borra.
+- **Qué te pide:** aprobar el plan (en las críticas, mejor tras revisarlo con calma; aprobarlo incluye el permiso para el push de la rama) y las decisiones que no estén claras. La rama y la etiqueta `en-curso` se crean en órdenes separadas, y el push sale **solo** en su llamada: lo permite una regla estrecha del `.claude/settings.json` del proyecto. Si aun así el modo auto lo bloquea (por ejemplo, en un proyecto anterior a la v3.0.1), la skill te da la orden para que la lances tú con `!`. Nunca fusiona.
 - **Modos:** `--modo didactico` explica los conceptos antes de implementar. En la nube funciona igual, con el entorno preparado.
 
 ### /sincronizar
@@ -141,7 +153,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos decisiones validar [T-xx]` | Valida los ficheros de decisiones | Tras editarlos a mano |
 | `menairos contexto N [--modo]` | El issue, sus secciones y el modelo y esfuerzo que tocan, con los comentarios filtrados | Para ver la orden con que lanzar una tarea |
 | `menairos entorno [capa] [--comprobar]` | Capas local, repo, github y nube; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
-| `menairos entorno comprobaciones` | Las siete comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
+| `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
 | `menairos informe N` | Escribe el informe del hito y ejecuta las ✅ | La lanza `/cerrar-hito` |
 | `menairos cierre N --seco` / `--aprobar` | Ensayo y cierre real del hito | `--aprobar` siempre con tu confirmación |
@@ -159,7 +171,7 @@ Explican por qué Menairos se comporta como lo hace. Las más importantes tienen
 | **Validación funcional escrita de antemano:** cada hito dice qué comprueba el agente (✅, con su orden) y qué juzgas tú (👁) | El cierre no depende de lo que alguien recuerde al final |
 | **Registro de decisiones por tarea**, en el PR. Una matriz de reversibilidad × impacto decide si una decisión se registra, se marca o hace parar | Lo que el agente interpreta queda escrito. Al cierre solo revisas las marcadas |
 | **GitHub solo por REST**, con un envoltorio único de `gh api`; reintentos solo en lecturas | GraphQL da 403 en las sesiones en la nube, y una escritura repetida puede duplicar algo |
-| **Escrituras peligrosas acotadas:** solo dos `DELETE` permitidos (quitar un «blocked by» y la etiqueta `en-curso`); nunca push forzado ni a `main`; la única fusión automática es la de `cierre --aprobar`, con tu confirmación | Un agente no puede borrar ni fusionar por su cuenta. Las reglas `ask` y `deny` de `.claude/settings.json` lo refuerzan |
+| **Escrituras peligrosas acotadas:** solo dos `DELETE` permitidos (quitar un «blocked by» y la etiqueta `en-curso`); nunca push forzado, ni a `main`, ni para borrar una rama; la única fusión automática es la de `cierre --aprobar`, con tu confirmación | Un agente no puede borrar ni fusionar por su cuenta. Las reglas `ask` y `deny` de `.claude/settings.json` lo refuerzan |
 | **Repo público por defecto**, sin nada personal: gitleaks en pre-commit, protección de push y ruleset en `main` | Con GitHub Free, los rulesets solo funcionan en repos públicos |
 | **Fusión solo por squash y con todos los checks en verde.** Las fusiones manuales, siempre encadenadas: `gh pr checks … --watch && … && gh pr merge` | CodeQL arranca unos 20 s después de `ci`: sin esperarlo, un PR puede entrar con una alerta |
 | **Plantillas por stack con un contrato común** (órdenes de lint, tipos y tests, scripts N1/N2/N3, CI, permisos), componibles y sin sobrescribir nunca | `/implementar` no depende del lenguaje. Hoy hay `base` y `python-uv` |
@@ -169,17 +181,10 @@ Explican por qué Menairos se comporta como lo hace. Las más importantes tienen
 
 ## Problemas conocidos y lo que viene
 
-La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la prueba de punta a punta del hito 0). Estos son los puntos que conviene saber; los arregla el **parche v3.0.1**, salvo los marcados como H1.
+La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la prueba de punta a punta del hito 0). Lo que salió de esa prueba lo arregla la v3.0.1 (el detalle, en `docs/versiones.md`), salvo lo que queda para el H1:
 
 | Problema | Qué hacer mientras | Cuándo se arregla |
 | --- | --- | --- |
-| El modo auto de Claude Code puede bloquear el push de `/implementar`, o una orden que junta crear la rama y poner `en-curso` | Lanza tú el push con `!` (en la nube, autorízalo de forma explícita) | v3.0.1 |
-| Marcar un proyecto como publicado siempre exige un PR aparte, porque `main` ya está protegida | Abre ese PR y fusiónalo encadenado | v3.0.1 |
-| `/crear-spec` solo retoma si abres la sesión dentro de la carpeta del proyecto | Abre Claude Code en esa carpeta | v3.0.1 |
-| `/implementar` puede dejar ficheros sin seguimiento al probar la orden a mano | `git status` antes de `/sincronizar` | v3.0.1 |
-| El informe del hito no admite notas junto a una 👁 marcada `[x]` | Pon la nota en el cuerpo del PR de cierre | v3.0.1 |
-| Todo proyecto nuevo trae su `.gitignore` como conflicto en `/preparar-entorno` | Elige el de la plantilla: ya incluye `.cache/` | v3.0.1 o H1 |
-| Un corte de red puntual en una lectura de GitHub puede salir como error | Repite la orden | v3.0.1 |
-| `--comprobar` no vigila los ficheros del contrato (scripts N1–N3, CI, permisos) si el proyecto los cambió | Los vigilan la propia N3 y el CI | H1 |
+| `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | H1 |
 
-**El hito 1 de Menairos** trae el **modo automático**: un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo. La v3.0.0 lo prepara, pero no lo incluye.
+**El hito 1 de Menairos** trae el **modo automático**: un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo. La v3.0.1 lo prepara, pero no lo incluye.
