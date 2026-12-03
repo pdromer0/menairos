@@ -18,7 +18,8 @@ reabra o queden «a revisar».
 3. `menairos spec siguiente --json`.
    - Sale con 1 (`errores`: el hito no está cerrado, falta el informe…): dalos y para. Cerrar el hito
      es cosa de Pedro (`/cerrar-hito`), y si ya lo cerró, de actualizar la copia (`git pull`).
-   - Sale con 2: da su error y para.
+   - Sale con 2: da su error y para. Si dice dónde está el proyecto, pide a Pedro que abra Claude Code
+     en esa carpeta y relance `/crear-spec --siguiente`.
    - Sale con 0: di qué hito se abre y la `version` que cerró el anterior. Con `estado_creado`, no
      había estado: las fases 1 a 6 quedan «anteriores al estado» y no se rehacen. Da los `avisos`;
      con fallos `[!]` (`fallos`), antes de este hito va el mini-hito de corrección, y Pedro decide si

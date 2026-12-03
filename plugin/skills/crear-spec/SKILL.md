@@ -49,8 +49,9 @@ a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo 
    `docs/abiertas.md`, `docs/specs/hito-1.md`) y los `resumen` de las fases cerradas. Si `git status`
    muestra cambios sin commit, son de una fase cortada: léelos y pregunta si los da por buenos.
 5. Di en tres o cuatro líneas dónde se quedó el trabajo y sigue por la `fase_actual`. En la fase 1,
-   con nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar; y que, para retomar
-   tras un `/clear` o una pausa, abra siempre Claude Code en esta carpeta (`claude --continue`).
+   con nada cerrado, cuenta antes el recorrido: ocho fases, un commit cada una, y que puede parar; y
+   que, para retomar tras un `/clear` o una pausa, abra siempre Claude Code en esta carpeta
+   (`claude --continue`).
 
 ### Modo MVP
 
@@ -125,4 +126,5 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 
 Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (un A05 es una fase a
 revisar; un E15, bloqueantes de `/validar-spec`: Pedro borra ese informe cuando esté rehecho). Después
-`/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues. No hagas push: aquí no toca.
+`/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues.
+No hagas push: aquí no toca.

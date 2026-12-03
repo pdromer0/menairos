@@ -83,7 +83,9 @@ puede.
    **su propia llamada** (nunca con `&&`, `;` ni `|`):
    1. `git switch --no-track -c chore/hN-spec-publicada origin/main`. Si esa rama o su PR ya
       existen, para y pregunta: no repitas una escritura dudosa.
-   2. `git add .menairos/estado-spec.toml` y `git commit -m "docs: hito N publicado"`.
+   2. `git add .menairos/estado-spec.toml` y `git commit -m "docs: hito N publicado"`; si está
+      `scripts/entorno-nube.sh`, después `git add scripts/entorno-nube.sh` y
+      `git commit -m "chore: script del entorno de la nube"`, cada una en su llamada.
    3. El push, **solo** en su llamada: es la orden que permite `.claude/settings.json`. Si se
       bloquea o da 403, no lo rodees: dásela a Pedro para que la lance con `!`.
       `git push -u origin refs/heads/chore/hN-spec-publicada:refs/heads/chore/hN-spec-publicada`

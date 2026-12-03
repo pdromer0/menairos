@@ -56,6 +56,7 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
+from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 
@@ -369,8 +370,11 @@ def _nearby_projects(root: Path) -> str:
     ]
     try:
         children = sorted(
-            child for child in here.iterdir() if not child.name.startswith(".")
-        )[:MAX_CHILDREN]
+            islice(
+                (c for c in here.iterdir() if not c.name.startswith(".")),
+                MAX_CHILDREN,
+            )
+        )
     except OSError:
         children = []
     found += [
