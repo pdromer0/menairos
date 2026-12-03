@@ -57,7 +57,7 @@ tokens.
 
 | Pieza | Contenido |
 | --- | --- |
-| Comandos (skills) | `/crear-spec`, `/validar-spec`, `/preparar-entorno`, `/implementar`, `/cerrar-hito`, `/actualizar-menairos` |
+| Comandos (skills) | `/crear-spec`, `/validar-spec`, `/preparar-entorno`, `/implementar`, `/sincronizar`, `/cerrar-hito`, `/actualizar-menairos` |
 | Subagentes | `revisor-spec`, `revisor-plan`, `revisor-pr`, `mutante` (versiones incorrectas), `inventario-mvp` (modo MVP de `/crear-spec`) |
 | Hooks | `SessionStart` (rama, hito en curso, estado), `Stop` (N2 con sello), `PostToolUse` (formato), `PreToolUse`, `PostToolUse` y `PostToolUseFailure` de Bash (anti-bucle) |
 
@@ -106,6 +106,7 @@ Actions.
 | `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13) | Orquestador |
 | `menairos politica PR` | El check `politica` (punto 14) | Workflow de revisión |
+| `menairos sincronizar [PR]` | Tras la fusión de un PR: actualiza `main`, borra la rama local, quita `en-curso` del issue y enseña las tareas desbloqueadas | `/sincronizar` |
 | `menairos decisiones …` | Valida los ficheros de decisiones y agrega el resumen del hito | `/implementar`, `/cerrar-hito` |
 | `menairos informe N` | Informe del hito: métricas, decisiones marcadas, validación funcional, disparadores | `/cerrar-hito` |
 | `menairos cierre N --aprobar` | Los pasos deterministas del cierre (issues, ADRs, `menairos.toml`, etiqueta, Release) | `/cerrar-hito --aprobar` |
@@ -305,6 +306,7 @@ escribe: se calcula (difícil de revertir o de impacto alto; `hito-0.md` 2.2).
 | `/validar-spec` | Capa 2 (revisor con contexto limpio) y aplicar lo que Pedro acepte | Capa 1, encargo e informe, aprobación, publicación |
 | `/preparar-entorno` | Solo lo que se sale de la plantilla | Las cuatro capas y `--comprobar` |
 | `/implementar` | Plan, implementación, revisión propia, PR | Contexto, modo, modelo y esfuerzo, N1–N3, validación del fichero de decisiones |
+| `/sincronizar` | Nada: enseña el resultado | Comprobar la fusión, actualizar `main`, borrar la rama, quitar `en-curso`, la siguiente tarea |
 | `/cerrar-hito` | Resumen de aprendizaje y redacción del informe | Métricas, agregación, cierre con `--aprobar` |
 | `/actualizar-menairos` | Solo los conflictos de una migración | Migraciones |
 
