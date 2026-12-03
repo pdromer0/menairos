@@ -263,6 +263,26 @@ def test_el_push_va_solo_y_buscar_el_pr_en_otra_llamada() -> None:
     assert "5. Busca el PR, en otra llamada." in fase
 
 
+def test_no_deja_ficheros_sin_seguimiento() -> None:
+    """#70: en la prueba de punta a punta quedó un viaje.json de una orden a mano."""
+    texto = SKILL.read_text(encoding="utf-8")
+    dos = _en_una_linea(_fase(texto, "Fase 2: implementación"))
+    assert "Lo que pruebes a mano (órdenes de ejemplo, sus salidas) va a " in dos
+    assert "`.cache/menairos/`, que `.gitignore` ignora, nunca a la raíz" in dos
+    tres = _en_una_linea(_fase(texto, "Fase 3: antes del push"))
+    assert (
+        "Un fichero sin seguimiento (`??`) no lo borres ni lo añadas a un commit "
+        in tres
+    )
+    assert "por tu cuenta (invalidaría la N3)" in tres
+    assert "pregunta a Pedro si lo mueve fuera del repo, lo borra o lo commitea" in tres
+    # Se repite antes del push y tras abrir el PR, cada vez en su llamada.
+    assert "Antes del push, `git status --porcelain` otra vez, en su llamada" in tres
+    assert tres.index("Antes del push, `git status") < tres.index("4. El push")
+    assert "6. `git status --porcelain` una última vez" in tres
+    assert tres.index("6. `git status") > tres.index("5. Busca el PR")
+
+
 def test_el_revisor_usa_la_misma_orden_de_contexto() -> None:
     """Con uv run y --modo: si no, podría fallar o parar cuando la sesión no."""
     skill = _en_una_linea(SKILL.read_text(encoding="utf-8"))

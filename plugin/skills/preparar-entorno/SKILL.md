@@ -72,8 +72,32 @@ puede.
    publicarla. Con `aprobada` null, dile que falta `/validar-spec` y no la publiques; sin estado de
    `/crear-spec` (sale con 2), publica solo si Pedro dice que está aprobada. Para publicar: primero
    `menairos spec publicar --seco`, se lo enseñas entero, y solo con su OK, `menairos spec publicar`.
-   Si avisa de `publicada-sin-commit`, propón ese commit como en 3.2. Sin `tareas.yaml`, salta el
-   paso y dilo.
+   Pide ese OK diciendo que incluye el PR de la marca de abajo. Sin `tareas.yaml`, salta el paso y
+   dilo.
+
+   **La marca «publicada»** (#59). Si avisa de `publicada-sin-commit`, `main` ya está protegida
+   (paso 3.3): la marca va en un PR que abres tú, sin más preguntas. Antes, `git status --porcelain`:
+   solo puede salir `.menairos/estado-spec.toml` y, si el paso 3.4 lo dejó, `scripts/entorno-nube.sh`
+   (va en la misma rama, en otro commit, `chore: script del entorno de la nube`); si hay otra cosa,
+   dilo y para. Con N, el hito, y `REPO`, el `proyecto.repo` de `menairos.toml`, cada orden en
+   **su propia llamada** (nunca con `&&`, `;` ni `|`):
+   1. `git switch --no-track -c chore/hN-spec-publicada origin/main`. Si esa rama o su PR ya
+      existen, para y pregunta: no repitas una escritura dudosa.
+   2. `git add .menairos/estado-spec.toml` y `git commit -m "docs: hito N publicado"`; si está
+      `scripts/entorno-nube.sh`, después `git add scripts/entorno-nube.sh` y
+      `git commit -m "chore: script del entorno de la nube"`, cada una en su llamada.
+   3. El push, **solo** en su llamada: es la orden que permite `.claude/settings.json`. Si se
+      bloquea o da 403, no lo rodees: dásela a Pedro para que la lance con `!`.
+      `git push -u origin refs/heads/chore/hN-spec-publicada:refs/heads/chore/hN-spec-publicada`
+   4. El PR, en otra llamada, con el cuerpo en un fichero fuera del repo (plantilla
+      `.github/pull_request_template.md`, `Sin issue: marca de publicación del hito N`; sin
+      métricas):
+
+      ```bash
+      gh api --method POST "repos/REPO/pulls" -f 'title=docs: hito N publicado' -f "head=chore/hN-spec-publicada" -f base=main -F "body=@FICHERO" --jq .html_url
+      ```
+
+   Da el enlace y di que **lo fusiona Pedro** (nunca tú); hasta entonces `main` no lleva la marca.
 
 Acaba con un resumen corto: qué quedó `hecho`, qué le queda a Pedro y la orden para repetirlo
 (`/preparar-entorno`).

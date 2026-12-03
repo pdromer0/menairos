@@ -1,0 +1,38 @@
+# Versiones de Menairos
+
+Una sección por versión, la más reciente arriba. La CLI y el plugin van siempre en la misma
+versión: cada una la fija `pyproject.toml` y la repite `plugin/.claude-plugin/plugin.json`. Para
+instalar o actualizar, ver `docs/manual.md`.
+
+## v3.0.1
+
+Parche de la v3.0.0. Arregla lo que salió de la prueba de punta a punta del hito 0 y de su cierre.
+
+**CLI, escrituras en GitHub y push** ([#71](https://github.com/pdromer0/menairos/pull/71)):
+
+- `/implementar` y `/cerrar-hito` hacen el push solo en su llamada, y `.claude/settings.json` lo permite con una regla por prefijo de rama, en vez de `git push *` (#60).
+- `/implementar` crea la rama y pone `en-curso` en órdenes separadas: juntas, el modo auto las bloqueaba.
+- Una escritura en GitHub con un 2xx que no es JSON ya no se da por fallida: `spec publicar` vuelve a leer lo que creó.
+- Un `GET` que falla por un error de red pasajero (TLS, `i/o timeout`, conexión cortada) se reintenta como el que agota el tiempo.
+- `menairos entorno repo` sustituye sin preguntar un `.gitignore` cuyas líneas ya están en el de la plantilla, como el de `spec nuevo`.
+- El informe del hito admite `nota: …` en una 👁 marcada `[x]` (#63).
+- El cierre ya no escapa el código del título de un ADR; corregidos el ADR 0022 y su fila del índice.
+
+**Skills, documentación y versión:**
+
+- `/preparar-entorno` abre sola el PR que marca la especificación como publicada, con el mismo OK que pide para publicarla (#59). Lo fusionas tú.
+- `/implementar` no deja ficheros sin seguimiento al acabar: lo que se prueba a mano va a `.cache/menairos/` y, si queda alguno, lo dice y pregunta, sin borrarlo ni commitearlo por su cuenta.
+- `/crear-spec` avisa de que, para retomar tras un `/clear`, la sesión tiene que abrirse en la carpeta del proyecto (#61); y `menairos spec estado` nombra el proyecto que haya en una carpeta padre o hija de donde se lanza.
+- Seis reglas `deny` nuevas para el push, en el `.claude/settings.json` de Menairos y en la plantilla `base`: a `refs/heads/main` y el borrado de una rama (`--delete`, `-d` y `:rama`), también si la orden lleva varias ramas.
+- `docs/manual.md`: el manual de usuario, al día con la v3.0.1.
+- `docs/diseno.md` y `docs/abiertas.md`, al día con lo que verificó T-26: los destinos de red del job del agente, Codex como check y el plugin en Actions.
+- Los proyectos ya generados no reciben solos las reglas nuevas de `.claude/settings.json` ni el ciclo de `AGENTS.md`: `menairos entorno --comprobar` los lista y `entorno repo` nunca sobrescribe, así que se copian a mano.
+
+## v3.0.0
+
+El hito 0 entero ([Release v3.0.0](https://github.com/pdromer0/menairos/releases/tag/v3.0.0), 2026-12-03): la v3 del método como plugin de Claude Code más una CLI en Python.
+
+- `/crear-spec`, `/validar-spec`, `/preparar-entorno`, `/implementar`, `/sincronizar` y `/cerrar-hito`, con los modos manual y didáctico.
+- La CLI `menairos`, determinista y sin modelo: `spec`, `decisiones`, `contexto`, `entorno`, `sincronizar`, `informe` y `cierre`.
+- Las plantillas de stack `base` y `python-uv`, con N1, N2 y N3, y el entorno de la nube.
+- GitHub solo por REST, con un envoltorio único de `gh api`.

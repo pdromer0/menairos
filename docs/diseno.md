@@ -83,7 +83,9 @@ tokens.
     actualizan solos. **En la nube**, los dos llegan cuando se repite el script de entorno: al
     cambiarlo (basta un comentario), al cambiar los dominios permitidos o a los 7 días más o menos;
     después hace falta una sesión nueva.
-  - *GitHub Actions (`claude-code-action`):* pendiente de verificar en T-26.
+  - *GitHub Actions (`claude-code-action`), verificado en T-26 (2026-12-01):* el plugin llega
+    solo con `plugin_marketplaces` y `plugins` en la acción; el `.claude/settings.json` del repo no
+    basta. Los detalles, la lista de destinos de red y lo que queda sin probar, en 2.4.
   - *Plan B, probado como respaldo:* `/preparar-entorno` copia los ficheros del plugin a
     `.claude/` del proyecto (como hacía el método v2 con sus skills) y `/actualizar-menairos` los
     mantiene al día; se usaría si el script de entorno dejara de servir.
@@ -157,6 +159,40 @@ con `/actualizar-menairos` sin copiar YAML.
 
 Todos comprueban primero `MENAIROS_PAUSA` y el autor del evento (solo `pdromer0` o la App),
 llevan `timeout-minutes` y un grupo de concurrencia por issue.
+
+**Lo que verificó T-26** (`claude-code-action` v1.0.291 en un repo de prueba; el detalle, en el anexo
+de `hito-0.md` y en `hito-1-notas.md`, que dice qué se vio y qué se leyó sin probarlo):
+
+- **El plugin.** Hacen falta `plugin_marketplaces` y `plugins`: con solo el `.claude/settings.json`
+  del repo, la sesión acabó **en verde sin cargar el plugin**. El orquestador tiene que comprobar,
+  en el `init` del `execution_file`, que el plugin y la skill están, no solo la conclusión del job.
+  La entrada del marketplace pide una URL acabada en `.git` y no admite una referencia: la versión
+  sale de la rama por defecto, no se fija a `v<versión>`.
+- **Sesiones largas y consumo.** 24,1 minutos (`duration_ms`) con el token OAuth de Max y
+  `timeout-minutes: 45`; una orden de Bash de más de 120 s necesita `BASH_DEFAULT_TIMEOUT_MS`. El
+  consumo sale del mensaje `result` del `execution_file`: `modelUsage` (`usage` omite el modelo
+  secundario) y `total_cost_usd`. La cuota de Max gastada no aparece en el log.
+- **Destinos de red** del job del agente (puerto 443, con `harden-runner` en `audit`). Es lo
+  observado, no una lista exhaustiva: el monitor avisó de huecos y `harden-runner` viene en `block`
+  por defecto.
+  - En las tres ejecuciones: `api.anthropic.com`, `api.github.com`, `claude.ai`,
+    `downloads.claude.ai`, `files.pythonhosted.org`, `github.com`,
+    `http-intake.logs.us5.datadoghq.com` (telemetría de Claude Code; no se probó qué pasa si se
+    bloquea), `registry.npmjs.org`, `release-assets.githubusercontent.com` y `releases.astral.sh`.
+  - Solo en la sesión larga: `pypi.org` y, del propio runner,
+    `results-receiver.actions.githubusercontent.com`,
+    `hosted-compute-watchdog-prod-eus-02.githubapp.com` y una IP sin nombre (`168.63.129.16:80`).
+    Los nombres del runner llevan región y número.
+- **Codex como check.** Viable (un PR, dos rondas): `failure` con un comentario en línea del commit
+  y `success` con un comentario del bot que dice «Didn't find any major issues» (entre 75 y 92 s).
+  La señal limpia es una frase, no un estado ni un contrato publicado: si Codex cambia la frase o el
+  idioma, el check se queda en rojo. El bot es `Bot` en comentarios y revisiones y `User` en las
+  reacciones, y un comentario suyo, nuevo o editado, dispara el workflow y deja el check en
+  `failure` antes de la respuesta: para uno obligatorio, mejor pendiente que rojo. Solo se vio con
+  el `@codex review` de Pedro; no se probó que lo atienda si lo escribe la App, ni el check como
+  obligatorio en el ruleset.
+- **Sin probar:** los hooks y `CLAUDE_CODE_REMOTE` dentro de Actions, sesiones de más de 24 minutos o
+  dos a la vez, y qué pasa al agotar la cuota de Max. Pasan al H1 (`abiertas.md`).
 
 ### 2.5 Esquemas **[aceptada]**
 
@@ -344,9 +380,10 @@ escribe: se calcula (difícil de revertir o de impacto alto; `hito-0.md` 2.2).
 
 | Riesgo | Mitigación |
 | --- | --- |
-| El plugin no llega a la nube o a Actions | En la nube lo instala el script de entorno (verificado en T-04); en Actions, por verificar (T-26); plan B probado como respaldo (2.1) |
-| El token OAuth de Max no sirve para sesiones largas en Actions | Verificar en el hito 0; si no, el modo automático corre en tareas programadas de Claude Code o en local |
-| La revisión de Codex no se puede convertir en check | Claude como revisor bloqueante; Codex como segunda opinión |
+| El plugin no llega a la nube o a Actions | En la nube lo instala el script de entorno (verificado en T-04); en Actions, con `plugin_marketplaces` y `plugins`, comprobando el `init` porque sin él la sesión acaba en verde (verificado en T-26, 2.4); plan B probado como respaldo (2.1) |
+| El token OAuth de Max no sirve para sesiones largas en Actions | Verificado en T-26: una sesión de 24,1 min sin cortes. Sin probar: más de 24 minutos, dos a la vez y la cuota agotada (H1); si fallara, el modo automático corre en tareas programadas de Claude Code o en local |
+| La revisión de Codex no se puede convertir en check | Viable (T-26, 2.4), pero su señal es una frase y no se probó como obligatorio: Claude como revisor bloqueante; Codex como segunda opinión hasta probarlo (H1) |
+| Los destinos de red de Actions no se conocen del todo | La lista observada de 2.4 no es exhaustiva: `harden-runner` en `audit` hasta decidir qué hacer con lo que falte, antes de `block` (H1) |
 | Las funciones en vista previa cambian (tareas programadas, Agent Teams) | No son la opción por defecto; quedan como alternativas configurables |
 | El método crece demasiado antes de tiempo | El sistema de módulos: cada pieza entra con su disparador |
 

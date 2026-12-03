@@ -98,6 +98,9 @@ def _casa(reglas: Iterable[str], orden: str) -> bool:
     """
     for regla in reglas:
         patron = regla.removeprefix("Bash(").removesuffix(")")
+        assert not patron.endswith(":*"), (
+            f"{regla}: ver test_ninguna_regla_acaba_en_dos_puntos"
+        )
         if patron.count("*") == 1 and patron.endswith(" *") and orden == patron[:-2]:
             return True
         if re.fullmatch(".*".join(map(re.escape, patron.split("*"))), orden, re.S):
@@ -203,6 +206,19 @@ def test_las_skills_usan_la_orden_de_push_que_se_permite(skill: str) -> None:
     assert f"`{PUSH}`" in texto
 
 
+def test_el_push_de_la_marca_de_publicada_se_permite() -> None:
+    """La de /preparar-entorno (#59): su rama lleva un prefijo que permite una regla."""
+    texto = (RAIZ / "plugin" / "skills" / "preparar-entorno" / "SKILL.md").read_text(
+        "utf-8"
+    )
+    rama = "refs/heads/chore/hN-spec-publicada"
+    orden = f"git push -u origin {rama}:{rama}"
+    assert f"`{orden}`" in texto
+    base = stacks.load("base")
+    assert _casa(base.allow, orden.replace("hN", "h1"))
+    assert not _casa(base.deny, orden.replace("hN", "h1"))
+
+
 @pytest.mark.parametrize(
     "rama", ["feat/h1-almacen", "fix/parche-3.0.1-cli", "chore/h1-cierre", "ci/a_b"]
 )
@@ -242,6 +258,77 @@ def test_otro_push_no_se_permite(orden: str) -> None:
 def test_un_push_permitido_con_algo_prohibido_sigue_prohibido(orden: str) -> None:
     base = stacks.load("base")
     assert _casa(base.allow, orden) and _casa(base.deny, orden)
+
+
+def test_ninguna_regla_acaba_en_dos_puntos_y_asterisco() -> None:
+    """Un «:*» final no es un comodín como el resto (probado en vivo, 2026-12-03).
+
+    La documentación (permissions, «Wildcard patterns») solo dice que «:*» al final es
+    otra forma de escribir un comodín final. En vivo, ``Bash(git push * :*)`` NO denegó
+    ``git push --dry-run … :refs/heads/x`` y ``Bash(git push * :**)`` sí. ``_casa`` no
+    sabe modelar el «:*» final, y por eso se niega a evaluarlo.
+    """
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
+    reglas = [r for lista in ajustes["permissions"].values() for r in lista]
+    for nombre in ("base", "python-uv"):
+        plantilla = stacks.load(nombre)
+        reglas += [*plantilla.allow, *plantilla.deny, *plantilla.ask]
+    assert reglas
+    assert [r for r in reglas if r.removesuffix(")").endswith(":*")] == []
+
+
+RAMA_PERMITIDA = "git push -u origin refs/heads/feat/a:refs/heads/feat/a"
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        # Varias ramas: la regla permitida lleva «*» en medio y las casa a todas.
+        f"{RAMA_PERMITIDA} refs/heads/feat/b:refs/heads/main",
+        f"{RAMA_PERMITIDA} refs/heads/feat/b:refs/heads/main "
+        "refs/heads/feat/c:refs/heads/feat/c",
+        f"{RAMA_PERMITIDA} HEAD:refs/heads/main",
+        f"{RAMA_PERMITIDA} :refs/heads/feat/old",
+        f"{RAMA_PERMITIDA} --delete refs/heads/feat/old",
+        f"{RAMA_PERMITIDA} -d refs/heads/feat/old",
+    ],
+)
+def test_un_push_con_varias_ramas_a_main_o_que_borra_una_queda_denegado(
+    orden: str,
+) -> None:
+    """Las reglas de permitir lo casan, así que solo lo salva una de denegar (#70)."""
+    base = stacks.load("base")
+    assert _casa(base.allow, orden)
+    assert _casa(base.deny, orden)
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "git push origin :feat/old",
+        "git push origin :refs/heads/feat/old",
+        "git push --delete origin feat/old",
+        "git push origin feat/old --delete",
+        "git push -d origin feat/old",
+        "git push origin feat/old -d",
+        "git push origin HEAD:refs/heads/main",
+        "git push origin refs/heads/feat/a:refs/heads/main",
+    ],
+)
+def test_borrar_una_rama_o_empujar_a_main_esta_denegado_sin_que_lo_permita_nada(
+    orden: str,
+) -> None:
+    base = stacks.load("base")
+    assert _casa(base.deny, orden)
+
+
+@pytest.mark.parametrize(
+    "rama",
+    ["feat/main-x", "fix/main", "docs/parche-3.0.1", "chore/h1-cierre", "ci/a_d"],
+)
+def test_las_reglas_nuevas_no_deniegan_el_push_de_una_rama_de_tarea(rama: str) -> None:
+    """Ni una rama con «main» o «-d» en su nombre."""
+    assert not _casa(stacks.load("base").deny, PUSH.replace("RAMA", rama))
 
 
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:

@@ -250,6 +250,81 @@ def test_sin_fichero_se_dice_que_lo_crea_spec_nuevo(tmp_path: Path) -> None:
         spec_state.read(tmp_path)
 
 
+# ── La sesión abierta en otra carpeta (#61) ─────────────────────────────────
+
+
+def _proyecto(carpeta: Path) -> Path:
+    carpeta.mkdir(parents=True)
+    spec_state.write(carpeta, spec_state.new_state())
+    return carpeta
+
+
+def _mensaje(raiz: Path) -> str:
+    with pytest.raises(StateError) as error:
+        spec_state.read(raiz)
+    return str(error.value)
+
+
+SIN_PROYECTO = f"no existe {STATE_FILE}: lo crea «menairos spec nuevo»"
+
+
+def test_sin_proyecto_cerca_el_mensaje_es_el_de_siempre(tmp_path: Path) -> None:
+    (tmp_path / "otra").mkdir()
+    assert _mensaje(tmp_path) == SIN_PROYECTO
+
+
+def test_la_sesion_en_la_carpeta_padre_dice_donde_esta_el_proyecto(
+    tmp_path: Path,
+) -> None:
+    """Lo que pasa tras `spec nuevo NOMBRE` si no se entra en la carpeta."""
+    proyecto = _proyecto(tmp_path / "mi-producto")
+    mensaje = _mensaje(tmp_path)
+    assert mensaje.startswith(SIN_PROYECTO + ". El proyecto está en ")
+    assert f"«{proyecto.resolve()}» (dentro de esta carpeta)" in mensaje
+    assert "abre Claude Code dentro de esa carpeta o usa --raiz" in mensaje
+
+
+def test_la_sesion_dentro_del_proyecto_pero_en_otra_carpeta_tambien(
+    tmp_path: Path,
+) -> None:
+    proyecto = _proyecto(tmp_path / "mi-producto")
+    (proyecto / "docs").mkdir()
+    mensaje = _mensaje(proyecto / "docs")
+    assert f"«{proyecto.resolve()}» (la carpeta que contiene esta)" in mensaje
+
+
+def test_la_carpeta_con_su_estado_no_da_pista_ni_error(tmp_path: Path) -> None:
+    proyecto = _proyecto(tmp_path / "mi-producto")
+    assert spec_state.read(proyecto) == spec_state.new_state()
+
+
+def test_las_carpetas_ocultas_no_cuentan(tmp_path: Path) -> None:
+    _proyecto(tmp_path / ".oculta")
+    assert _mensaje(tmp_path) == SIN_PROYECTO
+
+
+def test_solo_se_nombran_tres_proyectos(tmp_path: Path) -> None:
+    for nombre in "abcde":
+        _proyecto(tmp_path / nombre)
+    mensaje = _mensaje(tmp_path)
+    assert all(f"«{tmp_path.resolve() / n}»" in mensaje for n in "abc")
+    assert not any(f"«{tmp_path.resolve() / n}»" in mensaje for n in "de")
+    assert "y 2 más" in mensaje
+
+
+def test_la_pista_no_cambia_el_codigo_de_salida(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from menairos.cli import main
+
+    proyecto = _proyecto(tmp_path / "mi-producto")
+    assert main(["spec", "estado", "--raiz", str(tmp_path)]) == 2
+    error = capsys.readouterr().err
+    assert "menairos spec estado: error: no existe" in error
+    assert str(proyecto.resolve()) in error
+    assert main(["spec", "estado", "--raiz", str(proyecto)]) == 0
+
+
 def test_un_resumen_con_unicode_se_guarda_tal_cual(tmp_path: Path) -> None:
     estado = spec_state.close(spec_state.new_state(), 1, "reseñas 📚 de «libros»")
     spec_state.write(tmp_path, estado)

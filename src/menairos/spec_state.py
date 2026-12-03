@@ -56,6 +56,7 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
+from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 
@@ -332,6 +333,7 @@ def read(root: Path) -> State:
     except FileNotFoundError:
         raise StateError(
             f"no existe {STATE_FILE}: lo crea «menairos spec nuevo»"
+            + _nearby_projects(root)
         ) from None
     except (OSError, UnicodeDecodeError) as error:
         raise StateError(f"no se puede leer {STATE_FILE}: {_why(error)}") from None
@@ -340,6 +342,54 @@ def read(root: Path) -> State:
     except tomllib.TOMLDecodeError as error:
         raise StateError(f"{STATE_FILE} no es un TOML válido: {error}") from None
     return parse(data)
+
+
+MAX_CHILDREN = 500
+"""The folders of ``root`` that :func:`_nearby_projects` looks into."""
+
+MAX_LISTED = 3
+"""The projects that :func:`_nearby_projects` names."""
+
+
+def _nearby_projects(root: Path) -> str:
+    """Where the project is, if the session was opened in the wrong folder (#61).
+
+    ``/crear-spec`` picks up after a ``/clear`` from the state file of the folder the
+    session was opened in. If ``root`` has none but the folder around it does (a
+    parent, as after ``spec nuevo NOMBRE``), or one inside it, say so. It only looks:
+    the exit code and the root of every command stay as they were.
+    """
+    try:
+        here = root.resolve()
+    except OSError:
+        return ""
+    found = [
+        (parent, "la carpeta que contiene esta")
+        for parent in here.parents
+        if (parent / STATE_FILE).is_file()
+    ]
+    try:
+        children = sorted(
+            islice(
+                (c for c in here.iterdir() if not c.name.startswith(".")),
+                MAX_CHILDREN,
+            )
+        )
+    except OSError:
+        children = []
+    found += [
+        (child, "dentro de esta carpeta")
+        for child in children
+        if (child / STATE_FILE).is_file()
+    ]
+    if not found:
+        return ""
+    named = ", ".join(f"«{path}» ({where})" for path, where in found[:MAX_LISTED])
+    more = f" y {len(found) - MAX_LISTED} más" if len(found) > MAX_LISTED else ""
+    return (
+        f". El proyecto está en {named}{more}: abre Claude Code dentro de esa carpeta "
+        "o usa --raiz"
+    )
 
 
 def public_blocker(root: Path) -> str | None:

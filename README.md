@@ -5,3 +5,5 @@ con tres modos de trabajo (manual, didáctico y automático). Se distribuye como
 Claude Code.
 
 **Estado:** en construcción (hito 0). La documentación estará en `docs/`.
+
+Los cambios de cada versión están en [`docs/versiones.md`](docs/versiones.md).
