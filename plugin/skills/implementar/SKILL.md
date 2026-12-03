@@ -106,7 +106,8 @@ poner la etiqueta juntas.
    de escritura al repo (en local, que `gh` no tiene permiso para escribir): el push tampoco
    saldría. No sigas ni hagas commits.
 4. Un commit por paso lógico, con `scripts/n1.sh` y las rutas de sus tests. Aplica y deshaz las
-   versiones incorrectas: cada una tiene que hacer fallar su test.
+   versiones incorrectas: cada una tiene que hacer fallar su test. Lo que pruebes a mano (órdenes
+   de ejemplo, sus salidas) va a `.cache/menairos/`, que `.gitignore` ignora, nunca a la raíz.
 5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml` (H es `tarea.hito`): `decidido_por: pedro`
    lo aprobado en el plan y `agente` lo demás. Valídalas con `menairos decisiones validar T-xx --hito H`.
    Sin marca, sin este fichero ni anexo: las decisiones van en el PR.
@@ -120,6 +121,9 @@ poner la etiqueta juntas.
 3. **Una sola `scripts/n3.sh`**, con todo en commits (`git status --porcelain` vacío), con el tiempo máximo ampliado; apunta cuánto tarda. Si pasa a
    segundo plano, espera su código de salida: ni ha fallado ni hay que lanzar otra. Si falla,
    corrige, haz el commit y repítela. **Si falla dos veces, para y dilo, sin push.**
+   Un fichero sin seguimiento (`??`) no lo borres ni lo añadas a un commit por tu cuenta (invalidaría
+   la N3): dilo y pregunta a Pedro si lo mueve fuera del repo, lo borra o lo commitea (y repites la N3).
+   Antes del push, `git status --porcelain` otra vez, en su llamada, con la misma regla.
 4. El push, **solo** en su llamada (sin `;`, `&&`, `|` ni otra orden: es la que permite
    `.claude/settings.json`). Si aun así se bloquea, da la orden a Pedro para que la lance con `!`:
    `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
@@ -128,7 +132,8 @@ poner la etiqueta juntas.
    `.cache/menairos/plan-N`; si se perdió, dilo y no inventes la hora), `- N3:` (la duración) y
    `- PR abierto:` (`date -u +%FT%TZ`, justo antes de crearlo). Créalo:
    `gh api --method POST "repos/REPO/pulls" -f 'title=TITULO' -f "head=RAMA" -f base=main -F "body=@FICHERO" --jq .html_url`
-6. Da el enlace y espera: Pedro revisa y fusiona.
+6. `git status --porcelain` una última vez: con algo, dilo (el árbol limpio no se da por supuesto).
+   Da el enlace y espera: Pedro revisa y fusiona.
 
 ## Fase 4: ajustes de la revisión
 
