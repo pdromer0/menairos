@@ -5,6 +5,8 @@
 - ``crear``: un proyecto con el hito 1, su ``origin``, la rama de cierre con el informe
   que genera ``build_report``, ya marcado y subido, y su PR en el doble. Al fusionar, el
   doble hace el squash en ese ``origin`` y borra la rama, como GitHub.
+- ``marca_como_pedro``: las marcas de Pedro en el informe; ``crear`` las pone salvo con
+  ``marcar=False`` (la demo de T-27 las pone después de generar el informe).
 
 Los datos son sintéticos.
 """
@@ -334,7 +336,7 @@ def crear(
     assert informe.ok, informe.errors
     write_report(raiz, informe)
     if marcar:
-        _marca_como_pedro(escenario, veredictos)
+        marca_como_pedro(escenario, veredictos)
     escenario.marca(marcas or {})
     escenario.sube("informe")
 
@@ -348,7 +350,11 @@ def crear(
     return escenario
 
 
-def _marca_como_pedro(escenario: Escenario, veredictos: Mapping[str, str]) -> None:
+def marca_como_pedro(escenario: Escenario, veredictos: Mapping[str, str]) -> None:
+    """Marca el informe como Pedro.
+
+    Los veredictos que se le dan, la versión 0.1.0, la 👁 en ``[!]`` y una lección.
+    """
     ruta = escenario.raiz / INFORME
     texto = ruta.read_text("utf-8")
     for ident, veredicto in veredictos.items():

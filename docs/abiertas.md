@@ -27,39 +27,33 @@ sesión. Además, `menairos contexto` ve la nube de Codex y las de Actions como 
 está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con la primera tarea con
 Codex en la nube.
 
-### ¿Qué responde GitHub en un repo privado sin plan de pago y en uno vacío?
+### ¿Qué responde GitHub en un repo privado sin plan de pago?
 
-**Justificación:** T-12 sigue la documentación y lo prueba con el doble, porque no hay un repo así.
-En uno privado falta ver los 403 del ruleset y de CodeQL, el 422 del escaneo de secretos («not
-available») y si el auto-merge da un error o no se guarda; en uno vacío, si la lista de ramas es
-`[]` o un 409. Lo del repo vacío se cierra en **T-27**, si crea uno; lo del privado, con el primer
-proyecto privado.
+**Justificación:** T-12 sigue la documentación y lo prueba con el doble, porque no hay un repo así:
+faltan los 403 del ruleset y de CodeQL, el 422 del escaneo de secretos («not available») y si el
+auto-merge da un error o no se guarda. Lo del repo vacío quedó cerrado en **T-27**:
+`menairos entorno github` creó `pdromer0/menairos-demo` vacío y lo dejó listo (anexo). Lo del privado
+se cierra con el primer proyecto privado.
 
-### ¿Qué repo usa la prueba de punta a punta?
+### ¿Qué bloquea el sandbox de Codex y qué instrucciones del proyecto recibe cada revisor?
 
-**Justificación:** desde T-12, la rama `main` de `pdromer0/menairos-prueba` está protegida: los
-commits de `/crear-spec` no pueden subirse a ella directamente y tendrían que ir por un PR. Con un
-repo nuevo, T-27 sería además la primera creación real con `menairos entorno github`, que T-12 solo
-probó con el doble; habría que cambiar 6.4, la demo y el criterio de T-27. Lo decide Pedro antes de
-**T-27**. **Candidato (T-14, 2026-11-30):** `pdromer0/menairos-demo`, público y desechable, creado en
-la prueba real de `/preparar-entorno` con `menairos entorno github` (repo, `main` y los ajustes, con
-la primera creación real). En un repo nuevo, la especificación de `/crear-spec` ya está en `main`
-antes de crearlo, así que el ruleset no estorba. Lo borra Pedro a mano si no se usa.
+**Justificación:** la primera revisión real con Codex (**T-27**, en `menairos-demo`, en WSL2) funcionó:
+dos rondas, informes con el formato y especificación aprobada (anexo). Queda lo que no se vio: qué
+bloquea exactamente `--sandbox read-only` (que funcione no dice qué impide) y con qué código sale
+Codex al fallar (sin cuota, sin sesión). La documentación dice que Codex lee los `AGENTS.md` del
+proyecto y el global y no documenta cómo desactivarlo (`project_doc_max_bytes` solo fija un tope;
+`--ignore-user-config` se refiere a `config.toml`), y no se ha comprobado si el subagente
+`revisor-spec` recibe el `CLAUDE.md` del proyecto. En T-27 el proyecto aún no tenía esos ficheros: se
+revisaba antes de `/preparar-entorno`. Se cierra con la primera revisión de la especificación de un
+hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
 
-### ¿Funciona en real la revisión de la especificación con Codex?
+### ¿Debe `menairos entorno --comprobar` dar rojo por una plantilla que el proyecto cambió después?
 
-**Justificación:** `menairos spec revision codex` (T-18) usa opciones verificadas en
-`codex exec --help` (codex-cli 0.166.0) y en la documentación oficial, pero **solo se ha probado con
-un doble**: no se ha lanzado ninguna revisión real (decisión de Pedro, T-18). La documentación no
-dice qué bloquea exactamente `--sandbox read-only` ni con qué código sale un fallo (sin cuota, sin
-sesión). `revisores.spec` sigue siendo `codex` por defecto: si falla, la orden lo dice y ofrece
-Claude. Además, «el revisor recibe solo los documentos» no está garantizado: la documentación dice
-que Codex lee los `AGENTS.md` del proyecto y el global, no documenta cómo desactivarlo
-(`project_doc_max_bytes` solo fija un tope) y `--ignore-user-config` se refiere a `config.toml`; y no
-se ha comprobado si el subagente `revisor-spec` recibe el `CLAUDE.md` del proyecto. Un proyecto
-nuevo no tiene esos ficheros antes de `/preparar-entorno`. Se cierra con la primera revisión real con
-Codex (como tarde en el **piloto**), comprobando que el informe cumple el formato, que `read-only`
-funciona en WSL2 y qué instrucciones del proyecto recibe cada revisor.
+**Justificación:** en **T-27**, `--comprobar` sobre `menairos-demo` dio `ok: true` tras
+`/preparar-entorno`, pero al acabar el hito sale con 1: el paso «plantillas» ve `.gitignore` y
+`pyproject.toml` «con otro contenido», porque las tareas los cambiaron, como debían. Así, la ✅ de la
+«Validación funcional» del H0 falla, y `menairos informe 0` también. Se cierra con una tarea de
+corrección antes de **T-28** (decisión de Pedro, T-27), aún sin crear.
 
 ## Repo de Menairos
 
