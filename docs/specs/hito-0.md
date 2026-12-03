@@ -835,6 +835,11 @@ Decisiones de comportamiento:
 - **En un repo que ya existe (modo MVP), nunca sobrescribe:** aplica lo que falta y lista los
   conflictos (un `pyproject.toml` que ya existe, un CI distinto) para que los resuelva
   `/preparar-entorno` con Pedro.
+- **Con `--comprobar`, un fichero de la plantilla con otro contenido no es un conflicto**, sino
+  información (`cambiados_por_el_proyecto`): las tareas cambian `.gitignore` o `pyproject.toml`, como
+  deben, y el paso sigue en `ok` (decisión de Pedro, #65). Siguen sin estar en verde el que falta, un
+  enlace simbólico, algo que no es una carpeta o un fichero donde toca y el bit de ejecución (también el
+  de un script cambiado). Al escribir no cambia nada: son conflictos.
 - **`menairos.toml` lo crea `/crear-spec`**, porque es donde se decide el stack.
   `/preparar-entorno` lo necesita y para si no existe.
 - **La capa repo para en su primer paso que no queda en `ok` o `hecho`**, y lista los que no
