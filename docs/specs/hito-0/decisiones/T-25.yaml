@@ -19,6 +19,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D2
     decision: >-
@@ -32,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D3
     decision: >-
@@ -46,6 +48,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-25-D4
     decision: >-
@@ -58,6 +61,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D5
     decision: >-
@@ -71,6 +75,7 @@ decisiones:
     reversibilidad: dificil
     impacto: bajo
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D6
     decision: Una ✅ sin marcar para el cierre; Pedro la puede cambiar a [!] con su «fallo» (P6)
@@ -93,6 +98,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D8
     decision: >-
@@ -118,6 +124,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D10
     decision: >-
@@ -145,6 +152,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D12
     decision: >-
@@ -157,6 +165,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D13
     decision: >-
@@ -211,6 +220,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-25-D17
     decision: >-

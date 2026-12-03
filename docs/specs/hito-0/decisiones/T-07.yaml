@@ -14,6 +14,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D2
     decision: .claude/settings.json no cambia; su deny de gh api con DELETE sigue valiendo para el shell del agente, y AGENTS.md tampoco cambia (P4)

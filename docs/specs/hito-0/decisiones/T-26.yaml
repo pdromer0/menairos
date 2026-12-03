@@ -14,6 +14,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-26-D2
     decision: >-
@@ -25,6 +26,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-26-D3
     decision: >-
@@ -72,6 +74,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: corregir
 
   - id: T-26-D7
     decision: >-

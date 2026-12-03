@@ -18,6 +18,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-22-D2
     decision: >-
@@ -46,6 +47,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-22-D4
     decision: >-
@@ -96,6 +98,7 @@ decisiones:
     reversibilidad: dificil
     impacto: bajo
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-22-D8
     decision: >-
@@ -147,6 +150,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-22-D12
     decision: >-
@@ -208,6 +212,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-22-D17
     decision: >-
