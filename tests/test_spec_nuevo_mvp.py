@@ -106,7 +106,7 @@ def test_desde_un_mvp_crea_la_carpeta_con_el_inventario_y_el_estado(
     )
     assert (codigo, error) == (0, "")
     carpeta = destino / "producto-agua"
-    assert _ficheros(carpeta) == FICHEROS
+    assert _ficheros(carpeta) == FICHEROS | {".gitignore"}  # #58; no al evolucionar
     assert "gitleaks: sin hallazgos en toda la historia (1 commits)." in fuera
     assert "docs/inventario-mvp.md está por rellenar" in fuera
     estado = spec_state.read(carpeta)

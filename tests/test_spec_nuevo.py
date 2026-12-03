@@ -27,6 +27,7 @@ FICHEROS = {
     "docs/specs/hito-1.md",
     "docs/specs/hito-1.tareas.yaml",
     ".menairos/estado-spec.toml",
+    ".gitignore",
 }
 
 
@@ -69,7 +70,7 @@ def test_crea_la_carpeta_con_git_el_esqueleto_y_el_primer_commit(
     carpeta = donde / "mi-app"
     assert (codigo, error) == (0, "")
     assert f"Creada la especificación «mi-app» en {carpeta.resolve()}" in fuera
-    assert "9 ficheros" in fuera
+    assert "10 ficheros" in fuera
     assert _ficheros(carpeta) == FICHEROS
     assert (
         _git(carpeta, doble_sistema, "symbolic-ref", "--short", "HEAD").strip()
@@ -81,6 +82,18 @@ def test_crea_la_carpeta_con_git_el_esqueleto_y_el_primer_commit(
     assert _git(carpeta, doble_sistema, "status", "--porcelain") == ""
     versionados = set(_git(carpeta, doble_sistema, "ls-files").split())
     assert versionados == FICHEROS
+
+
+def test_la_cache_de_menairos_no_entra_en_los_commits(
+    capsys: pytest.CaptureFixture[str], doble_sistema: FakeSystem, donde: Path
+) -> None:
+    """#58: antes de /preparar-entorno, .cache/menairos entraba en dos commits."""
+    _nuevo(capsys, "mi-app", "--en", str(donde))
+    carpeta = donde / "mi-app"
+    assert (carpeta / ".gitignore").read_text(encoding="utf-8") == ".cache/\n"
+    (carpeta / ".cache" / "menairos").mkdir(parents=True)
+    (carpeta / ".cache" / "menairos" / "plan-1").write_text("x\n", encoding="utf-8")
+    assert _git(carpeta, doble_sistema, "status", "--porcelain") == ""
 
 
 def test_el_borrador_de_menairos_toml_es_valido(
