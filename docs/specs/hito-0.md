@@ -788,8 +788,10 @@ permite, y en `[[comprobaciones]]` la clave falsa y las dos remotas.
 
 **`base`** (todo proyecto la lleva): `.gitignore`; pre-commit con gitleaks y las comprobaciones
 de higiene (fin de fichero, espacios finales, YAML y TOML válidos); `SECURITY.md`; el workflow `ci`
-fino, que llama a la orden `n3` del contrato; `AGENTS.md` y `CLAUDE.md` base; y los scripts del
-proyecto, que componen las partes de cada plantilla de lenguaje.
+fino, que llama a la orden `n3` del contrato; `AGENTS.md` y `CLAUDE.md` base; los scripts del
+proyecto, que componen las partes de cada plantilla de lenguaje; y las plantillas de PR e issue de
+`.github/` (#57), que la composición copia tal cual de las de documentos (3.2), su única copia: como
+`.claude/settings.json`, ninguna plantilla de stack las puede traer.
 
 **`python-uv`:** `pyproject.toml` (Python 3.14; ruff; pyright en modo estándar; pytest con
 `timeout = 60` y la marca `slow`); `src/{{paquete}}/__init__.py`; `tests/test_humo.py`;

@@ -25,7 +25,7 @@ from ayuda_stacks import (
     plantilla,
 )
 
-from menairos import stacks
+from menairos import stacks, templates
 from menairos.schemas import load_document, load_text
 from menairos.stacks import Contract, Owner, StackError
 
@@ -240,6 +240,11 @@ def test_un_fusionable_sin_regla_o_que_no_esta(tmp_path: Path) -> None:
         ".claude/settings.json",
         "scripts/stack/plantillas.txt",
         "scripts/entorno-nube.sh",
+        ".github/pull_request_template.md",
+        ".github/ISSUE_TEMPLATE/tarea.md",
+        ".github/ISSUE_TEMPLATE/bug.md",
+        ".github/ISSUE_TEMPLATE/idea.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
     ],
 )
 def test_una_plantilla_no_puede_traer_lo_que_genera_menairos(
@@ -392,6 +397,11 @@ def test_la_composicion_de_base_y_python_uv() -> None:
     ficheros = _compuesto("base", "python-uv")
     assert sorted(ficheros) == [
         ".claude/settings.json",
+        ".github/ISSUE_TEMPLATE/bug.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        ".github/ISSUE_TEMPLATE/idea.md",
+        ".github/ISSUE_TEMPLATE/tarea.md",
+        ".github/pull_request_template.md",
         ".github/workflows/ci.yml",
         ".gitignore",
         ".pre-commit-config.yaml",
@@ -419,6 +429,14 @@ def test_la_composicion_de_base_y_python_uv() -> None:
         r for r, f in ficheros.items() if "{{" in f.text.replace("${{ github.", "")
     ]
     assert restos == []
+
+
+def test_las_plantillas_de_pr_e_issue_son_las_de_documentos() -> None:
+    """#57: se copian tal cual de plantillas/docs/, la única copia del paquete."""
+    ficheros = _compuesto("base", "python-uv")
+    for ruta, nombre in stacks.GITHUB_TEMPLATES.items():
+        assert ficheros[ruta].text == templates.read(nombre), ruta
+        assert not ficheros[ruta].executable
 
 
 def test_los_sh_salen_ejecutables() -> None:
@@ -655,6 +673,11 @@ COMPARADOS = (
     "scripts/stack/python-uv/n3.sh",
     ".github/workflows/ci.yml",
     ".pre-commit-config.yaml",
+    ".github/pull_request_template.md",
+    ".github/ISSUE_TEMPLATE/tarea.md",
+    ".github/ISSUE_TEMPLATE/bug.md",
+    ".github/ISSUE_TEMPLATE/idea.md",
+    ".github/ISSUE_TEMPLATE/config.yml",
 )
 
 # Lo que el repo de Menairos tiene («+») y la composición no, o al revés («-»).
@@ -695,7 +718,8 @@ def _diferencias(ruta: str, repo: str, compuesto: str) -> set[tuple[str, str, st
 
 
 def test_la_composicion_de_menairos_es_la_del_repo() -> None:
-    """base + python-uv con el menairos.toml del repo dan sus scripts, CI y hooks."""
+    """base + python-uv con el menairos.toml del repo dan sus scripts, CI, hooks y
+    plantillas de PR e issue (#57)."""
     configuracion_repo = load_document(RAIZ / "menairos.toml")
     ficheros = stacks.compose(configuracion_repo)
     encontradas: set[tuple[str, str, str]] = set()
