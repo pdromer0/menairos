@@ -629,8 +629,9 @@ class _Publisher:
         if not isinstance(data, Mapping):
             try:
                 data = reread(self.client, find, lambda found: found is not None)
-            except GitHubError as error:
-                raise self._unreadable(response.status, path, error.message) from None
+            except (GitHubError, ForbiddenRequest) as error:
+                why = error.message if isinstance(error, GitHubError) else str(error)
+                raise self._unreadable(response.status, path, why) from None
             if data is None:
                 raise self._unreadable(
                     response.status, path, "al leerlo de nuevo no aparece."

@@ -15,7 +15,8 @@ import pytest
 import yaml
 from doble_github import Call, FakeGitHub
 
-from menairos.github import GitHub, Request, Response
+from menairos import spec_publication
+from menairos.github import ForbiddenRequest, GitHub, Request, Response
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_publication import Publication, publish_spec
 from menairos.task_issues import RenderedIssue, digest, marker_text, render
@@ -919,6 +920,26 @@ def test_un_issue_ilegible_que_no_aparece_es_de_resultado_desconocido(
     assert doble.sleeps[-3:] == [1.0, 2.0, 4.0]  # las esperas de la relectura
     assert publicar(raiz).ok
     assert estado(doble) == estado(limpio)
+
+
+def test_una_relectura_rechazada_tampoco_dice_que_no_se_guardo(
+    raiz: Path, doble: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def rechaza(self: Any, tid: str) -> None:
+        raise ForbiddenRequest(f"ruta no válida para {tid}")
+
+    monkeypatch.setattr(spec_publication._Publisher, "_created_issue", rechaza)
+    limpio = FakeGitHub(REPO)
+    publish_spec(raiz, client=GitHub(limpio, sleep=limpio.sleeps.append))
+    llamada = next(
+        n
+        for n, c in enumerate(limpio.calls, start=1)
+        if c.method == "POST" and c.path == f"repos/{REPO}/issues"
+    )
+    doble.fail(201, call=llamada, apply=True, text="<html>")
+    mensaje = publicar(raiz).errors[0]["mensaje"]
+    assert "ruta no válida para T-01" in mensaje
+    assert "resultado desconocido" in mensaje and "No se guardó" not in mensaje
 
 
 def _cambios_de_actualizacion(d: dict[str, Any]) -> None:

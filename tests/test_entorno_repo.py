@@ -17,7 +17,7 @@ from doble_sistema import FakeSystem, preparado
 
 from menairos import stacks
 from menairos.environment import Report, read_config, run_environment
-from menairos.environment.repo import FIRST_COMMIT, RERUN
+from menairos.environment.repo import FIRST_COMMIT, RERUN, lines_contained
 
 PASOS = ("git", "plantillas", "uv sync", "pre-commit", "primer commit")
 
@@ -288,6 +288,24 @@ def test_un_gitignore_contenido_se_sustituye_sin_preguntar(
     assert (raiz / ".gitignore").read_text(encoding="utf-8") == esperado
     assert informe.ok, estados(informe)
     assert ".gitignore" in _git(sistema, raiz, "ls-files")
+    assert not (raiz / ".gitignore.menairos").exists()  # el temporal no queda
+
+
+def test_una_negacion_nunca_cuenta_como_contenida() -> None:
+    """Con «!» el orden cambia lo que se ignora: siempre es conflicto."""
+    assert lines_contained(b"a\n", "!a\na\n")
+    assert not lines_contained(b"!a\n", "!a\na\n")
+    assert not lines_contained(b"\xff\n", "a\n")
+
+
+def test_el_aviso_de_un_repo_con_historia_dice_sustituido(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _con_historia(sistema, raiz)
+    (raiz / ".gitignore").write_bytes(b".cache/\n")
+    commit = paso(_repo(sistema, raiz), "repo", "primer commit")
+    assert commit.warnings[0].startswith("ficheros escritos o sustituidos sin commit")
+    assert ".gitignore" in commit.warnings[0]
 
 
 @pytest.mark.parametrize("contenido", NO_CONTENIDOS.values(), ids=NO_CONTENIDOS.keys())

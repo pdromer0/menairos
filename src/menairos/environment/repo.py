@@ -302,13 +302,15 @@ def lines_contained(existing: bytes, template: str) -> bool:
 
     Lines are compared exactly (CRLF or LF), so a trailing space or a comment
     of the project's keeps it as a conflict; order and repetition do not count.
+    A negation (``!``) makes the order matter, so a file with one never is.
     """
     try:
         text = existing.decode("utf-8")
     except UnicodeDecodeError:
         return False
     lines = set(template.splitlines())
-    return all(line in lines for line in text.splitlines() if line.strip())
+    own = [line for line in text.splitlines() if line.strip()]
+    return all(line in lines and not line.startswith("!") for line in own)
 
 
 def replace(root: Path, path: str, wanted: stacks.StackFile, seen: bytes) -> str | None:
@@ -317,12 +319,17 @@ def replace(root: Path, path: str, wanted: stacks.StackFile, seen: bytes) -> str
     :func:`placement_problem` already checked that no part of the path is a link.
     """
     target = root / path
+    temporary = target.with_name(f".{target.name}.menairos")
     try:
         if target.is_symlink() or target.read_bytes() != seen:
             return "cambió mientras se escribía"
-        with target.open("wb") as handle:
+        with temporary.open("xb") as handle:
             handle.write(wanted.text.encode("utf-8"))
+        temporary.replace(target)
+    except FileExistsError:
+        return f"ya existe «{temporary.name}»: bórralo y repite la orden"
     except OSError as error:
+        temporary.unlink(missing_ok=True)
         return f"no se pudo escribir: {error.strerror}"
     return None
 
@@ -456,8 +463,8 @@ def first_commit_step(repo: Repo) -> Step:
         step = make("ok", "el repo ya tiene historia: no se hace el primer commit")
         if repo.written:
             step.warnings.append(
-                "ficheros nuevos sin commit (los commitea quien trabaje en la rama): "
-                + ", ".join(repo.written)
+                "ficheros escritos o sustituidos sin commit (los commitea quien "
+                "trabaje en la rama): " + ", ".join(repo.written)
             )
         return step
     if repo.check_only:

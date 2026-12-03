@@ -409,6 +409,7 @@ def test_sin_notas_no_hay_notas() -> None:
         ({f"- [x] {OJO}": f"- [ ] {OJO} nota: aún no"}, "una 👁 sin marcar"),
         ({f"- [x] {OJO}": "- [x] nota: con datos inventados"}, "no coincide"),
         ({f"- [x] {OJO}": f"- [x] {OJO} con datos inventados"}, "no coincide"),
+        ({f"- [x] {OJO}": f"- [x] {OJO[:-1]}nota: pegada"}, "no coincide"),
         ({f"- [x] {VERDE}": f"- [x] {VERDE} nota: tarda"}, "no coincide"),
         (
             {f"- [x] {VERDE}": f"- [x] {VERDE}\n  nota: tarda"},
@@ -421,6 +422,7 @@ def test_sin_notas_no_hay_notas() -> None:
         "sin-marcar",
         "sin-el-texto",
         "sin-nota",
+        "pegada",
         "en-una-verde",
         "en-una-verde-debajo",
     ],

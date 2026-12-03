@@ -48,7 +48,7 @@ _VERSION = re.compile(
 _ITEM = re.compile(r"- \[(.*?)\](?: (.*))?")
 _LESSON = re.compile(r"- +(\S.*)")
 _FAILURE = re.compile(r"[\s—–·.,;-]*fallo:\s*(\S.*)", re.IGNORECASE | re.DOTALL)
-_NOTE = re.compile(r"[\s—–·.,;-]*nota:\s*(.*)", re.IGNORECASE | re.DOTALL)
+_NOTE = re.compile(r"[\s—–·.,;-]+nota:\s*(.*)", re.IGNORECASE | re.DOTALL)
 
 
 @dataclass(frozen=True)
