@@ -234,6 +234,36 @@ def test_publicar_la_especificacion_pasa_siempre_por_el_seco_y_el_ok() -> None:
     assert "Sin `tareas.yaml`, salta el paso" in siete
 
 
+def test_la_marca_publicada_va_en_un_pr_que_abre_la_skill() -> None:
+    """#59: tras publicar, `main` ya está protegida, y la marca no queda sin PR."""
+    siete = _pasos()[7]
+    assert "`publicada-sin-commit`" in siete
+    assert "en un PR que abres tú, sin más preguntas" in siete
+    assert "Pide ese OK diciendo que incluye el PR de la marca" in siete
+    assert "cada orden en **su propia llamada** (nunca con `&&`, `;` ni `|`)" in siete
+    posiciones = [
+        siete.index(orden)
+        for orden in (
+            "`git switch --no-track -c chore/hN-spec-publicada origin/main`",
+            '`git commit -m "docs: hito N publicado"`',
+            "`git push -u origin refs/heads/chore/hN-spec-publicada:"
+            "refs/heads/chore/hN-spec-publicada`",
+            'gh api --method POST "repos/REPO/pulls"',
+        )
+    ]
+    assert posiciones == sorted(posiciones)
+    assert "no lo rodees: dásela a Pedro para que la lance con `!`" in siete
+    assert "**lo fusiona Pedro** (nunca tú)" in siete
+
+
+def test_la_marca_publicada_solo_lleva_su_fichero_y_el_script_de_la_nube() -> None:
+    siete = _pasos()[7]
+    assert "solo puede salir `.menairos/estado-spec.toml`" in siete
+    assert "`scripts/entorno-nube.sh`" in siete
+    assert "si hay otra cosa, dilo y para" in siete
+    assert "Si esa rama o su PR ya existen, para y pregunta" in siete
+
+
 def test_en_didactico_explica_cada_pieza() -> None:
     texto = _texto()
     assert "En `didactico`, antes de cada pieza" in texto

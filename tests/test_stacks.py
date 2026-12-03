@@ -206,6 +206,19 @@ def test_las_skills_usan_la_orden_de_push_que_se_permite(skill: str) -> None:
     assert f"`{PUSH}`" in texto
 
 
+def test_el_push_de_la_marca_de_publicada_se_permite() -> None:
+    """La de /preparar-entorno (#59): su rama lleva un prefijo que permite una regla."""
+    texto = (RAIZ / "plugin" / "skills" / "preparar-entorno" / "SKILL.md").read_text(
+        "utf-8"
+    )
+    rama = "refs/heads/chore/hN-spec-publicada"
+    orden = f"git push -u origin {rama}:{rama}"
+    assert f"`{orden}`" in texto
+    base = stacks.load("base")
+    assert _casa(base.allow, orden.replace("hN", "h1"))
+    assert not _casa(base.deny, orden.replace("hN", "h1"))
+
+
 @pytest.mark.parametrize(
     "rama", ["feat/h1-almacen", "fix/parche-3.0.1-cli", "chore/h1-cierre", "ci/a_b"]
 )
