@@ -1531,6 +1531,9 @@ seis secciones:
 - En la validación funcional, marca `[x]` lo que funciona o escribe `[!] fallo: …` con lo que ha
   visto (detrás del texto, debajo con sangría o en su lugar). Una ✅ que no pasa también se puede
   cambiar a `[!]`; sin marcar, o en `[x]` con su «No pasa: …» debajo, para el cierre (P6 de T-25).
+  Una 👁 que funciona con un matiz va en `[x]` con `nota: …` detrás de su texto, en la misma línea o
+  debajo con sangría (#63): se queda en el informe y el cierre no hace nada más con ella. En una ✅,
+  sin el texto delante o vacía, es un error con su línea.
 - No escribe notas junto a un veredicto: no llegarían al issue, así que son un error con su línea.
 - Cambia `Versión: pendiente` por `X.Y.Z` (vale con `v` delante; sin prerelease). Esa será la etiqueta
   `vX.Y.Z`. La orden no cambia la versión del paquete: si hay que subirla, va en el mismo PR.
@@ -1548,8 +1551,9 @@ sin orden es un error. Las 👁 son solo de Pedro.
 
 - **Formato fijo**, que lee `cierre --aprobar` (T-25): cada decisión marcada es un `### T-05-D1`
   seguido de una línea `Veredicto: …` (el `revision` del YAML, o `pendiente`); cada comprobación es
-  un `- [ ]`, y Pedro lo cambia a `[x]` o a `[!]` con `fallo: …`. Lo que escribe otra persona
-  (decisiones, anexo) va citado con `>`, y nada libre de GitHub llega al informe.
+  un `- [ ]`, y Pedro lo cambia a `[x]` (en una 👁, con `nota: …` si hay un matiz) o a `[!]` con
+  `fallo: …`. Lo que escribe otra persona (decisiones, anexo) va citado con `>`, y nada libre de
+  GitHub llega al informe.
 - **Las ✅ se ejecutan** sin shell (la orden se trocea con `shlex`), en la raíz del proyecto y con
   600 s de tope. Si sale con 0 queda `[x]`; si no, `[ ]` con una línea «No pasa: …». Se ejecutan al
   final, después de GitHub, y de su salida solo se guarda el código.

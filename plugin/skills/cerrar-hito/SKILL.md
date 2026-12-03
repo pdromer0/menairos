@@ -65,7 +65,8 @@ Argumentos: $ARGUMENTS
    - la versión: `Versión: X.Y.Z` (la orden no cambia la del paquete: si hay que subirla, va en
      este PR);
    - cada `Veredicto:`, con `aceptada`, `corregir` o `elevar-a-adr`;
-   - cada 👁, con `[x]`, o con `[!]` y `fallo: …`; también las ✅ que fallan, con `[!]`;
+   - cada 👁, con `[x]` (con un matiz, `nota: …` detrás), o con `[!]` y `fallo: …`; también las ✅
+     que fallan, con `[!]`;
    - las lecciones sobre Menairos, o «Ninguna.».
 
    Después, `/cerrar-hito N --aprobar`.

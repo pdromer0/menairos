@@ -11,9 +11,12 @@ Every problem is a :class:`Finding` whose message says the line (6.7):
 * C01: the version. * C02: the verdicts. * C03: the checks. * C04: the lessons.
 * C05: a section that is missing or repeated.
 
-The reading is strict: text that no mark explains (a note under a ``[x]``, a
-``fallo:`` after a blank line) would be lost, so it is an error too. Lines in
-code and in quotes are never marks: what other people write goes quoted.
+The reading is strict: text that no mark explains (a note under a ✅, a 👁
+note without ``nota:``, a ``fallo:`` after a blank line) would be lost, so it is
+an error too. A 👁 marked ``[x]`` may carry a ``nota: …`` after its text, on its
+line or below and indented (#63): it stays in the report, and the closing does
+nothing else with it. Lines in code and in quotes are never marks: what other
+people write goes quoted.
 """
 
 import re
@@ -45,6 +48,7 @@ _VERSION = re.compile(
 _ITEM = re.compile(r"- \[(.*?)\](?: (.*))?")
 _LESSON = re.compile(r"- +(\S.*)")
 _FAILURE = re.compile(r"[\s—–·.,;-]*fallo:\s*(\S.*)", re.IGNORECASE | re.DOTALL)
+_NOTE = re.compile(r"[\s—–·.,;-]*nota:\s*(.*)", re.IGNORECASE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,14 @@ class Failure:
 
     check: str
     seen: str
+
+
+@dataclass(frozen=True)
+class Note:
+    """A 👁 that works, with a nuance: its text in ``hito-N.md`` and the note."""
+
+    check: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -80,6 +92,7 @@ class ClosingReport:
     failures: tuple[Failure, ...] = ()
     lessons: tuple[str, ...] = ()
     errors: tuple[Finding, ...] = ()
+    notes: tuple[Note, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -101,7 +114,14 @@ def read_report(
     verdicts = reader.verdicts(sections.get(DECISIONS_SECTION, []), decisions)
     failures = reader.checks(sections.get(FUNCTIONAL_SECTION, []), checks)
     lessons = reader.lessons(sections.get(LESSONS_SECTION, []))
-    return ClosingReport(version, verdicts, failures, lessons, tuple(reader.errors))
+    return ClosingReport(
+        version,
+        verdicts,
+        failures,
+        lessons,
+        tuple(reader.errors),
+        tuple(reader.notes),
+    )
 
 
 def read_outlook(text: str, file: str) -> Outlook:
@@ -137,6 +157,7 @@ class _Reader:
     def __init__(self, file: str) -> None:
         self.file = file
         self.errors: list[Finding] = []
+        self.notes: list[Note] = []
 
     def _error(self, code: str, message: str, line: int | None = None) -> None:
         where = f"línea {line}: " if line is not None else ""
@@ -371,7 +392,7 @@ class _Reader:
                 item.line,
             )
         elif body != expected:
-            self._changed(item, expected)
+            self._noted(item, expected, body, automatic)
         elif automatic and (item.mark == " " or failed):
             self._error(
                 "C03",
@@ -383,11 +404,26 @@ class _Reader:
             self._error("C03", "una 👁 sin marcar", item.line)
         return None
 
+    def _noted(self, item: _Item, expected: str, body: str, automatic: bool) -> None:
+        """A 👁 with its text and a ``nota: …`` after it; anything else changed it."""
+        note = None
+        if not automatic and body.startswith(expected):
+            note = _NOTE.fullmatch(body.removeprefix(expected))
+        if note is None:
+            self._changed(item, expected)
+        elif item.mark == " ":
+            self._error("C03", "una 👁 sin marcar", item.line)
+        elif not note[1].strip():
+            self._error("C03", "una nota tiene que decir algo: «nota: …»", item.line)
+        else:
+            self.notes.append(Note(expected, note[1].strip()))
+
     def _changed(self, item: _Item, expected: str) -> None:
         self._error(
             "C03",
             f"no coincide con la comprobación del hito («{expected}»): deja su texto "
-            "(lo que falla va detrás de [!], con «fallo: …») o regenera el informe",
+            "(lo que falla va detrás de [!], con «fallo: …»; un matiz de una 👁 "
+            "marcada, detrás de [x], con «nota: …») o regenera el informe",
             item.line,
         )
 
