@@ -135,6 +135,92 @@ def test_comprobar_un_fichero_que_falta(tmp_path: Path) -> None:
     assert not (raiz / "SECURITY.md").exists()
 
 
+# ── Comprobar: lo que el proyecto cambió después (#65) ──────────────────────
+
+
+def test_comprobar_un_fichero_cambiado_por_el_proyecto_es_informacion(
+    tmp_path: Path,
+) -> None:
+    """Las tareas cambian .gitignore y pyproject.toml: no es un conflicto (T-27)."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    for ruta in (".gitignore", "pyproject.toml"):
+        with (raiz / ruta).open("a", encoding="utf-8") as fichero:
+            fichero.write("# lo cambió una tarea\n")
+    antes = foto(raiz)
+    informe = _repo(sistema, raiz, check_only=True)
+    plantillas = paso(informe, "repo", "plantillas")
+    assert plantillas.state == "ok"
+    assert plantillas.lists == {
+        "cambiados_por_el_proyecto": [".gitignore", "pyproject.toml"]
+    }
+    assert "2 cambiados por el proyecto" in plantillas.detail
+    assert _todos(informe, "ok"), estados(informe)  # los pasos de después corren
+    assert informe.ok
+    assert foto(raiz) == antes
+
+
+def test_comprobar_un_cambiado_y_uno_que_falta_es_manual_con_las_dos_listas(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    (raiz / "AGENTS.md").write_text("otro\n", encoding="utf-8")
+    (raiz / "SECURITY.md").unlink()
+    plantillas = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert (plantillas.state, plantillas.order) == ("manual", RERUN)
+    assert plantillas.lists == {
+        "faltan": ["SECURITY.md"],
+        "cambiados_por_el_proyecto": ["AGENTS.md"],
+    }
+
+
+def test_comprobar_un_sh_cambiado_sin_bit_sigue_siendo_un_conflicto(
+    tmp_path: Path,
+) -> None:
+    """Escribir no le pondría el bit (es un conflicto): repetirla no lo arregla."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    n1 = raiz / "scripts" / "n1.sh"
+    n1.write_text("#!/usr/bin/env bash\necho otro\n", encoding="utf-8")
+    n1.chmod(0o644)
+    plantillas = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert plantillas.state == "manual"
+    assert plantillas.lists == {
+        "conflictos": [
+            "scripts/n1.sh: existe con otro contenido y sin el bit de ejecución "
+            "(chmod +x scripts/n1.sh)"
+        ]
+    }
+
+
+def test_comprobar_un_sh_cambiado_con_bit_es_informacion(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    with (raiz / "scripts" / "n3.sh").open("a", encoding="utf-8") as fichero:
+        fichero.write("# un paso más del proyecto\n")
+    plantillas = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert plantillas.state == "ok"
+    assert plantillas.lists == {"cambiados_por_el_proyecto": ["scripts/n3.sh"]}
+
+
+def test_comprobar_un_enlace_sigue_siendo_un_conflicto(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    (raiz / "SECURITY.md").unlink()
+    (raiz / "SECURITY.md").symlink_to(raiz / "AGENTS.md")
+    plantillas = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert plantillas.state == "manual"
+    assert plantillas.lists == {
+        "conflictos": ["SECURITY.md: «SECURITY.md» es un enlace simbólico"]
+    }
+
+
 # ── Ficheros sueltos y conflictos ───────────────────────────────────────────
 
 

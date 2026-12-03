@@ -47,14 +47,6 @@ proyecto y el global y no documenta cómo desactivarlo (`project_doc_max_bytes` 
 revisaba antes de `/preparar-entorno`. Se cierra con la primera revisión de la especificación de un
 hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
 
-### ¿Debe `menairos entorno --comprobar` dar rojo por una plantilla que el proyecto cambió después?
-
-**Justificación:** en **T-27**, `--comprobar` sobre `menairos-demo` dio `ok: true` tras
-`/preparar-entorno`, pero al acabar el hito sale con 1: el paso «plantillas» ve `.gitignore` y
-`pyproject.toml` «con otro contenido», porque las tareas los cambiaron, como debían. Así, la ✅ de la
-«Validación funcional» del H0 falla, y `menairos informe 0` también. Se cierra con una tarea de
-corrección antes de **T-28** (decisión de Pedro, T-27), aún sin crear.
-
 ## Repo de Menairos
 
 ### ¿Qué licencia lleva Menairos?
@@ -95,6 +87,15 @@ cerrar a mano molesta en el piloto.
 entorno de trabajo es WSL2 o Linux (ver «Supuestos»), y la capa local de `menairos entorno` no lo
 comprueba. Se decide cuando un proyecto lo necesite: o se reescriben en POSIX `sh`, o la capa local
 pide bash 4 y coreutils. *Origen:* revisión de T-10; anotado en T-11.
+
+### ¿Debe `menairos entorno --comprobar` comparar estrictamente los ficheros del contrato?
+
+**Justificación:** desde #65, `--comprobar` da como información (`cambiados_por_el_proyecto`) todo
+fichero de la plantilla con otro contenido, también los del contrato (`scripts/n*.sh`,
+`.claude/settings.json`, el CI) y los fijados a `v<versión>` al subir la versión de Menairos; y en un
+repo aún sin preparar (un MVP) no distingue lo que ya estaba de lo que el proyecto cambió. La
+alternativa es que el manifiesto diga de quién es cada fichero (del método o del proyecto) y que los del
+método se comparen estrictamente. Se decide en el **H1**.
 
 ## Producto
 

@@ -126,9 +126,10 @@ def claude_step() -> Step:
             "pasos": [
                 "en https://claude.ai/code, abre el selector de entorno y crea o "
                 "edita el del proyecto",
-                f"en «Setup script», pega {stacks.CLOUD_FILE}: su segunda línea tiene "
-                "que ser «export MENAIROS_NUBE=claude» (si el script no la trae, "
-                "añádela justo después de la primera; sin ella no hace nada)",
+                f"en «Setup script», pega {stacks.CLOUD_FILE} y añade tú una línea "
+                "justo después de la primera (#!/usr/bin/env bash): «export "
+                "MENAIROS_NUBE=claude». El script no la trae, porque la plataforma la "
+                "dices tú, y sin ella no hace nada",
                 "en «Network access», elige «Custom», deja marcada la lista por "
                 f"defecto y añade {PYTHON_HOST} a «Allowed domains»",
                 "guarda y abre una sesión nueva",
@@ -155,8 +156,9 @@ def codex_step() -> Step:
                 "en Settings > Codex Cloud > Environments, crea o edita el del "
                 "proyecto",
                 f"en «Install script» («Setup script» en Legacy), pega "
-                f"{stacks.CLOUD_FILE} y pon «export MENAIROS_NUBE=codex» en la "
-                "segunda línea",
+                f"{stacks.CLOUD_FILE} y añade tú una línea justo después de la "
+                "primera: «export MENAIROS_NUBE=codex» (el script no la trae, y sin "
+                "ella no hace nada)",
                 "permite los gestores de paquetes y añade "
                 f"{PYTHON_HOST} a «Additional allowed domains» (en Legacy, revisa "
                 "también el acceso a internet del agente)",

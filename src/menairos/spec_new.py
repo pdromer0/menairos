@@ -2,8 +2,9 @@
 
 The specification lives in a local git folder from the first minute. This module
 creates it: ``git init`` on ``main``, the skeleton of the documents (from the
-templates of T-09), a draft of ``menairos.toml``, the state of ``/crear-spec`` and
-a first commit. The GitHub repo is created later, by ``/preparar-entorno``.
+templates of T-09), a draft of ``menairos.toml``, the state of ``/crear-spec``, a
+``.gitignore`` with the cache of menairos and a first commit. The GitHub repo is
+created later, by ``/preparar-entorno``.
 
 Messages are in Spanish, because they are shown to the user.
 """
@@ -48,6 +49,11 @@ MVP_FIRST_COMMIT = (
 _USER_FOLDER = re.compile(r"^(?:/mnt/[a-z]/Users|/Users|/home)/[^/]+")
 _REMOTE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|git@[^/\s]+:")
 
+GITIGNORE = ".gitignore"
+GITIGNORE_TEXT = ".cache/\n"
+"""What a new folder ignores from the first commit: the cache of menairos (#58).
+It differs from the one of the stack templates, so ``menairos entorno repo`` lists
+it as a conflict, and ``/preparar-entorno`` merges both with the user (decision D3)."""
 ADR_DIR_README = "docs/decisiones/README.md"
 ADR_INDEX = """\
 # Decisiones (ADRs)
@@ -192,6 +198,7 @@ def create(
         raise UsageError(f"la carpeta «{parent}» no existe")
     folder = parent / name
     config_text, rendered = _documents(name, repo, today, mvp=mvp is not None)
+    rendered[GITIGNORE] = GITIGNORE_TEXT  # not in --evolucionar: the MVP has its own
     if folder.exists() or folder.is_symlink():
         raise UsageError(f"«{folder}» ya existe: no se sobrescribe")
     machine = system if system is not None else core.default_system()

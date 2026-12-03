@@ -194,6 +194,13 @@ def test_el_paso_3_sigue_el_orden_repo_commit_github_nube() -> None:
     assert "no commitees en `main`" in tres and "PR por REST" in tres
 
 
+def test_lo_cambiado_por_el_proyecto_es_informacion_y_no_un_conflicto() -> None:
+    """#65: la clave es la que da la capa repo (la prueba test_entorno_repo)."""
+    dos = " ".join(_pasos()[2].split())
+    assert "La lista `cambiados_por_el_proyecto` es información, no un fallo" in dos
+    assert "`conflictos` en el paso 4" in dos
+
+
 def test_los_conflictos_se_resuelven_uno_a_uno_y_sin_sobrescribir() -> None:
     cuatro = _pasos()[4]
     assert "**uno a uno**" in cuatro

@@ -788,8 +788,10 @@ permite, y en `[[comprobaciones]]` la clave falsa y las dos remotas.
 
 **`base`** (todo proyecto la lleva): `.gitignore`; pre-commit con gitleaks y las comprobaciones
 de higiene (fin de fichero, espacios finales, YAML y TOML válidos); `SECURITY.md`; el workflow `ci`
-fino, que llama a la orden `n3` del contrato; `AGENTS.md` y `CLAUDE.md` base; y los scripts del
-proyecto, que componen las partes de cada plantilla de lenguaje.
+fino, que llama a la orden `n3` del contrato; `AGENTS.md` y `CLAUDE.md` base; los scripts del
+proyecto, que componen las partes de cada plantilla de lenguaje; y las plantillas de PR e issue de
+`.github/` (#57), que la composición copia tal cual de las de documentos (3.2), su única copia: como
+`.claude/settings.json`, ninguna plantilla de stack las puede traer.
 
 **`python-uv`:** `pyproject.toml` (Python 3.14; ruff; pyright en modo estándar; pytest con
 `timeout = 60` y la marca `slow`); `src/{{paquete}}/__init__.py`; `tests/test_humo.py`;
@@ -835,6 +837,11 @@ Decisiones de comportamiento:
 - **En un repo que ya existe (modo MVP), nunca sobrescribe:** aplica lo que falta y lista los
   conflictos (un `pyproject.toml` que ya existe, un CI distinto) para que los resuelva
   `/preparar-entorno` con Pedro.
+- **Con `--comprobar`, un fichero de la plantilla con otro contenido no es un conflicto**, sino
+  información (`cambiados_por_el_proyecto`): las tareas cambian `.gitignore` o `pyproject.toml`, como
+  deben, y el paso sigue en `ok` (decisión de Pedro, #65). Siguen sin estar en verde el que falta, un
+  enlace simbólico, algo que no es una carpeta o un fichero donde toca y el bit de ejecución (también el
+  de un script cambiado). Al escribir no cambia nada: son conflictos.
 - **`menairos.toml` lo crea `/crear-spec`**, porque es donde se decide el stack.
   `/preparar-entorno` lo necesita y para si no existe.
 - **La capa repo para en su primer paso que no queda en `ok` o `hecho`**, y lista los que no
@@ -1140,8 +1147,8 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 
 | Orden | Qué hace |
 | --- | --- |
-| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, y el primer commit |
-| `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
+| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, un `.gitignore` con `.cache/` (#58; en `/preparar-entorno` sale como conflicto y se fusiona con Pedro con el de la plantilla) y el primer commit |
+| `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto (sin el `.gitignore`: el MVP tiene el suyo) va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
 | `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea el MVP del estado (`mvp.origen`; `RUTA` solo si es ese, o si el origen no se puede reconstruir) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): nunca anota el resultado de otro repo, y no hace el commit, lo propone. gitleaks se lanza con `--ignore-gitleaks-allow`, y `GITLEAKS_CONFIG` o `GITLEAKS_CONFIG_TOML` también dejan el resultado sin comprobar; un fallo de git al contar los commits es un error (2), no «sin historia» |
 | `menairos spec estado [--json]` | Fase actual, hito que se especifica (`hito_actual`, o `null`: el 1), fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y la fecha en que se aprobó y se publicó el último hito especificado (`hito`, `aprobada` y `publicada`; `null` sin marca) |
 | `menairos spec revision preparar [--hito N] [--json]` | Pasa la capa 1 (sin contar E15), mira qué ronda toca y escribe el encargo del revisor. No escribe ficheros. Sale con 0, con 1 si ahora no se puede revisar (`capa-1`, `ronda` o `formato`) y 2 si no se puede ejecutar |
@@ -4501,3 +4508,42 @@ informe de la preparación en el disco (D11).
 
 - **Una tarea de corrección de `--comprobar`**, antes de T-28 (sin crear).
 - **Pedro:** si quiere el cuerpo de #35 al día, `menairos spec publicar` (D5).
+
+### #65 — Correcciones de la demo antes del cierre (con #57, #58 y #62)
+
+*Hecha el 2026-12-03, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto, modo
+manual). Corrección fuera del YAML: sin fichero de decisiones, que van en el PR. Pedro dio D1–D4 en el
+encargo, aprobó el plan (2026-12-03T08:57:58Z) y eligió para #62 «solo el texto».*
+
+**Qué se hizo**
+
+- **`--comprobar` (D1):** un fichero de la plantilla con otro contenido es información
+  (`cambiados_por_el_proyecto`) y el paso «plantillas» sigue en `ok`; un script cambiado y sin bit sigue
+  siendo conflicto, porque `entorno repo` no lo arreglaría. Al escribir no cambia nada (3.4, la skill
+  `/preparar-entorno` y `abiertas.md`, que abre para el H1 comparar estrictamente el contrato).
+- **#57 (D2):** la composición añade las 5 plantillas de PR e issue de `.github/`, copiadas de
+  `plantillas/docs/`, su única copia; van a `GENERATED` y el test de equivalencia las compara con las de
+  este repo, sin diferencias nuevas. Un proyecto pasa de 18 a 23 ficheros (3.3).
+- **#58 (D3):** `spec nuevo` escribe `.gitignore` con `.cache/` y lo commitea (10 ficheros); no con
+  `--evolucionar`, porque el MVP tiene el suyo (4.4).
+- **#62 (D4):** `UV_SYSTEM_CERTS` sustituye a `UV_NATIVE_TLS` desde uv 0.11.0 (changelog: «identical
+  behavior»), y uv 0.13.10 avisa; pero el script nunca la usó (`git log -S` vacío): el aviso viene del
+  entorno de la nube. Solo cambian los pasos «Claude Code» y «Codex»: la línea `export MENAIROS_NUBE=…`
+  la añade Pedro. El script no se toca: cambiaría el de todos los proyectos y la capa nube no daría verde.
+
+**La demo, antes del PR** (CLI de la rama, solo lectura): `--comprobar --raiz ../menairos-demo` sale con
+1 por las 5 plantillas que faltan; `.gitignore` y `pyproject.toml`, cambiados por el proyecto; ningún
+conflicto. La prueba real (`menairos entorno repo` en una rama de la demo y su PR) va después de la fusión.
+
+**Versiones incorrectas:** las 7 del plan caen en su test (D1 al escribir, sin mirar el bit, `ok` con
+faltantes; D2 sin `config.yml` y fuera de `GENERATED`; D3 fuera del commit; el texto viejo de la nube).
+
+**Revisión** (`/code-review` medio, 6 hallazgos, clasificados antes de corregir)
+
+- **Corregidos 2:** el `.gitignore` de `spec nuevo` no se «fusiona solo»: `entorno repo` lo da como
+  conflicto y `/preparar-entorno` lo fusiona con Pedro (texto de 4.4 y docstring); un script cambiado y
+  sin bit da la orden `chmod +x`.
+- **Sin cambiar 4:** el conflicto del `.gitignore` en todo proyecto nuevo es consecuencia de D3 (se
+  pregunta a Pedro si fusionarlo sin conflicto); un MVP sin preparar en verde con `--comprobar` y el
+  contrato sin comparar estrictamente van a la pregunta abierta del H1; la demo en `faltan` hasta la
+  prueba real y `--evolucionar` sin `.cache/` estaban en el plan.

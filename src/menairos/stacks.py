@@ -11,9 +11,10 @@ templates have no logic.
 * :func:`compose` returns, in memory, the files of a project for its
   ``stack.plantillas``: the templates in order (each after the ones it
   requires, otherwise in the order of ``stack.plantillas``), the mergeable
-  files merged, and the three files the code generates
+  files merged, the three files the code generates
   (``.claude/settings.json``, ``scripts/stack/plantillas.txt`` and
-  ``scripts/entorno-nube.sh``). Writing them into a repo is
+  ``scripts/entorno-nube.sh``) and the PR and issue templates of ``.github/``,
+  copied from the document templates. Writing them into a repo is
   ``menairos entorno`` (T-11).
 * :func:`contract` returns the :class:`Contract`: who owns a file (by
   extension and, failing that, by folder), its format order and the test
@@ -50,7 +51,19 @@ CI_MARKER = "      # menairos: pasos de las plantillas de lenguaje"
 SETTINGS_FILE = ".claude/settings.json"
 OWNERSHIP_FILE = "scripts/stack/plantillas.txt"
 CLOUD_FILE = "scripts/entorno-nube.sh"
-GENERATED = (SETTINGS_FILE, OWNERSHIP_FILE, CLOUD_FILE)
+GITHUB_TEMPLATES: Mapping[str, str] = {
+    f".github/{name}": name
+    for name in (
+        "pull_request_template.md",
+        "ISSUE_TEMPLATE/tarea.md",
+        "ISSUE_TEMPLATE/bug.md",
+        "ISSUE_TEMPLATE/idea.md",
+        "ISSUE_TEMPLATE/config.yml",
+    )
+}
+"""The PR and issue templates, by project path: copied as they are from the
+document templates (:mod:`menairos.templates`), the only copy in the package (#57)."""
+GENERATED = (SETTINGS_FILE, OWNERSHIP_FILE, CLOUD_FILE, *GITHUB_TEMPLATES)
 MARKETPLACE_REPO = "pdromer0/menairos"
 PLUGIN = "menairos@menairos"
 SETTINGS_SCHEMA = "https://json.schemastore.org/claude-code-settings.json"
@@ -423,6 +436,7 @@ def compose(
     composed[OWNERSHIP_FILE] = ownership_text(languages)
     composed[SETTINGS_FILE] = claude_settings(effective, stack)
     composed[CLOUD_FILE] = cloud_script(effective, stack)
+    composed |= {path: templates.read(name) for path, name in GITHUB_TEMPLATES.items()}
     problems += _parse_problems(composed)
     if problems:
         raise StackError(problems)

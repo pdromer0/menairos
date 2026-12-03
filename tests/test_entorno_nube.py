@@ -79,7 +79,18 @@ def test_el_paso_de_claude_code_sigue_lo_visto_en_la_prueba_real(
     texto = " ".join(pasos)
     assert "«Custom»" in texto and "«Limited»" not in texto
     assert "deja marcada la lista por defecto" in texto
-    assert "segunda línea tiene que ser «export MENAIROS_NUBE=claude»" in texto
+    assert "añade tú una línea justo después de la primera" in texto
+    assert "«export MENAIROS_NUBE=claude». El script no la trae" in texto
+
+
+def test_el_paso_de_codex_dice_que_la_linea_de_la_plataforma_la_anade_pedro(
+    tmp_path: Path,
+) -> None:
+    """#62: en la demo no quedó claro que esa línea no viene en el script."""
+    pasos = _nube(proyecto(preparado(tmp_path)), tmp_path).steps[3].lists["pasos"]
+    texto = " ".join(pasos)
+    assert "añade tú una línea justo después de la primera" in texto
+    assert "«export MENAIROS_NUBE=codex» (el script no la trae" in texto
 
 
 @pytest.mark.parametrize("bit", [True, False])
