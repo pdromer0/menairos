@@ -4,7 +4,7 @@
 
 Cambia `Versión: pendiente` por la versión que se publica (`X.Y.Z`): la etiqueta y la Release serán `vX.Y.Z`.
 
-Versión: pendiente
+Versión: 3.0.0
 
 ## Decisiones marcadas
 
@@ -23,7 +23,7 @@ Cambia cada `Veredicto: pendiente` por `aceptada`, `corregir` o `elevar-a-adr`.
 > **Alternativas:**
 > - Una carpeta esquemas/ en la raíz del repo (hito-0.md 1.3 hasta T-05)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D2
 
@@ -37,7 +37,7 @@ Veredicto: pendiente
 > - Dependencias solo de desarrollo
 > - Un validador propio sin dependencias
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D6
 
@@ -50,7 +50,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - inactivo, como decía la tabla de 2.2, corrigiendo diseno.md 3.1
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D7
 
@@ -63,7 +63,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Ancla obligatoria, quitando ese caso límite de 2.3
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D1
 
@@ -77,7 +77,7 @@ Veredicto: pendiente
 > - Ningún DELETE, y que spec publicar solo avise de las dependencias quitadas
 > - Permitir DELETE en cualquier ruta de dependencias
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D1
 
@@ -90,7 +90,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Una sola huella, con etiquetas=… en claro en la marca, sin detectar el cuerpo editado a mano
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-08-D2
 
@@ -104,7 +104,7 @@ Veredicto: pendiente
 > - Reescribir título, cuerpo y etiquetas cada vez que cambie la huella
 > - Escribir sobre la lectura del principio de la ejecución
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D3
 
@@ -117,7 +117,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Sincronizarlas solo cuando cambia la huella
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D13
 
@@ -130,7 +130,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Publicar el hito 0 desde la tarea
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D22
 
@@ -143,7 +143,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Mantener «T-xx · título» y aceptar la reescritura al renombrar
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D23
 
@@ -156,7 +156,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Seguir deduciendo las etiquetas de antes con candidatos
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D1
 
@@ -169,7 +169,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Una carpeta plantillas/ en la raíz, copiada al paquete al construir el wheel
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D2
 
@@ -182,7 +182,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Cambiar el cuerpo generado para que se pareciera a la plantilla antigua
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D1
 
@@ -195,7 +195,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Mantener los scripts de Menairos y declarar todas las diferencias de estructura
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D3
 
@@ -208,7 +208,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un contrato solo para Python, que se generaliza cuando llegue otro lenguaje
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D10
 
@@ -221,7 +221,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Que las rutas de n1 sean ficheros tocados
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D3
 
@@ -234,7 +234,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Añadir solo lo compuesto, uv.lock y menairos.toml
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D2
 
@@ -247,7 +247,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - gh repo create --source --push, con una excepción anotada en el ADR 0016
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D5
 
@@ -260,7 +260,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Reescribirlo con PUT
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D13
 
@@ -274,7 +274,7 @@ Veredicto: pendiente
 > - Parar solo si el primer commit es de esa misma ejecución
 > - No parar
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D17
 
@@ -288,7 +288,7 @@ Veredicto: pendiente
 > - Dejarlo en la skill, como en el plan aprobado (D5)
 > - Un aviso en `spec validar`
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D21
 
@@ -302,7 +302,7 @@ Veredicto: pendiente
 > - Solo un aviso, que es como estaba
 > - Escanear ignorando los ficheros del MVP, con una configuración propia
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D22
 
@@ -315,7 +315,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Bloquear solo `con_hallazgos`, como en D17
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-17-D5
 
@@ -328,7 +328,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Tabla `[hito]` con `actual = 2` mezclada con las subtablas
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D5
 
@@ -342,7 +342,7 @@ Veredicto: pendiente
 > - Una huella de los documentos revisados
 > - Que publicar exija la aprobación
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D7
 
@@ -355,7 +355,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar pasar un informe ilegible con un aviso
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D1
 
@@ -369,7 +369,7 @@ Veredicto: pendiente
 > - Mirar author_association
 > - Pasar los comentarios ajenos marcados como no fiables
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-19-D2
 
@@ -382,7 +382,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Avisar y pasar el cuerpo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D10
 
@@ -395,7 +395,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - No aceptar a la App hasta T-26
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-20-D2
 
@@ -408,7 +408,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar solo PostToolUse, como decía §5.5
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-20-D3
 
@@ -422,7 +422,7 @@ Veredicto: pendiente
 > - Llamar a menairos directamente desde hooks.json, sin puente (un 127 no bloquea, pero deja un error en cada hook)
 > - Un script en Python (necesitaría un intérprete que tampoco está garantizado)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-20-D7
 
@@ -436,7 +436,7 @@ Veredicto: pendiente
 > - git status y git diff, como decía 5.5
 > - El árbol de un índice temporal, como scripts/n2.sh
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-20-D8
 
@@ -449,7 +449,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Salir con 2 ante un error interno (bloquearía la herramienta)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-22-D1
 
@@ -463,7 +463,7 @@ Veredicto: pendiente
 > - Cerrar #30 tras T-13 y hacer la prueba en la nube con T-23
 > - Quitar la dependencia de T-23 en el YAML
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-22-D3
 
@@ -477,7 +477,7 @@ Veredicto: pendiente
 > - Claves aparte para el esfuerzo
 > - Solo la tabla
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-22-D7
 
@@ -491,7 +491,7 @@ Veredicto: pendiente
 > - Una etiqueta en el issue
 > - Incluirla en la huella
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-22-D11
 
@@ -505,7 +505,7 @@ Veredicto: pendiente
 > - Prohibir solo gh
 > - Una orden de la CLI que filtre los comentarios del PR
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-22-D16
 
@@ -518,7 +518,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Subir la versión en cada cambio
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-23-D1
 
@@ -532,7 +532,7 @@ Veredicto: pendiente
 > - Que Pedro quite la etiqueta a mano tras cada fusión
 > - Un PATCH de las etiquetas del issue (reescribe todas y puede pisar un cambio hecho a la vez)
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-23-D2
 
@@ -546,7 +546,7 @@ Veredicto: pendiente
 > - Decidir por state o por merged_at del listado
 > - Fiarse del número del PR sin leer su autor ni su rama
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-23-D3
 
@@ -561,7 +561,7 @@ Veredicto: pendiente
 > - Comparar el árbol con el de main tras el squash
 > - No borrar nunca la rama
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-24-D3
 
@@ -575,7 +575,7 @@ Veredicto: pendiente
 > - Un YAML o un JSON aparte para los veredictos
 > - Un formato libre que T-25 interprete
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-24-D4
 
@@ -589,7 +589,7 @@ Veredicto: pendiente
 > - Copiar el cuerpo de los PR y confiar en su autor
 > - Escapar el Markdown en vez de citarlo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-24-D5
 
@@ -603,7 +603,7 @@ Veredicto: pendiente
 > - Ejecutarlas con shell, para admitir tuberías
 > - Copiar las últimas líneas de la salida de las que fallan
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D1
 
@@ -619,7 +619,7 @@ Veredicto: pendiente
 > - La versión del manifiesto del stack
 > - Calcularla con el número del hito
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D2
 
@@ -632,7 +632,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Una regla por cada forma de lanzarla, que deja fuera la ruta completa
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D3
 
@@ -645,7 +645,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Solo la barrera del cliente, que no frena un gh api a mano
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-25-D4
 
@@ -658,7 +658,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Seguir con un aviso
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D5
 
@@ -672,7 +672,7 @@ Veredicto: pendiente
 > - Que el paso no haga nada en el H0
 > - Leer docs/proceso/lecciones.md
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D7
 
@@ -685,7 +685,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Parar después del push y que Pedro la repita siempre
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D9
 
@@ -698,7 +698,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Preguntar en la CLI antes de cada escritura
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D11
 
@@ -712,7 +712,7 @@ Veredicto: pendiente
 > - Leer del disco y admitir cualquier commit por delante
 > - Comparar solo los nombres de los ficheros
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D12
 
@@ -725,7 +725,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar que GitHub rechace la fusión
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-25-D16
 
@@ -738,7 +738,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Mirar solo ci y los checks exigidos, como decía el plan
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-26-D1
 
@@ -751,7 +751,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Instalarla en toda la cuenta
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-26-D2
 
@@ -764,7 +764,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Añadir actions y variables para el orquestador
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-26-D6
 
@@ -777,7 +777,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Cambiar is_trusted en esta tarea
 
-Veredicto: pendiente
+Veredicto: corregir
 
 ### T-27-D9
 
@@ -791,18 +791,18 @@ Veredicto: pendiente
 > - Arreglar --comprobar en esta rama
 > - Cambiar la orden de la ✅ por una que no dependa de cómo evolucione el proyecto
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ## Validación funcional
 
 El agente ha ejecutado cada ✅: `[x]` es que su orden pasó. Las 👁 son tuyas: marca `[x]` lo que funciona, o cambia `[ ]` por `[!]` y añade `fallo: …` con lo que has visto.
 
-- [ ] 👁 `/crear-spec` en modo lluvia de ideas con una idea pequeña: la conversación es guiada y los documentos salen con el formato de las plantillas.
+- [x] 👁 `/crear-spec` en modo lluvia de ideas con una idea pequeña: la conversación es guiada y los documentos salen con el formato de las plantillas.
 - [x] ✅ `/validar-spec`: la capa 1 detecta un ciclo de dependencias sembrado a propósito — `uv run pytest tests/demo/test_validar_ciclo.py`
-- [ ] 👁 `/validar-spec`: el informe del revisor tiene sentido; con el OK, se publican el milestone, los issues, las dependencias y las etiquetas.
+- [x] 👁 `/validar-spec`: el informe del revisor tiene sentido; con el OK, se publican el milestone, los issues, las dependencias y las etiquetas.
 - [x] ✅ `/preparar-entorno`: `--comprobar` en verde sobre `menairos-demo` — `menairos entorno --comprobar --raiz ../menairos-demo`
-- [ ] 👁 `/implementar` de una tarea en una sesión en la nube: plan de 8 apartados, PR con anexo y fichero de decisiones.
-- [ ] 👁 `/implementar` de otra tarea en local y en modo didáctico: los conceptos se explican antes.
+- [x] 👁 `/implementar` de una tarea en una sesión en la nube: plan de 8 apartados, PR con anexo y fichero de decisiones.
+- [x] 👁 `/implementar` de otra tarea en local y en modo didáctico: los conceptos se explican antes.
 - [x] ✅ `/cerrar-hito` básico: el informe se genera y `--aprobar` cierra, etiqueta y publica la Release — `uv run pytest tests/demo/test_cierre.py`
 
 ## Métricas
