@@ -52,7 +52,8 @@ _REMOTE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|git@[^/\s]+:")
 GITIGNORE = ".gitignore"
 GITIGNORE_TEXT = ".cache/\n"
 """What a new folder ignores from the first commit: the cache of menairos (#58).
-``/preparar-entorno`` merges it later with the one of the stack templates."""
+It differs from the one of the stack templates, so ``menairos entorno repo`` lists
+it as a conflict, and ``/preparar-entorno`` merges both with the user (decision D3)."""
 ADR_DIR_README = "docs/decisiones/README.md"
 ADR_INDEX = """\
 # Decisiones (ADRs)

@@ -191,7 +191,8 @@ def test_comprobar_un_sh_cambiado_sin_bit_sigue_siendo_un_conflicto(
     assert plantillas.state == "manual"
     assert plantillas.lists == {
         "conflictos": [
-            "scripts/n1.sh: existe con otro contenido y sin el bit de ejecución"
+            "scripts/n1.sh: existe con otro contenido y sin el bit de ejecución "
+            "(chmod +x scripts/n1.sh)"
         ]
     }
 

@@ -177,7 +177,7 @@ def templates_step(
                 if not wanted.executable or has_exec_bit(repo.root / path):
                     changed.append(path)
                     continue
-                problem = f"{CHANGED} y sin el bit de ejecución"
+                problem = f"{CHANGED} y sin el bit de ejecución (chmod +x {path})"
         except OSError as error:
             problem = f"no se puede leer: {error.strerror}"
         if problem == "falta":
