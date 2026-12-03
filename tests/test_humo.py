@@ -22,7 +22,7 @@ def test_version_devuelve_cero_e_imprime_la_version(
 
 def test_version_del_paquete() -> None:
     """La versión del paquete procede de pyproject.toml y es 3.0.0."""
-    assert menairos.__version__ == "3.0.0"
+    assert menairos.__version__ == "3.0.1"
 
 
 def test_sin_argumentos_devuelve_cero(

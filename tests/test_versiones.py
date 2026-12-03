@@ -55,3 +55,28 @@ def test_la_v3_0_1_lleva_las_lineas_del_pr_71_y_las_de_este_parche() -> None:
 def test_el_readme_enlaza_versiones_md() -> None:
     readme = (RAIZ / "README.md").read_text(encoding="utf-8")
     assert "(docs/versiones.md)" in readme
+
+
+def _version_del_paquete() -> str:
+    texto = (RAIZ / "pyproject.toml").read_text(encoding="utf-8")
+    encontrada = re.search(r'^version = "([^"]+)"', texto, re.MULTILINE)
+    assert encontrada is not None
+    return encontrada[1]
+
+
+def test_la_version_mas_reciente_es_la_del_paquete() -> None:
+    assert next(iter(_secciones())) == f"v{_version_del_paquete()}"
+
+
+def test_el_manual_describe_la_version_del_paquete() -> None:
+    manual = (RAIZ / "docs" / "manual.md").read_text(encoding="utf-8")
+    version = _version_del_paquete()
+    assert manual.startswith(f"# Menairos v{version} — manual de usuario")
+    assert f"menairos@v{version}" in manual
+    assert f"menairos#v{version}" in manual
+    assert not re.search(r"@v(?!" + re.escape(version) + r")\d", manual)
+
+
+def test_el_lock_lleva_la_version_del_paquete() -> None:
+    lock = (RAIZ / "uv.lock").read_text(encoding="utf-8")
+    assert f'name = "menairos"\nversion = "{_version_del_paquete()}"' in lock
