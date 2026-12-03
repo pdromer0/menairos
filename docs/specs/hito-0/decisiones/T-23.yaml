@@ -19,6 +19,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-23-D2
     decision: >-
@@ -34,6 +35,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-23-D3
     decision: >-
@@ -51,6 +53,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-23-D4
     decision: >-

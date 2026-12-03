@@ -18,6 +18,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-19-D2
     decision: >-
@@ -31,6 +32,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D3
     decision: >-
@@ -141,6 +143,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D11
     decision: >-

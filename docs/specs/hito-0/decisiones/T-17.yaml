@@ -71,6 +71,7 @@ decisiones:
     reversibilidad: dificil
     impacto: bajo
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D6
     decision: >-

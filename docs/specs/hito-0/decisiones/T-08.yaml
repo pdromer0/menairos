@@ -16,6 +16,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-08-D2
     decision: >-
@@ -29,6 +30,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D3
     decision: >-
@@ -41,6 +43,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D4
     decision: >-
@@ -161,6 +164,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D14
     decision: Los commits 5 y 6 del plan (lectura y escritura) y el ejemplo con los barridos de fallos van en un solo commit
@@ -275,6 +279,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D23
     decision: >-
@@ -291,6 +296,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D24
     decision: >-
