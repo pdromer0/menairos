@@ -256,6 +256,80 @@ def test_un_fichero_distinto_es_un_conflicto_y_no_se_toca(
     assert (raiz / "SECURITY.md").is_file()  # lo demás sí se escribe
 
 
+# ── Un .gitignore que la plantilla ya contiene (#70) ────────────────────────
+
+CONTENIDOS = {
+    "spec-nuevo": b".cache/\n",
+    "crlf-y-en-blanco": b".venv/\n\n.cache/\r\n",
+    "vacio": b"",
+}
+NO_CONTENIDOS = {
+    "sin-barra": b".cache\n",
+    "comentario-propio": b"# mio\n.cache/\n",
+    "espacio-delante": b" .cache/\n",
+    "espacio-detras": b".cache/ \n",
+}
+
+
+@pytest.mark.parametrize("contenido", CONTENIDOS.values(), ids=CONTENIDOS.keys())
+def test_un_gitignore_contenido_se_sustituye_sin_preguntar(
+    tmp_path: Path, contenido: bytes
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    (raiz / ".gitignore").write_bytes(contenido)
+    informe = _repo(sistema, raiz)
+    plantillas = paso(informe, "repo", "plantillas")
+    assert plantillas.state == "hecho"
+    assert plantillas.lists["sustituidos"] == [".gitignore"]
+    assert "conflictos" not in plantillas.lists
+    assert ".gitignore, sustituido por el de la plantilla" in plantillas.detail
+    esperado = _compuestos(raiz)[".gitignore"].text
+    assert (raiz / ".gitignore").read_text(encoding="utf-8") == esperado
+    assert informe.ok, estados(informe)
+    assert ".gitignore" in _git(sistema, raiz, "ls-files")
+
+
+@pytest.mark.parametrize("contenido", NO_CONTENIDOS.values(), ids=NO_CONTENIDOS.keys())
+def test_un_gitignore_con_una_linea_propia_sigue_siendo_un_conflicto(
+    tmp_path: Path, contenido: bytes
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    (raiz / ".gitignore").write_bytes(contenido)
+    plantillas = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert plantillas.state == "manual"
+    assert plantillas.lists["conflictos"] == [".gitignore: existe con otro contenido"]
+    assert "sustituidos" not in plantillas.lists
+    assert (raiz / ".gitignore").read_bytes() == contenido
+
+
+def test_comprobar_un_gitignore_contenido_es_ok_y_no_lo_toca(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    (raiz / ".gitignore").write_bytes(b".cache/\n")
+    antes = foto(raiz)
+    informe = _repo(sistema, raiz, check_only=True)
+    plantillas = paso(informe, "repo", "plantillas")
+    assert plantillas.state == "ok"
+    assert plantillas.lists == {"sustituibles": [".gitignore"]}
+    assert ".gitignore se sustituiría por el de la plantilla" in plantillas.detail
+    assert foto(raiz) == antes
+
+
+def test_un_gitignore_enlazado_sigue_siendo_un_conflicto(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    (raiz / "otro").write_bytes(b".cache/\n")
+    (raiz / ".gitignore").symlink_to("otro")
+    plantillas = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert plantillas.lists["conflictos"] == [
+        ".gitignore: «.gitignore» es un enlace simbólico"
+    ]
+    assert (raiz / "otro").read_bytes() == b".cache/\n"
+
+
 def test_un_repo_con_historia_no_lleva_primer_commit(tmp_path: Path) -> None:
     sistema = preparado(tmp_path)
     raiz = proyecto(sistema)

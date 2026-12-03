@@ -2,9 +2,10 @@
 
 It writes the composition of :func:`menairos.stacks.compose` into the project
 and never overwrites a file: one that is there and equal is ``ok``, and one
-that differs is a conflict, listed and left as it is (mergeable files too). With
-``--comprobar``, a file that differs is only information: the project changed it
-after (decision of Pedro, #65). Then
+that differs is a conflict, listed and left as it is (mergeable files too). The
+exception is a ``.gitignore`` whose lines are all in the template's: it is
+replaced by the template's (#70). With ``--comprobar``, a file that differs is
+only information: the project changed it after (decision of Pedro, #65). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
 python-uv) and makes the first commit of a new repo, on ``main``, without a
 push. The layer stops at its first step that is not ``ok`` or ``hecho``.
@@ -39,6 +40,8 @@ PRE_COMMIT_INSTALL = ("uv", "run", "--frozen", "pre-commit", "install")
 LOCK = "uv.lock"
 CHANGED = "existe con otro contenido"
 """What :func:`placement_problem` says of a file that is there and differs."""
+GITIGNORE = ".gitignore"
+"""The only file replaced without asking, if the template already has its lines."""
 
 
 @dataclass
@@ -158,6 +161,9 @@ def templates_step(
     With ``check_only``, a file that differs is not a conflict but information
     (``cambiados_por_el_proyecto``), unless it also lacks the exec bit: writing
     would not set it on a file that differs. Writing, it stays a conflict.
+    A ``.gitignore`` whose lines are all in the template's is no conflict
+    either: writing replaces it (``sustituidos``); with ``check_only`` it is
+    ``ok`` and listed in ``sustituibles``.
     """
     make = maker(LAYER, "plantillas")
     try:
@@ -170,9 +176,15 @@ def templates_step(
     modes: list[str] = []
     changed: list[str] = []
     conflicts: list[str] = []
+    replaceable: dict[str, bytes] = {}
     for path, wanted in repo.composed.items():
         try:
             problem = placement_problem(repo.root, path, wanted)
+            if problem == CHANGED and path == GITIGNORE:
+                seen = (repo.root / path).read_bytes()
+                if lines_contained(seen, wanted.text):
+                    replaceable[path] = seen
+                    continue
             if problem == CHANGED and repo.check_only:
                 if not wanted.executable or has_exec_bit(repo.root / path):
                     changed.append(path)
@@ -187,7 +199,14 @@ def templates_step(
         elif problem:
             conflicts.append(f"{path}: {problem}")
     written: list[str] = []
+    replaced: list[str] = []
     if not repo.check_only:
+        for path, seen in replaceable.items():
+            problem = replace(repo.root, path, repo.composed[path], seen)
+            if problem:
+                conflicts.append(f"{path}: {problem}")
+            else:
+                replaced.append(path)
         for path in missing:
             problem = write_new(repo.root, path, repo.composed[path])
             if problem:
@@ -202,10 +221,13 @@ def templates_step(
                 if path in modes:
                     modes.remove(path)
                 conflicts.append(f"{path}: no se puede poner el bit: {error.strerror}")
-        repo.written += written + modes
+        repo.written += written + replaced + modes
     new_key, new = ("faltan", missing) if repo.check_only else ("escritos", written)
     lists = {
         new_key: new,
+        "sustituibles" if repo.check_only else "sustituidos": (
+            list(replaceable) if repo.check_only else replaced
+        ),
         "sin_bit_de_ejecucion": modes,
         "conflictos": conflicts,
         "cambiados_por_el_proyecto": changed,
@@ -218,7 +240,7 @@ def templates_step(
             "/preparar-entorno los resuelve contigo, uno a uno"
         )
         return make("manual", detail, lists=lists)
-    if missing or modes:
+    if missing or modes or replaced:
         if repo.check_only:
             detail = (
                 f"de {total} ficheros, faltan {len(missing)} y {len(modes)} no tienen "
@@ -229,11 +251,21 @@ def templates_step(
             f"de {total} ficheros, {len(written)} escritos y {len(modes)} con el bit "
             "de ejecución puesto"
         )
+        if replaced:
+            detail += f"; {', '.join(replaced)}, sustituido por el de la plantilla"
         return make("hecho", detail, lists=lists)
-    if changed:
+    if changed or replaceable:
+        notes = []
+        if changed:
+            notes.append(f"{len(changed)} cambiados por el proyecto")
+        if replaceable:
+            notes.append(
+                f"{', '.join(replaceable)} se sustituiría por el de la plantilla, que "
+                "ya tiene sus líneas"
+            )
         detail = (
-            f"los {total} ficheros están; {len(changed)} cambiados por el proyecto "
-            "(información, no un conflicto)"
+            f"los {total} ficheros están; {' y '.join(notes)} (información, no un "
+            "conflicto)"
         )
         return make("ok", detail, lists=lists)
     return make("ok", f"los {total} ficheros están y son iguales")
@@ -262,6 +294,36 @@ def placement_problem(root: Path, path: str, wanted: stacks.StackFile) -> str | 
         return CHANGED
     if wanted.executable and not has_exec_bit(node):
         return "bit"
+    return None
+
+
+def lines_contained(existing: bytes, template: str) -> bool:
+    """Whether every non-blank line of ``existing`` is a line of ``template``.
+
+    Lines are compared exactly (CRLF or LF), so a trailing space or a comment
+    of the project's keeps it as a conflict; order and repetition do not count.
+    """
+    try:
+        text = existing.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    lines = set(template.splitlines())
+    return all(line in lines for line in text.splitlines() if line.strip())
+
+
+def replace(root: Path, path: str, wanted: stacks.StackFile, seen: bytes) -> str | None:
+    """Write ``wanted`` over ``path`` if it still holds ``seen``; the problem, or None.
+
+    :func:`placement_problem` already checked that no part of the path is a link.
+    """
+    target = root / path
+    try:
+        if target.is_symlink() or target.read_bytes() != seen:
+            return "cambió mientras se escribía"
+        with target.open("wb") as handle:
+            handle.write(wanted.text.encode("utf-8"))
+    except OSError as error:
+        return f"no se pudo escribir: {error.strerror}"
     return None
 
 
