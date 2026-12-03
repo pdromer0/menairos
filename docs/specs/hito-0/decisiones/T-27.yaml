@@ -99,8 +99,8 @@ decisiones:
   - id: T-27-D9
     decision: >-
       La ✅ de --comprobar sobre menairos-demo, que al acabar el hito sale con 1 por el paso
-      «plantillas» (.gitignore y pyproject.toml cambiados por las tareas), queda como fallo de la
-      demo; T-27 no cambia src/ y se propone una tarea de corrección antes de T-28
+      «plantillas» (.gitignore y pyproject.toml cambiados por las tareas), queda anotada como fallo de
+      --comprobar, no de la demo; T-27 no cambia src/ y se propone una tarea de corrección antes de T-28
     motivo: >-
       No es un fallo de la demo, sino de --comprobar, que confunde un cambio legítimo del proyecto con
       un conflicto; arreglarlo es código fuera del alcance de T-27

@@ -35,16 +35,17 @@ auto-merge da un error o no se guarda. Lo del repo vacío quedó cerrado en **T-
 `menairos entorno github` creó `pdromer0/menairos-demo` vacío y lo dejó listo (anexo). Lo del privado
 se cierra con el primer proyecto privado.
 
-### ¿Qué instrucciones del proyecto recibe cada revisor de la especificación?
+### ¿Qué bloquea el sandbox de Codex y qué instrucciones del proyecto recibe cada revisor?
 
 **Justificación:** la primera revisión real con Codex (**T-27**, en `menairos-demo`, en WSL2) funcionó:
-dos rondas, informes con el formato y especificación aprobada (anexo). Queda lo que no se vio: la
-documentación dice que Codex lee los `AGENTS.md` del proyecto y el global y no documenta cómo
-desactivarlo (`project_doc_max_bytes` solo fija un tope; `--ignore-user-config` se refiere a
-`config.toml`), no se ha comprobado si el subagente `revisor-spec` recibe el `CLAUDE.md` del proyecto,
-y no se sabe con qué código sale Codex al fallar (sin cuota, sin sesión). En T-27 el proyecto aún no
-tenía esos ficheros: se revisaba antes de `/preparar-entorno`. Se cierra con la primera revisión de la
-especificación de un hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
+dos rondas, informes con el formato y especificación aprobada (anexo). Queda lo que no se vio: qué
+bloquea exactamente `--sandbox read-only` (que funcione no dice qué impide) y con qué código sale
+Codex al fallar (sin cuota, sin sesión). La documentación dice que Codex lee los `AGENTS.md` del
+proyecto y el global y no documenta cómo desactivarlo (`project_doc_max_bytes` solo fija un tope;
+`--ignore-user-config` se refiere a `config.toml`), y no se ha comprobado si el subagente
+`revisor-spec` recibe el `CLAUDE.md` del proyecto. En T-27 el proyecto aún no tenía esos ficheros: se
+revisaba antes de `/preparar-entorno`. Se cierra con la primera revisión de la especificación de un
+hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
 
 ### ¿Debe `menairos entorno --comprobar` dar rojo por una plantilla que el proyecto cambió después?
 

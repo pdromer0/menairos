@@ -1728,7 +1728,7 @@ el agente con su orden antes del PR de cierre (6.2); las 👁 las juzga Pedro.
 - ✅ `/validar-spec`: la capa 1 detecta un ciclo de dependencias sembrado a propósito — `uv run pytest tests/demo/test_validar_ciclo.py`
 - 👁 `/validar-spec`: el informe del revisor tiene sentido; con el OK, se publican el milestone,
   los issues, las dependencias y las etiquetas.
-- ✅ `/preparar-entorno`: `--comprobar` en verde sobre el repo de prueba — `menairos entorno --comprobar --raiz ../menairos-demo`
+- ✅ `/preparar-entorno`: `--comprobar` en verde sobre `menairos-demo` — `menairos entorno --comprobar --raiz ../menairos-demo`
 - 👁 `/implementar` de una tarea en una sesión en la nube: plan de 8 apartados, PR con anexo y
   fichero de decisiones.
 - 👁 `/implementar` de otra tarea en local y en modo didáctico: los conceptos se explican antes.
