@@ -1638,7 +1638,9 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
   quiere decir que no se fusionara. Un 2xx ilegible o vacío es una escritura de resultado desconocido.
 - **Un `GET` que agota el tiempo (30 s) se reintenta como un 5xx** (P17): entre los dos, 3 reintentos
   como mucho, con esperas de 1, 2 y 4 s (hasta 127 s por lectura). Lo hace el cliente, así que vale
-  para todas las órdenes. Ninguna escritura se repite, y los demás fallos sin respuesta tampoco.
+  para todas las órdenes. Desde la v3.0.1 (#70), también un error de red pasajero sin respuesta HTTP
+  (`TLS handshake timeout`, `i/o timeout` o `connection reset by peer`, `TRANSIENT_ERRORS`), con los
+  mismos reintentos. Ninguna escritura se repite, y los demás fallos sin respuesta tampoco.
 - **Si la etiqueta ya existe en otro commit,** o la fusión ya tiene otra `vX.Y.Z`, para (P4).
 - **Repetir es seguro:** los issues se reconocen por su marca (`<!-- menairos:cierre hito=N … -->`,
   solo de autores de confianza), los ADR por el `Origen` de su cabecera, y la fusión, la etiqueta y la

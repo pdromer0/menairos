@@ -7,11 +7,11 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
   a double with the same protocol (``tests/doble_github.py``);
 - the *client* :class:`GitHub` checks the path, refuses GraphQL and every
   ``DELETE`` but two, follows the ``Link`` header to paginate, retries a ``GET``
-  that gets a 5xx or no answer in time, and turns any other failure into a
-  :class:`GitHubError` with a Spanish message. A write whose 2xx is not JSON
-  is not a failure: it comes back with :attr:`Response.unreadable` set. With
-  ``write_interval`` it also waits between two writes, as GitHub asks to avoid
-  its secondary rate limit.
+  that gets a 5xx, no answer in time or a passing network error, and turns
+  any other failure into a :class:`GitHubError` with a Spanish message. A
+  write whose 2xx is not JSON is not a failure: it comes back with
+  :attr:`Response.unreadable` set. With ``write_interval`` it also waits
+  between two writes, as GitHub asks to avoid its secondary rate limit.
   With ``read_only`` it refuses everything but ``GET`` (``menairos entorno
   --comprobar``). It also refuses every merge, unless ``allow_merge`` is set, and
   then only a squash merge of a pull request at a given commit (``menairos cierre
@@ -41,7 +41,20 @@ ACCEPT = "application/vnd.github+json"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_PER_PAGE = 100
 RETRY_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
-"""Waits before each retry of a ``GET`` (a 5xx or a timeout): at most 3 retries."""
+"""Waits before each retry of a ``GET`` (a 5xx, a timeout or a network failure):
+at most 3 retries."""
+TRANSIENT_ERRORS: tuple[str, ...] = (
+    "net/http: TLS handshake timeout",
+    "i/o timeout",
+    "connection reset by peer",
+)
+"""Network failures without an HTTP answer that a ``GET`` retries (#70).
+
+gh prints Go's error as it is (``Get "https://…": net/http: TLS handshake
+timeout``). Each text was seen from gh 2.103.3 through a local proxy (one that
+never answers the TLS handshake, one that resets the connection, one that
+cannot be reached) and is in Go 1.27's code. Any other failure is not retried.
+"""
 REREAD_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
 """Waits before each extra read of a change that GitHub does not show yet (T-12)."""
 
@@ -119,6 +132,10 @@ class GitHubError(Exception):
 
 class TimedOut(GitHubError):
     """``gh`` did not answer in time: nobody knows whether GitHub got the request."""
+
+
+class NetworkFailure(GitHubError):
+    """``gh`` failed with a passing network error (:data:`TRANSIENT_ERRORS`)."""
 
 
 class RateLimited(GitHubError):
@@ -255,10 +272,15 @@ class GhCli:
         response = parse_include(done.stdout)
         if response is None:
             stderr = done.stderr.decode("utf-8", "replace").strip()
-            raise fail(
+            message = (
                 f"gh api falló sin respuesta HTTP ({request.method} {request.path}): "
                 f"{stderr or f'código de salida {done.returncode}'}"
             )
+            if any(text in stderr for text in TRANSIENT_ERRORS):
+                raise NetworkFailure(
+                    message, status=None, method=request.method, path=request.path
+                )
+            raise fail(message)
         return response
 
 
@@ -445,7 +467,8 @@ class GitHub:
     ) -> Response:
         """Send one request.
 
-        A ``GET`` that gets a 5xx or times out is retried, up to 3 times in all.
+        A ``GET`` that gets a 5xx, times out or fails with a passing network
+        error (:data:`TRANSIENT_ERRORS`) is retried, up to 3 times in all.
         A write never is: it may have been done. A 2xx that is not JSON is an
         error for a ``GET``; for a write it is returned, with ``unreadable`` set.
         """
@@ -484,14 +507,14 @@ class GitHub:
             retry = method == "GET" and retries < len(RETRY_WAITS)
             try:
                 response = self._transport.send(request, self._timeout)
-            except TimedOut as error:
+            except (TimedOut, NetworkFailure) as error:
                 if retry:
                     self.wait(RETRY_WAITS[retries])
                     retries += 1
                     continue
                 if not retries:
                     raise
-                raise TimedOut(
+                raise type(error)(
                     f"{error.message} Se ha reintentado {retries} veces.",
                     status=None,
                     method=method,
