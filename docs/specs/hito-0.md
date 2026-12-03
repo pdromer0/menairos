@@ -100,12 +100,11 @@ menairos/
 │   └── marketplace.json       marketplace de un solo plugin, source ./plugin
 ├── plugin/
 │   ├── .claude-plugin/
-│   │   └── plugin.json        manifiesto del plugin, sin `version` hasta la 3.0.0 (T-22)
+│   │   └── plugin.json        manifiesto del plugin, con la `version` del paquete desde la 3.0.0 (T-28)
 │   ├── agents/                revisor-plan (T-22)
 │   ├── hooks/                 hooks.json y run.sh (T-20)
 │   └── skills/
-│       ├── implementar/       /implementar (T-22)
-│       └── hola/              skill mínima para la verificación temprana (1.6); se retira en H0.5
+│       └── implementar/       /implementar (T-22)
 ├── src/menairos/
 │   ├── __init__.py            __version__
 │   ├── cli.py                 punto de entrada `menairos` (argparse, sin dependencias)
@@ -2202,7 +2201,8 @@ un solo sitio (commit `refactor:`) y entonces sí falló.
 - Para T-21: el nombre del fichero de decisiones frente a su `tarea` (hecho en T-21: D03).
 - Casos conocidos que no se tratan: una `ventana_horaria` con inicio igual al fin, y las plantillas
   que no existen (E13).
-- Con `v3.0.0` (T-28) se puede fijar el `$id` de los esquemas a la etiqueta.
+- El `$id` de los esquemas no se fija a la etiqueta con `v3.0.0` (decisión de Pedro, T-28): queda para
+  el H1.
 - El grep de los nombres de los proyectos anteriores lo lanza Pedro o el chat: esta sesión no
   los conoce y no escribió ninguno.
 
@@ -4547,3 +4547,41 @@ faltantes; D2 sin `config.yml` y fuera de `GENERATED`; D3 fuera del commit; el t
   pregunta a Pedro si fusionarlo sin conflicto); un MVP sin preparar en verde con `--comprobar` y el
   contrato sin comparar estrictamente van a la pregunta abierta del H1; la demo en `faltan` hasta la
   prueba real y `--evolucionar` sin `.cache/` estaban en el plan.
+
+### T-28 — Cierre del H0 y v3.0.0
+
+**Preparación** (rama `chore/h0-preparar-cierre`, `Refs #36`)
+
+*Hecha el 2026-12-03, en local (WSL2), con Claude Code (Sonnet 5.5, modo plan y después auto, modo
+manual), a partir de un encargo de Pedro con D1–D5, fuera de `/implementar`: la rama de la tarea
+(`chore/h0-cierre`) es la del PR de cierre. Sin fichero de decisiones: van en el PR. Pedro aprobó el
+plan con P1–P4 (2026-12-03T10:27:34Z).*
+
+- **Versión 3.0.0 (D1):** en `pyproject.toml` (y `uv.lock`) y en `plugin.json`; el test que exigía que
+  `plugin.json` no la llevara exige ahora que sea la del paquete, y el marketplace sigue sin ninguna
+  (P1). Desde aquí el plugin solo se actualiza en los proyectos cuando sube esa versión: lo dice
+  `diseno.md` 2.1, no `abiertas.md`, porque no es una pregunta abierta (P2).
+- **Skill `hola` retirada (D2):** el paso «Claude Code» de la capa nube pide mirar que
+  `claude plugin list` muestra `menairos@menairos` habilitado (lo que vio la prueba C de T-04). Las
+  menciones históricas (1.6, 6.5, este anexo, `hito-1-notas.md`) se quedan (P3).
+- **`/sincronizar` en `diseno.md` (D3):** en los comandos de 2.1, la orden en 2.2 y la fila de 4 (P4).
+- **`$id` de los esquemas (D4):** no se fija a la etiqueta con `v3.0.0`; queda para el H1.
+- `informe.md` no se toca (D5): lo genera `/cerrar-hito 0`.
+
+**Pendiente**
+
+- El cierre con `/cerrar-hito 0`, que completa esta entrada.
+- El parche v3.0.1 sube la versión en `pyproject.toml` y en `plugin.json`.
+- Entre la fusión de este PR y `cierre --aprobar`, `spec nuevo` escribe `version = "3.0.0"` y fija el
+  marketplace a `v3.0.0`, que aún no existe.
+- **Para el H1:** nada impide publicar una etiqueta sin subir la versión del paquete y del plugin (el
+  test solo exige que coincidan); `cierre` podría comprobar que la etiqueta nueva es `v` + esa versión.
+
+**Revisión** (`/code-review` medio, 5 hallazgos, clasificados antes de corregir)
+
+- **Corregido 1:** el test del borrador de `menairos.toml` comparaba con `semver(__version__)`, la misma
+  función que prueba: vuelve al literal (`3.0.0`).
+- **Anotado 1:** la etiqueta sin subir la versión, en «Pendiente» para el H1.
+- **Sin cambiar 3:** la ventana hasta `v3.0.0` estaba en el plan; que este repo (con `3.0.0-dev` en
+  `menairos.toml` hasta el cierre) no reciba cambios del plugin sin subir la versión es D1; el árbol de
+  1.3 es el del arranque y ya no listaba todas las skills.

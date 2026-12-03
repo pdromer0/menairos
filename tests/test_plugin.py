@@ -1,7 +1,6 @@
-"""Tests del marketplace, del manifiesto del plugin y de la skill hola."""
+"""Tests del marketplace y del manifiesto del plugin."""
 
 import json
-import re
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -9,7 +8,6 @@ from typing import Any
 RAIZ = Path(__file__).resolve().parents[1]
 MARKETPLACE = RAIZ / ".claude-plugin" / "marketplace.json"
 PLUGIN = RAIZ / "plugin" / ".claude-plugin" / "plugin.json"
-SKILL = RAIZ / "plugin" / "skills" / "hola" / "SKILL.md"
 
 
 def _leer_json(ruta: Path) -> dict[str, Any]:
@@ -54,20 +52,13 @@ def test_el_source_de_la_entrada_existe_y_contiene_el_plugin() -> None:
     assert (carpeta / ".claude-plugin" / "plugin.json").resolve() == PLUGIN
 
 
-def test_el_plugin_no_fija_su_version_hasta_la_3_0_0() -> None:
-    """Sin version en ninguno de los dos, la versión es el commit (T-22).
+def test_la_version_del_plugin_es_la_del_paquete() -> None:
+    """plugin.json fija la versión del paquete, y el marketplace no fija ninguna (T-28).
 
-    Con una fija, Claude Code se queda con la copia de su caché aunque haya commits
-    nuevos (code.claude.com/docs/en/plugins/loading, «Versions and updates»). T-28 la
-    vuelve a fijar.
+    Con una fija, Claude Code solo actualiza el plugin de un proyecto cuando sube
+    (code.claude.com/docs/en/plugins/loading, «Versions and updates»): cada versión
+    nueva la sube en pyproject.toml y en plugin.json. Hasta la 3.0.0 no la llevaba,
+    y la versión era el commit (T-22).
     """
-    assert "version" not in _leer_json(PLUGIN)
+    assert _leer_json(PLUGIN)["version"] == version("menairos")
     assert "version" not in _leer_json(MARKETPLACE)["plugins"][0]
-
-
-def test_la_version_de_la_skill_es_la_del_paquete() -> None:
-    """La línea de respuesta de la skill hola lleva la versión del paquete."""
-    texto = SKILL.read_text(encoding="utf-8")
-    encontrada = re.search(r"menairos (\S+) · cargado desde:", texto)
-    assert encontrada is not None, "SKILL.md no tiene la línea de respuesta"
-    assert encontrada.group(1) == version("menairos")

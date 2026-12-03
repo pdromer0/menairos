@@ -135,7 +135,8 @@ def claude_step() -> Step:
                 "guarda y abre una sesión nueva",
             ],
             "que_mirar": [
-                "«/menairos:hola», «menairos --version» y «gh --version» responden",
+                "«claude plugin list» muestra «menairos@menairos» habilitado, y "
+                "«menairos --version» y «gh --version» responden",
                 f"«echo $BASH_DEFAULT_TIMEOUT_MS» da {milliseconds}; si no, añade "
                 f"BASH_DEFAULT_TIMEOUT_MS={milliseconds} y "
                 f"BASH_MAX_TIMEOUT_MS={milliseconds} en «Environment variables»",

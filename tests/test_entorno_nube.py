@@ -44,6 +44,10 @@ def test_lo_que_se_pega_es_manual_y_no_verificable(tmp_path: Path) -> None:
         assert any(cloud.PYTHON_HOST in p.split() for p in pasos)
         assert any("scripts/n3.sh" in p for p in mirar)
     assert any("BASH_MAX_TIMEOUT_MS=900000" in p for p in claude.lists["que_mirar"])
+    # La skill hola se retiró en T-28: lo que demuestra que el plugin está cargado.
+    mirar_claude = " ".join(claude.lists["que_mirar"])
+    assert "«claude plugin list» muestra «menairos@menairos» habilitado" in mirar_claude
+    assert "hola" not in mirar_claude
 
 
 def test_la_app_de_claude_es_manual_y_no_verificable(tmp_path: Path) -> None:
