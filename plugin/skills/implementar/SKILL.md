@@ -91,6 +91,10 @@ ni reset por tu cuenta.
 
 ## Fase 2: implementación
 
+Cada orden de los pasos 1 a 3 va **sola**, en su propia llamada: nunca unidas con `&&` o `;`, ni
+con otras. En modo auto, una orden compuesta va entera al clasificador, que bloquea crear la rama y
+poner la etiqueta juntas.
+
 1. Solo si Pedro acaba de aprobar el plan en esta sesión, guarda la hora, sin pisar la que haya. Al
    reanudar con un plan ya aprobado, no la crees:
    `mkdir -p .cache/menairos && { [ -e .cache/menairos/plan-N ] || date -u +%FT%TZ > .cache/menairos/plan-N; }`
@@ -116,8 +120,10 @@ ni reset por tu cuenta.
 3. **Una sola `scripts/n3.sh`**, con todo en commits (`git status --porcelain` vacío), con el tiempo máximo ampliado; apunta cuánto tarda. Si pasa a
    segundo plano, espera su código de salida: ni ha fallado ni hay que lanzar otra. Si falla,
    corrige, haz el commit y repítela. **Si falla dos veces, para y dilo, sin push.**
-4. `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
-5. Busca el PR. Si no hay, escribe su cuerpo en un fichero fuera del repo, con la plantilla
+4. El push, **solo** en su llamada (sin `;`, `&&`, `|` ni otra orden: es la que permite
+   `.claude/settings.json`). Si aun así se bloquea, da la orden a Pedro para que la lance con `!`:
+   `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
+5. Busca el PR, en otra llamada. Si no hay, escribe su cuerpo en un fichero fuera del repo, con la plantilla
    `.github/pull_request_template.md` y `Closes #N`. En Métricas, `- Plan aprobado:` (lo de
    `.cache/menairos/plan-N`; si se perdió, dilo y no inventes la hora), `- N3:` (la duración) y
    `- PR abierto:` (`date -u +%FT%TZ`, justo antes de crearlo). Créalo:

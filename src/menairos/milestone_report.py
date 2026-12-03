@@ -11,7 +11,8 @@ marked in it, so its shape is fixed (hito-0.md 6.2):
 * each marked decision is a ``### T-05-D1`` heading and, after it, a
   ``Veredicto: pendiente`` line (``aceptada``, ``corregir`` or ``elevar-a-adr``);
 * each check of «Validación funcional» is a ``- [ ]`` item: ``[x]`` when it works
-  and ``[!]`` with ``fallo: …`` when it does not;
+  (a 👁 may add ``nota: …`` after its text) and ``[!]`` with ``fallo: …`` when it
+  does not;
 * the last section, «Lecciones del método», says «Ninguna.» until Pedro writes a
   list, one item for each lesson about Menairos.
 
@@ -508,8 +509,8 @@ def _checks_section(checks: Sequence[Check]) -> list[str]:
         "## Validación funcional",
         "",
         "El agente ha ejecutado cada ✅: `[x]` es que su orden pasó. Las 👁 son tuyas: "
-        "marca `[x]` lo que funciona, o cambia `[ ]` por `[!]` y añade `fallo: …` con "
-        "lo que has visto.",
+        "marca `[x]` lo que funciona (con un matiz, añade `nota: …` detrás), o cambia "
+        "`[ ]` por `[!]` y añade `fallo: …` con lo que has visto.",
         "",
     ]
     for check in checks:

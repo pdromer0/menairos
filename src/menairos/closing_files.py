@@ -207,7 +207,8 @@ def adr_changes(
         changes[file] = _adr(number, title, decision, milestone, origin, day)
         adrs.append(Adr(decision.id, file, True))
         rows.append(
-            f"| [{number:04d}]({name}) | {_escape(title)} | {origin} | {ADR_TYPE} | "
+            f"| [{number:04d}]({name}) | {_escape(title, table=True)} | {origin} | "
+            f"{ADR_TYPE} | "
             f"{_REVERSIBILITY[decision.reversibility]} |"
         )
     index = _index_with(root, rows)
@@ -331,9 +332,36 @@ def _index_with(root: Path, rows: Sequence[str]) -> bytes | None:
     return "".join(pieces).encode("utf-8")
 
 
-def _escape(text: str) -> str:
-    """``text`` (one line) with nothing that Markdown, HTML or a table would read."""
-    return _SPECIAL.sub(r"\\\1", text)
+def _escape(text: str, *, table: bool = False) -> str:
+    """``text`` (one line) with nothing that Markdown, HTML or a table would read.
+
+    Code spans are kept as they are (#70): a run of N backticks up to the next
+    run of exactly N, as in CommonMark. Only the text out of them is escaped,
+    and a run that is never closed (``summary`` may cut a title inside one) is
+    escaped too. In a table row (``table``) a ``|`` splits the cell even inside
+    code, so there it becomes ``\\|`` (GFM).
+    """
+    out: list[str] = []
+    start = 0
+    while (opening := _TICKS.search(text, start)) is not None:
+        out.append(_SPECIAL.sub(r"\\\1", text[start : opening.start()]))
+        closing = next(
+            (
+                run
+                for run in _TICKS.finditer(text, opening.end())
+                if len(run[0]) == len(opening[0])
+            ),
+            None,
+        )
+        if closing is None:
+            out.append("\\`" * len(opening[0]))
+            start = opening.end()
+            continue
+        code = text[opening.start() : closing.end()]
+        out.append(code.replace("|", "\\|") if table else code)
+        start = closing.end()
+    out.append(_SPECIAL.sub(r"\\\1", text[start:]))
+    return "".join(out)
 
 
 def _slug(text: str) -> str:

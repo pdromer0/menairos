@@ -15,10 +15,12 @@ from doble_github import RealGitHubCall
 
 from menairos import github
 from menairos.github import (
+    TRANSIENT_ERRORS,
     ForbiddenRequest,
     GhCli,
     GitHub,
     GitHubError,
+    NetworkFailure,
     RateLimited,
     Request,
     Response,
@@ -712,11 +714,39 @@ def test_un_error_con_un_cuerpo_que_no_es_json_lleva_su_texto() -> None:
     assert error.detail == "Bad request"
 
 
-def test_un_2xx_que_no_es_json_es_un_error() -> None:
+def test_un_get_con_un_2xx_que_no_es_json_es_un_error() -> None:
     cli, _, _ = cliente(Response(200, {}, None, "<html>"))
     with pytest.raises(GitHubError, match="no es JSON") as error:
         cli.get("user")
     assert error.value.status == 200
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PATCH", "PUT"])
+def test_una_escritura_con_un_2xx_que_no_es_json_se_devuelve(metodo: str) -> None:
+    """#70: GitHub la aceptó; quien necesite el dato lo vuelve a leer."""
+    cli, transporte, esperas = cliente(Response(201, {}, None, "<html>"))
+    respuesta = cli.request(metodo, f"{REPO}/labels", body={"name": "x"})
+    assert respuesta.unreadable and respuesta.status == 201
+    assert (len(transporte.peticiones), esperas) == (1, [])
+
+
+def test_el_delete_con_un_2xx_que_no_es_json_tambien_se_devuelve() -> None:
+    cli, _, _ = cliente(Response(200, {}, None, "ok"))
+    assert cli.request("DELETE", QUITAR).unreadable
+
+
+@pytest.mark.parametrize(
+    ("respuesta", "ilegible"),
+    [
+        (Response(204, {}, None, ""), False),
+        (Response(200, {}, None, "  \n"), False),
+        (Response(200, {}, {"a": 1}, '{"a": 1}'), False),
+        (Response(200, {}, None, "{cortado"), True),
+    ],
+    ids=["vacia", "solo-espacios", "json", "cortada"],
+)
+def test_que_respuesta_es_ilegible(respuesta: Response, ilegible: bool) -> None:
+    assert respuesta.unreadable is ilegible
 
 
 def test_un_204_sin_cuerpo_devuelve_none() -> None:
@@ -859,6 +889,80 @@ def test_los_demas_fallos_sin_respuesta_no_se_reintentan(
     with pytest.raises(GitHubError, match=mensaje) as error:
         GitHub(GhCli(run), sleep=esperas.append).get("user")
     assert not isinstance(error.value, TimedOut)
+    assert (len(run.llamadas), esperas) == (1, [])
+
+
+# Lo que gh 2.103.3 escribió de verdad, a través de un proxy local (#70).
+RED = {
+    "tls": b'Get "https://api.github.com/user": net/http: TLS handshake timeout\n',
+    "reset": b'Get "https://api.github.com/user": read tcp 127.0.0.1:39068->'
+    b"127.0.0.1:18432: read: connection reset by peer\n",
+    "dial": b'Get "https://api.github.com/user": proxyconnect tcp: dial tcp '
+    b"10.255.255.1:80: i/o timeout\n",
+}
+
+
+def test_la_lista_de_errores_de_red_es_la_que_se_vio() -> None:
+    assert TRANSIENT_ERRORS == (
+        "net/http: TLS handshake timeout",
+        "i/o timeout",
+        "connection reset by peer",
+    )
+    for texto in TRANSIENT_ERRORS:
+        assert sum(texto.encode() in salida for salida in RED.values()) == 1, texto
+
+
+class Secuencia(Ejecutor):
+    """Un Ejecutor que da cada salida una vez, en orden (la última se repite)."""
+
+    def __init__(self, *salidas: tuple[bytes, bytes, int]) -> None:
+        super().__init__()
+        self.salidas = [
+            subprocess.CompletedProcess[bytes]([], codigo, out, err)
+            for out, err, codigo in salidas
+        ]
+
+    def __call__(
+        self, argv: list[str], **kwargs: Any
+    ) -> subprocess.CompletedProcess[bytes]:
+        self.llamadas.append((argv, kwargs))
+        return self.salidas[min(len(self.llamadas), len(self.salidas)) - 1]
+
+
+BIEN = (b'HTTP/2.0 200 OK\r\n\r\n{"login": "x"}', b"", 0)
+
+
+@pytest.mark.parametrize("error", RED.values(), ids=RED.keys())
+def test_un_get_con_un_error_de_red_pasajero_se_reintenta(error: bytes) -> None:
+    run, esperas = Secuencia((b"", error, 1), (b"", error, 1), BIEN), list[float]()
+    assert GitHub(GhCli(run), sleep=esperas.append).get("user") == {"login": "x"}
+    assert (len(run.llamadas), esperas) == (3, [1.0, 2.0])
+
+
+def test_un_error_de_red_que_no_cesa_falla_tras_3_reintentos() -> None:
+    run, esperas = Secuencia((b"", RED["tls"], 1)), list[float]()
+    with pytest.raises(NetworkFailure, match="TLS handshake timeout.*reintentado 3"):
+        GitHub(GhCli(run), sleep=esperas.append).get("user")
+    assert (len(run.llamadas), esperas) == (4, [1.0, 2.0, 4.0])
+
+
+def test_los_errores_de_red_comparten_los_reintentos_con_los_5xx() -> None:
+    red = NetworkFailure(
+        "gh api falló: i/o timeout", status=None, method="GET", path="u"
+    )
+    cli, transporte, esperas = cliente(red, fallo(502), agotado(), red, ok({}))
+    with pytest.raises(NetworkFailure, match="reintentado 3 veces"):
+        cli.get("user")
+    assert (len(transporte.peticiones), esperas) == (4, [1.0, 2.0, 4.0])
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PATCH", "PUT"])
+def test_una_escritura_con_un_error_de_red_no_se_reintenta(metodo: str) -> None:
+    run, esperas = Secuencia((b"", RED["tls"], 1), BIEN), list[float]()
+    with pytest.raises(NetworkFailure):
+        GitHub(GhCli(run), sleep=esperas.append).request(
+            metodo, f"{REPO}/labels", body={"name": "x"}
+        )
     assert (len(run.llamadas), esperas) == (1, [])
 
 

@@ -835,7 +835,9 @@ Decisiones de comportamiento:
   proyecto y en GitHub.
 - **En un repo que ya existe (modo MVP), nunca sobrescribe:** aplica lo que falta y lista los
   conflictos (un `pyproject.toml` que ya existe, un CI distinto) para que los resuelva
-  `/preparar-entorno` con Pedro.
+  `/preparar-entorno` con Pedro. La excepción es un `.gitignore` cuyas líneas no vacías ya están
+  todas, tal cual, en el de la plantilla: lo sustituye por ese sin preguntar (`sustituidos`), y con
+  `--comprobar` es `ok` (`sustituibles`) (#70).
 - **Con `--comprobar`, un fichero de la plantilla con otro contenido no es un conflicto**, sino
   información (`cambiados_por_el_proyecto`): las tareas cambian `.gitignore` o `pyproject.toml`, como
   deben, y el paso sigue en `ok` (decisión de Pedro, #65). Siguen sin estar en verde el que falta, un
@@ -1146,7 +1148,7 @@ turno), escribe su parte de los documentos al cerrarse y hace un commit:
 
 | Orden | Qué hace |
 | --- | --- |
-| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, un `.gitignore` con `.cache/` (#58; en `/preparar-entorno` sale como conflicto y se fusiona con Pedro con el de la plantilla) y el primer commit |
+| `menairos spec nuevo NOMBRE [--repo DUENO/REPO] [--en CARPETA]` | Crea la carpeta (`./NOMBRE`), `git init`, el esqueleto de documentos (también el hito 1 y `docs/decisiones/README.md`, que `spec validar` necesita), el borrador de `menairos.toml` (con `proyecto.repo = pendiente/NOMBRE` si no se da `--repo`) y de `.menairos/estado-spec.toml`, un `.gitignore` con `.cache/` (#58; `entorno repo` lo sustituye por el de la plantilla, que ya tiene esa línea, #70) y el primer commit |
 | `menairos spec nuevo [NOMBRE] --mvp RUTA [--evolucionar] [--sin-secretos]` | El modo MVP: pasa gitleaks por toda la historia de `RUTA` **antes de escribir nada** (sin gitleaks, sale con 2; `--sin-secretos` lo omite y el estado dice «sin comprobar»), y hace lo mismo que `spec nuevo` más `docs/inventario-mvp.md` con la plantilla y la tabla `[mvp]` del estado. `NOMBRE` va a una carpeta nueva y `RUTA` solo se lee. Con `--evolucionar`, el esqueleto (sin el `.gitignore`: el MVP tiene el suyo) va dentro del repo de `RUTA` (`NOMBRE` es opcional: por defecto el de la carpeta) y exige una rama, el árbol limpio y que no exista ninguno de los ficheros: no sobrescribe nada, y si falla una escritura lo deshace |
 | `menairos spec secretos [RUTA] [--anotar] [--raiz RUTA] [--json]` | gitleaks sobre todos los commits de todas las ramas del repo (el binario del PATH o el que pre-commit compiló en su caché). Muestra la regla, el fichero, la línea y el commit; **nunca la clave** (`--redact`) ni el autor. El resultado es `limpio`, `con_hallazgos` o `no_comprobado` (sin hallazgos, pero con `.gitleaksignore`, `.gitleaks.toml` o un clon superficial, que avisa). Sale con 0 solo si es `limpio`, 1 con hallazgos o sin comprobar y 2 si no se puede ejecutar (sin git, sin gitleaks o, con `--anotar`, sin `[mvp]`). Con `--anotar` escanea el MVP del estado (`mvp.origen`; `RUTA` solo si es ese, o si el origen no se puede reconstruir) y escribe el resultado en `mvp.secretos` de `.menairos/estado-spec.toml` (`--raiz`): nunca anota el resultado de otro repo, y no hace el commit, lo propone. gitleaks se lanza con `--ignore-gitleaks-allow`, y `GITLEAKS_CONFIG` o `GITLEAKS_CONFIG_TOML` también dejan el resultado sin comprobar; un fallo de git al contar los commits es un error (2), no «sin historia» |
 | `menairos spec estado [--json]` | Fase actual, hito que se especifica (`hito_actual`, o `null`: el 1), fases cerradas con su resumen, fases «a revisar» con su causa, lo que decidió la fase 0 (`mvp`, o `null`), y la fecha en que se aprobó y se publicó el último hito especificado (`hito`, `aprobada` y `publicada`; `null` sin marca) |
@@ -1529,6 +1531,9 @@ seis secciones:
 - En la validación funcional, marca `[x]` lo que funciona o escribe `[!] fallo: …` con lo que ha
   visto (detrás del texto, debajo con sangría o en su lugar). Una ✅ que no pasa también se puede
   cambiar a `[!]`; sin marcar, o en `[x]` con su «No pasa: …» debajo, para el cierre (P6 de T-25).
+  Una 👁 que funciona con un matiz va en `[x]` con `nota: …` detrás de su texto, en la misma línea o
+  debajo con sangría (#63): se queda en el informe y el cierre no hace nada más con ella. En una ✅,
+  sin el texto delante o vacía, es un error con su línea.
 - No escribe notas junto a un veredicto: no llegarían al issue, así que son un error con su línea.
 - Cambia `Versión: pendiente` por `X.Y.Z` (vale con `v` delante; sin prerelease). Esa será la etiqueta
   `vX.Y.Z`. La orden no cambia la versión del paquete: si hay que subirla, va en el mismo PR.
@@ -1546,8 +1551,9 @@ sin orden es un error. Las 👁 son solo de Pedro.
 
 - **Formato fijo**, que lee `cierre --aprobar` (T-25): cada decisión marcada es un `### T-05-D1`
   seguido de una línea `Veredicto: …` (el `revision` del YAML, o `pendiente`); cada comprobación es
-  un `- [ ]`, y Pedro lo cambia a `[x]` o a `[!]` con `fallo: …`. Lo que escribe otra persona
-  (decisiones, anexo) va citado con `>`, y nada libre de GitHub llega al informe.
+  un `- [ ]`, y Pedro lo cambia a `[x]` (en una 👁, con `nota: …` si hay un matiz) o a `[!]` con
+  `fallo: …`. Lo que escribe otra persona (decisiones, anexo) va citado con `>`, y nada libre de
+  GitHub llega al informe.
 - **Las ✅ se ejecutan** sin shell (la orden se trocea con `shlex`), en la raíz del proyecto y con
   600 s de tope. Si sale con 0 queda `[x]`; si no, `[ ]` con una línea «No pasa: …». Se ejecutan al
   final, después de GitHub, y de su salida solo se guarda el código.
@@ -1638,7 +1644,9 @@ menairos cierre N (--aprobar | --seco) [--json] [--raiz RUTA]
   quiere decir que no se fusionara. Un 2xx ilegible o vacío es una escritura de resultado desconocido.
 - **Un `GET` que agota el tiempo (30 s) se reintenta como un 5xx** (P17): entre los dos, 3 reintentos
   como mucho, con esperas de 1, 2 y 4 s (hasta 127 s por lectura). Lo hace el cliente, así que vale
-  para todas las órdenes. Ninguna escritura se repite, y los demás fallos sin respuesta tampoco.
+  para todas las órdenes. Desde la v3.0.1 (#70), también un error de red pasajero sin respuesta HTTP
+  (`TLS handshake timeout`, `i/o timeout` o `connection reset by peer`, `TRANSIENT_ERRORS`), con los
+  mismos reintentos. Ninguna escritura se repite, y los demás fallos sin respuesta tampoco.
 - **Si la etiqueta ya existe en otro commit,** o la fusión ya tiene otra `vX.Y.Z`, para (P4).
 - **Repetir es seguro:** los issues se reconocen por su marca (`<!-- menairos:cierre hito=N … -->`,
   solo de autores de confianza), los ADR por el `Origen` de su cabecera, y la fusión, la etiqueta y la

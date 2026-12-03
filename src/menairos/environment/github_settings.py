@@ -22,7 +22,13 @@ from menairos.environment.github_ruleset import (
     ruleset_body,
     ruleset_differences,
 )
-from menairos.github import ForbiddenRequest, GitHub, GitHubError, RateLimited
+from menairos.github import (
+    ForbiddenRequest,
+    GitHub,
+    GitHubError,
+    RateLimited,
+    reread,
+)
 from menairos.labels import BASE_LABELS
 
 LAYER = "github"
@@ -48,10 +54,6 @@ DEFAULT_SETUP_KEY = "dynamic/github-code-scanning/codeql"
 """How the ``analysis_key`` of the CodeQL default setup starts (checked in T-12)."""
 
 CI_FILE = ".github/workflows/ci.yml"
-
-
-REREAD_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
-"""Waits before each extra read of a change that GitHub does not show yet (T-12)."""
 
 
 @dataclass(frozen=True)
@@ -153,24 +155,6 @@ def read_again(setting: Setting, target: Target) -> Reading:
     return reread(
         target.client, lambda: setting.read(target), lambda r: r.state != MISSING
     )
-
-
-def reread[T](client: GitHub, read: Callable[[], T], shown: Callable[[T], bool]) -> T:
-    """Read after a write, and again (up to 3 times) until the change is ``shown``.
-
-    A 404 is also a change that is not shown yet; the last read raises it.
-    ``read`` must only send ``GET`` requests: the write is never repeated.
-    """
-    for seconds in REREAD_WAITS:
-        try:
-            value = read()
-            if shown(value):
-                return value
-        except GitHubError as error:
-            if error.status != 404:
-                raise
-        client.wait(seconds)
-    return read()
 
 
 def failure(error: GitHubError) -> str:

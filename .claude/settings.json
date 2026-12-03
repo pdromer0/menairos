@@ -30,7 +30,13 @@
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)",
-      "Bash(git push *)"
+      "Bash(git push -u origin refs/heads/feat/*:refs/heads/feat/*)",
+      "Bash(git push -u origin refs/heads/fix/*:refs/heads/fix/*)",
+      "Bash(git push -u origin refs/heads/docs/*:refs/heads/docs/*)",
+      "Bash(git push -u origin refs/heads/refactor/*:refs/heads/refactor/*)",
+      "Bash(git push -u origin refs/heads/test/*:refs/heads/test/*)",
+      "Bash(git push -u origin refs/heads/chore/*:refs/heads/chore/*)",
+      "Bash(git push -u origin refs/heads/ci/*:refs/heads/ci/*)"
     ]
   }
 }

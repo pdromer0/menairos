@@ -5,10 +5,12 @@ test lo marca como lo haría Pedro. Los datos son sintéticos.
 """
 
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
-from menairos.closing_report import ClosingReport, Failure, read_report
+from menairos import markdown
+from menairos.closing_report import ClosingReport, Failure, Note, read_report
 from menairos.milestone_metrics import Metrics
 from menairos.milestone_report import (
     AnnexBlock,
@@ -16,8 +18,12 @@ from menairos.milestone_report import (
     DecisionsSummary,
     MarkedDecision,
     MilestoneReport,
+    read_decisions,
     render_report,
 )
+from menairos.spec_validation import FUNCTIONAL_SECTION, read_markdown, section_checks
+
+RAIZ = Path(__file__).resolve().parents[1]
 
 FICHERO = "docs/specs/hito-1/informe.md"
 IDS = ("T-01-D1", "T-01-D3")
@@ -368,6 +374,83 @@ def test_un_texto_que_se_perderia_es_un_error_con_su_linea() -> None:
     assert mensaje.startswith(f"línea {_linea(suelto, 'fallo: no carga')}: ")
     nota = _completo({f"- [x] {OJO}\n": f"- [x] {OJO}\n  aunque va lenta\n"})
     assert "no coincide" in _error(_lee(nota), "C03")
+
+
+# ── Una nota en una 👁 marcada (#63) ────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "marcada",
+    [
+        f"- [x] {OJO} nota: con datos inventados",
+        f"- [x] {OJO} — nota: con datos inventados",
+        f"- [X] {OJO} Nota: con datos inventados",
+        f"- [x] {OJO}\n  nota: con datos inventados",
+        f"- [x] {OJO}\n  nota: con datos\n  inventados",
+    ],
+    ids=["misma-linea", "con-raya", "mayusculas", "debajo", "dos-lineas"],
+)
+def test_una_nota_en_una_ojo_marcada_se_lee(marcada: str) -> None:
+    informe = _lee(_completo({f"- [x] {OJO}": marcada}))
+    assert informe.errors == ()
+    assert informe.notes == (Note(OJO, "con datos inventados"),)
+    assert informe.failures == ()
+
+
+def test_sin_notas_no_hay_notas() -> None:
+    assert _lee(_completo()).notes == ()
+
+
+@pytest.mark.parametrize(
+    ("cambios", "motivo"),
+    [
+        ({f"- [x] {OJO}": f"- [x] {OJO} nota:"}, "una nota tiene que decir algo"),
+        ({f"- [x] {OJO}": f"- [x] {OJO}\n  nota:  "}, "una nota tiene que decir algo"),
+        ({f"- [x] {OJO}": f"- [ ] {OJO} nota: aún no"}, "una 👁 sin marcar"),
+        ({f"- [x] {OJO}": "- [x] nota: con datos inventados"}, "no coincide"),
+        ({f"- [x] {OJO}": f"- [x] {OJO} con datos inventados"}, "no coincide"),
+        ({f"- [x] {OJO}": f"- [x] {OJO[:-1]}nota: pegada"}, "no coincide"),
+        ({f"- [x] {VERDE}": f"- [x] {VERDE} nota: tarda"}, "no coincide"),
+        (
+            {f"- [x] {VERDE}": f"- [x] {VERDE}\n  nota: tarda"},
+            "no coincide",
+        ),
+    ],
+    ids=[
+        "vacia",
+        "vacia-debajo",
+        "sin-marcar",
+        "sin-el-texto",
+        "sin-nota",
+        "pegada",
+        "en-una-verde",
+        "en-una-verde-debajo",
+    ],
+)
+def test_una_nota_que_no_vale_es_un_error(
+    cambios: Mapping[str, str], motivo: str
+) -> None:
+    texto = _completo(cambios)
+    mensaje = _error(_lee(texto), "C03")
+    assert motivo in mensaje
+    assert mensaje.startswith("línea ")
+
+
+def test_el_informe_del_hito_0_se_sigue_leyendo() -> None:
+    """El informe real, tal como quedó al cerrar el H0, sin errores."""
+    decisiones, errores = read_decisions(RAIZ, 0)
+    assert errores == []
+    documento = read_markdown(RAIZ / "docs/specs/hito-0.md")
+    assert isinstance(documento, markdown.Document)
+    titulo = next(h for h in documento.headings if h.text == FUNCTIONAL_SECTION)
+    checks = [texto for _, texto in section_checks(documento, titulo)]
+    texto = (RAIZ / "docs/specs/hito-0/informe.md").read_text(encoding="utf-8")
+    informe = read_report(
+        texto, "docs/specs/hito-0/informe.md", [d.id for d in decisiones.marked], checks
+    )
+    assert informe.errors == ()
+    assert informe.version == "3.0.0"
+    assert (len(checks), informe.failures, informe.notes) == (7, (), ())
 
 
 # ── Las lecciones y las secciones ───────────────────────────────────────────
