@@ -26,8 +26,8 @@ documentación del método.
    7. Comprobaciones.
    8. Cuándo parar.
 3. Apunta la hora de aprobación (`date -u +%FT%TZ`). Crea la rama de la tarea desde `origin/main`
-   (`git switch --no-track -c RAMA origin/main`) y pon la etiqueta `en-curso` al issue
-   (`gh api --method POST "repos/REPO/issues/N/labels" -f "labels[]=en-curso"`).
+   (`git switch --no-track -c RAMA origin/main`) y, en otra orden, pon la etiqueta `en-curso` al
+   issue (`gh api --method POST "repos/REPO/issues/N/labels" -f "labels[]=en-curso"`).
 4. Commits pequeños, cada uno comprobado con `scripts/n1.sh`.
 5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml` (`decidido_por: pedro` si estaban en el
    plan y `agente` si no), validadas con `uv run menairos decisiones validar T-xx --hito H`.
@@ -35,7 +35,7 @@ documentación del método.
    entrada del anexo en `docs/specs/hito-H.md`.
 7. Una sola `scripts/n3.sh`, con todo en commits; apunta cuánto tarda. Si falla dos veces, para y
    dilo.
-8. **Pide permiso para el push.** Sube solo la rama de la tarea
+8. **Pide permiso para el push.** Sube solo la rama de la tarea, con esta orden sola
    (`git push -u origin refs/heads/RAMA:refs/heads/RAMA`).
 9. PR por REST (`gh api --method POST "repos/REPO/pulls"`), con la plantilla de
    `.github/pull_request_template.md`, `Closes #N` y sus tres líneas de Métricas: plan aprobado, N3

@@ -236,6 +236,33 @@ def test_la_rama_no_sigue_a_main_y_el_push_lleva_su_destino() -> None:
     )
 
 
+def _fase(texto: str, titulo: str) -> str:
+    return texto.split(f"## {titulo}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_la_rama_y_la_etiqueta_van_en_ordenes_separadas() -> None:
+    """#70: el modo auto bloquea las dos juntas («git switch … && gh api …»)."""
+    fase = _fase(SKILL.read_text(encoding="utf-8"), "Fase 2: implementación")
+    assert "Cada orden de los pasos 1 a 3 va **sola**, en su propia llamada" in (
+        _en_una_linea(fase)
+    )
+    for orden in _codigo(fase):
+        assert not ("git switch" in orden and "gh api" in orden), orden
+    assert fase.index("git switch --no-track") < fase.index('"labels[]=en-curso"')
+
+
+def test_el_push_va_solo_y_buscar_el_pr_en_otra_llamada() -> None:
+    """#60: un push junto a otra orden sin permiso fue entero al clasificador."""
+    fase = _en_una_linea(
+        _fase(SKILL.read_text(encoding="utf-8"), "Fase 3: antes del push")
+    )
+    assert (
+        "4. El push, **solo** en su llamada (sin `;`, `&&`, `|` ni otra orden" in fase
+    )
+    assert "da la orden a Pedro para que la lance con `!`" in fase
+    assert "5. Busca el PR, en otra llamada." in fase
+
+
 def test_el_revisor_usa_la_misma_orden_de_contexto() -> None:
     """Con uv run y --modo: si no, podría fallar o parar cuando la sesión no."""
     skill = _en_una_linea(SKILL.read_text(encoding="utf-8"))
@@ -345,8 +372,11 @@ def test_el_ciclo_tiene_sus_reglas(ruta: Path) -> None:
     assert "**Pide permiso para el push.**" in ciclo
     assert "Lee el issue **solo** con" in ciclo
     assert "(`gh`, herramientas de GitHub, MCP, la web o `curl`)" in ciclo
-    assert "`git switch --no-track -c RAMA origin/main`" in ciclo
-    assert "`git push -u origin refs/heads/RAMA:refs/heads/RAMA`" in ciclo
+    assert "`git switch --no-track -c RAMA origin/main`) y, en otra orden, pon" in ciclo
+    assert (
+        "con esta orden sola (`git push -u origin refs/heads/RAMA:refs/heads/RAMA`)"
+        in ciclo
+    )
     assert "Si falla dos veces, para y dilo." in ciclo
     assert "`git log --oneline HEAD..origin/main -- menairos.toml docs/specs`" in ciclo
     assert "si sale con 2, para y da su error" in ciclo

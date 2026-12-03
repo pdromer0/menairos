@@ -51,7 +51,8 @@ Argumentos: $ARGUMENTS
 3. Enseña un resumen del informe (cuántas decisiones hay que revisar y cuántas 👁). Con el OK de
    Pedro en cada paso:
    1. Commit solo de `docs/specs/hito-N/informe.md`, con `docs: informe del hito N`.
-   2. `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
+   2. El push, solo en su llamada (sin `;`, `&&`, `|` ni otra orden):
+      `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
    3. El PR. Escribe su cuerpo en un fichero fuera del repo y **enséñaselo entero a Pedro antes de
       pedirle el OK**:
       - con la plantilla `.github/pull_request_template.md`. Si el repo no la tiene, dilo y usa solo

@@ -160,6 +160,90 @@ def test_las_ordenes_de_las_skills_no_estan_prohibidas() -> None:
         assert not _casa(stacks.load("base").deny, orden), orden
 
 
+# ── El push (#60) ───────────────────────────────────────────────────────────
+
+PUSH = "git push -u origin refs/heads/RAMA:refs/heads/RAMA"
+"""La orden de push de /implementar y /cerrar-hito (un test de cada skill la fija)."""
+
+
+def _prefijos() -> list[str]:
+    """Los prefijos de rama del patrón ``rama`` del esquema de tareas."""
+    esquema = json.loads(
+        (RAIZ / "src/menairos/esquemas/tareas.schema.json").read_text("utf-8")
+    )
+    patron = esquema["$defs"]["tarea"]["properties"]["rama"]["pattern"]
+    grupo = re.match(r"\^\(\?:([a-z|]+)\)/", patron)
+    assert grupo is not None, patron
+    return grupo[1].split("|")
+
+
+def _reglas_de_push(reglas: Iterable[str]) -> list[str]:
+    return [r for r in reglas if r.startswith("Bash(git push")]
+
+
+def test_las_reglas_de_push_son_una_por_prefijo_de_rama() -> None:
+    prefijos = _prefijos()
+    assert prefijos == ["feat", "fix", "docs", "refactor", "test", "chore", "ci"]
+    assert _reglas_de_push(stacks.load("base").allow) == [
+        f"Bash(git push -u origin refs/heads/{p}/*:refs/heads/{p}/*)" for p in prefijos
+    ]
+    assert _reglas_de_push(stacks.load("python-uv").allow) == []
+
+
+def test_las_reglas_de_push_de_base_son_las_de_menairos() -> None:
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
+    assert _reglas_de_push(ajustes["permissions"]["allow"]) == _reglas_de_push(
+        stacks.load("base").allow
+    )
+
+
+@pytest.mark.parametrize("skill", ["implementar", "cerrar-hito"])
+def test_las_skills_usan_la_orden_de_push_que_se_permite(skill: str) -> None:
+    texto = (RAIZ / "plugin" / "skills" / skill / "SKILL.md").read_text("utf-8")
+    assert f"`{PUSH}`" in texto
+
+
+@pytest.mark.parametrize(
+    "rama", ["feat/h1-almacen", "fix/parche-3.0.1-cli", "chore/h1-cierre", "ci/a_b"]
+)
+def test_el_push_de_una_rama_de_tarea_se_permite(rama: str) -> None:
+    orden = PUSH.replace("RAMA", rama)
+    base = stacks.load("base")
+    assert _casa(base.allow, orden)
+    assert not _casa(base.deny, orden)
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "git push",
+        "git push origin feat/x",
+        "git push -u origin feat/x",
+        "git push -u upstream refs/heads/feat/x:refs/heads/feat/x",
+        "git push -u origin refs/heads/claude/x:refs/heads/claude/x",
+        "git push -u origin refs/heads/feat/x:refs/heads/main",
+        "git push --tags",
+    ],
+)
+def test_otro_push_no_se_permite(orden: str) -> None:
+    """Va al clasificador del modo auto, o pregunta: no lo permite ninguna regla."""
+    base, python = stacks.load("base"), stacks.load("python-uv")
+    assert not _casa((*base.allow, *python.allow), orden)
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "git push -u origin refs/heads/feat/x:refs/heads/feat/x --force",
+        "git push -u origin refs/heads/feat/x:refs/heads/feat/x main",
+        "git push -u origin refs/heads/feat/x:refs/heads/feat/x --no-verify",
+    ],
+)
+def test_un_push_permitido_con_algo_prohibido_sigue_prohibido(orden: str) -> None:
+    base = stacks.load("base")
+    assert _casa(base.allow, orden) and _casa(base.deny, orden)
+
+
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:
     for nombre in ("base", "python-uv"):
         texto = (CARPETA / nombre / stacks.MANIFEST).read_text("utf-8")
@@ -635,7 +719,7 @@ def test_los_ajustes_unen_las_reglas_de_cada_plantilla_sin_repetir() -> None:
     assert isinstance(permisos, dict)
     assert permisos["ask"] == ["Bash(*menairos cierre *--aprobar*)"]
     assert permisos["allow"][-4:] == [
-        "Bash(git push *)",
+        "Bash(git push -u origin refs/heads/ci/*:refs/heads/ci/*)",
         "Bash(uv run *)",
         "Bash(uv sync *)",
         "Bash(juguete *)",
