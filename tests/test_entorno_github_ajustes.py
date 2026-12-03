@@ -342,6 +342,26 @@ def test_un_fallo_a_mitad_se_completa_en_la_siguiente(
     assert len(doble.rulesets) == 1
 
 
+@pytest.mark.parametrize(("metodo", "ruta", "nombre"), ESCRITURAS)
+def test_una_escritura_con_un_2xx_ilegible_se_da_por_hecha(
+    sistema: FakeSystem, metodo: str, ruta: str, nombre: str
+) -> None:
+    """#70: la relectura ya dice si se guardó; la respuesta no hace falta."""
+    raiz = enlazado(sistema)
+
+    def pasos_y_escrituras(ilegible: bool) -> tuple[list[str], int]:
+        doble = FakeSettingsGitHub()
+        if ilegible:
+            doble.fail(200, method=metodo, path=ruta, apply=True, text="<html>")
+        pasos = capa(sistema, doble, raiz).steps
+        escrituras = [c for c in doble.calls if c.method != "GET"]
+        return [f"{p.name}: {p.state}" for p in pasos], len(escrituras)
+
+    limpio, ilegible = pasos_y_escrituras(False), pasos_y_escrituras(True)
+    assert ilegible == limpio
+    assert f"{nombre}: error" not in ilegible[0]
+
+
 @pytest.mark.parametrize("numero", [2, 3])
 def test_los_otros_dos_patch_del_repo_tambien_se_completan(
     sistema: FakeSystem, numero: int

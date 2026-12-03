@@ -27,7 +27,7 @@ is one, and warns that it is not committed.
 """
 
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -35,7 +35,7 @@ from typing import Any
 
 from menairos import labels as catalog
 from menairos import spec_state
-from menairos.github import ForbiddenRequest, GitHub, GitHubError
+from menairos.github import ForbiddenRequest, GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_new import PLACEHOLDER_OWNER
 from menairos.spec_validation import CONFIG_FILE, Finding, validate_spec
@@ -294,7 +294,8 @@ class _Publisher:
             unknown = False
         else:
             message = error.message
-            unknown = error.status is None or error.status >= 500
+            # A 2xx here is a write GitHub accepted but whose result is not known.
+            unknown = error.status is None or not 300 <= error.status < 500
         if not self.pending_write:
             if self.out.writes == 0 or self.dry_run:
                 message += " No se ha escrito nada en GitHub."
@@ -569,11 +570,11 @@ class _Publisher:
             self.label_names[label.name.lower()] = label.name
             self.out.created.append({"tipo": "etiqueta", "nombre": label.name})
         if create_milestone:
-            created = self._send(
+            created = self._create(
                 f"crear el milestone «{self.milestone_title}»",
-                "POST",
                 f"{self.base}/milestones",
                 {"title": self.milestone_title},
+                self._created_milestone,
             )
             self.milestone_number = created["number"] if created else None
             self.out.created.append(
@@ -607,11 +608,70 @@ class _Publisher:
         self.pending_write = ""
         return data
 
+    def _create(
+        self,
+        what: str,
+        path: str,
+        body: Mapping[str, Any],
+        find: Callable[[], Mapping[str, Any] | None],
+    ) -> Mapping[str, Any] | None:
+        """A ``POST`` that creates something: its JSON, or ``None`` with ``dry_run``.
+
+        If GitHub accepts it with an answer that is not JSON, ``find`` reads it
+        again with ``GET`` (with the waits of :func:`reread`). If it is not
+        there, or the reading fails, the result of the write is unknown.
+        """
+        if self.dry_run:
+            return None
+        self.pending_write = what
+        response = self.client.request("POST", path, body=body)
+        data: Any = response.data
+        if not isinstance(data, Mapping):
+            try:
+                data = reread(self.client, find, lambda found: found is not None)
+            except GitHubError as error:
+                raise self._unreadable(response.status, path, error.message) from None
+            if data is None:
+                raise self._unreadable(
+                    response.status, path, "al leerlo de nuevo no aparece."
+                )
+        self.pending_write = ""
+        return data  # pyright: ignore[reportUnknownVariableType]
+
+    @staticmethod
+    def _unreadable(status: int, path: str, why: str) -> GitHubError:
+        return GitHubError(
+            f"GitHub aceptó POST {path} (HTTP {status}) con una respuesta que no "
+            f"se puede leer, y {why}",
+            status=status,
+            method="POST",
+            path=path,
+        )
+
+    def _created_milestone(self) -> Mapping[str, Any] | None:
+        wanted = self.milestone_title.casefold()
+        for milestone in self.client.get_all(
+            f"{self.base}/milestones", {"state": "all"}
+        ):
+            if milestone["title"].strip().casefold() == wanted:
+                return milestone
+        return None
+
+    def _created_issue(self, tid: str) -> Mapping[str, Any] | None:
+        """The newest issue with the marker of ``tid`` in this milestone."""
+        found: list[Mapping[str, Any]] = []
+        for issue in self.client.get_all(f"{self.base}/issues", {"state": "all"}):
+            if issue.get("pull_request"):
+                continue
+            markers = find_markers(normalize_body(issue.get("body")))
+            if any(m.milestone == self.milestone and m.task == tid for m in markers):
+                found.append(issue)
+        return max(found, key=lambda issue: issue["number"], default=None)
+
     def _create_issue(self, tid: str) -> None:
         issue = self.rendered[tid]
-        created = self._send(
+        created = self._create(
             f"crear el issue de {tid}",
-            "POST",
             f"{self.base}/issues",
             {
                 "title": issue.title,
@@ -619,6 +679,7 @@ class _Publisher:
                 "labels": [self.label_names.get(n, n) for n in issue.labels],
                 "milestone": self.milestone_number,
             },
+            lambda: self._created_issue(tid),
         )
         if created:
             self.refs[tid] = _Ref(tid, created["id"], created["number"])

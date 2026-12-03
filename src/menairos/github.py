@@ -8,8 +8,10 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
 - the *client* :class:`GitHub` checks the path, refuses GraphQL and every
   ``DELETE`` but two, follows the ``Link`` header to paginate, retries a ``GET``
   that gets a 5xx or no answer in time, and turns any other failure into a
-  :class:`GitHubError` with a Spanish message. With ``write_interval`` it also
-  waits between two writes, as GitHub asks to avoid its secondary rate limit.
+  :class:`GitHubError` with a Spanish message. A write whose 2xx is not JSON
+  is not a failure: it comes back with :attr:`Response.unreadable` set. With
+  ``write_interval`` it also waits between two writes, as GitHub asks to avoid
+  its secondary rate limit.
   With ``read_only`` it refuses everything but ``GET`` (``menairos entorno
   --comprobar``). It also refuses every merge, unless ``allow_merge`` is set, and
   then only a squash merge of a pull request at a given commit (``menairos cierre
@@ -40,6 +42,8 @@ DEFAULT_TIMEOUT = 30.0
 DEFAULT_PER_PAGE = 100
 RETRY_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
 """Waits before each retry of a ``GET`` (a 5xx or a timeout): at most 3 retries."""
+REREAD_WAITS: tuple[float, ...] = (1.0, 2.0, 4.0)
+"""Waits before each extra read of a change that GitHub does not show yet (T-12)."""
 
 METHODS = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
 
@@ -172,6 +176,15 @@ class Response:
     def header(self, name: str) -> str | None:
         """Value of a header, whatever its case."""
         return self.headers.get(name.lower())
+
+    @property
+    def unreadable(self) -> bool:
+        """A body that is there but is not JSON (an empty 204 is not unreadable).
+
+        A write answered like this was accepted: the client returns it instead
+        of failing, and whoever needs its data reads it again with a ``GET``.
+        """
+        return self.data is None and bool(self.text.strip())
 
 
 class Transport(Protocol):
@@ -433,7 +446,8 @@ class GitHub:
         """Send one request.
 
         A ``GET`` that gets a 5xx or times out is retried, up to 3 times in all.
-        A write never is: it may have been done.
+        A write never is: it may have been done. A 2xx that is not JSON is an
+        error for a ``GET``; for a write it is returned, with ``unreadable`` set.
         """
         method = method.upper()
         if method not in METHODS:
@@ -484,7 +498,7 @@ class GitHub:
                     path=full,
                 ) from None
             if 200 <= response.status < 300:
-                if response.data is None and response.text.strip():
+                if method == "GET" and response.unreadable:
                     raise GitHubError(
                         "GitHub devolvió una respuesta que no es JSON en "
                         f"{method} {full}.",
@@ -562,6 +576,24 @@ class GitHub:
     def wait(self, seconds: float) -> None:
         """Wait, through the ``sleep`` of the client (the tests replace it)."""
         (self._sleep or default_sleep)(seconds)
+
+
+def reread[T](client: GitHub, read: Callable[[], T], shown: Callable[[T], bool]) -> T:
+    """Read after a write, and again (up to 3 times) until the change is ``shown``.
+
+    A 404 is also a change that is not shown yet; the last read raises it.
+    ``read`` must only send ``GET`` requests: the write is never repeated.
+    """
+    for seconds in REREAD_WAITS:
+        try:
+            value = read()
+            if shown(value):
+                return value
+        except GitHubError as error:
+            if error.status != 404:
+                raise
+        client.wait(seconds)
+    return read()
 
 
 def error_for(request: Request, response: Response, retries: int = 0) -> GitHubError:

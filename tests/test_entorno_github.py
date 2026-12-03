@@ -670,6 +670,18 @@ def test_un_fallo_al_crear_el_repo_se_completa_despues(
     assert len(doble.calls_to("POST", "user/repos")) == (1 if guardado else 2)
 
 
+def test_el_repo_creado_con_un_2xx_ilegible_se_da_por_creado(tmp_path: Path) -> None:
+    """#70: la relectura del repo ya dice que existe."""
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema)
+    permitir_push(sistema, doble, tmp_path)
+    doble.fail(201, method="POST", path="user/repos", apply=True, text="<html>")
+    primera = pasos(capa(sistema, doble, raiz))
+    assert primera["repo"].state == "hecho", primera["repo"].detail
+    assert primera["main en GitHub"].state == "hecho"
+    assert len(doble.calls_to("POST", "user/repos")) == 1
+
+
 def test_un_nombre_que_github_no_admite_es_un_error(tmp_path: Path) -> None:
     sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
     doble.fail(422, method="POST", path="user/repos")

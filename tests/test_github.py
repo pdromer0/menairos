@@ -712,11 +712,39 @@ def test_un_error_con_un_cuerpo_que_no_es_json_lleva_su_texto() -> None:
     assert error.detail == "Bad request"
 
 
-def test_un_2xx_que_no_es_json_es_un_error() -> None:
+def test_un_get_con_un_2xx_que_no_es_json_es_un_error() -> None:
     cli, _, _ = cliente(Response(200, {}, None, "<html>"))
     with pytest.raises(GitHubError, match="no es JSON") as error:
         cli.get("user")
     assert error.value.status == 200
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PATCH", "PUT"])
+def test_una_escritura_con_un_2xx_que_no_es_json_se_devuelve(metodo: str) -> None:
+    """#70: GitHub la aceptó; quien necesite el dato lo vuelve a leer."""
+    cli, transporte, esperas = cliente(Response(201, {}, None, "<html>"))
+    respuesta = cli.request(metodo, f"{REPO}/labels", body={"name": "x"})
+    assert respuesta.unreadable and respuesta.status == 201
+    assert (len(transporte.peticiones), esperas) == (1, [])
+
+
+def test_el_delete_con_un_2xx_que_no_es_json_tambien_se_devuelve() -> None:
+    cli, _, _ = cliente(Response(200, {}, None, "ok"))
+    assert cli.request("DELETE", QUITAR).unreadable
+
+
+@pytest.mark.parametrize(
+    ("respuesta", "ilegible"),
+    [
+        (Response(204, {}, None, ""), False),
+        (Response(200, {}, None, "  \n"), False),
+        (Response(200, {}, {"a": 1}, '{"a": 1}'), False),
+        (Response(200, {}, None, "{cortado"), True),
+    ],
+    ids=["vacia", "solo-espacios", "json", "cortada"],
+)
+def test_que_respuesta_es_ilegible(respuesta: Response, ilegible: bool) -> None:
+    assert respuesta.unreadable is ilegible
 
 
 def test_un_204_sin_cuerpo_devuelve_none() -> None:

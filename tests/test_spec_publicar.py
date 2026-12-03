@@ -879,6 +879,48 @@ def test_fallo_en_la_llamada_n_de_una_publicacion_nueva(
     assert escrituras(doble, antes) == []
 
 
+@pytest.mark.parametrize("llamada", range(1, LLAMADAS_PRIMERA + 1))
+def test_una_escritura_con_un_2xx_ilegible_se_da_por_hecha(
+    raiz: Path, doble: FakeGitHub, llamada: int
+) -> None:
+    """#70: el dato que falta (milestone o issue) se vuelve a leer con GET."""
+    limpio = FakeGitHub(REPO)
+    publish_spec(raiz, client=GitHub(limpio, sleep=limpio.sleeps.append))
+    if limpio.calls[llamada - 1].method == "GET":
+        pytest.skip("una lectura ilegible sigue siendo un error")
+
+    doble.fail(201, call=llamada, apply=True, text="<html>")
+    primera = publicar(raiz)
+    assert primera.ok, primera.errors
+    assert estado(doble) == estado(limpio)
+    antes = len(doble.calls)
+    assert publicar(raiz).ok
+    assert escrituras(doble, antes) == []
+
+
+def test_un_issue_ilegible_que_no_aparece_es_de_resultado_desconocido(
+    raiz: Path, doble: FakeGitHub
+) -> None:
+    limpio = FakeGitHub(REPO)
+    publish_spec(raiz, client=GitHub(limpio, sleep=limpio.sleeps.append))
+    llamada = next(
+        n
+        for n, c in enumerate(limpio.calls, start=1)
+        if c.method == "POST" and c.path == f"repos/{REPO}/issues"
+    )
+
+    doble.fail(201, call=llamada, text="<html>")
+    primera = publicar(raiz)
+    assert codigos(primera.errors) == ["github"]
+    mensaje = primera.errors[0]["mensaje"]
+    assert "con una respuesta que no se puede leer" in mensaje
+    assert "resultado desconocido: crear el issue de T-01" in mensaje
+    assert "No se guardó" not in mensaje
+    assert doble.sleeps[-3:] == [1.0, 2.0, 4.0]  # las esperas de la relectura
+    assert publicar(raiz).ok
+    assert estado(doble) == estado(limpio)
+
+
 def _cambios_de_actualizacion(d: dict[str, Any]) -> None:
     tarea(d, "T-04")["titulo"] = "Revisión final"
     tarea(d, "T-01")["criterios_aceptacion"].append("Un criterio más")

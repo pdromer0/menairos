@@ -165,6 +165,7 @@ class _Failure:
     body: Any
     headers: dict[str, str]
     apply: bool
+    text: str | None = None
     used: int = 0
 
     def matches(self, number: int, call: Call) -> bool:
@@ -635,6 +636,7 @@ class FakeGitHub:
         body: Any = None,
         headers: Mapping[str, str] | None = None,
         apply: bool = False,
+        text: str | None = None,
     ) -> None:
         """Answer ``status`` to the calls that match every criterion given.
 
@@ -642,6 +644,8 @@ class FakeGitHub:
         query, exactly (``str``) or with ``fullmatch`` (``re.Pattern``);
         ``times=None`` fails every time. With ``apply=True`` a write is done
         before answering the error, like a failure after GitHub saved it.
+        With ``text``, the answer is that text and not JSON (a 2xx that cannot
+        be read).
         """
         self._failures.append(
             _Failure(
@@ -653,6 +657,7 @@ class FakeGitHub:
                 body if body is not None else _error_body(status),
                 dict(headers or {}),
                 apply,
+                text,
             )
         )
 
@@ -686,6 +691,8 @@ class FakeGitHub:
             failure.used += 1
             if failure.apply:
                 self._answer(call)
+            if failure.text is not None:
+                return Response(failure.status, failure.headers, None, failure.text)
             return Response(failure.status, failure.headers, failure.body)
         return self._answer(call)
 
