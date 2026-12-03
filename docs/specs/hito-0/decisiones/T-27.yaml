@@ -1,0 +1,140 @@
+# Registro de decisiones de T-27 (prueba de punta a punta). Formato:
+# src/menairos/esquemas/decisiones.schema.json. Lo que Pedro puso en el encargo (P1 a P4), aprobó en
+# el plan (P5 a P8) o decidió después va con decidido_por: pedro; lo que se decidió sin él, con
+# decidido_por: agente.
+tarea: T-27
+decisiones:
+  - id: T-27-D1
+    decision: >-
+      La demo se hace en un repo nuevo, pdromer0/menairos-demo, que crea la propia demo con
+      /preparar-entorno (menairos entorno github); Pedro borró a mano el de T-14. Cambian 6.1, 6.4,
+      la «Validación funcional» (la ✅ de --comprobar pasa a --raiz ../menairos-demo) y se cierra la
+      pregunta de abiertas.md (P1)
+    motivo: >-
+      El main de menairos-prueba está protegido desde T-12, y un repo nuevo estrena la creación real
+      de un repo vacío y la publicación desde /preparar-entorno
+    alternativas:
+      - Hacerla en pdromer0/menairos-prueba, con los commits de /crear-spec por un PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D2
+    decision: >-
+      En /validar-spec el revisor es Codex (menairos spec revision codex), por primera vez en real;
+      si falla, se anota y se repite con Claude (P2)
+    motivo: Es el revisor por defecto y solo se había probado con un doble (T-18)
+    alternativas:
+      - Revisar con Claude
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D3
+    decision: >-
+      Dar a la app de Claude acceso al repo nuevo y preparar el entorno de la nube son pasos manuales
+      de /preparar-entorno dentro de la demo y cuentan para los 15 minutos (P3)
+    motivo: Es lo que tendrá que hacer quien empiece un proyecto
+    alternativas:
+      - Hacerlos antes de la demo, fuera del tiempo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D4
+    decision: >-
+      Los tiempos de Pedro los cronometra el chat (tiempo de reloj) y Pedro los pasa al final para el
+      anexo (P4)
+    motivo: La sesión de Claude Code no ve las demás sesiones de la demo
+    alternativas:
+      - Sacarlos de las horas de los commits y de los PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D5
+    decision: >-
+      El criterio 1 de T-27 en hito-0.tareas.yaml pasa a menairos-demo; el desfase del cuerpo del
+      issue #35 se acepta y lo resuelve, si hace falta, un spec publicar de Pedro (P5)
+    motivo: >-
+      El YAML es la fuente de los issues y tiene que decir lo mismo que 6.4; el desfase solo es un
+      aviso de contexto y el issue se cierra con el PR
+    alternativas:
+      - No tocar el YAML y anotar que P1 sustituye el criterio
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D6
+    decision: También cambia 6.1, que nombraba el repo de prueba (P6)
+    motivo: La especificación tiene que nombrar un solo repo para la demo
+    alternativas:
+      - Cambiar solo 6.4 y la «Validación funcional»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D7
+    decision: >-
+      tests/demo/test_cierre.py va por la CLI (menairos informe y menairos cierre --aprobar), con git
+      de verdad y el doble, y marca_como_pedro pasa a pública en tests/ayuda_cierre.py (P7)
+    motivo: Cubre la orden que lanza /cerrar-hito, que los tests de T-25 no pasan por main
+    alternativas:
+      - Llamar a build_report y close_milestone, como tests/test_cierre.py
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D8
+    decision: >-
+      En abiertas.md se cierra lo del repo vacío y la revisión real con Codex; queda abierto lo del
+      repo privado y qué instrucciones recibe cada revisor (P8)
+    motivo: La demo dio esos resultados y no los otros
+    alternativas:
+      - Dejar las dos preguntas como estaban hasta el piloto
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-27-D9
+    decision: >-
+      La ✅ de --comprobar sobre menairos-demo, que al acabar el hito sale con 1 por el paso
+      «plantillas» (.gitignore y pyproject.toml cambiados por las tareas), queda como fallo de la
+      demo; T-27 no cambia src/ y se propone una tarea de corrección antes de T-28
+    motivo: >-
+      No es un fallo de la demo, sino de --comprobar, que confunde un cambio legítimo del proyecto con
+      un conflicto; arreglarlo es código fuera del alcance de T-27
+    alternativas:
+      - Arreglar --comprobar en esta rama
+      - Cambiar la orden de la ✅ por una que no dependa de cómo evolucione el proyecto
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-27-D10
+    decision: >-
+      tests/demo es un paquete (tests/demo/__init__.py), para que tests/demo/test_cierre.py no choque
+      con tests/test_cierre.py al recoger los tests
+    motivo: >-
+      Sin paquetes, pytest no admite dos módulos de test con el mismo nombre, y el nombre lo fija la
+      ✅ de la especificación
+    alternativas:
+      - Otro nombre para el test, cambiando la ✅ de hito-0.md
+      - Cambiar el modo de importación de pytest para todo el repo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un fichero de una línea solo en los tests y no cambia ninguna orden de la especificación
+
+  - id: T-27-D11
+    decision: >-
+      El test de la demo borra el informe que deja la preparación antes de lanzar menairos informe
+    motivo: >-
+      Con el informe ya en el disco, la versión incorrecta «la CLI no escribe el informe» pasaba el
+      test
+    alternativas:
+      - Preparar el escenario sin informe, cambiando crear
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo hace más estricto el test
