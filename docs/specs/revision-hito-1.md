@@ -41,7 +41,7 @@
 - **R-29** · `docs/specs/hito-1.tareas.yaml` § T-13 — Debe llamar a `menairos siguiente` y lanzar como el orquestador, pero solo depende de T-10, T-12 y T-16. T-16 arrastra T-11 por T-14, aunque el criterio no dice que el repaso deba reutilizar la admisión de T-11. Una implementación que la duplique puede aprobar las pruebas por separado y lanzar dos veces al coincidir un evento y el repaso.
   **Cambio:** Exigir que ambos caminos usen la misma reserva de plaza y de tarea antes de lanzar. Probar la coincidencia entre un repaso y un evento del orquestador con una sola plaza. **Estado:** descartado: ya lo dice §3.4 (el repaso y un evento a la vez no lanzan dos sesiones, por el grupo de concurrencia)
 - **R-30** · `docs/specs/hito-1.tareas.yaml` § T-15 — Exige probar que los topes duros actúan siempre y solo depende de T-06. §4.2 incluye entre esos topes el diario de sesiones, que entrega T-11, de modo que T-15 puede empezar antes de que exista parte de lo que debe comprobar.
-  **Cambio:** Asignar a T-11 la comprobación del tope diario con los guardarraíles suaves en observación y limitar en T-15 la prueba de topes duros a los que ya estén disponibles, o declarar la dependencia necesaria. **Estado:** abierto
+  **Cambio:** Asignar a T-11 la comprobación del tope diario con los guardarraíles suaves en observación y limitar en T-15 la prueba de topes duros a los que ya estén disponibles, o declarar la dependencia necesaria. **Estado:** resuelto
 
 ## Mejoras
 

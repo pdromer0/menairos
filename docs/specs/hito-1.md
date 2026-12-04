@@ -539,7 +539,7 @@ T-15, tema 9.
   issue de la tarea. El informe del hito los agrega.
 - Los guardarraíles suaves (por sesión, tarea, día e hito) funcionan en modo observación: registran
   sus disparos sin parar nada. Los topes duros (tiempo por job, turnos, anti-bucle y tope diario de
-  sesiones) actúan siempre.
+  sesiones) actúan siempre; el tope diario lo comprueba T-11 (§3.1; 2.ª validación, R-30).
 - Para el criterio de cuota del piloto, Pedro anota el uso de Max al empezar y al acabar el hito.
   No sale del log.
 

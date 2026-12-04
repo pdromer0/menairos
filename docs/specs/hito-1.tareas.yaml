@@ -262,7 +262,7 @@ tareas:
     especificacion: ["hito-1.md#42-métricas-y-guardarraíles-suaves", "hito-1.md#45-casos-límite"]
     criterios_aceptacion:
       - "El consumo de cada sesión sale del mensaje result del execution_file (modelUsage, duración y turnos) y va en el comentario «Métricas de la sesión» de la App; sin result, «sin dato» (tests)"
-      - "Los guardarraíles suaves registran sus disparos en modo observación sin parar nada, y los topes duros actúan siempre (tests)"
+      - "Los guardarraíles suaves registran sus disparos en modo observación sin parar nada, y sus topes duros (tiempo por job, turnos y anti-bucle) actúan siempre; el tope diario de sesiones es de T-11 (2.ª validación, R-30; tests)"
 
   - id: T-16
     titulo: "Reintento con un escalón de modelo"
