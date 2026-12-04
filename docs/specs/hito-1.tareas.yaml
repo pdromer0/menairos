@@ -34,6 +34,7 @@ tareas:
       - "El .claude/settings.json del repo y el de la plantilla niegan `git push --prune` y `git push --mirror`; un test lo comprueba en los dos"
       - "`menairos spec siguiente --json` lista los ficheros docs/specs/hito-N+1-*.md que existan, y /crear-spec --siguiente los lee como entrada; un test con un proyecto sintético lo cubre"
       - "`menairos cierre N --aprobar` para, sin escribir nada, si la etiqueta no es v + la versión de pyproject.toml y plugin.json; un test con el doble de GitHub lo cubre"
+      - "Esa comprobación solo mira los ficheros de versión que tenga el proyecto: uno sin plugin.json (como la demo o el piloto) no falla por eso; un test con un proyecto sin plugin.json lo cubre (2.ª validación, R-09)"
       - "El $id de cada esquema apunta a la etiqueta de la versión, no a main, y un test vigila que coincida con la versión del paquete"
       - "P17 reintenta un GET que falla con «TLS handshake timeout» igual que uno que agota el tiempo; un test con el doble lo cubre"
 
@@ -324,4 +325,5 @@ tareas:
       - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ (pruebas externas, fuera de N1–N3, con su orden y credenciales) y pasan contra el repo de la demo"
       - "El mini-hito sintético de 4 tareas cubre la normal, la crítica, el escalado provocado y la comprobación que falla a propósito"
       - "La comprobación sembrada de la cuarta tarea está fijada: falla en el cerrar de la demo y pasa tras su N.1; las comprobaciones se recorren en el orden de «Validación funcional», todas antes del PR de cierre del H1"
+      - "T-20 fija la versión y la etiqueta del repo de la demo y las comprueba antes de su --aprobar; prepara en su PR los valores de la v3.1.0 de Menairos (pyproject.toml, plugin.json y docs/versiones.md), que se comprueban antes del --aprobar del H1 (2.ª validación, R-09)"
       - "Los tests/demo/test_h1_* los ejecuta el agente de T-20 desde Menairos, no el cerrar de la demo: test_h1_cerrar.py cuando ya existe el informe, y test_h1_n1.py cuando ya existe el N.1"

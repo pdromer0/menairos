@@ -100,8 +100,9 @@ T-02, independiente del resto:
   plantilla;
 - `menairos spec siguiente` lee también `docs/specs/hito-N+1-*.md`, y `/crear-spec --siguiente` los
   da como entrada sin que Pedro tenga que decirlo;
-- `menairos cierre N --aprobar` comprueba que la etiqueta nueva es `v` + la versión de
-  `pyproject.toml` y `plugin.json`, y si no, para;
+- `menairos cierre N --aprobar` comprueba que la etiqueta nueva es `v` + la versión de los ficheros
+  de versión que tenga el proyecto (`pyproject.toml` y `plugin.json`), y si no, para; un proyecto sin
+  `plugin.json` no falla por eso (decisión de Pedro, 2.ª validación, R-09);
 - el `$id` de los esquemas apunta a la etiqueta de la versión, no a `main`.
 - P17 (reintentos de los `GET` que agotan el tiempo) reconoce también un «TLS handshake timeout»:
   al revisar el parche, uno en una lectura de `menairos entorno --comprobar` salió como error al
