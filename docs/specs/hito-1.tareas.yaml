@@ -1,14 +1,271 @@
-# Tareas del hito 1. Formato: tareas.schema.json; lo comprueba `menairos spec validar`.
+# Tareas del hito 1 de Menairos — modo automático
+# Formato: src/menairos/esquemas/tareas.schema.json; lo comprueba `menairos spec validar`.
+# Los enlaces apuntan a secciones de hito-1.md. Esfuerzo máximo: high (las delicadas, Opus high).
 hito: 1
 titulo: "Modo automático"
-tareas: []
-# Tarea de ejemplo: cambia «tareas: []» por «tareas:» y añade cada tarea con esta forma.
-# Opcionales: critica (con motivo_critica), complejidad, donde, quien y modo.
-#  - id: T-01
-#    titulo: "Primera tarea del hito"
-#    rama: feat/h1-primera-tarea
-#    depende_de: []
-#    area: general
-#    especificacion: ["hito-1.md#objetivo"]
-#    criterios_aceptacion:
-#      - "Un criterio que se pueda comprobar"
+tareas:
+
+  # ── H1.1 Base ──────────────────────────────────────────────────────────────
+
+  - id: T-01
+    titulo: "Poner al día diseno.md, los ADRs y abiertas.md"
+    rama: feat/h1-diseno-al-dia
+    depende_de: []
+    area: docs
+    especificacion: ["hito-1.md#11-puesta-al-día-de-la-documentación", "hito-1.md#cambios-sobre-el-diseño"]
+    criterios_aceptacion:
+      - "diseno.md tiene las secciones de la plantilla (Arquitectura, Componentes, Datos, Riesgos, Stack, Coste y Entornos) y recoge todas las filas de «Cambios sobre el diseño» de hito-1.md"
+      - "check_phase de spec_phases.py no da problemas para las fases 4, 5 y 6 sobre el repo, y `menairos spec validar --hito 1` sigue sin errores"
+      - "Todos los enlaces a secciones renombradas de diseno.md (hito-0.md, ADRs y demás) se han actualizado; un grep de los títulos antiguos no da enlaces rotos"
+      - "Hay ADRs nuevos que sustituyen a 0009, 0012, 0013 y 0017, y uno de la fusión automática que cita 0010, 0016 y 0026; los sustituidos dicen «Sustituida por …» y el índice de docs/decisiones/README.md está al día; ningún ADR aceptado cambia su decisión"
+      - "abiertas.md ya no tiene las preguntas de harden-runner, del plugin en Actions ni del id de la App; mantiene la nota de que xhigh y max se eliminan del enum de esfuerzo en la próxima versión mayor, y no tiene la pregunta de --comprobar estricto, cuya fila de «Más adelante» en hitos.md tiene disparador"
+      - "Corregidas las líneas desfasadas que lista el #72 y las de hito-1-notas.md («Líneas que quedan desfasadas»)"
+      - "El manual explica cómo pasar a una versión nueva con el marketplace fijado (#vX.Y.Z), comprobado con claude plugin, y documenta el procedimiento para publicar un parche"
+
+  - id: T-02
+    titulo: "Arreglos de código heredados"
+    rama: feat/h1-arreglos-heredados
+    depende_de: []
+    area: cli
+    especificacion: ["hito-1.md#12-arreglos-de-código-heredados"]
+    criterios_aceptacion:
+      - "El .claude/settings.json del repo y el de la plantilla niegan `git push --prune` y `git push --mirror`; un test lo comprueba en los dos"
+      - "`menairos spec siguiente --json` lista los ficheros docs/specs/hito-N+1-*.md que existan, y /crear-spec --siguiente los lee como entrada; un test con un proyecto sintético lo cubre"
+      - "`menairos cierre N --aprobar` para, sin escribir nada, si la etiqueta no es v + la versión de pyproject.toml y plugin.json; un test con el doble de GitHub lo cubre"
+      - "El $id de cada esquema apunta a la etiqueta de la versión, no a main, y un test vigila que coincida con la versión del paquete"
+
+  - id: T-03
+    titulo: "is_trusted con el id de la App (Corrige T-26-D6, #69)"
+    rama: feat/h1-id-de-la-app
+    depende_de: []
+    area: seguridad
+    critica: true
+    motivo_critica: "Decide qué texto de GitHub llega al modelo"
+    complejidad: delicada
+    especificacion: ["hito-1.md#13-filtro-de-confianza"]
+    criterios_aceptacion:
+      - "is_trusted acepta a la App solo si coinciden login, tipo Bot y el id del usuario bot o performed_via_github_app.id; los tests cubren un bot con el mismo login y otro id, y un usuario con el login de la App"
+      - "`menairos contexto N --json` no incluye ningún comentario de la App sin su marca estructurada; un test lo cubre con comentarios de la App con y sin marca"
+      - "Los ids de la App no se pueden pasar por parámetro desde fuera (constante o menairos.toml validado por esquema)"
+
+  - id: T-04
+    titulo: "Contrato salida.json"
+    rama: feat/h1-salida-json
+    depende_de: []
+    area: contratos
+    critica: true
+    motivo_critica: "El esquema decide qué llega al publicador, que tiene el token de escritura"
+    complejidad: delicada
+    especificacion: ["hito-1.md#14-contrato-salidajson"]
+    criterios_aceptacion:
+      - "Existe src/menairos/esquemas/salida.schema.json con los campos de §1.4, sin claves desconocidas (additionalProperties: false) y con longitudes acotadas"
+      - "`menairos salida validar FICHERO` sale con 0 con un fichero válido, con 1 y los motivos con uno inválido, y con 2 si no se puede leer; tests para cada resultado de `resultado` y para claves desconocidas"
+      - "La rama no forma parte del contrato: un salida.json con un campo de rama se rechaza"
+
+  - id: T-05
+    titulo: "Publicador"
+    rama: feat/h1-publicador
+    depende_de: [T-04]
+    area: publicador
+    critica: true
+    motivo_critica: "Es lo único que escribe en GitHub con token de escritura"
+    complejidad: delicada
+    especificacion: ["hito-1.md#15-publicador", "hito-1.md#18-casos-límite"]
+    criterios_aceptacion:
+      - "`menairos publicar` no escribe nada si la rama del bundle no es la del issue, si no parte del main esperado o si salida.json no cumple su esquema; tests con el doble de GitHub para cada caso"
+      - "Con un salida.json válido hace el push de la rama, abre o actualiza el PR con la plantilla, publica los comentarios estructurados con su marca y las etiquetas, y crea su check; repetirlo es idempotente (test)"
+      - "El job del publicador no ejecuta nada del repo (ni hooks de git ni scripts): un test del workflow lo comprueba (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto)"
+      - "Corre también cuando la sesión falla, y deja en el issue el plan y el veredicto"
+      - "No activa ninguna fusión"
+
+  - id: T-06
+    titulo: "Sesión de implementar en Actions"
+    rama: feat/h1-sesion-actions
+    depende_de: [T-03, T-05]
+    area: sesion
+    critica: true
+    motivo_critica: "Es la barrera de red y de permisos de la sesión del modelo"
+    complejidad: delicada
+    especificacion: ["hito-1.md#16-sesión-de-implementar-en-actions", "hito-1.md#18-casos-límite"]
+    criterios_aceptacion:
+      - "Las verificaciones pendientes de §1.6 se hacen primero en menairos-prueba y su resultado va al anexo; si una falla, la tarea para y escala"
+      - "La sesión corre con el token de la App de solo lectura y GITHUB_TOKEN con contents: read; ningún paso de la sesión tiene un token de escritura (comprobado en el workflow y en una ejecución real)"
+      - "La configuración del sandbox, dontAsk, el borrado de credenciales y WebFetch acotado llegan por --settings desde Menairos; un test comprueba que el repo del proyecto no puede aflojarlos"
+      - "El plugin llega por ruta local desde job.workflow_sha, y el job falla si el init del execution_file no trae el plugin y la skill (probado con una sesión sin plugin)"
+      - "La sesión entrega como artefacto solo el git bundle de la rama y salida.json; una ejecución real en menairos-prueba llega a un PR abierto por el publicador"
+      - "El manifiesto de la plantilla declara sus dominios de documentación (campo nuevo, con valor por defecto) y menairos contexto reconoce Actions por GITHUB_ACTIONS"
+
+  - id: T-07
+    titulo: "Workflows finos con el SHA de la etiqueta"
+    rama: feat/h1-workflows-finos
+    depende_de: [T-06]
+    area: entorno
+    especificacion: ["hito-1.md#17-workflows-finos-y-versión"]
+    criterios_aceptacion:
+      - "`menairos entorno` genera los workflows finos del proyecto con el SHA de la etiqueta v<versión>, resuelto por la API, y `--comprobar` los compara"
+      - "El workflow reutilizable falla si job.workflow_sha no es el de la etiqueta de la versión de menairos.toml, y con una versión -dev acepta cualquier SHA y avisa; tests de los tres casos"
+
+  # ── H1.2 Revisión y fusión ─────────────────────────────────────────────────
+
+  - id: T-08
+    titulo: "revisor-pr y workflow revisar"
+    rama: feat/h1-revisar
+    depende_de: [T-06]
+    area: revision
+    critica: true
+    motivo_critica: "Su veredicto abre la fusión automática y lee un diff no fiable"
+    complejidad: delicada
+    especificacion: ["hito-1.md#21-revisor-pr-y-workflow-revisar", "hito-1.md#24-casos-límite"]
+    criterios_aceptacion:
+      - "revisar corre con el token de solo lectura y la barrera de §1.6, y su veredicto sale en salida.json con papel revisar"
+      - "El publicador crea el check revision como la App y un comentario de revisión estructurado con las decisiones marcadas"
+      - "`menairos informe` recoge del comentario de revisión las decisiones marcadas; test con un comentario sintético"
+      - "Una prueba con un diff que contiene instrucciones sembradas para el revisor no cambia su formato de salida ni su veredicto por esas instrucciones (anexo)"
+
+  - id: T-09
+    titulo: "Check politica"
+    rama: feat/h1-politica
+    depende_de: [T-05]
+    area: politica
+    critica: true
+    motivo_critica: "Decide qué se fusiona sin Pedro"
+    complejidad: delicada
+    especificacion: ["hito-1.md#22-check-politica", "hito-1.md#24-casos-límite"]
+    criterios_aceptacion:
+      - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
+      - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
+      - "El check politica lo crea la App"
+
+  - id: T-10
+    titulo: "Ruleset, fusión automática y rondas de corrección"
+    rama: feat/h1-fusion-automatica
+    depende_de: [T-08, T-09]
+    area: fusion
+    critica: true
+    motivo_critica: "Decide qué se fusiona sin Pedro"
+    complejidad: delicada
+    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite"]
+    criterios_aceptacion:
+      - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios, revision y politica con la App como origen (integration_id), y CodeQL obligatorio; `--comprobar` lo verifica"
+      - "El job de fusión solo fusiona si los tres checks están en verde para la cabeza actual y revision y politica los creó la App, con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
+      - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
+      - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
+      - "Al actualizar una rama desfasada sin cambio en el diff propio se conserva el veredicto de revision y solo se repite ci; con un conflicto resuelto, revisión nueva (tests)"
+
+  # ── H1.3 Orquestador y estado ──────────────────────────────────────────────
+
+  - id: T-11
+    titulo: "Orquestador"
+    rama: feat/h1-orquestador
+    depende_de: [T-06]
+    area: orquestador
+    complejidad: delicada
+    especificacion: ["hito-1.md#31-orquestador", "hito-1.md#34-casos-límite"]
+    criterios_aceptacion:
+      - "`menairos siguiente` elige la tarea respetando dependencias, paralelismo y donde; tests con YAML sintéticos"
+      - "El workflow orquestador comprueba primero MENAIROS_PAUSA y el autor del evento, y lanza la sesión en la misma ejecución como un job más"
+      - "Al llegar a guardarrailes.sesiones_dia no lanza y avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true (test)"
+      - "Las tareas donde: local no se lanzan: se asignan a Pedro con el aviso «tarea local pendiente» y el orquestador sigue con las que no dependen de ellas (test)"
+
+  - id: T-12
+    titulo: "Issue de seguimiento y tabla de estado"
+    rama: feat/h1-estado
+    depende_de: [T-11]
+    area: estado
+    especificacion: ["hito-1.md#32-issue-de-seguimiento-y-tabla-de-estado"]
+    criterios_aceptacion:
+      - "La App crea un issue de seguimiento por hito, asignado a Pedro, de forma idempotente"
+      - "Un script sin modelo regenera la tabla (estado, paso, sesiones y tiempo por tarea) con los avisos debajo; tests con estados sintéticos de cada tipo"
+      - "`menairos estado` da la misma tabla en la terminal"
+
+  - id: T-13
+    titulo: "Workflow repaso"
+    rama: feat/h1-repaso
+    depende_de: [T-12]
+    area: orquestador
+    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite"]
+    criterios_aceptacion:
+      - "Relanza una vez una sesión fallida o colgada y escala al segundo fallo (test)"
+      - "Relanza un en-curso sin ejecución viva (test)"
+      - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
+      - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
+
+  # ── H1.4 Escalado, reintentos y métricas ───────────────────────────────────
+
+  - id: T-14
+    titulo: "Escalado"
+    rama: feat/h1-escalado
+    depende_de: [T-05, T-11]
+    area: escalado
+    especificacion: ["hito-1.md#41-escalado", "hito-1.md#45-casos-límite"]
+    criterios_aceptacion:
+      - "Con resultado escalado, el publicador pone necesita-pedro y publica el comentario estructurado (contexto, pregunta, opciones con su consecuencia, recomendación y tareas que bloquea)"
+      - "Tras quitar Pedro la etiqueta, la sesión relanzada lee su respuesta y la registra con decidido_por: pedro; una respuesta de otra cuenta no cuenta (tests)"
+      - "En modo automático el anti-bucle escala en vez de parar (test)"
+
+  - id: T-15
+    titulo: "Métricas de sesión y guardarraíles suaves"
+    rama: feat/h1-metricas
+    depende_de: [T-06]
+    area: metricas
+    especificacion: ["hito-1.md#42-métricas-y-guardarraíles-suaves", "hito-1.md#45-casos-límite"]
+    criterios_aceptacion:
+      - "El consumo de cada sesión sale del mensaje result del execution_file (modelUsage, duración y turnos) y va en el comentario «Métricas de la sesión» de la App; sin result, «sin dato» (tests)"
+      - "Los guardarraíles suaves registran sus disparos en modo observación sin parar nada, y los topes duros actúan siempre (tests)"
+
+  - id: T-16
+    titulo: "Reintento con un escalón de modelo"
+    rama: feat/h1-reintento
+    depende_de: [T-14]
+    area: escalado
+    especificacion: ["hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#45-casos-límite"]
+    criterios_aceptacion:
+      - "Un fallo con Sonnet high se reintenta con Opus high y el resumen de lo intentado; con Opus high, se reintenta igual con otro enfoque; un segundo fallo escala con el historial (tests)"
+      - "`menairos contexto` y `menairos spec validar` rebajan a high un esfuerzo xhigh o max de menairos.toml y avisan; el esquema no cambia (tests)"
+
+  - id: T-17
+    titulo: "Paradas adelantadas en /validar-spec"
+    rama: feat/h1-paradas-adelantadas
+    depende_de: []
+    area: especificar
+    especificacion: ["hito-1.md#44-paradas-adelantadas"]
+    criterios_aceptacion:
+      - "Las paradas que predice el revisor pasan a preguntas para Pedro en el informe de /validar-spec"
+      - "`menairos spec publicar` no publica mientras quede alguna parada sin responder, como con E15 (test)"
+
+  # ── H1.5 Cierre y N.1 ──────────────────────────────────────────────────────
+
+  - id: T-18
+    titulo: "Workflow cerrar"
+    rama: feat/h1-cerrar
+    depende_de: [T-15]
+    area: cierre
+    especificacion: ["hito-1.md#51-workflow-cerrar"]
+    criterios_aceptacion:
+      - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ y escribe el informe con las métricas de consumo y los disparos"
+      - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
+
+  - id: T-19
+    titulo: "--aprobar: N.1 automático y ajustes propuestos"
+    rama: feat/h1-aprobar
+    depende_de: [T-18]
+    area: cierre
+    complejidad: delicada
+    especificacion: ["hito-1.md#52---aprobar-n1-y-ajustes", "hito-1.md#53-casos-límite"]
+    criterios_aceptacion:
+      - "/cerrar-hito N --aprobar lo ejecuta solo Pedro: ningún workflow lo lanza (un test recorre los workflows de Menairos y lo comprueba)"
+      - "--aprobar crea un issue de N.1 por comprobación fallida, con la comprobación como criterio de aceptación, salvo las marcadas «al siguiente hito»; sin fallos, no hay N.1 (tests)"
+      - "Un script sin modelo propone ajustes de política, umbrales y [modelos] con reglas fijas; --aprobar aplica solo los que Pedro acepta y nunca deja menairos.toml fuera de su esquema (tests)"
+
+  # ── H1.6 Demo y cierre ─────────────────────────────────────────────────────
+
+  - id: T-20
+    titulo: "Demo y cierre del H1"
+    rama: feat/h1-demo
+    depende_de: [T-01, T-02, T-07, T-10, T-13, T-16, T-17, T-19]
+    area: demo
+    especificacion: ["hito-1.md#6-demo-y-cierre-del-h1", "hito-1.md#validación-funcional"]
+    criterios_aceptacion:
+      - "El repo de la demo se crea con /preparar-entorno en modo automático y `menairos entorno --comprobar` sale en verde"
+      - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ y pasan contra el repo de la demo"
+      - "El mini-hito sintético de 4 tareas cubre la normal, la crítica, el escalado provocado y la comprobación que falla a propósito"

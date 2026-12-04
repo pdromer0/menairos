@@ -2,26 +2,517 @@
 
 > **Estado:** borrador (2026-12-04). Tareas: `hito-1.tareas.yaml`. Objetivo,
 > criterios de salida y demo funcional: `../hitos.md`.
+> Entradas: `hito-1-preparacion.md` (decisiones de Pedro, temas 1 a 13), `hito-1-notas.md` (T-26)
+> y el informe del H0 (`hito-0/informe.md`). La tabla del final dice dónde queda cada decisión de
+> la preparación.
 
 ## Objetivo
 
-<!-- Qué se construye en el hito y por qué, en pocas líneas. -->
+Con el H1 terminado, un hito de un proyecto se construye en modo automático en GitHub Actions. El
+orquestador elige y lanza las tareas. Una sesión sin token de escritura las planifica, implementa y
+revisa. Un publicador sube su resultado y abre el PR. Los checks `ci`, `revision` y `politica`
+deciden la fusión, que hace un job por REST. Pedro solo responde escalados, aprueba las críticas y
+revisa el cierre.
 
-## Bloque de trabajo
+Es el paso que pide el problema de `producto.md` §2: hoy Pedro está en todas las puertas. Cubre
+CU-07 a CU-09 y CU-10 completo, y deja Menairos listo para el piloto.
 
-<!--
-Una sección por bloque de trabajo, con su nombre como título: qué se construye, cómo se comporta
-y sus casos límite. Las tareas enlazan estas secciones por su ancla.
--->
+## Cómo se trabaja en este hito
+
+- **Todo el H1 se construye en modo manual**, con `/implementar` (tema 13). El primer uso real del
+  modo automático es el piloto.
+- **Las pruebas de cada tarea con Actions y la App van a `menairos-prueba`.** El repo de la demo
+  es nuevo y se crea en la propia demo (T-20).
+- **Versiones y rutas de la API.** Esta especificación nombra la acción y la capacidad que hace
+  falta. La tarea que las usa fija la versión exacta y el SHA, y los verifica con herramientas: la
+  documentación oficial y `git ls-remote` sobre el repo público de la acción, nunca de memoria. Lo
+  ya verificado en `hito-1-preparacion.md` no se repite.
+- **Esfuerzo máximo `high`.** Ninguna tarea ni sesión va con `xhigh` ni `max` (tema 9).
+- **Si falla una verificación pendiente** (T-06), la tarea para y escala, y no rediseña lo que
+  decidió Pedro (decisión de Pedro).
+- **Versión del hito: v3.1.0.** Los cambios de `menairos.toml` son compatibles: campos nuevos con
+  valor por defecto, y el enum de `esfuerzo` no cambia (`abiertas.md`).
+
+## Cambios sobre el diseño
+
+Esta sección **manda sobre `diseno.md` y sobre los ADRs mientras T-01 no los ponga al día**.
+`diseno.md` no se reabrió en `/crear-spec` porque no sigue la plantilla (lección en
+`proceso/lecciones.md`).
+
+| Dónde | Lo que decía | Lo que vale ahora | Origen |
+| --- | --- | --- | --- |
+| `diseno.md` 2.4, ADR 0009 | El orquestador lanza `implementar` con `workflow_dispatch` | La sesión va en la misma ejecución del orquestador, como un job más que llama al workflow reutilizable. La App no necesita `actions: write` | Tema 6.1 |
+| `diseno.md` 2.4 | La sesión de `implementar` abre el PR | La sesión nunca tiene token de escritura: deja una rama (*git bundle*) y `salida.json`, y el publicador, en otro job, hace el push y abre el PR | Tema 2 |
+| `diseno.md` 2.2 y 3.1, ADR 0013 (punto 17) | Al 100 % del presupuesto, pausa con `MENAIROS_PAUSA` y aviso | El orquestador no lanza y avisa en el issue de seguimiento. `MENAIROS_PAUSA` solo la escribe Pedro. El presupuesto se cuenta en sesiones, y el tope diario actúa desde el principio, también en modo observación | Temas 6.2 y 9.1 |
+| ADR 0013 y `diseno.md` 3.1 | Esfuerzo configurable (`low` a `max`) | Máximo `high`: la CLI rebaja lo que pase de `high` y avisa. El enum se recorta en la próxima versión mayor | Tema 9.3 |
+| `diseno.md` 2.1 y 2.4, ADR 0017 | En Actions, el plugin llega por la URL del marketplace, sin referencia | Un solo commit de Menairos para todo: el workflow clona Menairos en `job.workflow_sha`, instala la CLI desde ahí, pasa la carpeta como marketplace local y comprueba que el SHA es el de la versión de `menairos.toml` | Tema 3 |
+| `diseno.md` §8 y 2.4, `abiertas.md` | `harden-runner` en `audit` hasta pasar a `block` | Descartado. La barrera es el *sandbox* de Claude Code, que impone Menairos con `--settings` | Tema 5 |
+| `diseno.md` 2.4, ADR 0010 | Auto-merge por *squash* (el de GitHub) | **Fusión automática**: un job con el token de la App fusiona por *squash* con REST. **No es el auto-merge de GitHub**, que no se puede activar por REST (verificado en la documentación de la API, 2026-12-04) | Tema 7 y decisión de Pedro |
+| ADR 0010, `diseno.md` 3.1 (`segunda_opinion_critica`) | Codex como segunda opinión en las críticas | Aplazado: en el piloto, las críticas pasan por Pedro. El ADR 0010 no se sustituye | Tema 1 |
+| ADR 0012, `diseno.md` 3.1 (`resumen_aprendizaje`) | Resumen de aprendizaje en el informe | Aplazado (`hitos.md`, «Más adelante») | Tema 1 |
+| ADR 0012 | `/cerrar-hito --aprobar` abre el N.1 | Igual, y además: `cerrar` prepara el informe en Actions, `--aprobar` lo lanza siempre Pedro y aplica los ajustes que acepta | Tema 10 |
+| `diseno.md` 2.4 (`cerrar`) | `cerrar` abre la tarea de cierre | `cerrar` lanza una sesión que hace las ✅ y escribe el informe, y el publicador abre el PR de cierre | Tema 10.1 |
+
+## 1. Base
+
+Lo que necesita cualquier sesión automática: la documentación al día, el filtro de confianza, el
+contrato de salida, el publicador y la sesión en Actions.
+
+### 1.1 Puesta al día de la documentación
+
+T-01 va la primera del tramo y no bloquea a las demás.
+
+- **`diseno.md`.** Sus secciones se renombran a las de la plantilla: Arquitectura, Componentes,
+  Datos, Riesgos, Stack, Coste y Entornos (las de `spec_phases.py`). Se reescribe con «Cambios
+  sobre el diseño» y se actualizan todos los enlaces a esas secciones (`hito-0.md`, ADRs y demás).
+  `spec validar` queda en verde, y la simulación del cierre de las fases 4, 5 y 6 no da problemas.
+- **ADRs.** Los aceptados no se editan. Se escriben ADRs nuevos que sustituyen a 0009, 0012, 0013
+  y 0017, más uno para la fusión automática (tema 7) que cita 0010, 0016 y 0026. Los sustituidos
+  pasan a «Sustituida por …» en su estado, y el índice se actualiza.
+- **`abiertas.md`.**
+  - Se cierran las preguntas que resuelve la preparación: `harden-runner` (descartado, tema 5),
+    el plugin en Actions (tema 3) y el id de la App (T-03).
+  - La de Codex como check queda con el aplazamiento del tema 1.
+  - Se mantienen las dos notas de la especificación: (a) `xhigh` y `max` se eliminan del enum de
+    `esfuerzo` en la próxima versión mayor; (b) la pregunta de `--comprobar` estricto no vuelve,
+    porque su fila de «Más adelante» en `hitos.md` tiene disparador.
+- **Arreglos de documentación heredados:**
+  - las líneas desfasadas que lista el #72 (README, `hitos.md` del H0 y demás);
+  - las líneas desfasadas de `hito-1-notas.md` («Líneas que quedan desfasadas»);
+  - en el manual, cómo se pasa a una versión nueva con el marketplace fijado (`#vX.Y.Z`), verificado
+    con `claude plugin`;
+  - el procedimiento para publicar un parche (issues sueltos, Release), documentado sin orden nueva.
+
+### 1.2 Arreglos de código heredados
+
+T-02, independiente del resto:
+
+- reglas `deny` para `git push --prune` y `git push --mirror` en `.claude/settings.json` y en la
+  plantilla;
+- `menairos spec siguiente` lee también `docs/specs/hito-N+1-*.md`, y `/crear-spec --siguiente` los
+  da como entrada sin que Pedro tenga que decirlo;
+- `menairos cierre N --aprobar` comprueba que la etiqueta nueva es `v` + la versión de
+  `pyproject.toml` y `plugin.json`, y si no, para;
+- el `$id` de los esquemas apunta a la etiqueta de la versión, no a `main`.
+
+### 1.3 Filtro de confianza
+
+T-03 (Corrige T-26-D6, #69).
+
+- `is_trusted` acepta a la App solo si coinciden el login `menairos-agente[bot]`, el tipo `Bot` y el
+  id del usuario bot (362780672) o `performed_via_github_app.id` (5980951). Los ids salen de
+  `menairos.toml` o de una constante con su test, nunca de un parámetro libre.
+- `menairos contexto` solo pasa al modelo los comentarios de la App que llevan su marca
+  estructurada. Un comentario de la App sin marca se descarta como uno ajeno (tema 2).
+- Va antes que cualquier sesión automática que lea texto de GitHub: T-06 depende de ella.
+
+### 1.4 Contrato `salida.json`
+
+Lo que la sesión entrega al publicador (tema 4). Es un esquema JSON nuevo en
+`src/menairos/esquemas/`, como `menairos`, `tareas` y `decisiones`.
+
+- Campos:
+  - `version` del esquema, `tarea`, `issue`, `papel` (`implementar`, `corregir` o `revisar`) e
+    `intento`;
+  - `resultado`: `pr-listo`, `escalado`, `plan-rechazado` o `fallo`, con su `motivo`;
+  - `plan` (texto) y `revision_plan` (informe y ronda);
+  - `escalado`, con el formato del punto 15 (§4.1);
+  - `pr`: título y cuerpo con la plantilla y sus métricas;
+  - `metricas` de la sesión.
+- Sin claves desconocidas, con textos de longitud acotada. La rama no va en el fichero: el
+  publicador la deduce del issue.
+- `menairos salida validar FICHERO` sale con 0, 1 (con los motivos) o 2, como `spec validar`.
+- El consumo no lo escribe el modelo: lo saca el workflow del `execution_file` (§4.2).
+
+### 1.5 Publicador
+
+Tema 2: el único que escribe en GitHub con token de escritura.
+
+- Es un job aparte, en un runner limpio, con la CLI fijada (la del commit de Menairos del workflow)
+  y el token de la App pedido al final (`contents`, `pull_requests`, `issues` y `checks` en
+  escritura). **No ejecuta nada del repo**: ni hooks de git, ni scripts, ni la N3.
+- Recibe el artefacto de la sesión: el *git bundle* de la rama y `salida.json`, y nada más, porque
+  en un repo público lo descarga cualquiera con sesión en GitHub.
+- `menairos publicar` valida y después escribe:
+  - la rama del bundle es la del issue y parte del `main` esperado;
+  - `salida.json` cumple su esquema;
+  - después hace el push de esa rama, abre o actualiza el PR, publica los comentarios
+    estructurados (plan, veredicto, escalado, métricas) con su marca y las etiquetas, y crea su
+    check.
+- Corre también si la sesión falla: el plan y el veredicto quedan en el issue, y un reintento
+  entra directo en la implementación (§4.3).
+- **No activa ninguna fusión**: la fusión es de §2.3.
+
+### 1.6 Sesión de implementar en Actions
+
+T-06, workflow reutilizable `implementar`.
+
+- **Una sesión por intento** (tema 4): el ciclo de `/implementar` sin las puertas de Pedro y sin
+  push.
+  - Fases: plan de 8 apartados, `revisor-plan` como subagente cuando la tarea lo pide (al segundo
+    rechazo, escala), implementación, `/code-review`, anexo, una sola N3 y `salida.json`.
+  - El modo automático va en un texto aparte de la skill, como `siguiente.md`. La skill no para con
+    `modo.efectivo = automatico` cuando corre en Actions.
+  - `menairos contexto` reconoce Actions por `GITHUB_ACTIONS`.
+- **Credenciales** (tema 2):
+  - el token de la App, de solo lectura (`contents`, `issues` y `pull_requests` en lectura);
+  - `GITHUB_TOKEN` con `contents: read`;
+  - `allowed_bots: menairos-agente[bot]` siempre en la acción.
+- **Barrera** (tema 5), en la configuración que pasa el workflow con `--settings`, no en el repo:
+  - `sandbox.enabled`, `failIfUnavailable: true` y `allowUnsandboxedCommands: false`;
+  - la red de Bash sin dominios (`uv sync` va en un paso previo, PyPI solo si la N3 lo pide);
+  - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` y `sandbox.credentials`, que niega `GITHUB_TOKEN` y
+    `GH_TOKEN`;
+  - modo `dontAsk` con `allow` para las órdenes del contrato de la plantilla, `git` local y
+    `menairos`;
+  - `WebFetch` solo a los dominios de documentación que declare la plantilla del stack (campo nuevo
+    del manifiesto, con `pypi.org`), y `WebSearch` denegado;
+  - `bubblewrap` y `socat` instalados en el runner;
+  - la telemetría no se apaga.
+- **Plugin** (tema 3): el workflow clona Menairos en `job.workflow_sha`, instala la CLI desde esa
+  copia y pasa la carpeta como marketplace local. Tras la sesión, el job falla si el `init` del
+  `execution_file` no trae el plugin y la skill pedida, porque sin plugin la sesión acaba en verde
+  (T-26).
+- **Topes** (tema 4):
+  - el del job es la suma de `plan` e `implementacion` (`timeout_min` y `max_turnos`);
+  - el del paso de la sesión es algo menor, para que el publicador llegue a correr;
+  - `BASH_DEFAULT_TIMEOUT_MS` según lo que tarda la N3.
+- **Verificaciones pendientes, lo primero de la tarea:**
+  - los hooks del plugin (`SessionStart`, `Stop` con la N2, anti-bucle) dentro de Actions;
+  - que tras el tope del paso corren los pasos siguientes;
+  - una sesión de más de 24 minutos;
+  - que la N3 y `git` funcionan dentro del *sandbox*;
+  - que el borrado de credenciales quita `CLAUDE_CODE_OAUTH_TOKEN`;
+  - qué rechaza `dontAsk` que haga falta permitir (el modo auto descartaba `Bash(uv run *)`).
+
+  Si una falla, la tarea para y escala.
+
+### 1.7 Workflows finos y versión
+
+T-07, tema 3.
+
+- `menairos entorno` genera los workflows finos del proyecto (`implementar`, `revisar`,
+  `orquestador`, `repaso`, `cerrar` y la fusión) con el SHA de la etiqueta `v<versión>`, resuelto
+  por la API. Cambiar de versión es regenerarlos. `--comprobar` los compara.
+- El workflow reutilizable comprueba que su `job.workflow_sha` es el de la etiqueta de la versión
+  de `menairos.toml`, y si no, falla. Con una versión `-dev` acepta cualquier SHA y avisa.
+
+### 1.8 Casos límite
+
+- La sesión falla o agota su tope: el publicador corre igual con lo que haya (`resultado: fallo`).
+- `salida.json` falta o no cumple el esquema: el publicador no sube nada, comenta el fallo en el
+  issue y el intento cuenta como fallido.
+- La rama del bundle no es la del issue o no parte del `main` esperado: no se sube.
+- Comentario de la App sin marca, o de otro bot con el mismo login: no llega al modelo.
+- Versión `-dev` con SHA distinto: aviso, no fallo. Versión publicada con SHA distinto: fallo.
+
+## 2. Revisión y fusión
+
+### 2.1 `revisor-pr` y workflow `revisar`
+
+T-08.
+
+- `revisar` se lanza con cada PR de la App abierto o actualizado. Su sesión lleva el token de solo
+  lectura, la misma barrera que §1.6 y el subagente `revisor-pr` con contexto limpio. **El diff es
+  texto no fiable:** el revisor lo lee como datos.
+- Escribe su veredicto (`aprobado` o `cambios`) y las decisiones del fichero de la tarea que marca,
+  en `salida.json` con `papel: revisar`.
+- El publicador lo convierte en un comentario de revisión estructurado y en el check `revision`,
+  creado por la App.
+- `menairos informe` recoge del comentario las decisiones marcadas por el revisor, porque
+  escribirlas en el fichero obligaría a un commit en la rama, que relanzaría la revisión (tema 7.2).
+
+### 2.2 Check `politica`
+
+T-09, `menairos politica PR`.
+
+- Retiene el PR si la tarea es crítica, si toca rutas protegidas (`autonomia.rutas_protegidas`) o
+  si añade una dependencia nueva, según `[autonomia]`.
+- Lo deja pasar solo con `aprobado-pedro` **puesto por la cuenta de Pedro**, comprobado en los
+  eventos del issue y del PR, no por la presencia de la etiqueta.
+- Al retener, asigna el PR a Pedro para que le llegue el aviso. Lo crea la App.
+
+### 2.3 Ruleset, fusión automática y rondas
+
+T-10.
+
+- **Ruleset:** `ci`, `revision` y `politica` obligatorios. `revision` y `politica` exigen la App como
+  origen (`integration_id` de `required_status_checks`, verificado en la documentación de la API,
+  2026-12-04). CodeQL también es obligatorio. `menairos entorno` lo aplica y `--comprobar` lo
+  comprueba.
+- **Fusión automática (no el auto-merge de GitHub):**
+  - Un job con el token de la App se lanza cuando termina `ci`, `revision` o `politica`.
+  - Fusiona solo si los tres están en verde para la cabeza actual del PR, y `revision` y `politica`
+    los creó la App.
+  - Llama a `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge` con `merge_method=squash` y `sha`
+    = la cabeza que vieron los checks. Es el camino `allow_merge` del cliente (ADR 0026).
+  - Un 409 (la cabeza cambió) o un 405 no son error: no hace nada y espera al siguiente evento.
+  - No usa ningún *bypass*: el ruleset sigue exigiendo los tres checks.
+- **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
+  mucho dos rondas; a la tercera, `necesita-pedro` (§4.1).
+- **Rama desfasada con `main`** (tema 7.1): al actualizarla, si el diff propio del PR no cambia (solo
+  trajo `main`, sin conflictos), se conserva el veredicto de `revision` en el commit nuevo y solo se
+  repite `ci`. Si hubo que resolver un conflicto, revisión nueva. La comparación del diff propio la
+  fija y la prueba la tarea.
+
+### 2.4 Casos límite
+
+- Dos checks terminan a la vez: dos jobs de fusión. Uno fusiona y el otro recibe 405 o 409 y no
+  hace nada.
+- Un check con el nombre `revision` o `politica` creado por otro workflow: el ruleset no lo cuenta
+  y la fusión tampoco.
+- `aprobado-pedro` puesto por la App o por otra cuenta: `politica` sigue reteniendo.
+- Un push nuevo tras la revisión: la cabeza cambia, el veredicto anterior no vale y se revisa de
+  nuevo (salvo el caso de rama desfasada).
+
+## 3. Orquestador y estado
+
+### 3.1 Orquestador
+
+T-11, `menairos siguiente` y workflow `orquestador`.
+
+- Se despierta con eventos: PR fusionado y `necesita-pedro` quitada por Pedro. Lo primero que
+  comprueba es `MENAIROS_PAUSA` y el autor del evento (solo Pedro o la App).
+- `menairos siguiente` elige la tarea sin modelo: dependencias, `paralelismo` y `donde`.
+- Lanza la sesión en la misma ejecución, llamando al workflow reutilizable como un job más:
+  elegir, sesión, publicar. Pone `en-curso`.
+- **Presupuesto** (temas 6.2 y 9.1): antes de lanzar, cuenta las sesiones del día. Si llega a
+  `guardarrailes.sesiones_dia`, no lanza y avisa en el issue de seguimiento; no escribe
+  `MENAIROS_PAUSA`. El tope diario actúa siempre, también en modo observación.
+- **Tareas `donde: local`** (tema 6.3): no las lanza. Asigna el issue a Pedro con el aviso «tarea
+  local pendiente, lánzala con `/implementar`» y sigue con las que no dependen de ella. Cuentan en
+  el aviso de «hito parado».
+- Grupo de concurrencia por issue, para no lanzar dos sesiones de la misma tarea.
+
+### 3.2 Issue de seguimiento y tabla de estado
+
+T-12, temas 8.2 y 11.1.
+
+- La App crea un issue de seguimiento por hito, asignado a Pedro. Allí van los avisos generales:
+  «hito parado», «presupuesto agotado» y «tarea local pendiente».
+- Su primera parte es una tabla que un script sin modelo regenera con cada evento. Por tarea
+  muestra:
+  - el estado: pendiente, en curso, en revisión, esperando a Pedro, local pendiente o hecha;
+  - el paso en que va;
+  - las sesiones;
+  - el tiempo.
+
+  Debajo van los avisos. Vale igual en manual y en automático.
+- `menairos estado` da lo mismo en la terminal.
+
+### 3.3 Workflow `repaso`
+
+T-13, cada `guardarrailes.repaso_horas` (3 h).
+
+- Relanza una vez una sesión colgada o fallida, y escala al segundo fallo (punto 13).
+- Comprueba que cada `en-curso` tiene una ejecución viva. Si no, la relanza.
+- Recordatorio a las `escalado.recordatorio_horas` (24 h) de un `necesita-pedro` sin respuesta: un
+  solo comentario que menciona a Pedro, sin repetirlo.
+- Cuota de Max agotada a mitad de sesión: es un fallo de infraestructura. Relanza cuando vuelve, sin
+  gastar el reintento de la tarea.
+
+### 3.4 Casos límite
+
+- `MENAIROS_PAUSA` activa durante una sesión: la sesión acaba, y no se lanza la siguiente.
+- Evento de un autor que no es Pedro ni la App: no hace nada.
+- Todas las tareas que quedan dependen de una local o de un escalado: aviso de «hito parado».
+- El repaso y un evento a la vez: el grupo de concurrencia evita la sesión doble.
+
+## 4. Escalado, reintentos y métricas
+
+### 4.1 Escalado
+
+T-14, punto 15 y tema 8.
+
+- La sesión escala con `resultado: escalado`. El publicador pone `necesita-pedro` y publica el
+  comentario estructurado: contexto, pregunta, opciones con su consecuencia, recomendación y
+  tareas que bloquea.
+- Pedro responde con un comentario normal (la letra de la opción o un matiz) y quita la etiqueta.
+  La sesión relanzada lee la respuesta (solo de Pedro, por el filtro de §1.3) y la registra como
+  `decidido_por: pedro`.
+- En modo automático, el anti-bucle escala en vez de parar (pendiente de T-20 del H0).
+- Nada se decide por paso del tiempo.
+
+### 4.2 Métricas y guardarraíles suaves
+
+T-15, tema 9.
+
+- El workflow saca el consumo de cada sesión del mensaje `result` del `execution_file`
+  (`modelUsage`, duración, turnos), no del modelo.
+- El publicador lo publica como comentario estructurado de la App, «Métricas de la sesión», en el
+  issue de la tarea. El informe del hito los agrega.
+- Los guardarraíles suaves (por sesión, tarea, día e hito) funcionan en modo observación: registran
+  sus disparos sin parar nada. Los topes duros (tiempo por job, turnos, anti-bucle y tope diario de
+  sesiones) actúan siempre.
+- Para el criterio de cuota del piloto, Pedro anota el uso de Max al empezar y al acabar el hito.
+  No sale del log.
+
+### 4.3 Reintento con un escalón de modelo
+
+T-16, tema 9.3.
+
+- Antes de escalar por fallo, sesión nueva con el resumen de lo intentado y un escalón más de
+  modelo: Sonnet `high` pasa a Opus `high`. Una tarea que ya iba con Opus `high` se reintenta igual,
+  con el resumen y otro enfoque. Si el reintento también falla, `necesita-pedro` con el historial.
+- **El esfuerzo máximo es `high`.** `menairos contexto` y `spec validar` rebajan a `high` un
+  `esfuerzo` mayor de `menairos.toml` y avisan. El esquema no cambia (v3.1.0).
+
+### 4.4 Paradas adelantadas
+
+T-17, tema 8.3.
+
+- Las paradas que predice `/validar-spec` (la «predicción de paradas» del revisor) pasan a ser
+  preguntas para Pedro al validar.
+- El hito no se publica mientras quede alguna sin responder, como los bloqueantes con E15.
+
+### 4.5 Casos límite
+
+- Pedro quita `necesita-pedro` sin responder: la sesión relanzada no encuentra respuesta y vuelve a
+  escalar con la misma pregunta.
+- Respuesta de alguien que no es Pedro: no cuenta.
+- Un reintento con Opus `high` que falla: escala, sin un tercer intento.
+- `execution_file` sin mensaje `result` (sesión cortada): métricas «sin dato», sin inventar.
+
+## 5. Cierre y N.1
+
+### 5.1 Workflow `cerrar`
+
+T-18, tema 10.1.
+
+- Se lanza al cerrarse el último issue del hito. Lanza una sesión (`modelos.informe`, Sonnet) que
+  ejecuta las comprobaciones ✅ de la validación funcional y escribe el informe con `menairos
+  informe`, con las métricas de consumo y los disparos de los guardarraíles.
+- El publicador abre el PR de cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
+
+### 5.2 `--aprobar`, N.1 y ajustes
+
+T-19, temas 10.2 y 10.3.
+
+- **`/cerrar-hito N --aprobar` lo ejecuta solo Pedro**, en local o en la nube. **Ningún workflow lo
+  lanza**, y el job de fusión no fusiona el PR de cierre.
+- `--aprobar` crea el mini-hito N.1: un issue por comprobación funcional fallida, con la propia
+  comprobación como criterio de aceptación (y las instrucciones de la demo), en modo automático.
+  Las que Pedro marca «al siguiente hito» no entran.
+- Un script sin modelo, con reglas fijas, propone ajustes de `menairos.toml` en el informe:
+  - política (por ejemplo, con ≥ 80 % de decisiones marcadas aceptadas, que las críticas no pasen
+    por Pedro);
+  - umbrales de los guardarraíles (lo observado, con margen);
+  - `[modelos]` (por ejemplo, tareas de Sonnet que necesitaron reintento con Opus).
+
+  Pedro acepta o rechaza cada uno, y `--aprobar` aplica los aceptados.
+
+### 5.3 Casos límite
+
+- Ninguna comprobación falla: no hay N.1.
+- Todas las fallidas marcadas «al siguiente hito»: no hay N.1, y van a la especificación siguiente.
+- Un ajuste propuesto que deja `menairos.toml` fuera de su esquema: no se propone.
+
+## 6. Demo y cierre del H1
+
+T-20.
+
+- Un repo público nuevo (`menairos-demo-h1`, nombre de trabajo) creado con `/preparar-entorno` en
+  modo automático: App, secreto y ruleset con los checks nuevos. Es el camino del piloto.
+- Un mini-hito sintético de 4 tareas en automático:
+  - una normal que se fusiona sola;
+  - una crítica que `politica` retiene;
+  - una con un escalado provocado;
+  - una cuya comprobación funcional falla a propósito.
+- Los tests de la demo van en `tests/demo/` (lentos, fuera de la N1), como los del H0.
+- El cierre del H1 publica la v3.1.0 con `/cerrar-hito 1 --aprobar`.
 
 ## Validación funcional
 
-<!--
-Las comprobaciones del hito, una por elemento de lista. Una automática empieza por ✅ y termina con
-un guion largo y su orden entre comillas invertidas; una que juzga una persona empieza por 👁.
-`menairos spec validar` exige al menos una (E10).
--->
+La demo funcional de `../hitos.md` (hito 1), en el repo nuevo de §6. Las ✅ las comprueba el agente
+con su orden antes del PR de cierre; las 👁 las juzga Pedro.
+
+- ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset (`ci`, `revision` y `politica` de la App, CodeQL); `--comprobar` en verde — `menairos entorno --comprobar --raiz ../menairos-demo-h1`
+- ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, los tres checks salen en verde y la fusión automática la fusiona sin Pedro — `uv run pytest tests/demo/test_h1_fusion_automatica.py`
+- 👁 Una tarea crítica: `politica` retiene el PR y se lo asigna a Pedro; con su `aprobado-pedro`,
+  se fusiona.
+- 👁 Un escalado provocado: Pedro lo responde desde el móvil y quita `necesita-pedro`; la tarea se
+  relanza y la decisión queda como «decidido por Pedro».
+- ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba — `uv run pytest tests/demo/test_h1_pausa.py`
+- 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
+- ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo — `uv run pytest tests/demo/test_h1_cerrar.py`
+- 👁 `/cerrar-hito 1 --aprobar`, lanzado por Pedro: fusiona, etiqueta, publica la Release y crea el
+  N.1.
+- ✅ El N.1 corrige el fallo sin Pedro — `uv run pytest tests/demo/test_h1_n1.py`
 
 ## Anexo
 
 <!-- Una entrada por tarea, con la plantilla anexo-tarea.md, en el PR de la tarea. -->
+
+## Cobertura de la preparación
+
+Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
+especificar.
+
+| Tema | Decisión | Dónde queda |
+| --- | --- | --- |
+| 1 Alcance | Entra lo que piden los criterios del piloto | Tramos 1 a 5 (T-01 a T-19) |
+| 1 Alcance | Codex como segunda opinión automática | Aplazada: tras el piloto, si la cuota de Claude lo pide (`hitos.md`, «Más adelante»; «Cambios sobre el diseño») |
+| 1 Alcance | Codex como check bloqueante, paralelismo 2, tareas programadas | Aplazadas con los disparadores de `hitos.md`, «Más adelante» |
+| 1 Alcance | Resumen de aprendizaje | Aplazado: tras el piloto, si Pedro echa en falta saber qué hizo el agente («Más adelante») |
+| 1 Alcance | Campo `corrige:` en el YAML de tareas | Aplazado: si en el piloto molesta cerrar a mano los issues de Backlog («Más adelante») |
+| 1 Alcance | Actualizar el contenido del H1 y «Más adelante» en `hitos.md` | Hecho en la fase 7 de esta especificación |
+| 2 Credenciales | La sesión nunca tiene token de escritura; dos jobs (sesión y publicador) | §1.5 y §1.6 (T-05, T-06); «Cambios sobre el diseño» |
+| 2 Credenciales | `politica` comprueba que `aprobado-pedro` lo puso Pedro | §2.2 (T-09) |
+| 2 Credenciales | `contexto` solo pasa los comentarios de la App con su marca | §1.3 (T-03) |
+| 2 Credenciales | El artefacto solo lleva la rama y `salida.json` | §1.5 (T-05) |
+| 3 Menairos en el runner | Un solo commit de Menairos (`job.workflow_sha`, marketplace local, comprobación del SHA) | §1.6 y §1.7 (T-06, T-07) |
+| 3 Menairos en el runner | El job falla si el `init` no trae el plugin y la skill | §1.6 (T-06) |
+| 3 Menairos en el runner | Versión `-dev`: acepta cualquier SHA y avisa | §1.7 (T-07) |
+| 3 Menairos en el runner | `menairos entorno` genera los ficheros finos con el SHA de la etiqueta | §1.7 (T-07) |
+| 4 Sesión de implementar | Una sesión por intento, sin puertas ni push | §1.6 (T-06) |
+| 4 Sesión de implementar | El publicador corre aunque la sesión falle; el reintento entra en la implementación | §1.5 (T-05) y §4.3 (T-16) |
+| 4 Sesión de implementar | Contrato `salida.json` con su esquema | §1.4 (T-04) |
+| 4 Sesión de implementar | El modo automático en un texto aparte de la skill; `contexto` reconoce `GITHUB_ACTIONS` | §1.6 (T-06) |
+| 4 Sesión de implementar | Topes del job y del paso; `BASH_DEFAULT_TIMEOUT_MS` | §1.6 (T-06) |
+| 4 Sesión de implementar | Por verificar: hooks en Actions, tope del paso, sesión de más de 24 min | §1.6, verificaciones pendientes (T-06) |
+| 5 Red y permisos | *Sandbox* impuesto con `--settings`, `dontAsk`, borrado de credenciales, `WebFetch` acotado | §1.6 (T-06); `harden-runner` descartado en «Cambios sobre el diseño» |
+| 5 Red y permisos | La telemetría no se apaga; `allowed_bots` siempre; modo fijado en `claude_args` | §1.6 (T-06) |
+| 5 Red y permisos | Por verificar: N3 y `git` en el *sandbox*, borrado del token OAuth, qué rechaza `dontAsk` | §1.6, verificaciones pendientes (T-06) |
+| 6 Orquestador | 6.1 La sesión, en la misma ejecución | §3.1 (T-11); «Cambios sobre el diseño» |
+| 6 Orquestador | 6.2 Presupuesto agotado: no lanza y avisa, sin `MENAIROS_PAUSA` | §3.1 (T-11); «Cambios sobre el diseño» |
+| 6 Orquestador | 6.3 Las tareas `donde: local` no se lanzan; se asignan a Pedro | §3.1 (T-11) |
+| 6 Orquestador | El repaso relanza una vez y comprueba los `en-curso` | §3.3 (T-13) |
+| 7 Revisión y fusión | 7.1 Rama desfasada: se conserva el veredicto si el diff propio no cambia | §2.3 (T-10) |
+| 7 Revisión y fusión | 7.2 Las decisiones que marca el revisor, en su comentario estructurado | §2.1 (T-08) |
+| 7 Revisión y fusión | 7.3 El ruleset exige que `revision` y `politica` los cree la App | §2.3 (T-10); verificado (`integration_id`) |
+| 7 Revisión y fusión | El publicador activa el auto-merge | Cambiado (decisión de Pedro, 2026-12-04): no hay REST para activarlo; fusión automática por un job REST en §2.3 (T-10), con ADR nuevo en T-01 |
+| 7 Revisión y fusión | `politica` asigna a Pedro el PR que retiene | §2.2 (T-09) |
+| 8 Escalado | 8.1 Respuesta por comentario y quitar la etiqueta | §4.1 (T-14) |
+| 8 Escalado | 8.2 Issue de seguimiento por hito | §3.2 (T-12) |
+| 8 Escalado | 8.3 Paradas adelantadas | §4.4 (T-17) |
+| 8 Escalado | Recordatorio de 24 h, un solo comentario | §3.3 (T-13) |
+| 9 Consumo | 9.1 Presupuesto en sesiones y tope diario activo desde el principio | §3.1 (T-11) y §4.2 (T-15) |
+| 9 Consumo | 9.1 Pedro anota el uso de Max al empezar y al acabar | §4.2 (lo hace Pedro en el piloto) |
+| 9 Consumo | 9.1 Cuota agotada a mitad de sesión: fallo de infraestructura | §3.3 (T-13) |
+| 9 Consumo | 9.2 Métricas de cada sesión en un comentario de la App | §4.2 (T-15) |
+| 9 Consumo | 9.3 Reintento con un escalón de modelo; esfuerzo máximo `high` | §4.3 (T-16); «Cómo se trabaja en este hito» |
+| 10 `/cerrar-hito` | 10.1 Preparación en Actions; `--aprobar` solo Pedro | §5.1 (T-18) y §5.2 (T-19) |
+| 10 `/cerrar-hito` | 10.2 N.1 automático (lo crea `--aprobar`) | §5.2 (T-19) |
+| 10 `/cerrar-hito` | 10.3 Ajustes propuestos por un script sin modelo | §5.2 (T-19) |
+| 11 Estado | 11.1 Tabla de estado en el issue de seguimiento y `menairos estado` | §3.2 (T-12) |
+| 11 Estado | 11.1 Página visual con gráficos | Aplazada: cuando haya datos reales de un hito automático («Más adelante») |
+| 11 Estado | 11.2 Estimación de tiempo y coste | Aplazada: tras el piloto, con sus métricas («Más adelante») |
+| 12 Arreglos heredados | Parche v3.0.1 (a, b, d, f a k) | Hecho: v3.0.1, #70, #71 y #72 |
+| 12 Arreglos heredados | Corrección del H0 (#65: D1 a D4) | Hecho: PR #66 |
+| 12 Arreglos heredados | El id de la App en `is_trusted` | §1.3 (T-03, corrige T-26-D6, #69) |
+| 12 Arreglos heredados | CodeQL como check obligatorio | §2.3 (T-10) |
+| 12 Arreglos heredados | `--comprobar` estricto por propiedad en el manifiesto | Aplazado: cuando un proyecto cambie sin querer un fichero del contrato («Más adelante») |
+| 12 Arreglos heredados | El `.gitignore` de `entorno repo` | Hecho en la v3.0.1 (#71) |
+| 12 Arreglos heredados | Manual de la v3.0.0 y comillas del ADR 0022 | Hecho en la v3.0.1 (#72) |
+| 12 Arreglos heredados | «TLS handshake timeout» en `--comprobar` (P17) | **Sin recoger**: pendiente de decidir por Pedro |
+| 13 Demo | 13.1 Repo nuevo creado en la demo; pruebas en `menairos-prueba` | §6 (T-20); «Cómo se trabaja en este hito» |
+| 13 Demo | 13.2 Mini-hito sintético de 4 tareas, pausa, tabla y cierre | §6 y «Validación funcional» (T-20) |
+| 13 Demo | 13.3 Todo el H1 en manual | «Cómo se trabaja en este hito» |
+| 13 Demo | Tramos orientativos (15 a 20 tareas) | `hitos.md`; 20 tareas en `hito-1.tareas.yaml` |
+| 13 Demo | Versión v3.1.0 o v4.0.0 | v3.1.0 (decisión de Pedro): «Cómo se trabaja en este hito» y §6 |
+| Para `--siguiente` | Contratos nuevos: `salida.json`, campos de `menairos.toml`, comentarios de métricas y de revisión | §1.4 (T-04), §1.6 (dominios de documentación en la plantilla, T-06), §4.2 (T-15) y §2.1 (T-08) |
+| Para `--siguiente` | Camino para publicar parches | §1.1 (T-01): procedimiento documentado, sin orden nueva |
+| Para `--siguiente` | Reglas de permisos en Actions (`dontAsk`) | §1.6 (T-06) |
+| Para `--siguiente` | Actualizar con el marketplace fijado | §1.1 (T-01) |
+| Para `--siguiente` | Pendiente del #72: `--prune`/`--mirror` y líneas desfasadas | §1.2 (T-02) y §1.1 (T-01) |
+| Para `--siguiente` | Que `--siguiente` lea la preparación del hito | §1.2 (T-02) |
