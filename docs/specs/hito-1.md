@@ -481,6 +481,17 @@ T-19, temas 10.2 y 10.3.
 - `--aprobar` crea el mini-hito N.1: un issue por comprobación funcional fallida, con la propia
   comprobación como criterio de aceptación (y las instrucciones de la demo), en modo automático.
   Las que Pedro marca «al siguiente hito» no entran.
+- **El N.1 se publica como un hito más** (R-11), con el milestone de corrección de T-25:
+  - `--aprobar` escribe su YAML de tareas: una por comprobación fallida, con su rama, sin
+    dependencias entre ellas y en modo automático;
+  - publica el milestone, los issues con su marca y las etiquetas, y `menairos siguiente` elige sus
+    tareas como las de cualquier hito publicado;
+  - al final lanza el orquestador con `workflow_dispatch` (§3.1), con la credencial de Pedro, no la
+    de la App, que no tiene `actions: write`;
+  - repetir un `--aprobar` que se cortó a mitad es idempotente: no duplica issues ni vuelve a
+    fusionar.
+
+  T-19 fija el nombre del fichero y cómo lo encuentra `siguiente`.
 - Un script sin modelo, con reglas fijas, propone ajustes de `menairos.toml` en el informe:
   - política (por ejemplo, con ≥ 80 % de decisiones marcadas aceptadas, que las críticas no pasen
     por Pedro);
