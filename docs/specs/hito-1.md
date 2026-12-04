@@ -356,6 +356,9 @@ T-10.
   una anterior sobre la misma cabeza. Quien va a lanzar `corregir` (el job de fusión, el orquestador
   o el repaso) entra en un grupo de concurrencia por PR y, si ya hay una corrección reservada para
   esa clave, no lanza otra. Dos eventos sobre la misma cabeza gastan una sola ronda.
+  La reserva impide una segunda corrección mientras la reservada está viva o ya publicó. Si murió sin
+  publicar, el repaso (§3.3) la relanza como otro intento de la misma ronda, que no gasta ronda, con
+  la política de T-16 (decisión de Pedro, 2.ª validación, R-22).
 - **Rama desfasada con `main`** (tema 7.1): la actualiza el job de fusión por REST («Update a pull
   request branch»; T-10 verifica sus parámetros). Si el diff propio del PR no cambia (solo trajo
   `main`, sin conflictos), la App vuelve a crear `revision` en el commit nuevo con el veredicto
