@@ -535,6 +535,9 @@ T-19, temas 10.2 y 10.3.
 - **El N.1 se publica como un hito más** (R-11), con el milestone de corrección de T-25:
   - `--aprobar` escribe su YAML de tareas: una por comprobación fallida, con su rama, sin
     dependencias entre ellas y en modo automático;
+  - el `especificacion` de cada tarea enlaza la sección de `hito-N.md` que tiene su comprobación y
+    las instrucciones de la demo (`#validación-funcional`). Esa sección ya está en `main` con el
+    hito N, y `menairos contexto` la carga como en cualquier tarea (decisión de Pedro, R-29);
   - publica el milestone, los issues con su marca y las etiquetas, y `menairos siguiente` elige sus
     tareas como las de cualquier hito publicado;
   - al final lanza el orquestador con `workflow_dispatch` (§3.1), con la credencial de Pedro, no la
