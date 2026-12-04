@@ -396,6 +396,8 @@ T-11, `menairos siguiente` y workflow `orquestador`.
 - **Presupuesto** (temas 6.2 y 9.1; decisión de Pedro, R-06):
   - cuentan todas las sesiones con modelo (`implementar`, `corregir`, `revisar` y `cerrar`, también
     las que relanza el repaso), por día en UTC;
+  - una sesión cuenta al arrancar su job, tenga o no mensaje `result`, en el día UTC de su arranque;
+    una reejecución del publicador no cuenta (decisión de Pedro, 2.ª validación, R-05);
   - al llegar a `guardarrailes.sesiones_dia` no se lanza ninguna sesión `implementar` más ese día,
     tampoco un relanzamiento, y se avisa en el issue de seguimiento; las de corrección, revisión y
     cierre siguen, para terminar lo empezado;
