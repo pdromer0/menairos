@@ -167,6 +167,11 @@ tareas a las que afecta.
   (`fix/codeql-t16`).
 - **La comprobación y la fusión van encadenadas con `&&`**: con `;` o en órdenes sueltas, la fusión
   se hace aunque la comprobación falle. *Origen:* T-16 (sus alertas de CodeQL llegaron a `main`).
+- **Un test sobre el propio repo de Menairos no puede suponer que el método nunca se usará en
+  él**: el de T-15 exigía que no hubiera `.menairos/estado-spec.toml`, y `/crear-spec --siguiente`
+  lo crea al especificar el H1 de Menairos (y `/validar-spec` lo necesita después). Se comprueba lo
+  que importa, sin fases «a revisar» al acabar, no la ausencia del fichero. *Origen:* especificación
+  del H1. *Afecta a:* los tests de `menairos spec` que miran el repo de Menairos.
 
 ## Contratos
 
