@@ -1,0 +1,14 @@
+# Tareas del hito 1. Formato: tareas.schema.json; lo comprueba `menairos spec validar`.
+hito: 1
+titulo: "Siguiente hito"
+tareas: []
+# Tarea de ejemplo: cambia «tareas: []» por «tareas:» y añade cada tarea con esta forma.
+# Opcionales: critica (con motivo_critica), complejidad, donde, quien y modo.
+#  - id: T-01
+#    titulo: "Primera tarea del hito"
+#    rama: feat/h1-primera-tarea
+#    depende_de: []
+#    area: general
+#    especificacion: ["hito-1.md#objetivo"]
+#    criterios_aceptacion:
+#      - "Un criterio que se pueda comprobar"

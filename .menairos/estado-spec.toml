@@ -1,0 +1,38 @@
+# Lo escribe «menairos spec»: no se edita a mano.
+version = 1
+fase_actual = 7
+hito_actual = 1
+
+[fase.1]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.2]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.3]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.4]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.5]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.6]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.7]
+estado = "pendiente"
+resumen_previo = "anteriores al estado"
+motivo = "especificar el hito 1"
+
+[fase.8]
+estado = "a_revisar"
+resumen = "anteriores al estado"
+por = [7]
