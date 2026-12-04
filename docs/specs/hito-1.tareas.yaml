@@ -157,11 +157,11 @@ tareas:
     critica: true
     motivo_critica: "Decide qué se fusiona sin Pedro"
     complejidad: delicada
-    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
+    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios, revision y politica con la App como origen (integration_id), y CodeQL obligatorio; `--comprobar` lo verifica"
+      - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios con su origen (integration_id): ci, GitHub Actions, cuyo id se verifica, y revision y politica, la App; y CodeQL obligatorio; `--comprobar` lo verifica"
       - "El job de fusión se dispara con workflow_run (completed) de ci y con check_run de los checks de la App; se verifica en menairos-prueba que el check_run de la App lanza el workflow, y el caso «ci termina el último» fusiona (anexo)"
-      - "El job de fusión solo fusiona si todos los checks obligatorios (ci, revision, politica y CodeQL) están en verde para la cabeza actual y revision y politica los creó la App, con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
+      - "El job de fusión solo fusiona si todos los checks obligatorios (ci, revision, politica y CodeQL) están en verde para la cabeza actual con su origen (ci de GitHub Actions, revision y politica de la App), con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
       - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores (anexo); sin CodeQL en verde para la cabeza actual no fusiona (test con el doble); si hay evento, el caso «CodeQL termina el último» fusiona por él (anexo). Si no lo hay, la prueba de punta a punta por el repaso es de T-13"
       - "Justo antes del PUT, el job de fusión vuelve a leer los eventos del PR y calcula politica con la función de T-09; sin una aprobación vigente para la cabeza no fusiona aunque el check siga verde (test con el doble: un unlabeled de aprobado-pedro entre la lectura de los checks y el PUT)"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"

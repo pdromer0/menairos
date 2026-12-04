@@ -285,9 +285,10 @@ T-09, `menairos politica PR`.
 
 T-10.
 
-- **Ruleset:** `ci`, `revision` y `politica` obligatorios. `revision` y `politica` exigen la App como
-  origen (`integration_id` de `required_status_checks`, verificado en la documentación de la API,
-  2026-12-04). CodeQL también es obligatorio. `menairos entorno` lo aplica y `--comprobar` lo
+- **Ruleset:** `ci`, `revision` y `politica` obligatorios, cada uno con su origen exigido
+  (`integration_id` de `required_status_checks`, verificado en la documentación de la API,
+  2026-12-04): `ci`, GitHub Actions (T-10 verifica su id), y `revision` y `politica`, la App
+  (decisión de Pedro, R-32 y R-33). CodeQL también es obligatorio. `menairos entorno` lo aplica y `--comprobar` lo
   comprueba.
 - **Fusión automática (no el auto-merge de GitHub):**
   - Un job con el token de la App se dispara con `workflow_run` (`completed`) del workflow `ci` y
@@ -301,7 +302,8 @@ T-10.
     (R-03). La prueba de punta a punta de ese caso, con el PR fusionado por el repaso, es de T-13,
     que lo entrega (R-23).
   - Fusiona solo si todos los checks obligatorios del ruleset (`ci`, `revision`, `politica` y
-    CodeQL) están en verde para la cabeza actual del PR, y `revision` y `politica` los creó la App.
+    CodeQL) están en verde para la cabeza actual del PR, con el origen que exige el ruleset: `ci`,
+    GitHub Actions, y `revision` y `politica`, la App.
   - **Justo antes del `PUT`** (decisión de Pedro, R-25), vuelve a leer los eventos del PR y calcula
     la decisión de `politica` con la misma función de T-09: si el PR necesita aprobación y no hay
     una vigente para su cabeza (§2.2), no fusiona, aunque el check verde anterior siga ahí porque el
@@ -603,6 +605,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-21.** Reglas fijas de los ajustes de T-19: política con 10 decisiones marcadas o más,
   `[modelos]` con 5 tareas o más y umbrales con un margen del 20 % sobre lo observado. En el primer
   hito del piloto, la propuesta de política va marcada «no aplicable en el piloto» (§5.2).
+- **R-32 y R-33.** `ci` viene de GitHub Actions, no de la App, y el ruleset exige ese origen (su id
+  lo verifica T-10); `revision` y `politica` siguen exigiendo la App. Es el reparto que comprueban
+  la demo y el criterio de salida de `hitos.md` (§2.3).
 
 ## Validación funcional
 
@@ -616,7 +621,7 @@ la comprobación sembrada de la cuarta tarea: falla en el `cerrar` de la demo y 
 El `cerrar` de la demo ejecuta las ✅ del mini-hito sintético; las de esta lista (`test_h1_*`) las
 ejecuta el agente de T-20 desde Menairos, cada una cuando existe lo que comprueba (§5.1, R-28).
 
-- ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset (`ci`, `revision` y `politica` de la App, CodeQL); `--comprobar` en verde — `menairos entorno --comprobar --raiz ../menairos-demo-h1`
+- ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset (`ci` de GitHub Actions, `revision` y `politica` de la App, y CodeQL); `--comprobar` en verde — `menairos entorno --comprobar --raiz ../menairos-demo-h1`
 - ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, los tres checks salen en verde y la fusión automática la fusiona sin Pedro — `uv run pytest tests/demo/test_h1_fusion_automatica.py`
 - 👁 Una tarea crítica: `politica` retiene el PR y se lo asigna a Pedro; con su `aprobado-pedro`,
   se fusiona.

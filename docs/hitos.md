@@ -125,7 +125,7 @@ Seis tramos, entre 15 y 20 tareas en total:
 - La demo funcional pasa entera en un repo nuevo, y Pedro solo interviene en sus pasos 👁.
 - Ninguna sesión del modelo tiene un token de escritura: solo escribe el publicador.
 - `menairos entorno --comprobar` en verde en el repo de la demo, con la App, el secreto y el ruleset
-  que exige `ci`, `revision` y `politica` (creados por la App) y CodeQL.
+  que exige `ci` (de GitHub Actions), `revision` y `politica` (creados por la App) y CodeQL.
 - Todo el H1 se hace en modo manual con `/implementar`, y la v3.1.0 se publica con
   `/cerrar-hito 1 --aprobar`.
 

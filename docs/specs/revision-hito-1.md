@@ -69,9 +69,9 @@
 - **R-19** · `docs/producto.md` § 8. Criterios de éxito — Atribuye los umbrales de escalados, decisiones aceptadas y cuota «al hito 1 y al piloto». `docs/hitos.md`, en «Criterios de salida», dice expresamente que se miden en el piloto y no en el H1. La elección cambia qué evidencia permite publicar la v3.1.0.
   **Cambio:** Confirmar que el H1 se acepta con la demo y sus criterios de salida, y que los umbrales se evalúan en el piloto. Reflejarlo también en producto. **Estado:** resuelto
 - **R-32** · `docs/hitos.md` § Criterios de salida — El criterio incluye `ci`, `revision` y `politica` bajo «creados por la App». El paso 1 de «Validación funcional» en `docs/specs/hito-1.md` repite esa atribución. Leído literalmente, el cierre debe verificar también que `ci` procede de la App.
-  **Cambio:** ¿Debe `ci` proceder de la App? Recomiendo atribuir `ci` a GitHub Actions y reservar la exigencia de origen App para `revision` y `politica`. **Estado:** abierto
+  **Cambio:** ¿Debe `ci` proceder de la App? Recomiendo atribuir `ci` a GitHub Actions y reservar la exigencia de origen App para `revision` y `politica`. **Estado:** resuelto
 - **R-33** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — La fusión espera `ci` por `workflow_run` y exige el origen App solo para `revision` y `politica`. T-10 comprueba ese mismo reparto. Una implementación conforme a T-10 puede incumplir el criterio de salida descrito en R-32.
-  **Cambio:** ¿Es el reparto de T-10 el que debe comprobar la demo? Recomiendo confirmarlo y hacer explícito el origen de cada check en los dos criterios de salida. **Estado:** abierto
+  **Cambio:** ¿Es el reparto de T-10 el que debe comprobar la demo? Recomiendo confirmarlo y hacer explícito el origen de cada check en los dos criterios de salida. **Estado:** resuelto
 
 ## Predicción de paradas
 
