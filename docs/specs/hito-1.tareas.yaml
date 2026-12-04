@@ -286,6 +286,7 @@ tareas:
     criterios_aceptacion:
       - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
       - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
+      - "La rama de cierre es la de closing_branch (chore/hN-cierre), y el publicador, politica, el job de fusión y el orquestador la reconocen con esa misma función (test); se prueba en menairos-prueba el recorrido desde el PR que abre cerrar hasta revision, la retención de politica y la fusión con --aprobar (anexo)"
       - "El informe registra cada ✅ con su resultado (pasa, falla o no-ejecutada) y solo falla entra en el YAML del N.1; la tarea fija el formato del registro (en el informe, con marca) y prueba un fallo funcional, una ejecución incompleta y un fallo marcado «al siguiente hito» (tests)"
       - "La sesión cerrar escribe en el PR de cierre el YAML del N.1, con una tarea por comprobación fallida, y no lo escribe si no falla ninguna; fija el nombre del fichero (tests)"
       - "Las marcas «al siguiente hito» de Pedro llegan como cambios pedidos en el PR de cierre y una sesión corregir las aplica al YAML del N.1 y al informe; la tarea fija cómo se reconocen esas marcas y lo prueba con una marca y con varias (tests)"

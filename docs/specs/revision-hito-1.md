@@ -23,7 +23,7 @@
 - **R-09** · `docs/specs/hito-1.tareas.yaml` § T-20 — La demo exige que Pedro publique una etiqueta y una Release antes de publicar v3.1.0. Solo se indica la versión `-dev` de `menairos.toml`, que sirve para elegir el SHA de los workflows. Falta la versión de `pyproject.toml` y `plugin.json` del repo sintético de la que depende el cierre según T-02, y ningún criterio fija quién prepara y verifica esos valores para publicar v3.1.0 en Menairos.
   **Cambio:** Fijar por separado los valores y la etiqueta del repo sintético y los de la Release de Menairos. Asignar su preparación a una tarea y comprobarlos antes de cada `--aprobar`. **Estado:** resuelto
 - **R-10** · `docs/specs/hito-1.tareas.yaml` § T-18 — T-18 debe abrir un PR que la fusión automática excluye y que `politica` reconoce por su rama. Su grafo solo exige T-07 y T-15, así que puede arrancar antes de T-09 y T-10. No hay un contrato común para el nombre de la rama ni una tarea que pruebe que el PR real de `cerrar` recibe la revisión exigida para poder fusionarlo.
-  **Cambio:** Fijar un identificador común del PR de cierre, declarar las dependencias de sus pruebas y comprobar el recorrido desde el PR creado por `cerrar` hasta `revision`, `politica` y la aprobación manual. **Estado:** abierto
+  **Cambio:** Fijar un identificador común del PR de cierre, declarar las dependencias de sus pruebas y comprobar el recorrido desde el PR creado por `cerrar` hasta `revision`, `politica` y la aprobación manual. **Estado:** resuelto
 
 ## Mejoras
 

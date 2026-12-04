@@ -568,6 +568,9 @@ T-18, tema 10.1.
   informe, y `test_h1_n1.py` cuando ya existe el N.1.
 - La sesión entrega su `salida.json` con `papel: cerrar` (§1.4), y el publicador abre el PR de
   cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
+- **La rama de cierre** (decisión de Pedro, 2.ª validación, R-10) es la de `closing_branch`
+  (`chore/hN-cierre`, `milestone_closing.py`): el publicador, `politica`, el job de fusión y el
+  orquestador la reconocen con esa misma función.
 - **Resultado de cada comprobación** (decisión de Pedro, 2.ª validación, R-07): el informe registra
   cada ✅ con su resultado: `pasa`, `falla` o `no-ejecutada` (no se pudo ejecutar). Solo `falla`
   entra en el YAML del N.1. Con alguna `no-ejecutada`, `--aprobar` para sin escribir nada hasta
