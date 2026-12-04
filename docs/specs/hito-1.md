@@ -148,7 +148,9 @@ Lo que la sesión entrega al publicador (tema 4). Es un esquema JSON nuevo en
 
 ### 1.5 Publicador
 
-Tema 2: el único que escribe en GitHub con token de escritura.
+Tema 2: el único que escribe lo que produce una sesión del modelo (decisión de Pedro, 2.ª
+validación, R-15 y R-16). Los jobs sin modelo que también escriben están en «Jobs deterministas
+con token de escritura», al final de esta sección.
 
 - Es un job aparte, en un runner limpio, con la CLI fijada (la del commit de Menairos del workflow)
   y el token de la App pedido al final (`contents`, `pull_requests`, `issues` y `checks` en
@@ -176,6 +178,23 @@ Tema 2: el único que escribe en GitHub con token de escritura.
 - Corre también si la sesión falla: el plan y el veredicto quedan en el issue, y el reintento parte
   del plan aprobado de ese comentario, si lo hay, y de una rama limpia (§4.3).
 - **No activa ninguna fusión**: la fusión es de §2.3.
+
+#### Jobs deterministas con token de escritura
+
+Decisión de Pedro, 2.ª validación, R-15 y R-16. Cada job pide el token de la App solo con estos
+permisos de escritura:
+
+| Job (tarea) | Qué escribe | Permisos de la App en escritura |
+| --- | --- | --- |
+| Publicador (T-05) | Lo que produce una sesión: rama, PR, comentarios, etiquetas y su check | `contents`, `pull_requests`, `issues` y `checks` |
+| `politica` (T-09) | El check `politica` y la asignación del PR a Pedro | `checks` y `pull_requests` |
+| Fusión (T-10) | La fusión, la actualización de la rama, `revision` conservado y `necesita-pedro` a la tercera ronda | `contents`, `pull_requests`, `checks` e `issues` |
+| Orquestador (T-11) | `en-curso`, la asignación de las tareas locales y los avisos | `issues` |
+| Seguimiento (T-12) | El issue de seguimiento y su tabla | `issues` |
+| Repaso (T-13) | `en-curso`, el recordatorio y la fusión de la red de seguridad (camino de §2.3) | `issues`, `contents` y `pull_requests` |
+
+**Regla común:** ninguno de estos jobs ejecuta nada del repo (ni hooks de git, ni scripts, ni la
+N3), como el publicador. Cada tarea lo comprueba en su workflow.
 
 ### 1.6 Sesión de implementar en Actions
 
@@ -693,6 +712,10 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   `politica` lo retiene siempre hasta `aprobado-pedro`, y el job de fusión no lo toca. `--aprobar`,
   que lanza Pedro, lo fusiona por REST con su credencial después de comprobar los checks, sin
   *bypass* (§2.2, §2.3 y §5.2).
+- **2.ª validación, R-15 y R-16.** El publicador es el único que escribe lo que produce una sesión
+  del modelo. Los jobs sin modelo (`politica`, fusión, orquestador, seguimiento y repaso) escriben
+  con el token de la App, con los permisos de la tabla de §1.5, y ninguno ejecuta nada del repo (ni
+  hooks de git, ni scripts, ni la N3). Cada tarea lo comprueba en su workflow.
 
 ## Validación funcional
 

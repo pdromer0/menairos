@@ -123,7 +123,9 @@ Seis tramos, entre 15 y 20 tareas en total:
 ### Criterios de salida
 
 - La demo funcional pasa entera en un repo nuevo, y Pedro solo interviene en sus pasos 👁.
-- Ninguna sesión del modelo tiene un token de escritura: solo escribe el publicador.
+- Ninguna sesión del modelo tiene un token de escritura: lo que produce una sesión solo lo escribe el
+  publicador; los jobs sin modelo escriben con la App, con permisos acotados y sin ejecutar nada del
+  repo.
 - `menairos entorno --comprobar` en verde en el repo de la demo, con la App, el secreto y el ruleset
   que exige `ci` (de GitHub Actions), `revision` y `politica` (creados por la App) y CodeQL.
 - Todo el H1 se hace en modo manual con `/implementar`, y la v3.1.0 se publica con

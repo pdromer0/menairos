@@ -79,7 +79,7 @@ tareas:
     criterios_aceptacion:
       - "`menairos publicar` no escribe nada si la rama del bundle no es la del issue o no parte del main esperado; si salida.json falta o no cumple su esquema, no sube código ni usa nada del fichero y solo publica un comentario de fallo con texto fijo y los datos de la ejecución (issue y run_id); tests con el doble de GitHub para cada caso"
       - "Con un salida.json válido hace el push de la rama, abre o actualiza el PR con la plantilla, publica los comentarios estructurados con su marca y las etiquetas, y crea su check; repetirlo es idempotente (test)"
-      - "El job del publicador no ejecuta nada del repo (ni hooks de git ni scripts): un test del workflow lo comprueba (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto)"
+      - "El job del publicador no ejecuta nada del repo (ni hooks de git ni scripts) y pide el token de la App solo con los permisos de §1.5: un test del workflow lo comprueba (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto)"
       - "Corre también cuando la sesión falla, y deja en el issue el plan y el veredicto"
       - "No activa ninguna fusión"
       - "Toma issue, tarea, papel e intento de las entradas del workflow: una salida.json que cumple el esquema pero no coincide en alguno de ellos se trata como inválida (comentario de fallo con texto fijo e intento fallido); test de una salida válida con datos de otra ejecución, uno por campo"
@@ -146,11 +146,12 @@ tareas:
     critica: true
     motivo_critica: "Decide qué se fusiona sin Pedro"
     complejidad: delicada
-    especificacion: ["hito-1.md#22-check-politica", "hito-1.md#24-casos-límite", "hito-1.md#decisiones-de-pedro"]
+    especificacion: ["hito-1.md#22-check-politica", "hito-1.md#24-casos-límite", "hito-1.md#15-publicador", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
       - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
       - "El check politica lo crea la App"
+      - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "El PR de cierre, reconocido por su rama de cierre, queda retenido siempre hasta aprobado-pedro, sea cual sea [autonomia] (R-36, test)"
       - "politica se recalcula con los eventos labeled y unlabeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
       - "La aprobación vale solo para la cabeza que la recibió: un push posterior, la retirada de la etiqueta o su reaplicación por otra cuenta dejan el PR retenido; la actualización de rama sin cambio en el diff propio la conserva (tests)"
@@ -163,7 +164,7 @@ tareas:
     critica: true
     motivo_critica: "Decide qué se fusiona sin Pedro"
     complejidad: delicada
-    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#decisiones-de-pedro"]
+    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#15-publicador", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios con su origen (integration_id): ci, GitHub Actions, cuyo id se verifica, y revision y politica, la App; y CodeQL obligatorio; `--comprobar` lo verifica"
       - "El job de fusión se dispara con workflow_run (completed) de ci y con check_run de los checks de la App; se verifica en menairos-prueba que el check_run de la App lanza el workflow, y el caso «ci termina el último» fusiona (anexo)"
@@ -171,6 +172,7 @@ tareas:
       - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores (anexo); sin CodeQL en verde para la cabeza actual no fusiona (test con el doble); si hay evento, el caso «CodeQL termina el último» fusiona por él (anexo). Si no lo hay, la prueba de punta a punta por el repaso es de T-13"
       - "Justo antes del PUT, el job de fusión vuelve a leer los eventos del PR y calcula politica con la función de T-09; sin una aprobación vigente para la cabeza no fusiona aunque el check siga verde (test con el doble: un unlabeled de aprobado-pedro entre la lectura de los checks y el PUT)"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
+      - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "El job de fusión no toca el PR de cierre aunque tenga todos los checks en verde (R-36, test)"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
       - "Cada corrección se reserva con la clave cabeza + ronda (con el escalado respondido, si lo hay) en un grupo de concurrencia por PR que comparten el job de fusión, el orquestador y el repaso; la tarea fija dónde queda la reserva y prueba eventos repetidos y simultáneos sobre la misma cabeza antes de que la primera corrección publique: una sola sesión y una sola ronda (tests)"
@@ -188,7 +190,7 @@ tareas:
     critica: true
     motivo_critica: "Decide qué sesiones se lanzan y aplica el tope diario de sesiones"
     complejidad: delicada
-    especificacion: ["hito-1.md#31-orquestador", "hito-1.md#34-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
+    especificacion: ["hito-1.md#31-orquestador", "hito-1.md#34-casos-límite", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#15-publicador", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "`menairos siguiente` elige la tarea respetando dependencias, paralelismo y donde; tests con YAML sintéticos"
       - "`menairos siguiente` no elige un issue con en-curso, con necesita-pedro o con un PR abierto de su rama, y vuelve a poder elegirlo cuando Pedro quita necesita-pedro (tests)"
@@ -197,6 +199,7 @@ tareas:
       - "Cuentan todas las sesiones con modelo del día en UTC; al llegar a guardarrailes.sesiones_dia no se lanza ninguna sesión implementar más (tampoco un relanzamiento) y se avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true; corregir, revisar y cerrar siguen. Lo comprueba un paso común del workflow reutilizable (tests)"
       - "Una sesión cuenta al arrancar su job, con o sin result, en el día UTC de su arranque, y una reejecución del publicador no cuenta; la tarea fija la fuente del registro (historial de Actions o marca de la App, nunca un fichero del repo ni un artefacto, tema 9.2) y prueba una sesión cortada y una reejecución del publicador justo en el límite (tests)"
       - "El paso de elegir va en un grupo de concurrencia por repo y pone en-curso antes de soltarlo: dos disparos simultáneos para issues distintos con una sola plaza lanzan una sola sesión (test)"
+      - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "Las tareas donde: local no se lanzan: se asignan a Pedro con el aviso «tarea local pendiente» y el orquestador sigue con las que no dependen de ellas (test)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
@@ -205,11 +208,12 @@ tareas:
     rama: feat/h1-estado
     depende_de: [T-05]
     area: estado
-    especificacion: ["hito-1.md#32-issue-de-seguimiento-y-tabla-de-estado"]
+    especificacion: ["hito-1.md#32-issue-de-seguimiento-y-tabla-de-estado", "hito-1.md#15-publicador", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "La App crea o localiza el issue de seguimiento del hito, asignado a Pedro, de forma idempotente, antes de que el orquestador escriba su primer aviso (test)"
       - "Un script sin modelo regenera la tabla (estado, paso, sesiones y tiempo por tarea) con los avisos debajo; tests con estados sintéticos de cada tipo"
       - "`menairos estado` da la misma tabla en la terminal"
+      - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
 
   - id: T-13
     titulo: "Workflow repaso"
@@ -218,12 +222,13 @@ tareas:
     area: orquestador
     critica: true
     motivo_critica: "Fusiona PRs por la red de seguridad y relanza sesiones"
-    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#17-workflows-finos-y-versión"]
+    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#15-publicador", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "Relanza una vez una sesión fallida o colgada con la política de intentos de T-16 y escala al segundo fallo (test)"
       - "Relanza un en-curso sin ejecución viva, salvo que la tarea tenga un PR abierto o necesita-pedro, y entonces no relanza implementar; tests de un PR esperando la revisión, de uno retenido esperando la aprobación de Pedro y de un escalado sin respuesta"
       - "Con un PR abierto, relanza revisar si falta revision en su cabeza sin una ejecución viva de revisar, y corregir si hay cambios pedidos sin una corrección viva ni publicada para esa cabeza y ronda, con la política de T-16 y sin un intento nuevo de implementar; tests de una revisión cortada, de una corrección cortada y de su segundo fallo, que escala"
       - "Con hueco de paralelismo, nada en curso y tareas elegibles, lanza la siguiente como el orquestador: cubre un hito recién publicado y una pausa quitada sin lanzamiento manual (tests)"
+      - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
       - "Fusiona por el camino de §2.3 un PR abierto con todos los checks obligatorios (ci, revision, politica y CodeQL) en verde para su cabeza (red de seguridad; test)"
