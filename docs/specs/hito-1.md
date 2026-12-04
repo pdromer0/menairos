@@ -210,6 +210,11 @@ T-06, workflow reutilizable `implementar`.
   - `BASH_DEFAULT_TIMEOUT_MS` según lo que tarda la N3.
 - **Antes de nada:** `menairos entorno --comprobar --raiz ../menairos-prueba` en verde; el repo lo
   prepara Pedro (R-20, «Decisiones de Pedro»).
+- **Versión en `menairos-prueba`** (decisión de Pedro, R-34): una versión `-dev` con `--ref`, como
+  en la demo (R-10). El generador con `--ref` llega en T-07, así que en T-06 el workflow fino de
+  `implementar` se escribe a mano con el SHA del commit de la rama de T-06, que es lo que hará
+  `--ref`; luego lo sustituye el generador de T-07. El commit que se prueba se identifica por
+  `job.workflow_sha`: el workflow lo escribe en el log y va al anexo.
 - **Verificaciones pendientes, lo primero de la tarea:**
   - los hooks del plugin (`SessionStart`, `Stop` con la N2, anti-bucle) dentro de Actions;
   - que tras el tope del paso corren los pasos siguientes;
@@ -608,6 +613,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-32 y R-33.** `ci` viene de GitHub Actions, no de la App, y el ruleset exige ese origen (su id
   lo verifica T-10); `revision` y `politica` siguen exigiendo la App. Es el reparto que comprueban
   la demo y el criterio de salida de `hitos.md` (§2.3).
+- **R-34.** `menairos-prueba` usa una versión `-dev` con `--ref`, como R-10. Antes de T-07, el
+  workflow fino de `implementar` se escribe a mano con el SHA del commit de la rama de T-06, y el
+  commit probado se identifica por `job.workflow_sha`, que va al anexo (§1.6).
 
 ## Validación funcional
 
