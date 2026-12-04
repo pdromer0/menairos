@@ -521,6 +521,12 @@ T-19, temas 10.2 y 10.3.
   - `[modelos]` (por ejemplo, tareas de Sonnet que necesitaron reintento con Opus).
 
   Pedro acepta o rechaza cada uno, y `--aprobar` aplica los aceptados.
+- **Mínimos y márgenes** (decisión de Pedro, R-21):
+  - la política solo se propone con 10 decisiones marcadas o más;
+  - `[modelos]`, con 5 tareas o más;
+  - los umbrales de los guardarraíles, con un margen del 20 % sobre lo observado;
+  - proponer está permitido siempre, pero en el informe del primer hito del piloto la propuesta de
+    política va marcada «no aplicable en el piloto», porque allí las críticas pasan por Pedro.
 
 ### 5.3 Casos límite
 
@@ -561,6 +567,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-20.** `menairos-prueba` lo prepara Pedro antes de T-06: la App, el secreto de Claude y los
   permisos que piden las verificaciones. El primer paso de T-06 es `menairos entorno --comprobar
   --raiz ../menairos-prueba` en verde; si no lo está, la tarea para.
+- **R-21.** Reglas fijas de los ajustes de T-19: política con 10 decisiones marcadas o más,
+  `[modelos]` con 5 tareas o más y umbrales con un margen del 20 % sobre lo observado. En el primer
+  hito del piloto, la propuesta de política va marcada «no aplicable en el piloto» (§5.2).
 
 ## Validación funcional
 
