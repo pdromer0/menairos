@@ -508,7 +508,12 @@ T-20.
 ## Validación funcional
 
 La demo funcional de `../hitos.md` (hito 1), en el repo nuevo de §6. Las ✅ las comprueba el agente
-con su orden antes del PR de cierre; las 👁 las juzga Pedro.
+con su orden; las 👁 las juzga Pedro.
+
+**Orden** (R-09): todo pasa en el repo de la demo y en el orden de la lista, antes del PR de cierre
+del H1. El `cerrar`, el PR de cierre, el `--aprobar` y el N.1 de la lista son los del mini-hito de
+la demo, no los del H1. Pedro lanza el `--aprobar` de la demo (👁) antes de la última ✅. T-20 fija
+la comprobación sembrada de la cuarta tarea: falla en el `cerrar` de la demo y pasa tras su N.1.
 
 - ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset (`ci`, `revision` y `politica` de la App, CodeQL); `--comprobar` en verde — `menairos entorno --comprobar --raiz ../menairos-demo-h1`
 - ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, los tres checks salen en verde y la fusión automática la fusiona sin Pedro — `uv run pytest tests/demo/test_h1_fusion_automatica.py`
@@ -519,8 +524,8 @@ con su orden antes del PR de cierre; las 👁 las juzga Pedro.
 - ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba — `uv run pytest tests/demo/test_h1_pausa.py`
 - 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
 - ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo — `uv run pytest tests/demo/test_h1_cerrar.py`
-- 👁 `/cerrar-hito 1 --aprobar`, lanzado por Pedro: fusiona, etiqueta, publica la Release y crea el
-  N.1.
+- 👁 `/cerrar-hito 1 --aprobar` en el repo de la demo (su hito 1), lanzado por Pedro: fusiona,
+  etiqueta, publica la Release y crea el N.1.
 - ✅ El N.1 corrige el fallo sin Pedro — `uv run pytest tests/demo/test_h1_n1.py`
 
 ## Anexo

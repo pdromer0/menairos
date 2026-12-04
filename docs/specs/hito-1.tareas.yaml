@@ -287,3 +287,4 @@ tareas:
       - "El repo de la demo se crea con /preparar-entorno en modo automático y `menairos entorno --comprobar` sale en verde"
       - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ y pasan contra el repo de la demo"
       - "El mini-hito sintético de 4 tareas cubre la normal, la crítica, el escalado provocado y la comprobación que falla a propósito"
+      - "La comprobación sembrada de la cuarta tarea está fijada: falla en el cerrar de la demo y pasa tras su N.1; las comprobaciones se recorren en el orden de «Validación funcional», todas antes del PR de cierre del H1"
