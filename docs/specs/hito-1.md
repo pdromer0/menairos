@@ -642,6 +642,10 @@ T-19, temas 10.2 y 10.3.
     hito N, y `menairos contexto` la carga como en cualquier tarea (decisión de Pedro, R-29);
   - publica el milestone, los issues con su marca y las etiquetas, y `menairos siguiente` elige sus
     tareas como las de cualquier hito publicado;
+  - **publicación completa** (decisión de Pedro, 2.ª validación, R-26): todas las tareas del YAML
+    del N.1 tienen su issue y está la marca de publicada, que `--aprobar` pone al final (T-19 fija
+    dónde, sin otra escritura en `main`). Hasta entonces `menairos siguiente` no elige ninguna tarea
+    del N.1, así que ni el repaso ni el orquestador las lanzan;
   - al final, con la publicación completa, lanza el orquestador con `workflow_dispatch` (§3.1), con
     la credencial de Pedro, no la de la App, que no tiene `actions: write`;
   - el orquestador no hace nada con el evento de la fusión del PR de cierre, que reconoce por su
