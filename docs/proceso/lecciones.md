@@ -203,6 +203,13 @@ tareas a las que afecta.
   `.github/pull_request_template.md` real, rellenado y sin rellenar. *Origen:* T-23 (corrección
   `fix/sincronizar-closes`). *Afecta a:* todo lo que lea el cuerpo de un PR o de un issue que
   escribe una plantilla nuestra.
+- **Los documentos del propio Menairos tienen que seguir las plantillas que comprueba la CLI, o
+  no se pueden reabrir sus fases.** El `diseno.md` de Menairos es anterior a las plantillas: usa
+  «1. Arquitectura», «8. Riesgos»… y no tiene «Datos» ni «Entornos», así que `menairos spec fase
+  cerrar 5` no lo acepta. En `/crear-spec --siguiente` del H1 no se pudo reabrir la fase 5, y los
+  cambios de diseño fueron a `specs/hito-1.md`, que manda hasta que `diseno.md` se ponga al día.
+  *Origen:* especificación del H1. *Afecta a:* la primera tarea del H1, que pone al día
+  `diseno.md` con las secciones de la plantilla.
 
 ## Herramientas
 

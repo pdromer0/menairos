@@ -120,14 +120,13 @@ entorno de trabajo es WSL2 o Linux (ver «Supuestos»), y la capa local de `mena
 comprueba. Se decide cuando un proyecto lo necesite: o se reescriben en POSIX `sh`, o la capa local
 pide bash 4 y coreutils. *Origen:* revisión de T-10; anotado en T-11.
 
-### ¿Debe `menairos entorno --comprobar` comparar estrictamente los ficheros del contrato?
+### ¿Cuándo se quitan `xhigh` y `max` del enum de `esfuerzo`?
 
-**Justificación:** desde #65, `--comprobar` da como información (`cambiados_por_el_proyecto`) todo
-fichero de la plantilla con otro contenido, también los del contrato (`scripts/n*.sh`,
-`.claude/settings.json`, el CI) y los fijados a `v<versión>` al subir la versión de Menairos; y en un
-repo aún sin preparar (un MVP) no distingue lo que ya estaba de lo que el proyecto cambió. La
-alternativa es que el manifiesto diga de quién es cada fichero (del método o del proyecto) y que los del
-método se comparen estrictamente. Se decide en el **H1**.
+**Justificación:** el esfuerzo máximo es `high`, nunca `xhigh` (decisión de Pedro, tema 9 de
+`specs/hito-1-preparacion.md`), pero el esquema de `menairos.toml` admite `low`, `medium`, `high`,
+`xhigh` y `max`. Quitarlos del enum rompe la compatibilidad, y el H1 sale como v3.1.0 (decisión de
+Pedro al especificarlo): hasta entonces la CLI rebaja a `high` lo que pase de `high` y avisa. Se
+quitan en la próxima versión mayor.
 
 ## Producto
 

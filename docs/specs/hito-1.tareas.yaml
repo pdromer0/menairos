@@ -1,6 +1,6 @@
 # Tareas del hito 1. Formato: tareas.schema.json; lo comprueba `menairos spec validar`.
 hito: 1
-titulo: "Siguiente hito"
+titulo: "Modo automático"
 tareas: []
 # Tarea de ejemplo: cambia «tareas: []» por «tareas:» y añade cada tarea con esta forma.
 # Opcionales: critica (con motivo_critica), complejidad, donde, quien y modo.

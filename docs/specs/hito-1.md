@@ -1,4 +1,4 @@
-# Hito 1 — Siguiente hito
+# Hito 1 — Modo automático
 
 > **Estado:** borrador (2026-12-04). Tareas: `hito-1.tareas.yaml`. Objetivo,
 > criterios de salida y demo funcional: `../hitos.md`.
