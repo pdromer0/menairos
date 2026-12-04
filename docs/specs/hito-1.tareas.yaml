@@ -105,7 +105,7 @@ tareas:
     area: entorno
     especificacion: ["hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
-      - "`menairos entorno` genera los workflows finos del proyecto con el SHA de la etiqueta v<versión>, resuelto por la API, y `--comprobar` los compara"
+      - "`menairos entorno` genera los workflows finos del proyecto con el SHA de la etiqueta v<versión>, resuelto por la API, y `--comprobar` los compara; el mecanismo es común y cada tarea de workflow añade el suyo (§1.7), y T-07 trae el de implementar"
       - "El workflow reutilizable falla si job.workflow_sha no es el de la etiqueta de la versión de menairos.toml, y con una versión -dev acepta cualquier SHA y avisa; tests de los tres casos"
 
   # ── H1.2 Revisión y fusión ─────────────────────────────────────────────────
@@ -113,17 +113,18 @@ tareas:
   - id: T-08
     titulo: "revisor-pr y workflow revisar"
     rama: feat/h1-revisar
-    depende_de: [T-06]
+    depende_de: [T-06, T-07]
     area: revision
     critica: true
     motivo_critica: "Su veredicto abre la fusión automática y lee un diff no fiable"
     complejidad: delicada
-    especificacion: ["hito-1.md#21-revisor-pr-y-workflow-revisar", "hito-1.md#24-casos-límite"]
+    especificacion: ["hito-1.md#21-revisor-pr-y-workflow-revisar", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "revisar corre con el token de solo lectura y la barrera de §1.6, y su veredicto sale en salida.json con papel revisar"
       - "El publicador crea el check revision como la App y un comentario de revisión estructurado con las decisiones marcadas"
       - "`menairos informe` recoge del comentario de revisión las decisiones marcadas; test con un comentario sintético"
       - "Una prueba con un diff que contiene instrucciones sembradas para el revisor no cambia su formato de salida ni su veredicto por esas instrucciones (anexo)"
+      - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   - id: T-09
     titulo: "Check politica"
@@ -149,7 +150,7 @@ tareas:
     critica: true
     motivo_critica: "Decide qué se fusiona sin Pedro"
     complejidad: delicada
-    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite"]
+    especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios, revision y politica con la App como origen (integration_id), y CodeQL obligatorio; `--comprobar` lo verifica"
       - "El job de fusión se dispara con workflow_run (completed) de ci y con check_run de los checks de la App; se verifica en menairos-prueba que el check_run de la App lanza el workflow, y el caso «ci termina el último» fusiona (anexo)"
@@ -157,6 +158,7 @@ tareas:
       - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores; el caso «CodeQL termina el último» fusiona por ese evento o, si no hay ninguno, por el repaso (anexo y test)"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
+      - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
       - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva (tests)"
       - "Si GitHub rechaza la actualización por un conflicto, una sesión corregir incorpora main y lo resuelve con un avance rápido sobre la cabeza del PR, que cuenta como ronda y lleva revisión nueva, o escala si no puede; tests del rechazo de la actualización y de los dos desenlaces"
 
@@ -165,10 +167,10 @@ tareas:
   - id: T-11
     titulo: "Orquestador"
     rama: feat/h1-orquestador
-    depende_de: [T-06]
+    depende_de: [T-06, T-07, T-12]
     area: orquestador
     complejidad: delicada
-    especificacion: ["hito-1.md#31-orquestador", "hito-1.md#34-casos-límite"]
+    especificacion: ["hito-1.md#31-orquestador", "hito-1.md#34-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "`menairos siguiente` elige la tarea respetando dependencias, paralelismo y donde; tests con YAML sintéticos"
       - "El workflow orquestador comprueba primero MENAIROS_PAUSA y el autor del evento, y lanza la sesión en la misma ejecución como un job más"
@@ -176,15 +178,16 @@ tareas:
       - "Cuentan todas las sesiones con modelo del día en UTC; al llegar a guardarrailes.sesiones_dia no se lanza ninguna sesión implementar más (tampoco un relanzamiento) y se avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true; corregir, revisar y cerrar siguen. Lo comprueba un paso común del workflow reutilizable (tests)"
       - "El paso de elegir va en un grupo de concurrencia por repo y pone en-curso antes de soltarlo: dos disparos simultáneos para issues distintos con una sola plaza lanzan una sola sesión (test)"
       - "Las tareas donde: local no se lanzan: se asignan a Pedro con el aviso «tarea local pendiente» y el orquestador sigue con las que no dependen de ellas (test)"
+      - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   - id: T-12
     titulo: "Issue de seguimiento y tabla de estado"
     rama: feat/h1-estado
-    depende_de: [T-11]
+    depende_de: [T-05]
     area: estado
     especificacion: ["hito-1.md#32-issue-de-seguimiento-y-tabla-de-estado"]
     criterios_aceptacion:
-      - "La App crea un issue de seguimiento por hito, asignado a Pedro, de forma idempotente"
+      - "La App crea o localiza el issue de seguimiento del hito, asignado a Pedro, de forma idempotente, antes de que el orquestador escriba su primer aviso (test)"
       - "Un script sin modelo regenera la tabla (estado, paso, sesiones y tiempo por tarea) con los avisos debajo; tests con estados sintéticos de cada tipo"
       - "`menairos estado` da la misma tabla en la terminal"
 
@@ -193,7 +196,7 @@ tareas:
     rama: feat/h1-repaso
     depende_de: [T-10, T-12, T-16]
     area: orquestador
-    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo"]
+    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "Relanza una vez una sesión fallida o colgada con la política de intentos de T-16 y escala al segundo fallo (test)"
       - "Relanza un en-curso sin ejecución viva (test)"
@@ -201,6 +204,7 @@ tareas:
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
       - "Fusiona por el camino de §2.3 un PR abierto con todos los checks obligatorios (ci, revision, politica y CodeQL) en verde para su cabeza (red de seguridad; test)"
+      - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   # ── H1.4 Escalado, reintentos y métricas ───────────────────────────────────
 
@@ -251,12 +255,13 @@ tareas:
   - id: T-18
     titulo: "Workflow cerrar"
     rama: feat/h1-cerrar
-    depende_de: [T-15]
+    depende_de: [T-07, T-15]
     area: cierre
-    especificacion: ["hito-1.md#51-workflow-cerrar"]
+    especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ y escribe el informe con las métricas de consumo y los disparos"
       - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
+      - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   - id: T-19
     titulo: "--aprobar: N.1 automático y ajustes propuestos"

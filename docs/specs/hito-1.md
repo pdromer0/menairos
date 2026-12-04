@@ -211,9 +211,11 @@ T-06, workflow reutilizable `implementar`.
 
 T-07, tema 3.
 
-- `menairos entorno` genera los workflows finos del proyecto (`implementar`, `revisar`,
-  `orquestador`, `repaso`, `cerrar` y la fusión) con el SHA de la etiqueta `v<versión>`, resuelto
-  por la API. Cambiar de versión es regenerarlos. `--comprobar` los compara.
+- `menairos entorno` genera los workflows finos del proyecto con el SHA de la etiqueta
+  `v<versión>`, resuelto por la API. Cambiar de versión es regenerarlos. `--comprobar` los compara.
+- **Reparto** (R-08): T-07 deja el mecanismo común y el fichero fino de `implementar`. Cada tarea de
+  workflow añade el suyo al generador y lo prueba: `revisar` (T-08), la fusión (T-10),
+  `orquestador` (T-11), `repaso` (T-13) y `cerrar` (T-18).
 - El workflow reutilizable comprueba que su `job.workflow_sha` es el de la etiqueta de la versión
   de `menairos.toml`, y si no, falla. Con una versión `-dev` acepta cualquier SHA y avisa.
 
@@ -351,6 +353,8 @@ T-12, temas 8.2 y 11.1.
 
 - La App crea un issue de seguimiento por hito, asignado a Pedro. Allí van los avisos generales:
   «hito parado», «presupuesto agotado» y «tarea local pendiente».
+- T-12 lo crea o lo localiza, de forma idempotente, y va antes que el orquestador (T-11), que
+  escribe en él sus avisos (R-08).
 - Su primera parte es una tabla que un script sin modelo regenera con cada evento. Por tarea
   muestra:
   - el estado: pendiente, en curso, en revisión, esperando a Pedro, local pendiente o hecha;
