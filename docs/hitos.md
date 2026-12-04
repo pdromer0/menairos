@@ -103,8 +103,8 @@ es el piloto.
 
 Con el H1 terminado, un hito de un proyecto se construye en modo automático en GitHub Actions: el
 orquestador elige y lanza las tareas; una sesión sin token de escritura las planifica, implementa
-y revisa; un publicador sube su resultado y abre el PR; los checks `revision` y `politica`, creados
-por la App, deciden la fusión; y Pedro solo responde escalados, aprueba las críticas y revisa el
+y revisa; un publicador sube su resultado y abre el PR; los checks `ci`, `revision` y `politica`
+(los dos últimos, creados por la App) deciden la fusión; y Pedro solo responde escalados, aprueba las críticas y revisa el
 cierre.
 
 ### Contenido
@@ -137,8 +137,8 @@ En un repo público nuevo, con un mini-hito sintético de 4 tareas en modo autom
 
 1. ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset con
    los checks nuevos; `--comprobar` en verde.
-2. ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, `revision` y `politica`
-   salen en verde y se fusiona sola.
+2. ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, `ci`, `revision` y
+   `politica` salen en verde y se fusiona sola.
 3. 👁 Una tarea crítica: `politica` retiene el PR y se lo asigna a Pedro; con su `aprobado-pedro`,
    se fusiona.
 4. 👁 Un escalado provocado: Pedro responde desde el móvil y quita `necesita-pedro`; la tarea se

@@ -136,14 +136,22 @@ Tema 2: el único que escribe en GitHub con token de escritura.
   escritura). **No ejecuta nada del repo**: ni hooks de git, ni scripts, ni la N3.
 - Recibe el artefacto de la sesión: el *git bundle* de la rama y `salida.json`, y nada más, porque
   en un repo público lo descarga cualquiera con sesión en GitHub.
-- `menairos publicar` valida y después escribe:
-  - la rama del bundle es la del issue y parte del `main` esperado;
-  - `salida.json` cumple su esquema;
-  - después hace el push de esa rama, abre o actualiza el PR, publica los comentarios
-    estructurados (plan, veredicto, escalado, métricas) con su marca y las etiquetas, y crea su
-    check.
-- Corre también si la sesión falla: el plan y el veredicto quedan en el issue, y un reintento
-  entra directo en la implementación (§4.3).
+- `menairos publicar` valida primero que `salida.json` cumple su esquema y que la rama del bundle
+  es la del issue. Lo que sube depende del papel y del resultado:
+
+  | Papel o resultado | Lo que sube |
+  | --- | --- |
+  | `implementar` con `pr-listo` | La rama nueva, que tiene que partir del `main` esperado; abre el PR |
+  | `corregir` con `pr-listo` | Solo un avance rápido sobre la cabeza actual del PR |
+  | `revisar` | Ningún bundle: solo el comentario de revisión y el check `revision` |
+  | `fallo`, `escalado` o `plan-rechazado` | Ningún código: solo los comentarios (el reintento empieza limpio) |
+
+  Además publica los comentarios estructurados (plan, veredicto, escalado, métricas) con su marca
+  y las etiquetas, y crea su check. **Nunca hace push forzado.** Lo que no encaja en la tabla (una
+  rama que no parte del `main` esperado, una corrección que no es avance rápido, un bundle en una
+  revisión) no se sube.
+- Corre también si la sesión falla: el plan y el veredicto quedan en el issue, y el reintento parte
+  del plan aprobado de ese comentario y de una rama limpia (§4.3).
 - **No activa ninguna fusión**: la fusión es de §2.3.
 
 ### 1.6 Sesión de implementar en Actions
@@ -234,6 +242,8 @@ T-09, `menairos politica PR`.
 - Lo deja pasar solo con `aprobado-pedro` **puesto por la cuenta de Pedro**, comprobado en los
   eventos del issue y del PR, no por la presencia de la etiqueta.
 - Al retener, asigna el PR a Pedro para que le llegue el aviso. Lo crea la App.
+- Se recalcula cuando Pedro pone `aprobado-pedro` (evento `labeled` del PR) y sobre cada cabeza
+  nueva del PR.
 
 ### 2.3 Ruleset, fusión automática y rondas
 
@@ -244,22 +254,31 @@ T-10.
   2026-12-04). CodeQL también es obligatorio. `menairos entorno` lo aplica y `--comprobar` lo
   comprueba.
 - **Fusión automática (no el auto-merge de GitHub):**
-  - Un job con el token de la App se lanza cuando termina `ci`, `revision` o `politica`.
+  - Un job con el token de la App se dispara con `workflow_run` (`completed`) del workflow `ci` y
+    con `check_run` de los checks de la App (`revision` y `politica`). `check_run` no lanza workflows
+    si la suite la creó GitHub Actions («Events that trigger workflows»), así que el fin de `ci` solo
+    llega por `workflow_run`. T-10 verifica que el `check_run` de la App sí lanza el workflow, y
+    respeta el límite de tres niveles de `workflow_run` y que el workflow tiene que estar en la rama
+    por defecto.
   - Fusiona solo si los tres están en verde para la cabeza actual del PR, y `revision` y `politica`
     los creó la App.
   - Llama a `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge` con `merge_method=squash` y `sha`
     = la cabeza que vieron los checks. Es el camino `allow_merge` del cliente (ADR 0026).
   - Un 409 (la cabeza cambió) o un 405 no son error: no hace nada y espera al siguiente evento.
   - No usa ningún *bypass*: el ruleset sigue exigiendo los tres checks.
+  - **Red de seguridad:** el repaso (§3.3) fusiona por el mismo camino un PR abierto con los tres
+    checks en verde.
 - **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
   mucho dos rondas; a la tercera, `necesita-pedro` (§4.1).
-- **Rama desfasada con `main`** (tema 7.1): al actualizarla, si el diff propio del PR no cambia (solo
-  trajo `main`, sin conflictos), se conserva el veredicto de `revision` en el commit nuevo y solo se
-  repite `ci`. Si hubo que resolver un conflicto, revisión nueva. La comparación del diff propio la
-  fija y la prueba la tarea.
+- **Rama desfasada con `main`** (tema 7.1): la actualiza el job de fusión por REST («Update a pull
+  request branch»; T-10 verifica sus parámetros). Si el diff propio del PR no cambia (solo trajo
+  `main`, sin conflictos), la App vuelve a crear `revision` en el commit nuevo con el veredicto
+  conservado; `politica` se recalcula sobre la cabeza nueva, y `ci` se repite. Si hubo un conflicto,
+  revisión nueva. La comparación del diff propio la fija y la prueba la tarea.
 
 ### 2.4 Casos límite
 
+- `ci` termina el último: lo despierta `workflow_run`, no `check_run`, y la fusión se hace ahí.
 - Dos checks terminan a la vez: dos jobs de fusión. Uno fusiona y el otro recibe 405 o 409 y no
   hace nada.
 - Un check con el nombre `revision` o `politica` creado por otro workflow: el ruleset no lo cuenta
@@ -313,6 +332,8 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
   solo comentario que menciona a Pedro, sin repetirlo.
 - Cuota de Max agotada a mitad de sesión: es un fallo de infraestructura. Relanza cuando vuelve, sin
   gastar el reintento de la tarea.
+- Red de seguridad de la fusión: un PR abierto con `ci`, `revision` y `politica` en verde para su
+  cabeza se fusiona por el camino de §2.3.
 
 ### 3.4 Casos límite
 
@@ -480,10 +501,10 @@ especificar.
 | 6 Orquestador | 6.2 Presupuesto agotado: no lanza y avisa, sin `MENAIROS_PAUSA` | §3.1 (T-11); «Cambios sobre el diseño» |
 | 6 Orquestador | 6.3 Las tareas `donde: local` no se lanzan; se asignan a Pedro | §3.1 (T-11) |
 | 6 Orquestador | El repaso relanza una vez y comprueba los `en-curso` | §3.3 (T-13) |
-| 7 Revisión y fusión | 7.1 Rama desfasada: se conserva el veredicto si el diff propio no cambia | §2.3 (T-10) |
+| 7 Revisión y fusión | 7.1 Rama desfasada: se conserva el veredicto si el diff propio no cambia | §2.3 (T-10): la actualiza el job de fusión por REST |
 | 7 Revisión y fusión | 7.2 Las decisiones que marca el revisor, en su comentario estructurado | §2.1 (T-08) |
 | 7 Revisión y fusión | 7.3 El ruleset exige que `revision` y `politica` los cree la App | §2.3 (T-10); verificado (`integration_id`) |
-| 7 Revisión y fusión | El publicador activa el auto-merge | Cambiado (decisión de Pedro, 2026-12-04): no hay REST para activarlo; fusión automática por un job REST en §2.3 (T-10), con ADR nuevo en T-01 |
+| 7 Revisión y fusión | El publicador activa el auto-merge | Cambiado (decisión de Pedro, 2026-12-04): no hay REST para activarlo; fusión automática por un job REST (`workflow_run` de `ci` y `check_run` de la App) en §2.3 (T-10), con red de seguridad en el repaso (§3.3, T-13) y ADR nuevo en T-01 |
 | 7 Revisión y fusión | `politica` asigna a Pedro el PR que retiene | §2.2 (T-09) |
 | 8 Escalado | 8.1 Respuesta por comentario y quitar la etiqueta | §4.1 (T-14) |
 | 8 Escalado | 8.2 Issue de seguimiento por hito | §3.2 (T-12) |

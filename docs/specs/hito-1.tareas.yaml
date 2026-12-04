@@ -78,6 +78,7 @@ tareas:
       - "El job del publicador no ejecuta nada del repo (ni hooks de git ni scripts): un test del workflow lo comprueba (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto)"
       - "Corre también cuando la sesión falla, y deja en el issue el plan y el veredicto"
       - "No activa ninguna fusión"
+      - "Lo que sube depende del papel y del resultado (§1.5): implementar, rama nueva desde el main esperado; corregir, solo avance rápido sobre la cabeza del PR; revisar, sin bundle; fallo, escalado o plan-rechazado, sin código; nunca push forzado. Un test por caso, y otro por cada cosa que no encaja y no se sube"
 
   - id: T-06
     titulo: "Sesión de implementar en Actions"
@@ -136,6 +137,7 @@ tareas:
       - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
       - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
       - "El check politica lo crea la App"
+      - "politica se recalcula con el evento labeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
 
   - id: T-10
     titulo: "Ruleset, fusión automática y rondas de corrección"
@@ -148,10 +150,11 @@ tareas:
     especificacion: ["hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#24-casos-límite"]
     criterios_aceptacion:
       - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios, revision y politica con la App como origen (integration_id), y CodeQL obligatorio; `--comprobar` lo verifica"
+      - "El job de fusión se dispara con workflow_run (completed) de ci y con check_run de los checks de la App; se verifica en menairos-prueba que el check_run de la App lanza el workflow, y el caso «ci termina el último» fusiona (anexo)"
       - "El job de fusión solo fusiona si los tres checks están en verde para la cabeza actual y revision y politica los creó la App, con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
-      - "Al actualizar una rama desfasada sin cambio en el diff propio se conserva el veredicto de revision y solo se repite ci; con un conflicto resuelto, revisión nueva (tests)"
+      - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva; con un conflicto, revisión nueva (tests)"
 
   # ── H1.3 Orquestador y estado ──────────────────────────────────────────────
 
@@ -182,14 +185,15 @@ tareas:
   - id: T-13
     titulo: "Workflow repaso"
     rama: feat/h1-repaso
-    depende_de: [T-12]
+    depende_de: [T-10, T-12]
     area: orquestador
-    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite"]
+    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas"]
     criterios_aceptacion:
       - "Relanza una vez una sesión fallida o colgada y escala al segundo fallo (test)"
       - "Relanza un en-curso sin ejecución viva (test)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
+      - "Fusiona por el camino de §2.3 un PR abierto con ci, revision y politica en verde para su cabeza (red de seguridad; test)"
 
   # ── H1.4 Escalado, reintentos y métricas ───────────────────────────────────
 
