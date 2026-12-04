@@ -107,6 +107,7 @@ tareas:
     criterios_aceptacion:
       - "`menairos entorno` genera los workflows finos del proyecto con el SHA de la etiqueta v<versión>, resuelto por la API, y `--comprobar` los compara; el mecanismo es común y cada tarea de workflow añade el suyo (§1.7), y T-07 trae el de implementar"
       - "El workflow reutilizable falla si job.workflow_sha no es el de la etiqueta de la versión de menairos.toml, y con una versión -dev acepta cualquier SHA y avisa; tests de los tres casos"
+      - "Con una versión -dev, `menairos entorno` genera los workflows finos con el SHA de --ref o, sin ella, el de la cabeza de main de Menairos resuelto por la API, y avisa (tests)"
 
   # ── H1.2 Revisión y fusión ─────────────────────────────────────────────────
 

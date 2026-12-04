@@ -218,6 +218,10 @@ T-07, tema 3.
   `orquestador` (T-11), `repaso` (T-13) y `cerrar` (T-18).
 - El workflow reutilizable comprueba que su `job.workflow_sha` es el de la etiqueta de la versión
   de `menairos.toml`, y si no, falla. Con una versión `-dev` acepta cualquier SHA y avisa.
+- **Sin etiqueta** (decisión de Pedro, R-10): con una versión `-dev`, `menairos entorno` toma el SHA
+  de una referencia explícita (`--ref`; sin ella, la cabeza de `main` de Menairos, resuelta por la
+  API) y avisa. Así se instala la demo antes de la v3.1.0 (§6). Tras la Release no se repite la
+  demo: el piloto arranca con la v3.1.0.
 
 ### 1.8 Casos límite
 
@@ -496,7 +500,9 @@ T-19, temas 10.2 y 10.3.
 T-20.
 
 - Un repo público nuevo (`menairos-demo-h1`, nombre de trabajo) creado con `/preparar-entorno` en
-  modo automático: App, secreto y ruleset con los checks nuevos. Es el camino del piloto.
+  modo automático: App, secreto y ruleset con los checks nuevos. Es el camino del piloto. Como la
+  v3.1.0 aún no existe, su `menairos.toml` lleva una versión `-dev` y sus workflows finos, el SHA de
+  una referencia explícita (§1.7).
 - Un mini-hito sintético de 4 tareas en automático:
   - una normal que se fusiona sola;
   - una crítica que `politica` retiene;
