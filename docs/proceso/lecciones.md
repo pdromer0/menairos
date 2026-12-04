@@ -172,6 +172,12 @@ tareas a las que afecta.
   lo crea al especificar el H1 de Menairos (y `/validar-spec` lo necesita después). Se comprueba lo
   que importa, sin fases «a revisar» al acabar, no la ausencia del fichero. *Origen:* especificación
   del H1. *Afecta a:* los tests de `menairos spec` que miran el repo de Menairos.
+- **Una revisión de la especificación en curso no debe poner en rojo la comprobación local**:
+  durante `/validar-spec`, `test_el_propio_repo_valida` falla por E15 en cada turno mientras queda
+  algún bloqueante abierto, y la N2 sale en rojo aunque no haya nada que arreglar fuera de las
+  decisiones de Pedro. Debería tolerar E15 cuando hay una revisión en curso. La CI del PR seguiría
+  parando la fusión con bloqueantes abiertos. *Origen:* segunda validación del H1 (`/validar-spec`).
+  *Afecta a:* los tests que validan la especificación del propio repo.
 
 ## Contratos
 
