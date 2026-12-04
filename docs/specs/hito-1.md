@@ -471,7 +471,8 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 - Recordatorio a las `escalado.recordatorio_horas` (24 h) de un `necesita-pedro` sin respuesta: un
   solo comentario que menciona a Pedro, sin repetirlo.
 - Cuota de Max agotada a mitad de sesión: es un fallo de infraestructura. Relanza cuando vuelve, sin
-  gastar el reintento de la tarea.
+  gastar el reintento de la tarea; «cuando vuelve» es el siguiente repaso («Decisiones de Pedro»,
+  2.ª validación, R-19).
 - Red de seguridad de la fusión: un PR abierto con todos los checks obligatorios (`ci`, `revision`,
   `politica` y CodeQL) en verde para su cabeza se fusiona por el camino de §2.3.
 
@@ -542,7 +543,8 @@ T-16, tema 9.3.
   - Si en el issue no hay un plan aprobado (la sesión se cortó antes), el reintento empieza por el
     plan.
   - Una cuota de Max agotada es un fallo de infraestructura y no gasta intento. T-16 verifica cómo
-    se reconoce en el `execution_file` y fija la distinción con un fallo de la tarea.
+    se reconoce en el `execution_file` y fija la distinción con un fallo de la tarea. Sin una señal
+    verificable, gasta intento («Decisiones de Pedro», 2.ª validación, R-19).
 - **El esfuerzo máximo es `high`.** `menairos contexto` y `spec validar` rebajan a `high` un
   `esfuerzo` mayor de `menairos.toml` y avisan. El esquema no cambia (v3.1.0).
 
@@ -723,6 +725,14 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   v3.0.1 y solo comprueba lo que ya existe: la App, el secreto, el ruleset y los permisos, que
   prepara Pedro antes de T-06 (R-20). El workflow fino de `implementar` no entra en esa comprobación
   hasta T-07; T-06 lo comprueba aparte, con `job.workflow_sha` (R-34).
+- **2.ª validación, R-19.** T-16 fija la señal de cuota agotada leyendo el código fuente de la
+  acción y de la CLI, cita la fuente en su anexo y la prueba con un `execution_file` sintético. Si no
+  encuentra una señal verificable, la cuota agotada cuenta como un fallo de la tarea (gasta
+  intento): T-16 deja escrito que la parte «sin gastar el reintento» del tema 9.1 queda pendiente y
+  añade a `abiertas.md` la pregunta de cómo reconocerla, con el disparador «cuando haya una muestra
+  real en un `execution_file`». «Cuando vuelve» es el siguiente repaso, sin señal propia: si vuelve
+  a fallar por cuota, espera al siguiente, y cada lanzamiento cuenta en el presupuesto diario
+  (2.ª validación, R-05).
 
 ## Validación funcional
 
