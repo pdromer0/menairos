@@ -567,6 +567,11 @@ T-18, tema 10.1.
   informe, y `test_h1_n1.py` cuando ya existe el N.1.
 - La sesión entrega su `salida.json` con `papel: cerrar` (§1.4), y el publicador abre el PR de
   cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
+- **El YAML del N.1 va en el PR de cierre** (decisión de Pedro, 2.ª validación, R-06): la sesión
+  `cerrar` lo escribe con una tarea por comprobación fallida (§5.2), así que entra en `main` con la
+  fusión, sin otra escritura en `main`. Sin comprobaciones fallidas, no lo escribe.
+- Las marcas «al siguiente hito» de Pedro llegan como cambios pedidos en el PR de cierre. Una sesión
+  `corregir` las aplica al YAML del N.1 y al informe antes del `aprobado-pedro` de Pedro.
 
 ### 5.2 `--aprobar`, N.1 y ajustes
 
@@ -583,19 +588,21 @@ T-19, temas 10.2 y 10.3.
   comprobación como criterio de aceptación (y las instrucciones de la demo), en modo automático.
   Las que Pedro marca «al siguiente hito» no entran.
 - **El N.1 se publica como un hito más** (R-11), con el milestone de corrección de T-25:
-  - `--aprobar` escribe su YAML de tareas: una por comprobación fallida, con su rama, sin
-    dependencias entre ellas y en modo automático;
+  - su YAML de tareas llega a `main` con la fusión del PR de cierre (§5.1): una tarea por
+    comprobación fallida, con su rama, sin dependencias entre ellas y en modo automático;
   - el `especificacion` de cada tarea enlaza la sección de `hito-N.md` que tiene su comprobación y
     las instrucciones de la demo (`#validación-funcional`). Esa sección ya está en `main` con el
     hito N, y `menairos contexto` la carga como en cualquier tarea (decisión de Pedro, R-29);
   - publica el milestone, los issues con su marca y las etiquetas, y `menairos siguiente` elige sus
     tareas como las de cualquier hito publicado;
-  - al final lanza el orquestador con `workflow_dispatch` (§3.1), con la credencial de Pedro, no la
-    de la App, que no tiene `actions: write`;
+  - al final, con la publicación completa, lanza el orquestador con `workflow_dispatch` (§3.1), con
+    la credencial de Pedro, no la de la App, que no tiene `actions: write`;
+  - el orquestador no hace nada con el evento de la fusión del PR de cierre, que reconoce por su
+    rama de cierre: el N.1 aún no está publicado (2.ª validación, R-06);
   - repetir un `--aprobar` que se cortó a mitad es idempotente: no duplica issues ni vuelve a
     fusionar.
 
-  T-19 fija el nombre del fichero y cómo lo encuentra `siguiente`.
+  T-18 fija el nombre del fichero, y T-19 cómo lo encuentra `siguiente`.
 - Un script sin modelo, con reglas fijas, propone ajustes de `menairos.toml` en el informe:
   - política (por ejemplo, con ≥ 80 % de decisiones marcadas aceptadas, que las críticas no pasen
     por Pedro);
@@ -615,6 +622,8 @@ T-19, temas 10.2 y 10.3.
 ### 5.3 Casos límite
 
 - Ninguna comprobación falla: no hay N.1.
+- `--aprobar` se corta entre la fusión del PR de cierre y el lanzamiento del orquestador: al
+  repetirlo, no vuelve a fusionar, publica lo que falte y lanza el orquestador.
 - Todas las fallidas marcadas «al siguiente hito»: no hay N.1, y van a la especificación siguiente.
 - Un ajuste propuesto que deja `menairos.toml` fuera de su esquema: no se propone.
 
