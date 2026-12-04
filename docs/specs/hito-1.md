@@ -465,7 +465,12 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
   actual del PR, sin abrir un intento nuevo de `implementar`:
   - si falta `revision` en la cabeza y no hay una ejecución viva de `revisar`, relanza `revisar`;
   - si la revisión pidió cambios y no hay una corrección viva ni publicada para esa cabeza y ronda,
-    relanza `corregir`, con la reserva de §2.3.
+    relanza `corregir`, con la reserva de §2.3;
+  - relanza cualquier corrección reservada para la cabeza actual que murió sin publicar, sea por
+    cambios pedidos o por un conflicto al actualizar la rama con `revision` aprobada, como otro
+    intento de la misma ronda (§2.3). También recupera la corrección que se debe tras una respuesta
+    de Pedro con el PR abierto y que nadie lanzó porque había `MENAIROS_PAUSA`: lo hace en el primer
+    repaso tras quitarla, una sola vez (decisión de Pedro, 2.ª validación, R-23 y R-24).
 
   Usa la política de T-16: relanza una vez y escala al segundo fallo. Con `necesita-pedro` no
   recupera nada.
@@ -498,6 +503,9 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 - Una revisión o una corrección cortadas con el PR abierto: el repaso relanza `revisar` o
   `corregir` sobre la cabeza actual (§3.3), una vez; al segundo fallo, `necesita-pedro`.
 - Una tarea esperando a Pedro con `necesita-pedro`: igual, hasta que Pedro quite la etiqueta.
+- Pedro responde y quita `necesita-pedro` con el PR abierto y `MENAIROS_PAUSA` puesta: el
+  orquestador no lanza nada, y el primer repaso tras quitar la pausa lanza `corregir` una sola vez
+  (§3.3).
 
 ## 4. Escalado, reintentos y métricas
 
