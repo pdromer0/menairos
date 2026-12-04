@@ -294,7 +294,8 @@ T-10.
     por defecto.
   - CodeQL es el *default setup*, un workflow dinámico: T-10 verifica qué evento da su fin y lo
     añade a los disparadores. Si no hay ninguno, cubre ese caso la red de seguridad del repaso
-    (R-03).
+    (R-03). La prueba de punta a punta de ese caso, con el PR fusionado por el repaso, es de T-13,
+    que lo entrega (R-23).
   - Fusiona solo si todos los checks obligatorios del ruleset (`ci`, `revision`, `politica` y
     CodeQL) están en verde para la cabeza actual del PR, y `revision` y `politica` los creó la App.
   - Llama a `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge` con `merge_method=squash` y `sha`

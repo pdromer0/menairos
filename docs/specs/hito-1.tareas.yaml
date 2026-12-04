@@ -159,7 +159,7 @@ tareas:
       - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios, revision y politica con la App como origen (integration_id), y CodeQL obligatorio; `--comprobar` lo verifica"
       - "El job de fusión se dispara con workflow_run (completed) de ci y con check_run de los checks de la App; se verifica en menairos-prueba que el check_run de la App lanza el workflow, y el caso «ci termina el último» fusiona (anexo)"
       - "El job de fusión solo fusiona si todos los checks obligatorios (ci, revision, politica y CodeQL) están en verde para la cabeza actual y revision y politica los creó la App, con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
-      - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores; el caso «CodeQL termina el último» fusiona por ese evento o, si no hay ninguno, por el repaso (anexo y test)"
+      - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores (anexo); sin CodeQL en verde para la cabeza actual no fusiona (test con el doble); si hay evento, el caso «CodeQL termina el último» fusiona por él (anexo). Si no lo hay, la prueba de punta a punta por el repaso es de T-13"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
@@ -212,6 +212,7 @@ tareas:
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
       - "Fusiona por el camino de §2.3 un PR abierto con todos los checks obligatorios (ci, revision, politica y CodeQL) en verde para su cabeza (red de seguridad; test)"
+      - "Si T-10 no encontró un evento para el fin de CodeQL, se prueba de punta a punta en menairos-prueba que un PR cuyo último check es CodeQL se fusiona por el repaso (anexo)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   # ── H1.4 Escalado, reintentos y métricas ───────────────────────────────────
