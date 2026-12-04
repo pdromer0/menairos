@@ -769,6 +769,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   modelo, y si falla, bloquea una publicación, que es lo seguro.
 - **2.ª validación, R-33.** `depende_de` solo lleva dependencias directas: se quitan las que ya
   trae otra dependencia (como R-14), en T-08, T-11, T-13, T-14, T-18 y T-19.
+- **2.ª validación, R-34 y R-35.** T-16 tiene un solo criterio para la cuota agotada, el de R-19: con
+  una señal verificable no gasta intento; sin ella, gasta intento, con su test de fallo ordinario, y
+  queda pendiente en `abiertas.md`.
 
 ## Validación funcional
 

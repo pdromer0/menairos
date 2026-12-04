@@ -69,9 +69,9 @@
 - **R-17** · `docs/producto.md` § 4. Casos de uso — CU-07 promete `/implementar --auto` como entrada. T-11 y §3.1 definen el arranque por `workflow_dispatch` de Pedro o por el repaso, y ninguna tarea ni paso de demo exige que funcione el comando de producto.
   **Cambio:** Adoptar `workflow_dispatch` como entrada de H1 y actualizar CU-07. Si el comando sigue siendo parte del producto, darle una tarea y probar el arranque desde él. **Estado:** resuelto
 - **R-34** · `docs/specs/hito-1.tareas.yaml` § T-16 — El segundo criterio exige reconocer la cuota agotada y no gastar intento. El tercero permite dar por hecha la tarea sin señal verificable, gastando intento y dejando constancia. R-19 fijó una salida para ese caso, pero el segundo criterio aún lo deja fuera.
-  **Cambio:** Aplicar el criterio de reconocimiento y exención solo cuando se encuentre una señal verificable, y aceptar explícitamente la salida documentada del tercer criterio. **Estado:** abierto
+  **Cambio:** Aplicar el criterio de reconocimiento y exención solo cuando se encuentre una señal verificable, y aceptar explícitamente la salida documentada del tercer criterio. **Estado:** resuelto
 - **R-35** · `docs/specs/hito-1.tareas.yaml` § T-16 — El tercer criterio dice que, si no hay señal verificable, el fallo gasta intento. Una ejecución que siga ese criterio incumple la prueba incondicional del segundo.
-  **Cambio:** Exigir una prueba para la vía que corresponda a lo que encuentre T-16, incluida una prueba de fallo ordinario cuando no exista señal verificable. **Estado:** abierto
+  **Cambio:** Exigir una prueba para la vía que corresponda a lo que encuentre T-16, incluida una prueba de fallo ordinario cuando no exista señal verificable. **Estado:** resuelto
 
 ## Predicción de paradas
 

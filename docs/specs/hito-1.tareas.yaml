@@ -272,8 +272,8 @@ tareas:
     especificacion: ["hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#45-casos-límite", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "Un fallo con Sonnet high se reintenta con Opus high y el resumen de lo intentado; con Opus high, se reintenta igual con otro enfoque; un segundo fallo escala con el historial (tests)"
-      - "La política de intentos es una sola, la que usa el repaso: sin plan aprobado en el issue, el reintento empieza por el plan; una cuota de Max agotada se reconoce en el execution_file y no gasta intento (tests)"
-      - "La señal de cuota agotada se fija leyendo el código fuente de la acción y de la CLI, con la fuente citada en el anexo, y se prueba con un execution_file sintético. Sin una señal verificable, la cuota agotada gasta intento, el anexo dice que la parte «sin gastar el reintento» del tema 9.1 queda pendiente, y abiertas.md gana la pregunta de cómo reconocerla, con el disparador «cuando haya una muestra real en un execution_file» (2.ª validación, R-19)"
+      - "La política de intentos es una sola, la que usa el repaso: sin plan aprobado en el issue, el reintento empieza por el plan (tests)"
+      - "Cuota de Max agotada: la señal se busca leyendo el código fuente de la acción y de la CLI, con la fuente citada en el anexo. Con una señal verificable, se reconoce en el execution_file y no gasta intento (test con un execution_file sintético). Sin ella, gasta intento como un fallo ordinario (test), el anexo dice que la parte «sin gastar el reintento» del tema 9.1 queda pendiente, y abiertas.md gana la pregunta de cómo reconocerla, con el disparador «cuando haya una muestra real en un execution_file» (2.ª validación, R-19, R-34 y R-35)"
       - "`menairos contexto` y `menairos spec validar` rebajan a high un esfuerzo xhigh o max de menairos.toml y avisan; el esquema no cambia (tests)"
 
   - id: T-17
