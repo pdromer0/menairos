@@ -94,6 +94,9 @@ T-02, independiente del resto:
 - `menairos cierre N --aprobar` comprueba que la etiqueta nueva es `v` + la versión de
   `pyproject.toml` y `plugin.json`, y si no, para;
 - el `$id` de los esquemas apunta a la etiqueta de la versión, no a `main`.
+- P17 (reintentos de los `GET` que agotan el tiempo) reconoce también un «TLS handshake timeout»:
+  al revisar el parche, uno en una lectura de `menairos entorno --comprobar` salió como error al
+  primer intento (tema 12).
 
 ### 1.3 Filtro de confianza
 
@@ -504,7 +507,7 @@ especificar.
 | 12 Arreglos heredados | `--comprobar` estricto por propiedad en el manifiesto | Aplazado: cuando un proyecto cambie sin querer un fichero del contrato («Más adelante») |
 | 12 Arreglos heredados | El `.gitignore` de `entorno repo` | Hecho en la v3.0.1 (#71) |
 | 12 Arreglos heredados | Manual de la v3.0.0 y comillas del ADR 0022 | Hecho en la v3.0.1 (#72) |
-| 12 Arreglos heredados | «TLS handshake timeout» en `--comprobar` (P17) | **Sin recoger**: pendiente de decidir por Pedro |
+| 12 Arreglos heredados | «TLS handshake timeout» en `--comprobar` (P17) | §1.2 (T-02) |
 | 13 Demo | 13.1 Repo nuevo creado en la demo; pruebas en `menairos-prueba` | §6 (T-20); «Cómo se trabaja en este hito» |
 | 13 Demo | 13.2 Mini-hito sintético de 4 tareas, pausa, tabla y cierre | §6 y «Validación funcional» (T-20) |
 | 13 Demo | 13.3 Todo el H1 en manual | «Cómo se trabaja en este hito» |

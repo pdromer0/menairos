@@ -33,6 +33,7 @@ tareas:
       - "`menairos spec siguiente --json` lista los ficheros docs/specs/hito-N+1-*.md que existan, y /crear-spec --siguiente los lee como entrada; un test con un proyecto sintético lo cubre"
       - "`menairos cierre N --aprobar` para, sin escribir nada, si la etiqueta no es v + la versión de pyproject.toml y plugin.json; un test con el doble de GitHub lo cubre"
       - "El $id de cada esquema apunta a la etiqueta de la versión, no a main, y un test vigila que coincida con la versión del paquete"
+      - "P17 reintenta un GET que falla con «TLS handshake timeout» igual que uno que agota el tiempo; un test con el doble lo cubre"
 
   - id: T-03
     titulo: "is_trusted con el id de la App (Corrige T-26-D6, #69)"
