@@ -72,9 +72,10 @@ T-01 va la primera del tramo y no bloquea a las demás.
 - **`abiertas.md`.**
   - Se cierran las preguntas que resuelve la preparación: `harden-runner` (descartado, tema 5) y
     el id de la App (T-03).
-  - De la del plugin en Actions se cierra la instalación (tema 3). Sus verificaciones pendientes
-    (hooks, sesiones de más de 24 minutos) quedan asignadas a T-06, que las cierra en su anexo. «Dos
-    sesiones a la vez» pasa al disparador de paralelismo 2 de `hitos.md` (R-16).
+  - La del plugin en Actions **no la toca T-01**: es solo de T-06 (decisión de Pedro, R-31), que la
+    cierra entera en su PR y en su anexo, como dice R-16. Se cierra la instalación (tema 3) y las
+    verificaciones pendientes (hooks, sesiones de más de 24 minutos) con su resultado, y «dos
+    sesiones a la vez» pasa al disparador de paralelismo 2 de `hitos.md`.
   - La de Codex como check queda con el aplazamiento del tema 1.
   - Se mantienen las dos notas de la especificación: (a) `xhigh` y `max` se eliminan del enum de
     `esfuerzo` en la próxima versión mayor; (b) la pregunta de `--comprobar` estricto no vuelve,
