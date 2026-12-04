@@ -38,7 +38,7 @@
 - **R-15** · `docs/specs/hito-1.tareas.yaml` § T-17 — El criterio de bloqueo menciona E15, pero no dice dónde se guarda la respuesta asociada a cada parada, quién la da por respondida ni cómo se conserva al regenerar el informe. El test puede pasar aunque `/validar-spec` y `spec publicar` discrepen sobre el estado.
   **Cambio:** Definir el registro compartido de identificador, respuesta y resolución. Probar que una parada sin respuesta bloquea y que responderla conserva el desbloqueo al regenerar el informe. **Estado:** resuelto
 - **R-16** · `docs/abiertas.md` § ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto? — T-01 manda retirar la pregunta entera. La entrada agrupa la instalación del plugin con verificaciones que T-06 aún tiene que hacer, y menciona dos sesiones a la vez, supuesto que la demo no cubre y que `docs/hitos.md` aplaza.
-  **Cambio:** Dar por cerrada la decisión sobre la instalación, mantener las verificaciones asignadas a T-06 hasta que se ejecuten y trasladar la prueba simultánea al disparador de paralelismo 2. **Estado:** abierto
+  **Cambio:** Dar por cerrada la decisión sobre la instalación, mantener las verificaciones asignadas a T-06 hasta que se ejecuten y trasladar la prueba simultánea al disparador de paralelismo 2. **Estado:** resuelto
 
 ## Preguntas para Pedro
 

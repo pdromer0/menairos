@@ -18,7 +18,7 @@ tareas:
       - "check_phase de spec_phases.py no da problemas para las fases 4, 5 y 6 sobre el repo, y `menairos spec validar --hito 1` sigue sin errores"
       - "Todos los enlaces a secciones renombradas de diseno.md (hito-0.md, ADRs y demás) se han actualizado; un grep de los títulos antiguos no da enlaces rotos"
       - "Hay ADRs nuevos que sustituyen a 0009, 0012, 0013 y 0017, y uno de la fusión automática que cita 0010, 0016 y 0026; los sustituidos dicen «Sustituida por …» y el índice de docs/decisiones/README.md está al día; ningún ADR aceptado cambia su decisión"
-      - "abiertas.md ya no tiene las preguntas de harden-runner, del plugin en Actions ni del id de la App; mantiene la nota de que xhigh y max se eliminan del enum de esfuerzo en la próxima versión mayor, y no tiene la pregunta de --comprobar estricto, cuya fila de «Más adelante» en hitos.md tiene disparador"
+      - "abiertas.md ya no tiene las preguntas de harden-runner ni del id de la App; de la del plugin en Actions se cierra la instalación, sus verificaciones pendientes quedan asignadas a T-06 y «dos sesiones a la vez» pasa al disparador de paralelismo 2 de hitos.md; mantiene la nota de que xhigh y max se eliminan del enum de esfuerzo en la próxima versión mayor, y no tiene la pregunta de --comprobar estricto, cuya fila de «Más adelante» en hitos.md tiene disparador"
       - "Corregidas las líneas desfasadas que lista el #72 y las de hito-1-notas.md («Líneas que quedan desfasadas»)"
       - "El manual explica cómo pasar a una versión nueva con el marketplace fijado (#vX.Y.Z), comprobado con claude plugin, y documenta el procedimiento para publicar un parche"
 
@@ -91,7 +91,7 @@ tareas:
     complejidad: delicada
     especificacion: ["hito-1.md#16-sesión-de-implementar-en-actions", "hito-1.md#18-casos-límite"]
     criterios_aceptacion:
-      - "Las verificaciones pendientes de §1.6 se hacen primero en menairos-prueba y su resultado va al anexo; si una falla, la tarea para y escala"
+      - "Las verificaciones pendientes de §1.6 se hacen primero en menairos-prueba y su resultado va al anexo; si una falla, la tarea para y escala. Con ellas hechas, cierra en abiertas.md lo que quedaba de la pregunta del plugin en Actions"
       - "La sesión corre con el token de la App de solo lectura y GITHUB_TOKEN con contents: read; ningún paso de la sesión tiene un token de escritura (comprobado en el workflow y en una ejecución real)"
       - "La configuración del sandbox, dontAsk, el borrado de credenciales y WebFetch acotado llegan por --settings desde Menairos; un test comprueba que el repo del proyecto no puede aflojarlos"
       - "El plugin llega por ruta local desde job.workflow_sha, y el job falla si el init del execution_file no trae el plugin y la skill (probado con una sesión sin plugin)"

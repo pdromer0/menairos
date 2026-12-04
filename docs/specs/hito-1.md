@@ -70,8 +70,11 @@ T-01 va la primera del tramo y no bloquea a las demás.
   y 0017, más uno para la fusión automática (tema 7) que cita 0010, 0016 y 0026. Los sustituidos
   pasan a «Sustituida por …» en su estado, y el índice se actualiza.
 - **`abiertas.md`.**
-  - Se cierran las preguntas que resuelve la preparación: `harden-runner` (descartado, tema 5),
-    el plugin en Actions (tema 3) y el id de la App (T-03).
+  - Se cierran las preguntas que resuelve la preparación: `harden-runner` (descartado, tema 5) y
+    el id de la App (T-03).
+  - De la del plugin en Actions se cierra la instalación (tema 3). Sus verificaciones pendientes
+    (hooks, sesiones de más de 24 minutos) quedan asignadas a T-06, que las cierra en su anexo. «Dos
+    sesiones a la vez» pasa al disparador de paralelismo 2 de `hitos.md` (R-16).
   - La de Codex como check queda con el aplazamiento del tema 1.
   - Se mantienen las dos notas de la especificación: (a) `xhigh` y `max` se eliminan del enum de
     `esfuerzo` en la próxima versión mayor; (b) la pregunta de `--comprobar` estricto no vuelve,
