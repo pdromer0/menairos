@@ -191,11 +191,11 @@ tareas:
   - id: T-13
     titulo: "Workflow repaso"
     rama: feat/h1-repaso
-    depende_de: [T-10, T-12]
+    depende_de: [T-10, T-12, T-16]
     area: orquestador
-    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas"]
+    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo"]
     criterios_aceptacion:
-      - "Relanza una vez una sesión fallida o colgada y escala al segundo fallo (test)"
+      - "Relanza una vez una sesión fallida o colgada con la política de intentos de T-16 y escala al segundo fallo (test)"
       - "Relanza un en-curso sin ejecución viva (test)"
       - "Con hueco de paralelismo, nada en curso y tareas elegibles, lanza la siguiente como el orquestador: cubre un hito recién publicado y una pausa quitada sin lanzamiento manual (tests)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
@@ -233,6 +233,7 @@ tareas:
     especificacion: ["hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#45-casos-límite"]
     criterios_aceptacion:
       - "Un fallo con Sonnet high se reintenta con Opus high y el resumen de lo intentado; con Opus high, se reintenta igual con otro enfoque; un segundo fallo escala con el historial (tests)"
+      - "La política de intentos es una sola, la que usa el repaso: sin plan aprobado en el issue, el reintento empieza por el plan; una cuota de Max agotada se reconoce en el execution_file (verificado) y no gasta intento (tests)"
       - "`menairos contexto` y `menairos spec validar` rebajan a high un esfuerzo xhigh o max de menairos.toml y avisan; el esquema no cambia (tests)"
 
   - id: T-17

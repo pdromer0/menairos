@@ -160,7 +160,7 @@ Tema 2: el único que escribe en GitHub con token de escritura.
   rama que no parte del `main` esperado, una corrección que no es avance rápido, un bundle en una
   revisión) no se sube.
 - Corre también si la sesión falla: el plan y el veredicto quedan en el issue, y el reintento parte
-  del plan aprobado de ese comentario y de una rama limpia (§4.3).
+  del plan aprobado de ese comentario, si lo hay, y de una rama limpia (§4.3).
 - **No activa ninguna fusión**: la fusión es de §2.3.
 
 ### 1.6 Sesión de implementar en Actions
@@ -426,6 +426,13 @@ T-16, tema 9.3.
 - Antes de escalar por fallo, sesión nueva con el resumen de lo intentado y un escalón más de
   modelo: Sonnet `high` pasa a Opus `high`. Una tarea que ya iba con Opus `high` se reintenta igual,
   con el resumen y otro enfoque. Si el reintento también falla, `necesita-pedro` con el historial.
+- **Política compartida** (R-07): la fija T-16 y la ejecuta el repaso (T-13, §3.3), que depende de
+  ella. Comprende cuántos intentos lleva la tarea, el resumen de lo intentado y el escalón de
+  modelo.
+  - Si en el issue no hay un plan aprobado (la sesión se cortó antes), el reintento empieza por el
+    plan.
+  - Una cuota de Max agotada es un fallo de infraestructura y no gasta intento. T-16 verifica cómo
+    se reconoce en el `execution_file` y fija la distinción con un fallo de la tarea.
 - **El esfuerzo máximo es `high`.** `menairos contexto` y `spec validar` rebajan a `high` un
   `esfuerzo` mayor de `menairos.toml` y avisan. El esquema no cambia (v3.1.0).
 
