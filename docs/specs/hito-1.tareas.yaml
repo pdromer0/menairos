@@ -72,9 +72,9 @@ tareas:
     critica: true
     motivo_critica: "Es lo único que escribe en GitHub con token de escritura"
     complejidad: delicada
-    especificacion: ["hito-1.md#15-publicador", "hito-1.md#18-casos-límite"]
+    especificacion: ["hito-1.md#15-publicador", "hito-1.md#18-casos-límite", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "`menairos publicar` no escribe nada si la rama del bundle no es la del issue, si no parte del main esperado o si salida.json no cumple su esquema; tests con el doble de GitHub para cada caso"
+      - "`menairos publicar` no escribe nada si la rama del bundle no es la del issue o no parte del main esperado; si salida.json falta o no cumple su esquema, no sube código ni usa nada del fichero y solo publica un comentario de fallo con texto fijo y los datos de la ejecución (issue y run_id); tests con el doble de GitHub para cada caso"
       - "Con un salida.json válido hace el push de la rama, abre o actualiza el PR con la plantilla, publica los comentarios estructurados con su marca y las etiquetas, y crea su check; repetirlo es idempotente (test)"
       - "El job del publicador no ejecuta nada del repo (ni hooks de git ni scripts): un test del workflow lo comprueba (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto)"
       - "Corre también cuando la sesión falla, y deja en el issue el plan y el veredicto"

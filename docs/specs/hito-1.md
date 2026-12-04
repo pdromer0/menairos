@@ -229,8 +229,9 @@ T-07, tema 3.
 ### 1.8 Casos límite
 
 - La sesión falla o agota su tope: el publicador corre igual con lo que haya (`resultado: fallo`).
-- `salida.json` falta o no cumple el esquema: el publicador no sube nada, comenta el fallo en el
-  issue y el intento cuenta como fallido.
+- `salida.json` falta o no cumple el esquema: el publicador no sube código ni usa nada del fichero.
+  Solo publica en el issue un comentario de fallo con texto fijo y los datos de la ejecución (el
+  issue de las entradas del workflow y el `run_id`), y el intento cuenta como fallido (R-17).
 - La rama del bundle no es la del issue o no parte del `main` esperado: no se sube.
 - Comentario de la App sin marca, o de otro bot con el mismo login: no llega al modelo.
 - Versión `-dev` con SHA distinto: aviso, no fallo. Versión publicada con SHA distinto: fallo.
@@ -535,6 +536,15 @@ T-20.
   - una cuya comprobación funcional falla a propósito.
 - Los tests de la demo van en `tests/demo/` (lentos, fuera de la N1), como los del H0.
 - El cierre del H1 publica la v3.1.0 con `/cerrar-hito 1 --aprobar`.
+
+## Decisiones de Pedro
+
+Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revision-hito-1.md`).
+
+- **R-17.** Con un `salida.json` que falta o no cumple el esquema, `menairos publicar` no sube
+  código ni usa nada del fichero: solo publica un comentario de fallo con texto fijo y los datos de
+  la ejecución (issue de las entradas del workflow y `run_id`), y el intento cuenta como fallido
+  (§1.8, T-05).
 
 ## Validación funcional
 
