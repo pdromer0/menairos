@@ -328,13 +328,22 @@ T-11, `menairos siguiente` y workflow `orquestador`.
 - `menairos siguiente` elige la tarea sin modelo: dependencias, `paralelismo` y `donde`.
 - Lanza la sesión en la misma ejecución, llamando al workflow reutilizable como un job más:
   elegir, sesión, publicar. Pone `en-curso`.
-- **Presupuesto** (temas 6.2 y 9.1): antes de lanzar, cuenta las sesiones del día. Si llega a
-  `guardarrailes.sesiones_dia`, no lanza y avisa en el issue de seguimiento; no escribe
-  `MENAIROS_PAUSA`. El tope diario actúa siempre, también en modo observación.
+- **Presupuesto** (temas 6.2 y 9.1; decisión de Pedro, R-06):
+  - cuentan todas las sesiones con modelo (`implementar`, `corregir`, `revisar` y `cerrar`, también
+    las que relanza el repaso), por día en UTC;
+  - al llegar a `guardarrailes.sesiones_dia` no se lanza ninguna sesión `implementar` más ese día,
+    tampoco un relanzamiento, y se avisa en el issue de seguimiento; las de corrección, revisión y
+    cierre siguen, para terminar lo empezado;
+  - no escribe `MENAIROS_PAUSA`, y el tope diario actúa siempre, también en modo observación;
+  - lo comprueba un paso común del workflow reutilizable antes de cada sesión, no solo el
+    orquestador.
 - **Tareas `donde: local`** (tema 6.3): no las lanza. Asigna el issue a Pedro con el aviso «tarea
   local pendiente, lánzala con `/implementar`» y sigue con las que no dependen de ella. Cuentan en
   el aviso de «hito parado».
 - Grupo de concurrencia por issue, para no lanzar dos sesiones de la misma tarea.
+- **Plaza compartida** (R-06): el paso de elegir va además en un grupo de concurrencia por repo, sin
+  cancelar la ejecución en curso. Elige, pone `en-curso` y solo entonces suelta el grupo, así que dos
+  ejecuciones no ocupan la misma plaza de `paralelismo`.
 
 ### 3.2 Issue de seguimiento y tabla de estado
 
@@ -376,6 +385,10 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 - Evento de un autor que no es Pedro ni la App: no hace nada.
 - Todas las tareas que quedan dependen de una local o de un escalado: aviso de «hito parado».
 - El repaso y un evento a la vez: el grupo de concurrencia evita la sesión doble.
+- Dos disparos a la vez para issues distintos con una sola plaza: el segundo espera al grupo del
+  repo, ve el `en-curso` del primero y no lanza.
+- Tope diario alcanzado con un PR en revisión: la revisión y sus rondas de corrección siguen; solo
+  se para lanzar `implementar`.
 
 ## 4. Escalado, reintentos y métricas
 

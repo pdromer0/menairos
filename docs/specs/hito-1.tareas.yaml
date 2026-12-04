@@ -173,7 +173,8 @@ tareas:
       - "`menairos siguiente` elige la tarea respetando dependencias, paralelismo y donde; tests con YAML sintéticos"
       - "El workflow orquestador comprueba primero MENAIROS_PAUSA y el autor del evento, y lanza la sesión en la misma ejecución como un job más"
       - "El orquestador se lanza también con workflow_dispatch (solo Pedro): arranca un hito recién publicado y reanuda tras quitar MENAIROS_PAUSA; un test por cada transición"
-      - "Al llegar a guardarrailes.sesiones_dia no lanza y avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true (test)"
+      - "Cuentan todas las sesiones con modelo del día en UTC; al llegar a guardarrailes.sesiones_dia no se lanza ninguna sesión implementar más (tampoco un relanzamiento) y se avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true; corregir, revisar y cerrar siguen. Lo comprueba un paso común del workflow reutilizable (tests)"
+      - "El paso de elegir va en un grupo de concurrencia por repo y pone en-curso antes de soltarlo: dos disparos simultáneos para issues distintos con una sola plaza lanzan una sola sesión (test)"
       - "Las tareas donde: local no se lanzan: se asignan a Pedro con el aviso «tarea local pendiente» y el orquestador sigue con las que no dependen de ellas (test)"
 
   - id: T-12
