@@ -111,6 +111,8 @@ tareas:
     rama: feat/h1-workflows-finos
     depende_de: [T-06]
     area: entorno
+    critica: true
+    motivo_critica: "Controla la procedencia del código que ejecutan los workflows"
     especificacion: ["hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "`menairos entorno` genera los workflows finos del proyecto con el SHA de la etiqueta v<versión>, resuelto por la API, y `--comprobar` los compara; el mecanismo es común y cada tarea de workflow añade el suyo (§1.7), y T-07 trae el de implementar"

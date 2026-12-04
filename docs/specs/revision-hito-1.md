@@ -28,7 +28,7 @@
 ## Mejoras
 
 - **R-11** · `docs/specs/hito-1.tareas.yaml` § T-07 — Falta `critica` en la tarea que fija el SHA del código ejecutado en los proyectos y decide cuándo un SHA distinto se acepta. Un error en T-07 afecta a la versión de la CLI y del plugin que se ejecuta en Actions.
-  **Cambio:** Marcar T-07 como `critica: true` y citar en `motivo_critica` que controla la procedencia del código que ejecutan los workflows. **Estado:** abierto
+  **Cambio:** Marcar T-07 como `critica: true` y citar en `motivo_critica` que controla la procedencia del código que ejecutan los workflows. **Estado:** resuelto
 - **R-12** · `docs/specs/hito-1.tareas.yaml` § T-10 — Un solo PR debe cambiar el ruleset, verificar disparadores reales, implementar la fusión, actualizar ramas, conservar veredictos y lanzar correcciones por conflicto. La investigación de eventos y los cambios de permisos ya requieren una comprobación independiente de la lógica de corrección.
   **Cambio:** Separar el ruleset y sus orígenes, la fusión con sus disparadores y el tratamiento de ramas desfasadas y rondas, con criterios y dependencias propios. **Estado:** abierto
 - **R-13** · `docs/specs/hito-1.tareas.yaml` § T-19 — La misma tarea cambia la fusión con la credencial de Pedro, publica y recupera un N.1 interrumpido e introduce fórmulas que modifican la autonomía. Los tres cambios tienen pruebas y riesgos distintos.
