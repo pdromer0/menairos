@@ -95,6 +95,10 @@ En un repo de prueba público:
 tareas, los revisores aprueban planes y PRs, la política fusiona, y Pedro solo responde escalados
 y revisa el cierre.
 
+**Preparación:** `docs/specs/hito-1-preparacion.md` (los temas grandes, con las decisiones de
+Pedro ya cerradas) y `docs/specs/hito-1-notas.md` (lo que verificó T-26). `/crear-spec --siguiente`
+parte de ellos: no vuelve a preguntar lo decidido, solo lo que quede abierto.
+
 **Se especifica al cerrar el H0**, con lo aprendido en sus verificaciones. Contenido previsto:
 
 - GitHub App `menairos-agente` y workflows reutilizables (`ci`, `implementar`, `revisar`,
