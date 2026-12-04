@@ -716,6 +716,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   del modelo. Los jobs sin modelo (`politica`, fusión, orquestador, seguimiento y repaso) escriben
   con el token de la App, con los permisos de la tabla de §1.5, y ninguno ejecuta nada del repo (ni
   hooks de git, ni scripts, ni la N3). Cada tarea lo comprueba en su workflow.
+- **2.ª validación, R-17.** En el H1 el modo automático se arranca lanzando el orquestador con
+  `workflow_dispatch`, que lanza Pedro (§3.1), o con el repaso; no hay orden `/implementar --auto`.
+  T-01 corrige CU-07 en `producto.md`.
 
 ## Validación funcional
 

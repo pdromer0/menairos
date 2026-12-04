@@ -23,6 +23,7 @@ tareas:
       - "El manual explica cómo pasar a una versión nueva con el marketplace fijado (#vX.Y.Z), comprobado con claude plugin, y documenta el procedimiento para publicar un parche"
       - "diseno.md §6 distingue la suite ordinaria N1–N3, con dobles y sin llamadas a GitHub, de las pruebas externas de tests/demo/, con su orden y sus credenciales propias"
       - "producto.md §8 dice que los criterios del piloto se miden en el piloto, no en el H1, como hitos.md"
+      - "CU-07 de producto.md dice que el modo automático se arranca lanzando el orquestador con workflow_dispatch, que lanza Pedro, y ya no cita /implementar --auto (2.ª validación, R-17)"
 
   - id: T-02
     titulo: "Arreglos de código heredados"

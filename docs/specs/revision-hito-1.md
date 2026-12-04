@@ -43,7 +43,7 @@
 - **R-16** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — El job de fusión debe escribir en GitHub con el token de la App para fusionar y actualizar ramas, aunque §1.5 reserva el token de escritura al publicador. ¿Debe conservar esas operaciones el job de fusión?
   **Cambio:** Mantenerlas en el job determinista de fusión, con permisos acotados, y hacer explícita esa responsabilidad en §1.5 y en los criterios de salida de `docs/hitos.md`. **Estado:** resuelto
 - **R-17** · `docs/producto.md` § 4. Casos de uso — CU-07 promete `/implementar --auto` como entrada. T-11 y §3.1 definen el arranque por `workflow_dispatch` de Pedro o por el repaso, y ninguna tarea ni paso de demo exige que funcione el comando de producto.
-  **Cambio:** Adoptar `workflow_dispatch` como entrada de H1 y actualizar CU-07. Si el comando sigue siendo parte del producto, darle una tarea y probar el arranque desde él. **Estado:** abierto
+  **Cambio:** Adoptar `workflow_dispatch` como entrada de H1 y actualizar CU-07. Si el comando sigue siendo parte del producto, darle una tarea y probar el arranque desde él. **Estado:** resuelto
 
 ## Predicción de paradas
 
