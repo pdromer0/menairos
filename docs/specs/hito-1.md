@@ -774,6 +774,11 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   queda pendiente en `abiertas.md`.
 - **2.ª validación, R-36.** Pedro prepara `menairos-prueba` (la App, el secreto de Claude y los
   permisos) antes de la primera tarea que lo use, T-06 o T-09, la que vaya antes. Amplía R-20 a T-09.
+- **2.ª validación, R-37.** Pedro pone `MENAIROS_PAUSA` en cuanto arranca la sesión de la tercera
+  tarea, la relanzada tras su respuesta al escalado (R-20). Con paralelismo 1, la cuarta no puede
+  arrancar antes de que se fusione la tercera: en el mini-hito sintético la cuarta depende de la
+  tercera, porque `en-curso` se quita al abrir el PR y el repaso podría lanzar otra tarea con la
+  tercera aún en revisión. T-20 lo dice en su criterio.
 
 ## Validación funcional
 
