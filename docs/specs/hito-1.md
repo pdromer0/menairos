@@ -187,11 +187,11 @@ permisos de escritura:
 | Job (tarea) | Qué escribe | Permisos de la App en escritura |
 | --- | --- | --- |
 | Publicador (T-05) | Lo que produce una sesión: rama, PR, comentarios, etiquetas y su check | `contents`, `pull_requests`, `issues` y `checks` |
-| `politica` (T-09) | El check `politica` y la asignación del PR a Pedro | `checks` y `pull_requests` |
+| `politica` (T-09) | El check `politica` y la asignación del PR a Pedro | `checks`, `pull_requests` e `issues` (la asignación va por la API de issues; T-09 verifica si basta uno de los dos) |
 | Fusión (T-10) | La fusión, la actualización de la rama, `revision` conservado y `necesita-pedro` a la tercera ronda | `contents`, `pull_requests`, `checks` e `issues` |
 | Orquestador (T-11) | `en-curso`, la asignación de las tareas locales y los avisos | `issues` |
 | Seguimiento (T-12) | El issue de seguimiento y su tabla | `issues` |
-| Repaso (T-13) | `en-curso`, el recordatorio y la fusión de la red de seguridad (camino de §2.3) | `issues`, `contents` y `pull_requests` |
+| Repaso (T-13) | `en-curso`, el recordatorio y el lanzamiento del job de fusión (§2.3) | `issues` |
 
 **Regla común:** ninguno de estos jobs ejecuta nada del repo (ni hooks de git, ni scripts, ni la
 N3), como el publicador. Cada tarea lo comprueba en su workflow.
@@ -330,8 +330,8 @@ T-10.
     por defecto.
   - CodeQL es el *default setup*, un workflow dinámico: T-10 verifica qué evento da su fin y lo
     añade a los disparadores. Si no hay ninguno, cubre ese caso la red de seguridad del repaso
-    (R-03). La prueba de punta a punta de ese caso, con el PR fusionado por el repaso, es de T-13,
-    que lo entrega (R-23).
+    (R-03). La prueba de punta a punta de ese caso, con el PR fusionado por el job de fusión que
+    lanza el repaso, es de T-13, que lo entrega (R-23).
   - Fusiona solo si todos los checks obligatorios del ruleset (`ci`, `revision`, `politica` y
     CodeQL) están en verde para la cabeza actual del PR, con el origen que exige el ruleset: `ci`,
     GitHub Actions, y `revision` y `politica`, la App.
@@ -345,8 +345,9 @@ T-10.
   - No usa ningún *bypass*: el ruleset sigue exigiendo todos sus checks.
   - No toca el PR de cierre, aunque tenga todos los checks en verde: lo fusiona `--aprobar` (§5.2,
     R-36).
-  - **Red de seguridad:** el repaso (§3.3) fusiona por el mismo camino un PR abierto con todos los
-    checks obligatorios en verde.
+  - **Red de seguridad:** el repaso (§3.3) lanza este job de fusión, el mismo workflow reutilizable,
+    para un PR abierto con todos los checks obligatorios en verde. La fusión la hace ese job, con sus
+    permisos; el repaso no fusiona por sí mismo.
 - **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
   mucho dos rondas; a la tercera, `necesita-pedro` (§4.1).
 - **Reserva de la ronda** (decisión de Pedro, 2.ª validación, R-03): cada corrección se reserva con
@@ -473,8 +474,9 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 - Cuota de Max agotada a mitad de sesión: es un fallo de infraestructura. Relanza cuando vuelve, sin
   gastar el reintento de la tarea; «cuando vuelve» es el siguiente repaso («Decisiones de Pedro»,
   2.ª validación, R-19).
-- Red de seguridad de la fusión: un PR abierto con todos los checks obligatorios (`ci`, `revision`,
-  `politica` y CodeQL) en verde para su cabeza se fusiona por el camino de §2.3.
+- Red de seguridad de la fusión: para un PR abierto con todos los checks obligatorios (`ci`,
+  `revision`, `politica` y CodeQL) en verde para su cabeza, lanza el job de fusión de §2.3 (el mismo
+  workflow reutilizable), que es quien fusiona; el repaso no fusiona por sí mismo.
 
 ### 3.4 Casos límite
 

@@ -152,6 +152,7 @@ tareas:
       - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
       - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
       - "El check politica lo crea la App"
+      - "Verifica en menairos-prueba si la asignación del PR a Pedro funciona con solo uno de los permisos issues o pull_requests, comprobándola por la API después (GitHub ignora en silencio una asignación sin permiso), y deja la fila de politica de §1.5 con el mínimo (anexo; test con el doble de que la asignación se lee después)"
       - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "El PR de cierre, reconocido por su rama de cierre, queda retenido siempre hasta aprobado-pedro, sea cual sea [autonomia] (R-36, test)"
       - "politica se recalcula con los eventos labeled y unlabeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
@@ -232,8 +233,8 @@ tareas:
       - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza en el siguiente repaso, sin señal propia de vuelta y sin gastar el reintento de la tarea (salvo que T-16 no encontrara una señal verificable); si vuelve a fallar por cuota, espera al siguiente, y cada lanzamiento cuenta en el presupuesto diario (2.ª validación, R-19; tests)"
-      - "Fusiona por el camino de §2.3 un PR abierto con todos los checks obligatorios (ci, revision, politica y CodeQL) en verde para su cabeza (red de seguridad; test)"
-      - "Si T-10 no encontró un evento para el fin de CodeQL, se prueba de punta a punta en menairos-prueba que un PR cuyo último check es CodeQL se fusiona por el repaso (anexo)"
+      - "Lanza el job de fusión de §2.3 (el mismo workflow reutilizable) para un PR abierto con todos los checks obligatorios (ci, revision, politica y CodeQL) en verde para su cabeza; el repaso no fusiona por sí mismo (red de seguridad; test)"
+      - "Si T-10 no encontró un evento para el fin de CodeQL, se prueba de punta a punta en menairos-prueba que un PR cuyo último check es CodeQL se fusiona por el job de fusión que lanza el repaso (anexo)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   # ── H1.4 Escalado, reintentos y métricas ───────────────────────────────────
@@ -298,7 +299,7 @@ tareas:
       - "La rama de cierre es la de closing_branch (chore/hN-cierre), y el publicador, politica, el job de fusión y el orquestador la reconocen con esa misma función (test); se prueba en menairos-prueba el recorrido desde el PR que abre cerrar hasta revision, la retención de politica y la fusión con --aprobar (anexo)"
       - "El informe registra cada ✅ con su resultado (pasa, falla o no-ejecutada) y solo falla entra en el YAML del N.1; la tarea fija el formato del registro (en el informe, con marca) y prueba un fallo funcional, una ejecución incompleta y un fallo marcado «al siguiente hito» (tests)"
       - "La sesión cerrar escribe en el PR de cierre el YAML del N.1, con una tarea por comprobación fallida, y no lo escribe si no falla ninguna; fija el nombre del fichero (tests)"
-      - "Las marcas «al siguiente hito» de Pedro llegan como cambios pedidos en el PR de cierre y una sesión corregir las aplica al YAML del N.1 y al informe; la tarea fija cómo se reconocen esas marcas y lo prueba con una marca y con varias (tests)"
+      - "Las marcas «al siguiente hito» llegan en una revisión del PR de cierre con «Request changes» hecha por la cuenta de Pedro (evento pull_request_review, submitted, estado changes_requested); esa revisión lanza una sesión corregir que las aplica al YAML del N.1 y al informe, y una revisión de otra cuenta no lanza nada (tests: una marca, varias y una revisión de otra cuenta)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   - id: T-19
