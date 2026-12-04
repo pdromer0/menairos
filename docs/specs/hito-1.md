@@ -298,6 +298,10 @@ T-10.
     que lo entrega (R-23).
   - Fusiona solo si todos los checks obligatorios del ruleset (`ci`, `revision`, `politica` y
     CodeQL) están en verde para la cabeza actual del PR, y `revision` y `politica` los creó la App.
+  - **Justo antes del `PUT`** (decisión de Pedro, R-25), vuelve a leer los eventos del PR y calcula
+    la decisión de `politica` con la misma función de T-09: si el PR necesita aprobación y no hay
+    una vigente para su cabeza (§2.2), no fusiona, aunque el check verde anterior siga ahí porque el
+    recálculo aún no ha llegado.
   - Llama a `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge` con `merge_method=squash` y `sha`
     = la cabeza que vieron los checks. Es el camino `allow_merge` del cliente (ADR 0026).
   - Un 409 (la cabeza cambió) o un 405 no son error: no hace nada y espera al siguiente evento.
@@ -328,6 +332,8 @@ T-10.
   y la fusión tampoco.
 - `aprobado-pedro` puesto por la App o por otra cuenta: `politica` sigue reteniendo.
 - Pedro quita `aprobado-pedro`, o llega un push tras su aprobación: `politica` vuelve a retener.
+- Pedro quita `aprobado-pedro` mientras un job de fusión evalúa el PR, con el check `politica` aún
+  verde: la comprobación de antes del `PUT` ya no encuentra la aprobación y no fusiona.
 - Un push nuevo tras la revisión: la cabeza cambia, el veredicto anterior no vale y se revisa de
   nuevo (salvo el caso de rama desfasada).
 - La actualización de la rama falla por un conflicto: lo resuelve una sesión `corregir`, que cuenta
