@@ -152,7 +152,8 @@ tareas:
     criterios_aceptacion:
       - "`menairos entorno` pone en el ruleset ci, revision y politica obligatorios, revision y politica con la App como origen (integration_id), y CodeQL obligatorio; `--comprobar` lo verifica"
       - "El job de fusión se dispara con workflow_run (completed) de ci y con check_run de los checks de la App; se verifica en menairos-prueba que el check_run de la App lanza el workflow, y el caso «ci termina el último» fusiona (anexo)"
-      - "El job de fusión solo fusiona si los tres checks están en verde para la cabeza actual y revision y politica los creó la App, con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
+      - "El job de fusión solo fusiona si todos los checks obligatorios (ci, revision, politica y CodeQL) están en verde para la cabeza actual y revision y politica los creó la App, con PUT pulls/N/merge, merge_method=squash y sha de la cabeza; tests con el doble para cada condición"
+      - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores; el caso «CodeQL termina el último» fusiona por ese evento o, si no hay ninguno, por el repaso (anexo y test)"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
       - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva; con un conflicto, revisión nueva (tests)"
@@ -196,7 +197,7 @@ tareas:
       - "Con hueco de paralelismo, nada en curso y tareas elegibles, lanza la siguiente como el orquestador: cubre un hito recién publicado y una pausa quitada sin lanzamiento manual (tests)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
-      - "Fusiona por el camino de §2.3 un PR abierto con ci, revision y politica en verde para su cabeza (red de seguridad; test)"
+      - "Fusiona por el camino de §2.3 un PR abierto con todos los checks obligatorios (ci, revision, politica y CodeQL) en verde para su cabeza (red de seguridad; test)"
 
   # ── H1.4 Escalado, reintentos y métricas ───────────────────────────────────
 

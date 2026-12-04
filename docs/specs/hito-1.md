@@ -269,14 +269,17 @@ T-10.
     llega por `workflow_run`. T-10 verifica que el `check_run` de la App sí lanza el workflow, y
     respeta el límite de tres niveles de `workflow_run` y que el workflow tiene que estar en la rama
     por defecto.
-  - Fusiona solo si los tres están en verde para la cabeza actual del PR, y `revision` y `politica`
-    los creó la App.
+  - CodeQL es el *default setup*, un workflow dinámico: T-10 verifica qué evento da su fin y lo
+    añade a los disparadores. Si no hay ninguno, cubre ese caso la red de seguridad del repaso
+    (R-03).
+  - Fusiona solo si todos los checks obligatorios del ruleset (`ci`, `revision`, `politica` y
+    CodeQL) están en verde para la cabeza actual del PR, y `revision` y `politica` los creó la App.
   - Llama a `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge` con `merge_method=squash` y `sha`
     = la cabeza que vieron los checks. Es el camino `allow_merge` del cliente (ADR 0026).
   - Un 409 (la cabeza cambió) o un 405 no son error: no hace nada y espera al siguiente evento.
-  - No usa ningún *bypass*: el ruleset sigue exigiendo los tres checks.
-  - **Red de seguridad:** el repaso (§3.3) fusiona por el mismo camino un PR abierto con los tres
-    checks en verde.
+  - No usa ningún *bypass*: el ruleset sigue exigiendo todos sus checks.
+  - **Red de seguridad:** el repaso (§3.3) fusiona por el mismo camino un PR abierto con todos los
+    checks obligatorios en verde.
 - **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
   mucho dos rondas; a la tercera, `necesita-pedro` (§4.1).
 - **Rama desfasada con `main`** (tema 7.1): la actualiza el job de fusión por REST («Update a pull
@@ -288,6 +291,8 @@ T-10.
 ### 2.4 Casos límite
 
 - `ci` termina el último: lo despierta `workflow_run`, no `check_run`, y la fusión se hace ahí.
+- CodeQL termina el último: lo despierta el evento que verifique T-10 o, si no hay ninguno, el
+  repaso. Nunca se fusiona sin CodeQL en verde para la cabeza actual.
 - Dos checks terminan a la vez: dos jobs de fusión. Uno fusiona y el otro recibe 405 o 409 y no
   hace nada.
 - Un check con el nombre `revision` o `politica` creado por otro workflow: el ruleset no lo cuenta
@@ -346,8 +351,8 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
   solo comentario que menciona a Pedro, sin repetirlo.
 - Cuota de Max agotada a mitad de sesión: es un fallo de infraestructura. Relanza cuando vuelve, sin
   gastar el reintento de la tarea.
-- Red de seguridad de la fusión: un PR abierto con `ci`, `revision` y `politica` en verde para su
-  cabeza se fusiona por el camino de §2.3.
+- Red de seguridad de la fusión: un PR abierto con todos los checks obligatorios (`ci`, `revision`,
+  `politica` y CodeQL) en verde para su cabeza se fusiona por el camino de §2.3.
 
 ### 3.4 Casos límite
 
