@@ -1,6 +1,6 @@
 # Revisión del hito 1 — Modo automático
 
-> **Estado:** 2026-12-04, ronda 1. La escribe el revisor de `/validar-spec`.
+> **Estado:** 2026-12-04, ronda 2. La escribe el revisor de `/validar-spec`.
 
 ## Bloqueantes
 
@@ -28,6 +28,22 @@
   **Cambio:** Especificar cómo publica `--aprobar` un N.1 ejecutable, cómo lo descubre y arranca el orquestador y qué pasa al reintentar una aprobación que se interrumpió a mitad. Probarlo con el recorrido de selección real. **Estado:** resuelto
 - **R-12** · `docs/specs/hito-1.md` § 4.1 Escalado — La sesión relanzada admite cualquier comentario de Pedro según el filtro descrito, pero no se define cómo identifica su respuesta al escalado vigente. Si un issue escala dos veces, la primera respuesta puede confundirse con la segunda, incluso en el caso previsto de retirar la etiqueta sin responder.
   **Cambio:** Vincular la respuesta al escalado vigente y fijar qué comentario se acepta si Pedro responde varias veces. Probar dos escalados sucesivos en el mismo issue y una retirada sin respuesta nueva. **Estado:** resuelto
+- **R-22** · `docs/specs/hito-1.tareas.yaml` § T-13 — R-08 sigue sin resolverse para el arranque por repaso. T-13 debe elegir y lanzar la siguiente tarea «como el orquestador», pero no depende de T-11, que entrega `menairos siguiente` y ese recorrido. T-13 puede quedar disponible antes que T-11.
+  **Cambio:** Añadir T-11 como dependencia de T-13 y probar que ambos disparadores usan la misma selección y reserva de plaza. **Estado:** abierto
+- **R-23** · `docs/specs/hito-1.tareas.yaml` § T-10 — La prueba de R-03 exige demostrar que el PR se fusiona por el repaso si el fin de CodeQL no da un evento utilizable. T-13 entrega ese repaso y depende de T-10. Si se cumple esa condición, T-10 necesita una pieza posterior para darse por terminada.
+  **Cambio:** Dejar en T-10 la verificación del evento y la prueba del requisito de CodeQL sobre la cabeza actual. Asignar a T-13 la comprobación de extremo a extremo cuando CodeQL acaba último y solo el repaso puede despertar la fusión. **Estado:** abierto
+- **R-24** · `docs/specs/hito-1.md` § 3.1 Orquestador — R-06 sigue abierto para la última sesión del día. El grupo por repositorio protege la elección y la etiqueta `en-curso`, pero el presupuesto se comprueba después, en un paso común antes de cada sesión. Con una plaza libre y una sesión restante, una revisión y un lanzamiento de implementación pueden consultar el mismo saldo antes de que se registre ninguno. El test de T-11 solo enfrenta dos selecciones con una plaza libre.
+  **Cambio:** Definir qué registro cuenta una sesión y reservar el saldo al admitirla, con una operación compartida por orquestador y repaso y por los cuatro papeles. Probar la última sesión disponible con dos admisiones simultáneas, manteniendo la excepción para corrección, revisión y cierre. **Estado:** abierto
+- **R-25** · `docs/specs/hito-1.md` § 2.2 Check `politica` — R-05 resuelve qué aprobación vale, pero la retirada solo provoca un recálculo. §2.3 permite que un job de fusión use el check verde anterior mientras ese recálculo aún no ha ocurrido. El `sha` de la llamada de fusión comprueba la cabeza, que no cambia al retirar la etiqueta.
+  **Cambio:** Definir cómo se coordina la invalidación con el job de fusión y qué aprobación vigente debe comprobar este antes de fusionar. Probar la retirada mientras hay una evaluación de fusión en curso. **Estado:** abierto
+- **R-26** · `docs/specs/hito-1.md` § 2.1 `revisor-pr` y workflow `revisar` — Cada actualización del PR puede iniciar una revisión, pero §1.4 no incluye la cabeza revisada y §1.5 no dice de dónde obtiene el publicador el SHA al crear `revision`. Si cambia la cabeza durante la sesión, el publicador puede asociar el veredicto al commit que encuentre al terminar en vez de al que vio el revisor.
+  **Cambio:** Pasar a la revisión y al publicador el SHA de la cabeza desde metadatos fiables de la ejecución. Crear el check y asociar las decisiones a ese SHA. Probar que una revisión tardía no habilita la fusión de una cabeza posterior. **Estado:** abierto
+- **R-27** · `docs/specs/hito-1.md` § 3.3 Workflow `repaso` — El repaso relanza todo `en-curso` que no tenga ejecución viva. §3.1 pone esa etiqueta al lanzar la sesión y no indica cuándo se retira ni cómo se distingue un fallo de un intento que ya abrió un PR. Una tarea con el PR abierto y esperando revisión o aprobación puede cumplir literalmente la condición de relanzamiento.
+  **Cambio:** Definir las transiciones de `en-curso` al publicar un PR, escalar o fallar. Hacer que el repaso compruebe el estado del PR y del escalado antes de recuperar un intento. Cubrir los casos de revisión pendiente y de espera de Pedro. **Estado:** abierto
+- **R-28** · `docs/specs/hito-1.md` § 5.1 Workflow `cerrar` — R-09 sigue abierto dentro del cierre de la demo. §5.1 y T-18 ordenan que `cerrar` ejecute las ✅ de la validación funcional. Entre ellas están `test_h1_cerrar.py`, que comprueba el informe que esa misma sesión prepara, y `test_h1_n1.py`, que necesita que Pedro ya haya aprobado el PR que la sesión todavía no ha entregado. Separar el cierre de la demo del cierre del H1 no elimina ese ciclo.
+  **Cambio:** Enumerar las comprobaciones que ejecuta la sesión de cierre y asignar `test_h1_cerrar.py` y `test_h1_n1.py` al verificador externo de T-20, después de que existan el informe y el N.1, respectivamente. **Estado:** abierto
+- **R-29** · `docs/specs/hito-1.md` § 5.2 `--aprobar`, N.1 y ajustes — R-11 especifica cómo se publica y se selecciona el N.1, pero no cómo se prepara el contexto de sus tareas. `docs/diseno.md` §3.2 vincula cada tarea a su especificación y §2.2 dice que `contexto` carga esas secciones. El N.1 solo tiene asignados un YAML, un milestone y unos issues. La prueba de T-19 termina en la selección, antes de que la sesión intente cargar la tarea.
+  **Cambio:** Definir qué documento y sección enlaza cada tarea del N.1, cuándo quedan disponibles en la rama base y cómo los encuentra `menairos contexto`. Extender la prueba al arranque real de una tarea publicada por `--aprobar`. **Estado:** abierto
 
 ## Mejoras
 
@@ -39,6 +55,10 @@
   **Cambio:** Definir el registro compartido de identificador, respuesta y resolución. Probar que una parada sin respuesta bloquea y que responderla conserva el desbloqueo al regenerar el informe. **Estado:** resuelto
 - **R-16** · `docs/abiertas.md` § ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto? — T-01 manda retirar la pregunta entera. La entrada agrupa la instalación del plugin con verificaciones que T-06 aún tiene que hacer, y menciona dos sesiones a la vez, supuesto que la demo no cubre y que `docs/hitos.md` aplaza.
   **Cambio:** Dar por cerrada la decisión sobre la instalación, mantener las verificaciones asignadas a T-06 hasta que se ejecuten y trasladar la prueba simultánea al disparador de paralelismo 2. **Estado:** resuelto
+- **R-30** · `docs/specs/hito-1.tareas.yaml` § T-02 — R-14 sigue abierto para esta tarea. T-02 cambia las reglas `deny` de Git tanto en el repositorio como en la plantilla y añade una condición previa al cierre, pero carece de `critica: true` y `motivo_critica`.
+  **Cambio:** Marcar T-02 como crítica y citar los cambios en las reglas de permisos y en la validación de la etiqueta de cierre. **Estado:** abierto
+- **R-31** · `docs/specs/hito-1.tareas.yaml` § T-06 — T-01 y T-06 modifican la misma entrada de `abiertas.md`. T-01 debe conservar las verificaciones asignadas a T-06 y T-06 debe cerrar lo que quede al ejecutarlas. Ambas pueden avanzar en orden inverso porque T-06 no depende de T-01. En ese orden, T-01 puede volver a dejar pendientes verificaciones ya hechas.
+  **Cambio:** Definir en T-01 cómo conservar el resultado si T-06 ya se ejecutó y comprobar ambos órdenes. **Estado:** abierto
 
 ## Preguntas para Pedro
 
@@ -48,6 +68,10 @@
   **Cambio:** Reservar los dobles para la suite ordinaria y declarar explícitamente la demo como prueba externa, con un comando y credenciales propios. Alinear el diseño y los criterios de T-20 con esa excepción. **Estado:** resuelto
 - **R-19** · `docs/producto.md` § 8. Criterios de éxito — Atribuye los umbrales de escalados, decisiones aceptadas y cuota «al hito 1 y al piloto». `docs/hitos.md`, en «Criterios de salida», dice expresamente que se miden en el piloto y no en el H1. La elección cambia qué evidencia permite publicar la v3.1.0.
   **Cambio:** Confirmar que el H1 se acepta con la demo y sus criterios de salida, y que los umbrales se evalúan en el piloto. Reflejarlo también en producto. **Estado:** resuelto
+- **R-32** · `docs/hitos.md` § Criterios de salida — El criterio incluye `ci`, `revision` y `politica` bajo «creados por la App». El paso 1 de «Validación funcional» en `docs/specs/hito-1.md` repite esa atribución. Leído literalmente, el cierre debe verificar también que `ci` procede de la App.
+  **Cambio:** ¿Debe `ci` proceder de la App? Recomiendo atribuir `ci` a GitHub Actions y reservar la exigencia de origen App para `revision` y `politica`. **Estado:** abierto
+- **R-33** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — La fusión espera `ci` por `workflow_run` y exige el origen App solo para `revision` y `politica`. T-10 comprueba ese mismo reparto. Una implementación conforme a T-10 puede incumplir el criterio de salida descrito en R-32.
+  **Cambio:** ¿Es el reparto de T-10 el que debe comprobar la demo? Recomiendo confirmarlo y hacer explícito el origen de cada check en los dos criterios de salida. **Estado:** abierto
 
 ## Predicción de paradas
 
@@ -55,3 +79,9 @@
   **Cambio:** ¿Quién dejará disponibles en `menairos-prueba` la instalación de la App, el secreto de Claude y los permisos para ejecutar y observar las pruebas, y qué comprobación confirmará que están listos? **Estado:** resuelto
 - **R-21** · `docs/specs/hito-1.tareas.yaml` § T-19 — Se exigen reglas fijas para proponer cambios de política, umbrales y modelos, pero §5.2 solo aporta ejemplos. El único ejemplo numérico permitiría retirar la aprobación humana de las críticas, mientras «Cambios sobre el diseño» establece que en el piloto pasan por Pedro.
   **Cambio:** ¿Qué ajustes puede proponer el primer cierre, con qué mínimos de datos y márgenes, y desde qué hito puede proponerse retirar la aprobación de las críticas? **Estado:** resuelto
+- **R-34** · `docs/specs/hito-1.tareas.yaml` § T-06 — R-20 ya asigna a Pedro la preparación del repo y las credenciales. Queda por saber qué versión y referencia debe tener `menairos-prueba` para que su comprobación inicial dé verde y la ejecución real pruebe el código de T-06. La generación de workflows finos con `--ref` llega en T-07, que depende de T-06.
+  **Cambio:** ¿Qué versión, SHA y workflow de prueba estarán instalados antes de T-06, y qué comprobación identificará el commit que realmente se está probando sin necesitar T-07? **Estado:** abierto
+- **R-35** · `docs/specs/hito-1.tareas.yaml` § T-19 — R-21 añade mínimos de datos y un margen, pero aún no permite calcular todos los ajustes que T-19 debe probar. Con cinco tareas y una que necesitó Opus, falta el umbral que dispararía un cambio de modelo y qué entrada de `[modelos]` cambiaría. Para los guardarraíles, el margen del 20 % no identifica el estadístico de partida ni el redondeo.
+  **Cambio:** ¿Qué función exacta aplica el script a cada ajuste, con qué dato de partida, umbral y redondeo, y qué salida se espera en el límite? **Estado:** abierto
+- **R-36** · `docs/specs/hito-1.md` § 5.2 `--aprobar`, N.1 y ajustes — `--aprobar` debe fusionar el PR de cierre con la credencial de Pedro. §2.3 exige los checks del ruleset sin bypass para el job de fusión, pero los documentos no fijan cómo obtiene el PR de cierre los checks que le exige el ruleset ni qué permiso necesita Pedro si alguno no se emite para ese tipo de PR. T-18 solo prueba que el job no lo fusiona.
+  **Cambio:** ¿Qué checks y permisos permiten a Pedro fusionar el PR de cierre con el ruleset de la demo activo? Recomiendo especificar el recorrido sin bypass y probar que el PR obtiene esos checks, queda pendiente de Pedro y se fusiona con `--aprobar`. **Estado:** abierto
