@@ -115,15 +115,23 @@ Lo que la sesión entrega al publicador (tema 4). Es un esquema JSON nuevo en
 `src/menairos/esquemas/`, como `menairos`, `tareas` y `decisiones`.
 
 - Campos:
-  - `version` del esquema, `tarea`, `issue`, `papel` (`implementar`, `corregir` o `revisar`) e
-    `intento`;
-  - `resultado`: `pr-listo`, `escalado`, `plan-rechazado` o `fallo`, con su `motivo`;
+  - `version` del esquema, `tarea`, `issue`, `papel` (`implementar`, `corregir`, `revisar` o
+    `cerrar`) e `intento`;
+  - `resultado`: `pr-listo`, `escalado`, `plan-rechazado`, `revisado` o `fallo`, con su `motivo`;
   - `plan` (texto) y `revision_plan` (informe y ronda);
+  - `revision`: el veredicto (`aprobado` o `cambios`), su informe y las decisiones del fichero de
+    la tarea que marca el revisor (§2.1);
   - `escalado`, con el formato del punto 15 (§4.1);
   - `pr`: título y cuerpo con la plantilla y sus métricas;
   - `metricas` de la sesión.
+- Variantes por papel (R-02):
+  - `revisar`: `resultado` es `revisado` o `fallo`; `revision` es obligatoria con `revisado`, y no
+    lleva `plan` ni `pr`;
+  - `cerrar` (la sesión de §5.1): `resultado` es `pr-listo` o `fallo`; el `pr` es el de cierre, y
+    no lleva `plan`, `revision_plan` ni `revision`;
+  - `implementar` y `corregir`: no llevan `revision`, y no usan `revisado`.
 - Sin claves desconocidas, con textos de longitud acotada. La rama no va en el fichero: el
-  publicador la deduce del issue.
+  publicador la deduce del issue, o del hito con `papel: cerrar`.
 - `menairos salida validar FICHERO` sale con 0, 1 (con los motivos) o 2, como `spec validar`.
 - El consumo no lo escribe el modelo: lo saca el workflow del `execution_file` (§4.2).
 
@@ -144,6 +152,7 @@ Tema 2: el único que escribe en GitHub con token de escritura.
   | `implementar` con `pr-listo` | La rama nueva, que tiene que partir del `main` esperado; abre el PR |
   | `corregir` con `pr-listo` | Solo un avance rápido sobre la cabeza actual del PR |
   | `revisar` | Ningún bundle: solo el comentario de revisión y el check `revision` |
+  | `cerrar` con `pr-listo` | La rama de cierre del hito, que tiene que partir del `main` esperado; abre el PR de cierre (§5.1) |
   | `fallo`, `escalado` o `plan-rechazado` | Ningún código: solo los comentarios (el reintento empieza limpio) |
 
   Además publica los comentarios estructurados (plan, veredicto, escalado, métricas) con su marca
@@ -413,7 +422,8 @@ T-18, tema 10.1.
 - Se lanza al cerrarse el último issue del hito. Lanza una sesión (`modelos.informe`, Sonnet) que
   ejecuta las comprobaciones ✅ de la validación funcional y escribe el informe con `menairos
   informe`, con las métricas de consumo y los disparos de los guardarraíles.
-- El publicador abre el PR de cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
+- La sesión entrega su `salida.json` con `papel: cerrar` (§1.4), y el publicador abre el PR de
+  cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
 
 ### 5.2 `--aprobar`, N.1 y ajustes
 
