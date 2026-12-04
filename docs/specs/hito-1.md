@@ -88,6 +88,8 @@ T-01 va la primera del tramo y no bloquea a las demás.
 - **`diseno.md` §6 (calidad)** (R-18): la suite ordinaria (N1–N3) usa dobles y ningún test suyo
   llama a GitHub; los de `tests/demo/` son pruebas externas, fuera de N1–N3, con su orden y sus
   credenciales propias.
+- **`producto.md` §8** (R-19): los criterios de éxito del piloto se miden en el piloto, no en el H1,
+  como dice `hitos.md`. El H1 se acepta con la demo y sus criterios de salida.
 
 ### 1.2 Arreglos de código heredados
 
@@ -551,6 +553,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-18.** La suite ordinaria (N1–N3) sigue con dobles; los tests de `tests/demo/` se declaran
   pruebas externas, con su orden y credenciales propias. T-01 lo deja en `diseno.md` §6 y T-20 lo
   sigue.
+- **R-19.** El H1 se acepta con la demo y sus criterios de salida; los umbrales del piloto
+  (escalados, decisiones aceptadas, cuota) se miden en el piloto. T-01 alinea `producto.md` §8 con
+  `hitos.md`.
 
 ## Validación funcional
 

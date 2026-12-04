@@ -47,7 +47,7 @@
 - **R-18** · `docs/diseno.md` § 6. Calidad de Menairos — Afirma que ningún test llama a GitHub de verdad y también describe un repo público desechable para pruebas de punta a punta. T-20 exige que sus tests pasen contra el repo real de la demo. «Cambios sobre el diseño» no resuelve esta diferencia.
   **Cambio:** Reservar los dobles para la suite ordinaria y declarar explícitamente la demo como prueba externa, con un comando y credenciales propios. Alinear el diseño y los criterios de T-20 con esa excepción. **Estado:** resuelto
 - **R-19** · `docs/producto.md` § 8. Criterios de éxito — Atribuye los umbrales de escalados, decisiones aceptadas y cuota «al hito 1 y al piloto». `docs/hitos.md`, en «Criterios de salida», dice expresamente que se miden en el piloto y no en el H1. La elección cambia qué evidencia permite publicar la v3.1.0.
-  **Cambio:** Confirmar que el H1 se acepta con la demo y sus criterios de salida, y que los umbrales se evalúan en el piloto. Reflejarlo también en producto. **Estado:** abierto
+  **Cambio:** Confirmar que el H1 se acepta con la demo y sus criterios de salida, y que los umbrales se evalúan en el piloto. Reflejarlo también en producto. **Estado:** resuelto
 
 ## Predicción de paradas
 
