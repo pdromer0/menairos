@@ -85,6 +85,9 @@ T-01 va la primera del tramo y no bloquea a las demás.
   - en el manual, cómo se pasa a una versión nueva con el marketplace fijado (`#vX.Y.Z`), verificado
     con `claude plugin`;
   - el procedimiento para publicar un parche (issues sueltos, Release), documentado sin orden nueva.
+- **`diseno.md` §6 (calidad)** (R-18): la suite ordinaria (N1–N3) usa dobles y ningún test suyo
+  llama a GitHub; los de `tests/demo/` son pruebas externas, fuera de N1–N3, con su orden y sus
+  credenciales propias.
 
 ### 1.2 Arreglos de código heredados
 
@@ -545,6 +548,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   código ni usa nada del fichero: solo publica un comentario de fallo con texto fijo y los datos de
   la ejecución (issue de las entradas del workflow y `run_id`), y el intento cuenta como fallido
   (§1.8, T-05).
+- **R-18.** La suite ordinaria (N1–N3) sigue con dobles; los tests de `tests/demo/` se declaran
+  pruebas externas, con su orden y credenciales propias. T-01 lo deja en `diseno.md` §6 y T-20 lo
+  sigue.
 
 ## Validación funcional
 

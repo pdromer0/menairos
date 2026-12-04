@@ -12,7 +12,7 @@ tareas:
     rama: feat/h1-diseno-al-dia
     depende_de: []
     area: docs
-    especificacion: ["hito-1.md#11-puesta-al-día-de-la-documentación", "hito-1.md#cambios-sobre-el-diseño"]
+    especificacion: ["hito-1.md#11-puesta-al-día-de-la-documentación", "hito-1.md#cambios-sobre-el-diseño", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "diseno.md tiene las secciones de la plantilla (Arquitectura, Componentes, Datos, Riesgos, Stack, Coste y Entornos) y recoge todas las filas de «Cambios sobre el diseño» de hito-1.md"
       - "check_phase de spec_phases.py no da problemas para las fases 4, 5 y 6 sobre el repo, y `menairos spec validar --hito 1` sigue sin errores"
@@ -21,6 +21,7 @@ tareas:
       - "abiertas.md ya no tiene las preguntas de harden-runner ni del id de la App; de la del plugin en Actions se cierra la instalación, sus verificaciones pendientes quedan asignadas a T-06 y «dos sesiones a la vez» pasa al disparador de paralelismo 2 de hitos.md; mantiene la nota de que xhigh y max se eliminan del enum de esfuerzo en la próxima versión mayor, y no tiene la pregunta de --comprobar estricto, cuya fila de «Más adelante» en hitos.md tiene disparador"
       - "Corregidas las líneas desfasadas que lista el #72 y las de hito-1-notas.md («Líneas que quedan desfasadas»)"
       - "El manual explica cómo pasar a una versión nueva con el marketplace fijado (#vX.Y.Z), comprobado con claude plugin, y documenta el procedimiento para publicar un parche"
+      - "diseno.md §6 distingue la suite ordinaria N1–N3, con dobles y sin llamadas a GitHub, de las pruebas externas de tests/demo/, con su orden y sus credenciales propias"
 
   - id: T-02
     titulo: "Arreglos de código heredados"
@@ -292,9 +293,9 @@ tareas:
     rama: feat/h1-demo
     depende_de: [T-01, T-02, T-07, T-10, T-13, T-16, T-17, T-19]
     area: demo
-    especificacion: ["hito-1.md#6-demo-y-cierre-del-h1", "hito-1.md#validación-funcional"]
+    especificacion: ["hito-1.md#6-demo-y-cierre-del-h1", "hito-1.md#validación-funcional", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "El repo de la demo se crea con /preparar-entorno en modo automático y `menairos entorno --comprobar` sale en verde"
-      - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ y pasan contra el repo de la demo"
+      - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ (pruebas externas, fuera de N1–N3, con su orden y credenciales) y pasan contra el repo de la demo"
       - "El mini-hito sintético de 4 tareas cubre la normal, la crítica, el escalado provocado y la comprobación que falla a propósito"
       - "La comprobación sembrada de la cuarta tarea está fijada: falla en el cerrar de la demo y pasa tras su N.1; las comprobaciones se recorren en el orden de «Validación funcional», todas antes del PR de cierre del H1"
