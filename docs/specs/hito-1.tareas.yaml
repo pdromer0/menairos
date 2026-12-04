@@ -138,7 +138,8 @@ tareas:
       - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
       - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
       - "El check politica lo crea la App"
-      - "politica se recalcula con el evento labeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
+      - "politica se recalcula con los eventos labeled y unlabeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
+      - "La aprobación vale solo para la cabeza que la recibió: un push posterior, la retirada de la etiqueta o su reaplicación por otra cuenta dejan el PR retenido; la actualización de rama sin cambio en el diff propio la conserva (tests)"
 
   - id: T-10
     titulo: "Ruleset, fusión automática y rondas de corrección"

@@ -250,9 +250,15 @@ T-09, `menairos politica PR`.
   si añade una dependencia nueva, según `[autonomia]`.
 - Lo deja pasar solo con `aprobado-pedro` **puesto por la cuenta de Pedro**, comprobado en los
   eventos del issue y del PR, no por la presencia de la etiqueta.
+- **La aprobación va en el PR y vale para una cabeza** (R-05). Cuenta el último evento `labeled`
+  de `aprobado-pedro` hecho por la cuenta de Pedro que sea posterior al último cambio de cabeza del
+  PR y sin un `unlabeled` después. Un push nuevo (una ronda de corrección, por ejemplo) la invalida
+  y `politica` vuelve a retener. La actualización de una rama desfasada sin cambio en el diff propio
+  la conserva, como el veredicto de `revision` (§2.3). T-09 fija cómo se obtiene el cambio de
+  cabeza en los eventos del PR.
 - Al retener, asigna el PR a Pedro para que le llegue el aviso. Lo crea la App.
-- Se recalcula cuando Pedro pone `aprobado-pedro` (evento `labeled` del PR) y sobre cada cabeza
-  nueva del PR.
+- Se recalcula cuando Pedro pone o quita `aprobado-pedro` (eventos `labeled` y `unlabeled` del PR)
+  y sobre cada cabeza nueva del PR.
 
 ### 2.3 Ruleset, fusión automática y rondas
 
@@ -303,6 +309,7 @@ T-10.
 - Un check con el nombre `revision` o `politica` creado por otro workflow: el ruleset no lo cuenta
   y la fusión tampoco.
 - `aprobado-pedro` puesto por la App o por otra cuenta: `politica` sigue reteniendo.
+- Pedro quita `aprobado-pedro`, o llega un push tras su aprobación: `politica` vuelve a retener.
 - Un push nuevo tras la revisión: la cabeza cambia, el veredicto anterior no vale y se revisa de
   nuevo (salvo el caso de rama desfasada).
 - La actualización de la rama falla por un conflicto: lo resuelve una sesión `corregir`, que cuenta
