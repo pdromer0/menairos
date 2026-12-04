@@ -34,7 +34,7 @@
 - **R-13** · `docs/specs/hito-1.tareas.yaml` § T-19 — La misma tarea cambia la fusión con la credencial de Pedro, publica y recupera un N.1 interrumpido e introduce fórmulas que modifican la autonomía. Los tres cambios tienen pruebas y riesgos distintos.
   **Cambio:** Dividir la aprobación del PR de cierre, la publicación reanudable del N.1 y las propuestas de ajustes en PR revisables por separado. **Estado:** descartado: ya hay 20 tareas (tema 13 de la preparación) y T-19 ya es crítica, con su plan revisado por revisor-plan y por Pedro
 - **R-14** · `docs/specs/hito-1.tareas.yaml` § T-20 — T-07, T-16 y T-10 aparecen como dependencias directas, aunque T-19 ya arrastra T-07 y T-13 ya arrastra T-16 y T-10. La lista mezcla requisitos directos y transitivos.
-  **Cambio:** Retirar las tres dependencias redundantes y volver a comprobar el grafo si se dividen T-10 o T-19. **Estado:** abierto
+  **Cambio:** Retirar las tres dependencias redundantes y volver a comprobar el grafo si se dividen T-10 o T-19. **Estado:** resuelto
 
 ## Preguntas para Pedro
 

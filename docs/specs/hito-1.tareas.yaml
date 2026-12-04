@@ -320,7 +320,7 @@ tareas:
   - id: T-20
     titulo: "Demo y cierre del H1"
     rama: feat/h1-demo
-    depende_de: [T-01, T-02, T-07, T-10, T-13, T-16, T-17, T-19]
+    depende_de: [T-01, T-02, T-13, T-17, T-19]
     area: demo
     especificacion: ["hito-1.md#6-demo-y-cierre-del-h1", "hito-1.md#validación-funcional", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
