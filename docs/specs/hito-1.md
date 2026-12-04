@@ -165,7 +165,8 @@ Tema 2: el único que escribe en GitHub con token de escritura.
   | `fallo`, `escalado` o `plan-rechazado` | Ningún código: solo los comentarios (el reintento empieza limpio) |
 
   Además publica los comentarios estructurados (plan, veredicto, escalado, métricas) con su marca
-  y las etiquetas, y crea su check. **Nunca hace push forzado.** Lo que no encaja en la tabla (una
+  y las etiquetas, y crea su check. Quita `en-curso` con `pr-listo` y con `escalado` (§3.1, R-27).
+  **Nunca hace push forzado.** Lo que no encaja en la tabla (una
   rama que no parte del `main` esperado, una corrección que no es avance rápido, un bundle en una
   revisión) no se sube.
 - Corre también si la sesión falla: el plan y el veredicto quedan en el issue, y el reintento parte
@@ -356,6 +357,15 @@ T-11, `menairos siguiente` y workflow `orquestador`.
 - `menairos siguiente` elige la tarea sin modelo: dependencias, `paralelismo` y `donde`.
 - Lanza la sesión en la misma ejecución, llamando al workflow reutilizable como un job más:
   elegir, sesión, publicar. Pone `en-curso`.
+- **Ciclo de vida de `en-curso`** (decisión de Pedro, R-27), en modo automático. Significa que la
+  tarea tiene un intento lanzado o pendiente de recuperar:
+  - la pone quien lanza (el orquestador o el repaso), en la plaza compartida;
+  - el publicador la quita con `pr-listo` (la tarea pasa a «en revisión») y con `escalado` (pasa a
+    `necesita-pedro`);
+  - con `fallo` o `plan-rechazado` se queda, y el repaso recupera el intento con la política de
+    T-16 (§3.3);
+  - `menairos siguiente` no elige un issue con `en-curso`, con `necesita-pedro` o con un PR abierto
+    de su rama. Cuando Pedro quita `necesita-pedro`, la tarea vuelve a poder elegirse.
 - **Presupuesto** (temas 6.2 y 9.1; decisión de Pedro, R-06):
   - cuentan todas las sesiones con modelo (`implementar`, `corregir`, `revisar` y `cerrar`, también
     las que relanza el repaso), por día en UTC;
@@ -396,7 +406,8 @@ T-12, temas 8.2 y 11.1.
 T-13, cada `guardarrailes.repaso_horas` (3 h).
 
 - Relanza una vez una sesión colgada o fallida, y escala al segundo fallo (punto 13).
-- Comprueba que cada `en-curso` tiene una ejecución viva. Si no, la relanza.
+- Comprueba que cada `en-curso` tiene una ejecución viva. Si no, la relanza, salvo que la tarea
+  tenga un PR abierto o `necesita-pedro`: entonces no relanza nada (R-27).
 - Si hay hueco de `paralelismo`, nada en curso y tareas que se pueden elegir, llama a `menairos
   siguiente` y lanza como el orquestador: cubre el arranque o la reanudación que nadie lanzó a mano
   (R-01).
@@ -419,6 +430,9 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
   repo, ve el `en-curso` del primero y no lanza.
 - Tope diario alcanzado con un PR en revisión: la revisión y sus rondas de corrección siguen; solo
   se para lanzar `implementar`.
+- Una tarea con su PR abierto, esperando la revisión o la aprobación de Pedro, aunque le haya
+  quedado `en-curso`: ni el repaso la relanza ni `siguiente` la elige.
+- Una tarea esperando a Pedro con `necesita-pedro`: igual, hasta que Pedro quite la etiqueta.
 
 ## 4. Escalado, reintentos y métricas
 
