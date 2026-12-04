@@ -56,7 +56,7 @@
 - **R-16** · `docs/abiertas.md` § ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto? — T-01 manda retirar la pregunta entera. La entrada agrupa la instalación del plugin con verificaciones que T-06 aún tiene que hacer, y menciona dos sesiones a la vez, supuesto que la demo no cubre y que `docs/hitos.md` aplaza.
   **Cambio:** Dar por cerrada la decisión sobre la instalación, mantener las verificaciones asignadas a T-06 hasta que se ejecuten y trasladar la prueba simultánea al disparador de paralelismo 2. **Estado:** resuelto
 - **R-30** · `docs/specs/hito-1.tareas.yaml` § T-02 — R-14 sigue abierto para esta tarea. T-02 cambia las reglas `deny` de Git tanto en el repositorio como en la plantilla y añade una condición previa al cierre, pero carece de `critica: true` y `motivo_critica`.
-  **Cambio:** Marcar T-02 como crítica y citar los cambios en las reglas de permisos y en la validación de la etiqueta de cierre. **Estado:** abierto
+  **Cambio:** Marcar T-02 como crítica y citar los cambios en las reglas de permisos y en la validación de la etiqueta de cierre. **Estado:** descartado: T-02 no es crítica; se decidió en R-14 (decisión de Pedro)
 - **R-31** · `docs/specs/hito-1.tareas.yaml` § T-06 — T-01 y T-06 modifican la misma entrada de `abiertas.md`. T-01 debe conservar las verificaciones asignadas a T-06 y T-06 debe cerrar lo que quede al ejecutarlas. Ambas pueden avanzar en orden inverso porque T-06 no depende de T-01. En ese orden, T-01 puede volver a dejar pendientes verificaciones ya hechas.
   **Cambio:** Definir en T-01 cómo conservar el resultado si T-06 ya se ejecutó y comprobar ambos órdenes. **Estado:** abierto
 
