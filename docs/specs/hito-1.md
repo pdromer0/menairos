@@ -614,6 +614,9 @@ T-18, tema 10.1.
   fusión, sin otra escritura en `main`. Sin comprobaciones fallidas, no lo escribe.
 - Las marcas «al siguiente hito» de Pedro llegan como cambios pedidos en el PR de cierre. Una sesión
   `corregir` las aplica al YAML del N.1 y al informe antes del `aprobado-pedro` de Pedro.
+- **Id de cada comprobación** (decisión de Pedro, 2.ª validación, R-27): cada ✅ tiene un id estable,
+  el mismo en el informe y en el YAML del N.1, y Pedro lo cita en su «Request changes» para marcarla
+  «al siguiente hito». T-18 fija su formato y lo prueba.
 
 ### 5.2 `--aprobar`, N.1 y ajustes
 

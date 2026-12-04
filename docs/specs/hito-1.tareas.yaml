@@ -302,6 +302,7 @@ tareas:
       - "El informe registra cada ✅ con su resultado (pasa, falla o no-ejecutada) y solo falla entra en el YAML del N.1; la tarea fija el formato del registro (en el informe, con marca) y prueba un fallo funcional, una ejecución incompleta y un fallo marcado «al siguiente hito» (tests)"
       - "La sesión cerrar escribe en el PR de cierre el YAML del N.1, con una tarea por comprobación fallida, y no lo escribe si no falla ninguna; fija el nombre del fichero (tests)"
       - "Las marcas «al siguiente hito» llegan en una revisión del PR de cierre con «Request changes» hecha por la cuenta de Pedro (evento pull_request_review, submitted, estado changes_requested); esa revisión lanza una sesión corregir que las aplica al YAML del N.1 y al informe, y una revisión de otra cuenta no lanza nada (tests: una marca, varias y una revisión de otra cuenta)"
+      - "Cada ✅ tiene un id estable, el mismo en el informe y en el YAML del N.1, y Pedro lo cita en su «Request changes» para marcarla; la tarea fija el formato del id y qué pasa con una referencia desconocida, que nunca se aplica a otra comprobación (tests: dos comprobaciones con nombres parecidos y una referencia desconocida; 2.ª validación, R-27)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
   - id: T-19
