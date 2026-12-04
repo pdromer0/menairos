@@ -422,7 +422,15 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 
 - Relanza una vez una sesión colgada o fallida, y escala al segundo fallo (punto 13).
 - Comprueba que cada `en-curso` tiene una ejecución viva. Si no, la relanza, salvo que la tarea
-  tenga un PR abierto o `necesita-pedro`: entonces no relanza nada (R-27).
+  tenga un PR abierto o `necesita-pedro`: entonces no relanza `implementar` (R-27).
+- **Con el PR abierto** (decisión de Pedro, 2.ª validación, R-02), recupera por papel sobre la cabeza
+  actual del PR, sin abrir un intento nuevo de `implementar`:
+  - si falta `revision` en la cabeza y no hay una ejecución viva de `revisar`, relanza `revisar`;
+  - si la revisión pidió cambios y no hay una corrección viva ni publicada para esa cabeza y ronda,
+    relanza `corregir`, con la reserva de §2.3.
+
+  Usa la política de T-16: relanza una vez y escala al segundo fallo. Con `necesita-pedro` no
+  recupera nada.
 - Si hay hueco de `paralelismo`, nada en curso y tareas que se pueden elegir, llama a `menairos
   siguiente` y lanza como el orquestador: cubre el arranque o la reanudación que nadie lanzó a mano
   (R-01).
@@ -446,7 +454,9 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 - Tope diario alcanzado con un PR en revisión: la revisión y sus rondas de corrección siguen; solo
   se para lanzar `implementar`.
 - Una tarea con su PR abierto, esperando la revisión o la aprobación de Pedro, aunque le haya
-  quedado `en-curso`: ni el repaso la relanza ni `siguiente` la elige.
+  quedado `en-curso`: ni el repaso relanza `implementar` ni `siguiente` la elige.
+- Una revisión o una corrección cortadas con el PR abierto: el repaso relanza `revisar` o
+  `corregir` sobre la cabeza actual (§3.3), una vez; al segundo fallo, `necesita-pedro`.
 - Una tarea esperando a Pedro con `necesita-pedro`: igual, hasta que Pedro quite la etiqueta.
 
 ## 4. Escalado, reintentos y métricas
