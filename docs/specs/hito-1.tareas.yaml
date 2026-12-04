@@ -285,6 +285,7 @@ tareas:
     criterios_aceptacion:
       - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
       - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
+      - "El informe registra cada ✅ con su resultado (pasa, falla o no-ejecutada) y solo falla entra en el YAML del N.1; la tarea fija el formato del registro (en el informe, con marca) y prueba un fallo funcional, una ejecución incompleta y un fallo marcado «al siguiente hito» (tests)"
       - "La sesión cerrar escribe en el PR de cierre el YAML del N.1, con una tarea por comprobación fallida, y no lo escribe si no falla ninguna; fija el nombre del fichero (tests)"
       - "Las marcas «al siguiente hito» de Pedro llegan como cambios pedidos en el PR de cierre y una sesión corregir las aplica al YAML del N.1 y al informe; la tarea fija cómo se reconocen esas marcas y lo prueba con una marca y con varias (tests)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
@@ -301,6 +302,7 @@ tareas:
     criterios_aceptacion:
       - "/cerrar-hito N --aprobar lo ejecuta solo Pedro: ningún workflow lo lanza (un test recorre los workflows de Menairos y lo comprueba)"
       - "--aprobar fusiona el PR de cierre por REST con la credencial de Pedro solo si los checks obligatorios del ruleset (ci, revision, politica y CodeQL) están en verde para su cabeza, sin bypass; con alguno que no lo esté, para sin escribir nada (R-36, tests)"
+      - "Con alguna comprobación no-ejecutada en el informe, --aprobar para sin escribir nada hasta que Pedro la relance o la juzgue (test)"
       - "--aprobar crea un issue de N.1 por comprobación fallida, con la comprobación como criterio de aceptación, salvo las marcadas «al siguiente hito»; sin fallos, no hay N.1 (tests)"
       - "El N.1 se publica como un hito más, con el YAML de tareas que llegó a main con la fusión del PR de cierre (milestone, issues con marca y etiquetas), y --aprobar lanza al final el orquestador con workflow_dispatch; menairos siguiente lo elige con su recorrido real, sin pasos de Pedro tras --aprobar, y repetir un --aprobar cortado a mitad no duplica nada (tests)"
       - "El orquestador no hace nada con el evento de la fusión del PR de cierre, y --aprobar solo lanza workflow_dispatch con la publicación completa; tests del evento prematuro y de la reanudación tras un corte entre la fusión y el lanzamiento"

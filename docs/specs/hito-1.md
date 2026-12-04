@@ -567,6 +567,10 @@ T-18, tema 10.1.
   informe, y `test_h1_n1.py` cuando ya existe el N.1.
 - La sesión entrega su `salida.json` con `papel: cerrar` (§1.4), y el publicador abre el PR de
   cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
+- **Resultado de cada comprobación** (decisión de Pedro, 2.ª validación, R-07): el informe registra
+  cada ✅ con su resultado: `pasa`, `falla` o `no-ejecutada` (no se pudo ejecutar). Solo `falla`
+  entra en el YAML del N.1. Con alguna `no-ejecutada`, `--aprobar` para sin escribir nada hasta
+  que Pedro la relance o la juzgue (§5.2).
 - **El YAML del N.1 va en el PR de cierre** (decisión de Pedro, 2.ª validación, R-06): la sesión
   `cerrar` lo escribe con una tarea por comprobación fallida (§5.2), así que entra en `main` con la
   fusión, sin otra escritura en `main`. Sin comprobaciones fallidas, no lo escribe.
@@ -622,6 +626,8 @@ T-19, temas 10.2 y 10.3.
 ### 5.3 Casos límite
 
 - Ninguna comprobación falla: no hay N.1.
+- Una comprobación `no-ejecutada`: no entra en el N.1 ni cuenta como pasada; `--aprobar` para hasta
+  que Pedro la relance o la juzgue (§5.1).
 - `--aprobar` se corta entre la fusión del PR de cierre y el lanzamiento del orquestador: al
   repetirlo, no vuelve a fusionar, publica lo que falte y lanza el orquestador.
 - Todas las fallidas marcadas «al siguiente hito»: no hay N.1, y van a la especificación siguiente.
