@@ -155,7 +155,9 @@ Tema 2: el único que escribe en GitHub con token de escritura.
 - Recibe el artefacto de la sesión: el *git bundle* de la rama y `salida.json`, y nada más, porque
   en un repo público lo descarga cualquiera con sesión en GitHub.
 - `menairos publicar` valida primero que `salida.json` cumple su esquema y que la rama del bundle
-  es la del issue. Lo que sube depende del papel y del resultado:
+  es la del issue. **La referencia son las entradas del workflow** (decisión de Pedro, 2.ª
+  validación, R-04): si `issue`, `tarea`, `papel` o `intento` de `salida.json` no coinciden con
+  ellas, el fichero se trata como inválido (§1.8). Lo que sube depende del papel y del resultado:
 
   | Papel o resultado | Lo que sube |
   | --- | --- |
@@ -247,6 +249,8 @@ T-07, tema 3.
 - `salida.json` falta o no cumple el esquema: el publicador no sube código ni usa nada del fichero.
   Solo publica en el issue un comentario de fallo con texto fijo y los datos de la ejecución (el
   issue de las entradas del workflow y el `run_id`), y el intento cuenta como fallido (R-17).
+- `salida.json` válida, pero con `issue`, `tarea`, `papel` o `intento` distintos de las entradas del
+  workflow: igual que un fichero inválido (2.ª validación, R-04).
 - La rama del bundle no es la del issue o no parte del `main` esperado: no se sube.
 - Comentario de la App sin marca, o de otro bot con el mismo login: no llega al modelo.
 - Versión `-dev` con SHA distinto: aviso, no fallo. Versión publicada con SHA distinto: fallo.
