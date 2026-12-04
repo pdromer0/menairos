@@ -719,6 +719,10 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **2.ª validación, R-17.** En el H1 el modo automático se arranca lanzando el orquestador con
   `workflow_dispatch`, que lanza Pedro (§3.1), o con el repaso; no hay orden `/implementar --auto`.
   T-01 corrige CU-07 en `producto.md`.
+- **2.ª validación, R-18.** El primer `--comprobar` de T-06 sobre `menairos-prueba` usa la CLI
+  v3.0.1 y solo comprueba lo que ya existe: la App, el secreto, el ruleset y los permisos, que
+  prepara Pedro antes de T-06 (R-20). El workflow fino de `implementar` no entra en esa comprobación
+  hasta T-07; T-06 lo comprueba aparte, con `job.workflow_sha` (R-34).
 
 ## Validación funcional
 

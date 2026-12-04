@@ -48,7 +48,7 @@
 ## Predicción de paradas
 
 - **R-18** · `docs/specs/hito-1.tareas.yaml` § T-06 — Su primer criterio ordena parar si `--comprobar` no da verde en `../menairos-prueba`. El mismo encargo exige comprobar un workflow fino que T-06 todavía debe escribir, mientras que el generador y la comparación llegan en T-07.
-  **Cambio:** ¿Qué comprobaciones deben estar en verde antes de modificar el repo de prueba, y quién deja preparado su acceso, la App y el secreto antes del primer lanzamiento de T-06? **Estado:** abierto
+  **Cambio:** ¿Qué comprobaciones deben estar en verde antes de modificar el repo de prueba, y quién deja preparado su acceso, la App y el secreto antes del primer lanzamiento de T-06? **Estado:** resuelto
 - **R-19** · `docs/specs/hito-1.tareas.yaml` § T-16 — T-16 exige una señal de cuota agotada «verificada» en `execution_file`, mientras `docs/diseno.md` §2.4 registra ese caso como pendiente. El encargo no aporta una muestra ni un modo de obtenerla. Cuando T-13 dice «relanza cuando vuelve», tampoco hay una señal acordada de recuperación.
   **Cambio:** ¿Qué muestra se usará para distinguir el agotamiento de cuota y con qué señal o política de espera podrá T-13 volver a lanzar la sesión? **Estado:** abierto
 - **R-20** · `docs/specs/hito-1.md` § Validación funcional — La demo es secuencial y el orquestador vuelve a lanzar al fusionar y al retirar `necesita-pedro`. Si la cuarta tarea arranca al resolverse el escalado, el agente puede llegar tarde para observar la pausa con una tarea elegible. El paso de pausa tampoco dice si se espera al repaso de hasta tres horas o si Pedro ejecuta un `workflow_dispatch`, que no figura como paso 👁.
