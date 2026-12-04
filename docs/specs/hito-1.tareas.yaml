@@ -218,6 +218,7 @@ tareas:
     criterios_aceptacion:
       - "Con resultado escalado, el publicador pone necesita-pedro y publica el comentario estructurado (contexto, pregunta, opciones con su consecuencia, recomendación y tareas que bloquea)"
       - "Tras quitar Pedro la etiqueta, la sesión relanzada lee su respuesta y la registra con decidido_por: pedro; una respuesta de otra cuenta no cuenta (tests)"
+      - "La respuesta que vale es el último comentario de Pedro posterior al escalado vigente y anterior a la retirada de la etiqueta; tests de dos escalados sucesivos en el mismo issue, de varias respuestas y de una retirada sin respuesta nueva"
       - "En modo automático el anti-bucle escala en vez de parar (test)"
 
   - id: T-15

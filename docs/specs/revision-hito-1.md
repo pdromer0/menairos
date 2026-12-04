@@ -27,7 +27,7 @@
 - **R-11** · `docs/specs/hito-1.md` § 5.2 `--aprobar`, N.1 y ajustes — Crear un issue por comprobación fallida no basta para que `menairos siguiente` pueda elegirlo. No se define el contrato de rama, tarea, modo y dependencia, ni cómo se activa el N.1 tras cerrar el hito padre. La demo exige que se complete sin intervención adicional.
   **Cambio:** Especificar cómo publica `--aprobar` un N.1 ejecutable, cómo lo descubre y arranca el orquestador y qué pasa al reintentar una aprobación que se interrumpió a mitad. Probarlo con el recorrido de selección real. **Estado:** resuelto
 - **R-12** · `docs/specs/hito-1.md` § 4.1 Escalado — La sesión relanzada admite cualquier comentario de Pedro según el filtro descrito, pero no se define cómo identifica su respuesta al escalado vigente. Si un issue escala dos veces, la primera respuesta puede confundirse con la segunda, incluso en el caso previsto de retirar la etiqueta sin responder.
-  **Cambio:** Vincular la respuesta al escalado vigente y fijar qué comentario se acepta si Pedro responde varias veces. Probar dos escalados sucesivos en el mismo issue y una retirada sin respuesta nueva. **Estado:** abierto
+  **Cambio:** Vincular la respuesta al escalado vigente y fijar qué comentario se acepta si Pedro responde varias veces. Probar dos escalados sucesivos en el mismo issue y una retirada sin respuesta nueva. **Estado:** resuelto
 
 ## Mejoras
 

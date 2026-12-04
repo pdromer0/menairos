@@ -410,6 +410,9 @@ T-14, punto 15 y tema 8.
 - Pedro responde con un comentario normal (la letra de la opción o un matiz) y quita la etiqueta.
   La sesión relanzada lee la respuesta (solo de Pedro, por el filtro de §1.3) y la registra como
   `decidido_por: pedro`.
+- **Qué respuesta vale** (R-12): el último comentario de Pedro posterior al comentario de escalado
+  vigente (el más reciente con su marca, que lleva el intento) y anterior a la retirada de la
+  etiqueta. Los comentarios anteriores a ese escalado no cuentan.
 - En modo automático, el anti-bucle escala en vez de parar (pendiente de T-20 del H0).
 - Nada se decide por paso del tiempo.
 
@@ -457,6 +460,10 @@ T-17, tema 8.3.
 - Pedro quita `necesita-pedro` sin responder: la sesión relanzada no encuentra respuesta y vuelve a
   escalar con la misma pregunta.
 - Respuesta de alguien que no es Pedro: no cuenta.
+- Dos escalados en el mismo issue: la respuesta al primero no vale para el segundo. Si Pedro quita
+  la etiqueta del segundo sin responder, se vuelve a escalar con la misma pregunta.
+- Pedro responde varias veces al mismo escalado: vale el último comentario antes de quitar la
+  etiqueta.
 - Un reintento con Opus `high` que falla: escala, sin un tercer intento.
 - `execution_file` sin mensaje `result` (sesión cortada): métricas «sin dato», sin inventar.
 
