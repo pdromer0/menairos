@@ -285,8 +285,13 @@ T-10.
 - **Rama desfasada con `main`** (tema 7.1): la actualiza el job de fusión por REST («Update a pull
   request branch»; T-10 verifica sus parámetros). Si el diff propio del PR no cambia (solo trajo
   `main`, sin conflictos), la App vuelve a crear `revision` en el commit nuevo con el veredicto
-  conservado; `politica` se recalcula sobre la cabeza nueva, y `ci` se repite. Si hubo un conflicto,
-  revisión nueva. La comparación del diff propio la fija y la prueba la tarea.
+  conservado; `politica` se recalcula sobre la cabeza nueva, y `ci` se repite. La comparación del
+  diff propio la fija y la prueba la tarea.
+- **Rama con conflicto** (decisión de Pedro, R-04): si GitHub rechaza la actualización por un
+  conflicto, el job de fusión lanza una sesión `corregir` que incorpora `main` en la rama y lo
+  resuelve. Su commit es un avance rápido sobre la cabeza del PR, cuenta como una ronda de
+  corrección y lleva revisión nueva. Si la sesión no puede resolverlo, escala (§4.1). Los checks de
+  la cabeza anterior no cuentan: la fusión mira siempre la cabeza actual.
 
 ### 2.4 Casos límite
 
@@ -300,6 +305,8 @@ T-10.
 - `aprobado-pedro` puesto por la App o por otra cuenta: `politica` sigue reteniendo.
 - Un push nuevo tras la revisión: la cabeza cambia, el veredicto anterior no vale y se revisa de
   nuevo (salvo el caso de rama desfasada).
+- La actualización de la rama falla por un conflicto: lo resuelve una sesión `corregir`, que cuenta
+  como ronda; si ya se gastaron las dos rondas o no puede resolverlo, `necesita-pedro`.
 
 ## 3. Orquestador y estado
 

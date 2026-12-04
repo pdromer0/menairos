@@ -156,7 +156,8 @@ tareas:
       - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores; el caso «CodeQL termina el último» fusiona por ese evento o, si no hay ninguno, por el repaso (anexo y test)"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
-      - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva; con un conflicto, revisión nueva (tests)"
+      - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva (tests)"
+      - "Si GitHub rechaza la actualización por un conflicto, una sesión corregir incorpora main y lo resuelve con un avance rápido sobre la cabeza del PR, que cuenta como ronda y lleva revisión nueva, o escala si no puede; tests del rechazo de la actualización y de los dos desenlaces"
 
   # ── H1.3 Orquestador y estado ──────────────────────────────────────────────
 
