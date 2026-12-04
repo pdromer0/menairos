@@ -5,7 +5,7 @@
 ## Bloqueantes
 
 - **R-01** · `docs/specs/hito-1.md` § 3.1 Orquestador — Quitar `necesita-pedro` despierta al orquestador, pero `siguiente` excluye cualquier tarea con PR abierto. Si se escaló al agotar las rondas de corrección o al resolver un conflicto (§2.3), la respuesta de Pedro deja el PR abierto y ninguna sesión la recoge. La demo solo exige un escalado provocado y puede pasarse con uno anterior al PR.
-  **Cambio:** Definir quién retoma una corrección tras la respuesta de Pedro, sobre qué cabeza y con qué contador de rondas. Probar el recorrido completo con un PR abierto. **Estado:** abierto
+  **Cambio:** Definir quién retoma una corrección tras la respuesta de Pedro, sobre qué cabeza y con qué contador de rondas. Probar el recorrido completo con un PR abierto. **Estado:** resuelto
 - **R-02** · `docs/specs/hito-1.md` § 3.3 Workflow `repaso` — El repaso debe recuperar las sesiones fallidas o colgadas, pero excluye los issues con PR abierto y solo atiende esos PR si todos sus checks están en verde. Una revisión sin resultado deja `revision` pendiente y una corrección interrumpida deja los cambios pedidos sin atender. Ninguna de las dos tiene un camino de recuperación definido.
   **Cambio:** Definir la recuperación por papel y cabeza del PR, con pruebas de revisión y corrección interrumpidas que conserven la exclusión de un nuevo intento de `implementar`. **Estado:** abierto
 - **R-03** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — Una revisión con cambios debe lanzar `corregir`, pero hay varios disparadores del job de fusión. La especificación solo resuelve la concurrencia de dos intentos de fusión. No dice qué identifica una ronda ni qué impide que dos eventos consuman dos rondas sobre la misma cabeza.

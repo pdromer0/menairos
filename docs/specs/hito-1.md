@@ -378,6 +378,9 @@ T-11, `menairos siguiente` y workflow `orquestador`.
     T-16 (§3.3);
   - `menairos siguiente` no elige un issue con `en-curso`, con `necesita-pedro` o con un PR abierto
     de su rama. Cuando Pedro quita `necesita-pedro`, la tarea vuelve a poder elegirse.
+  - Si la tarea tiene un PR abierto, quitar `necesita-pedro` no pasa por `siguiente`: el orquestador
+    lanza `corregir` sobre la cabeza actual del PR, con la respuesta de Pedro (§4.1; decisión de
+    Pedro, 2.ª validación, R-01).
 - **Presupuesto** (temas 6.2 y 9.1; decisión de Pedro, R-06):
   - cuentan todas las sesiones con modelo (`implementar`, `corregir`, `revisar` y `cerrar`, también
     las que relanza el repaso), por día en UTC;
@@ -461,6 +464,10 @@ T-14, punto 15 y tema 8.
 - **Qué respuesta vale** (R-12): el último comentario de Pedro posterior al comentario de escalado
   vigente (el más reciente con su marca, que lleva el intento) y anterior a la retirada de la
   etiqueta. Los comentarios anteriores a ese escalado no cuentan.
+- **Escalado con el PR abierto** (decisión de Pedro, 2.ª validación, R-01): si la sesión escaló
+  durante una corrección (rondas agotadas o un conflicto que no pudo resolver) y el PR sigue abierto,
+  al quitar Pedro la etiqueta el orquestador lanza `corregir` sobre la cabeza actual del PR, con su
+  respuesta. La respuesta de Pedro reinicia el contador de rondas: vuelve a haber dos (§2.3).
 - En modo automático, el anti-bucle escala en vez de parar (pendiente de T-20 del H0).
 - Nada se decide por paso del tiempo.
 
@@ -517,6 +524,8 @@ T-17, tema 8.3.
 - Pedro responde varias veces al mismo escalado: vale el último comentario antes de quitar la
   etiqueta.
 - Un reintento con Opus `high` que falla: escala, sin un tercer intento.
+- Escalado al agotar las rondas con el PR abierto: Pedro responde y quita la etiqueta; se lanza
+  `corregir` sobre la cabeza actual con dos rondas nuevas, y no un intento nuevo de `implementar`.
 - `execution_file` sin mensaje `result` (sesión cortada): métricas «sin dato», sin inventar.
 
 ## 5. Cierre y N.1

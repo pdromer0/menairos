@@ -228,7 +228,7 @@ tareas:
   - id: T-14
     titulo: "Escalado"
     rama: feat/h1-escalado
-    depende_de: [T-05, T-11]
+    depende_de: [T-05, T-10, T-11]
     area: escalado
     especificacion: ["hito-1.md#41-escalado", "hito-1.md#45-casos-límite"]
     criterios_aceptacion:
@@ -236,6 +236,7 @@ tareas:
       - "Tras quitar Pedro la etiqueta, la sesión relanzada lee su respuesta y la registra con decidido_por: pedro; una respuesta de otra cuenta no cuenta (tests)"
       - "La respuesta que vale es el último comentario de Pedro posterior al escalado vigente y anterior a la retirada de la etiqueta; tests de dos escalados sucesivos en el mismo issue, de varias respuestas y de una retirada sin respuesta nueva"
       - "En modo automático el anti-bucle escala en vez de parar (test)"
+      - "Si la tarea tiene un PR abierto, al quitar Pedro necesita-pedro el orquestador lanza corregir sobre la cabeza actual del PR con su respuesta, y no implementar; la respuesta reinicia el contador de rondas a dos. Tests del recorrido completo con un PR abierto: escalado al agotar las rondas y escalado por un conflicto sin resolver"
 
   - id: T-15
     titulo: "Métricas de sesión y guardarraíles suaves"
