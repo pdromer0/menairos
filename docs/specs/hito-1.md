@@ -733,6 +733,12 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   real en un `execution_file`». «Cuando vuelve» es el siguiente repaso, sin señal propia: si vuelve
   a fallar por cuota, espera al siguiente, y cada lanzamiento cuenta en el presupuesto diario
   (2.ª validación, R-05).
+- **2.ª validación, R-20.** La pausa de la demo cae sobre la tercera tarea: Pedro pone
+  `MENAIROS_PAUSA` mientras corre su sesión, ya respondido el escalado. Cuando su PR se fusiona, la
+  cuarta queda elegible y no se lanza. Pedro pone y quita la variable (es su interruptor, tema 6.2)
+  y, al quitarla, lanza el orquestador con `workflow_dispatch`. El agente de T-20 comprueba con
+  `test_h1_pausa.py` que tras la fusión no arranca ninguna sesión y que la cuarta arranca tras el
+  `workflow_dispatch`, con los plazos que fija T-20, sin esperar al repaso.
 
 ## Validación funcional
 
@@ -752,6 +758,8 @@ ejecuta el agente de T-20 desde Menairos, cada una cuando existe lo que comprueb
   se fusiona.
 - 👁 Un escalado provocado: Pedro lo responde desde el móvil y quita `necesita-pedro`; la tarea se
   relanza y la decisión queda como «decidido por Pedro».
+- 👁 Pedro pone `MENAIROS_PAUSA` mientras corre la tercera tarea; tras la fusión de su PR, la quita
+  y lanza el orquestador con `workflow_dispatch` (2.ª validación, R-20).
 - ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba — `uv run pytest tests/demo/test_h1_pausa.py`
 - 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
 - ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo — `uv run pytest tests/demo/test_h1_cerrar.py`
