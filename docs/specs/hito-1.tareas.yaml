@@ -170,6 +170,8 @@ tareas:
     rama: feat/h1-orquestador
     depende_de: [T-06, T-07, T-12]
     area: orquestador
+    critica: true
+    motivo_critica: "Decide qué sesiones se lanzan y aplica el tope diario de sesiones"
     complejidad: delicada
     especificacion: ["hito-1.md#31-orquestador", "hito-1.md#34-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
@@ -197,6 +199,8 @@ tareas:
     rama: feat/h1-repaso
     depende_de: [T-10, T-12, T-16]
     area: orquestador
+    critica: true
+    motivo_critica: "Fusiona PRs por la red de seguridad y relanza sesiones"
     especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
       - "Relanza una vez una sesión fallida o colgada con la política de intentos de T-16 y escala al segundo fallo (test)"
@@ -270,6 +274,8 @@ tareas:
     rama: feat/h1-aprobar
     depende_de: [T-11, T-18]
     area: cierre
+    critica: true
+    motivo_critica: "Aplica ajustes de menairos.toml que pueden retirar la aprobación de Pedro en las críticas"
     complejidad: delicada
     especificacion: ["hito-1.md#52---aprobar-n1-y-ajustes", "hito-1.md#53-casos-límite"]
     criterios_aceptacion:
