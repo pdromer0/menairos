@@ -282,6 +282,8 @@ T-09, `menairos politica PR`.
   y `politica` vuelve a retener. La actualización de una rama desfasada sin cambio en el diff propio
   la conserva, como el veredicto de `revision` (§2.3). T-09 fija cómo se obtiene el cambio de
   cabeza en los eventos del PR.
+- **El PR de cierre** (§5.1) lo retiene siempre hasta `aprobado-pedro`, sea cual sea `[autonomia]`
+  (decisión de Pedro, R-36). Lo reconoce por su rama de cierre.
 - Al retener, asigna el PR a Pedro para que le llegue el aviso. Lo crea la App.
 - Se recalcula cuando Pedro pone o quita `aprobado-pedro` (eventos `labeled` y `unlabeled` del PR)
   y sobre cada cabeza nueva del PR.
@@ -317,6 +319,8 @@ T-10.
     = la cabeza que vieron los checks. Es el camino `allow_merge` del cliente (ADR 0026).
   - Un 409 (la cabeza cambió) o un 405 no son error: no hace nada y espera al siguiente evento.
   - No usa ningún *bypass*: el ruleset sigue exigiendo todos sus checks.
+  - No toca el PR de cierre, aunque tenga todos los checks en verde: lo fusiona `--aprobar` (§5.2,
+    R-36).
   - **Red de seguridad:** el repaso (§3.3) fusiona por el mismo camino un PR abierto con todos los
     checks obligatorios en verde.
 - **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
@@ -537,6 +541,11 @@ T-19, temas 10.2 y 10.3.
 
 - **`/cerrar-hito N --aprobar` lo ejecuta solo Pedro**, en local o en la nube. **Ningún workflow lo
   lanza**, y el job de fusión no fusiona el PR de cierre.
+- **El PR de cierre sin *bypass*** (decisión de Pedro, R-36): pasa por `ci`, `revision` y `politica`
+  (y CodeQL, que exige el ruleset), como cualquier PR de la App, y `politica` lo retiene hasta
+  `aprobado-pedro`. `--aprobar` lo fusiona por REST con la credencial de Pedro, después de comprobar
+  que los checks obligatorios están en verde para su cabeza; con alguno que no lo esté, para sin
+  escribir nada.
 - `--aprobar` crea el mini-hito N.1: un issue por comprobación funcional fallida, con la propia
   comprobación como criterio de aceptación (y las instrucciones de la demo), en modo automático.
   Las que Pedro marca «al siguiente hito» no entran.
@@ -621,6 +630,10 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-35.** Las fórmulas exactas de los ajustes las fija T-19 con los números de R-21: el dato de
   partida, el umbral, el redondeo y qué entrada de `[modelos]` cambia. Van a su anexo, con tests
   justo por debajo y en el límite (§5.2).
+- **R-36.** El PR de cierre pasa por `ci`, `revision` y `politica` (y CodeQL, que exige el ruleset).
+  `politica` lo retiene siempre hasta `aprobado-pedro`, y el job de fusión no lo toca. `--aprobar`,
+  que lanza Pedro, lo fusiona por REST con su credencial después de comprobar los checks, sin
+  *bypass* (§2.2, §2.3 y §5.2).
 
 ## Validación funcional
 

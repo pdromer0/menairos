@@ -142,11 +142,12 @@ tareas:
     critica: true
     motivo_critica: "Decide qué se fusiona sin Pedro"
     complejidad: delicada
-    especificacion: ["hito-1.md#22-check-politica", "hito-1.md#24-casos-límite"]
+    especificacion: ["hito-1.md#22-check-politica", "hito-1.md#24-casos-límite", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
       - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
       - "El check politica lo crea la App"
+      - "El PR de cierre, reconocido por su rama de cierre, queda retenido siempre hasta aprobado-pedro, sea cual sea [autonomia] (R-36, test)"
       - "politica se recalcula con los eventos labeled y unlabeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
       - "La aprobación vale solo para la cabeza que la recibió: un push posterior, la retirada de la etiqueta o su reaplicación por otra cuenta dejan el PR retenido; la actualización de rama sin cambio en el diff propio la conserva (tests)"
 
@@ -166,6 +167,7 @@ tareas:
       - "Se verifica en menairos-prueba qué evento da el fin de CodeQL (default setup) y se añade a los disparadores (anexo); sin CodeQL en verde para la cabeza actual no fusiona (test con el doble); si hay evento, el caso «CodeQL termina el último» fusiona por él (anexo). Si no lo hay, la prueba de punta a punta por el repaso es de T-13"
       - "Justo antes del PUT, el job de fusión vuelve a leer los eventos del PR y calcula politica con la función de T-09; sin una aprobación vigente para la cabeza no fusiona aunque el check siga verde (test con el doble: un unlabeled de aprobado-pedro entre la lectura de los checks y el PUT)"
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
+      - "El job de fusión no toca el PR de cierre aunque tenga todos los checks en verde (R-36, test)"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
       - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva (tests)"
@@ -291,6 +293,7 @@ tareas:
     especificacion: ["hito-1.md#52---aprobar-n1-y-ajustes", "hito-1.md#53-casos-límite", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "/cerrar-hito N --aprobar lo ejecuta solo Pedro: ningún workflow lo lanza (un test recorre los workflows de Menairos y lo comprueba)"
+      - "--aprobar fusiona el PR de cierre por REST con la credencial de Pedro solo si los checks obligatorios del ruleset (ci, revision, politica y CodeQL) están en verde para su cabeza, sin bypass; con alguno que no lo esté, para sin escribir nada (R-36, tests)"
       - "--aprobar crea un issue de N.1 por comprobación fallida, con la comprobación como criterio de aceptación, salvo las marcadas «al siguiente hito»; sin fallos, no hay N.1 (tests)"
       - "El N.1 se publica como un hito más (YAML de tareas, milestone, issues con marca y etiquetas) y --aprobar lanza al final el orquestador con workflow_dispatch; menairos siguiente lo elige con su recorrido real, sin pasos de Pedro tras --aprobar, y repetir un --aprobar cortado a mitad no duplica nada (tests)"
       - "Cada tarea del N.1 enlaza en especificacion la sección de hito-N.md con su comprobación y la demo (#validación-funcional); la prueba llega al arranque real: `menairos contexto` de una tarea publicada por --aprobar carga esa sección (test)"
