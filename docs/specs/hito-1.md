@@ -205,6 +205,8 @@ T-06, workflow reutilizable `implementar`.
   - el del job es la suma de `plan` e `implementacion` (`timeout_min` y `max_turnos`);
   - el del paso de la sesión es algo menor, para que el publicador llegue a correr;
   - `BASH_DEFAULT_TIMEOUT_MS` según lo que tarda la N3.
+- **Antes de nada:** `menairos entorno --comprobar --raiz ../menairos-prueba` en verde; el repo lo
+  prepara Pedro (R-20, «Decisiones de Pedro»).
 - **Verificaciones pendientes, lo primero de la tarea:**
   - los hooks del plugin (`SessionStart`, `Stop` con la N2, anti-bucle) dentro de Actions;
   - que tras el tope del paso corren los pasos siguientes;
@@ -556,6 +558,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-19.** El H1 se acepta con la demo y sus criterios de salida; los umbrales del piloto
   (escalados, decisiones aceptadas, cuota) se miden en el piloto. T-01 alinea `producto.md` §8 con
   `hitos.md`.
+- **R-20.** `menairos-prueba` lo prepara Pedro antes de T-06: la App, el secreto de Claude y los
+  permisos que piden las verificaciones. El primer paso de T-06 es `menairos entorno --comprobar
+  --raiz ../menairos-prueba` en verde; si no lo está, la tarea para.
 
 ## Validación funcional
 

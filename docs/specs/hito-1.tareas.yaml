@@ -91,8 +91,9 @@ tareas:
     critica: true
     motivo_critica: "Es la barrera de red y de permisos de la sesión del modelo"
     complejidad: delicada
-    especificacion: ["hito-1.md#16-sesión-de-implementar-en-actions", "hito-1.md#18-casos-límite"]
+    especificacion: ["hito-1.md#16-sesión-de-implementar-en-actions", "hito-1.md#18-casos-límite", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
+      - "Primer paso: `menairos entorno --comprobar --raiz ../menairos-prueba` en verde (App, secreto de Claude y permisos, que prepara Pedro antes); si no lo está, la tarea para"
       - "Las verificaciones pendientes de §1.6 se hacen primero en menairos-prueba y su resultado va al anexo; si una falla, la tarea para y escala. Con ellas hechas, cierra en abiertas.md lo que quedaba de la pregunta del plugin en Actions"
       - "La sesión corre con el token de la App de solo lectura y GITHUB_TOKEN con contents: read; ningún paso de la sesión tiene un token de escritura (comprobado en el workflow y en una ejecución real)"
       - "La configuración del sandbox, dontAsk, el borrado de credenciales y WebFetch acotado llegan por --settings desde Menairos; un test comprueba que el repo del proyecto no puede aflojarlos"
