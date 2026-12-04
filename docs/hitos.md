@@ -145,12 +145,14 @@ En un repo público nuevo, con un mini-hito sintético de 4 tareas en modo autom
    se fusiona.
 4. 👁 Un escalado provocado: Pedro responde desde el móvil y quita `necesita-pedro`; la tarea se
    relanza y la decisión queda como «decidido por Pedro».
-5. ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba.
-6. 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
-7. ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo.
-8. 👁 `/cerrar-hito 1 --aprobar` (lo lanza Pedro): fusiona, etiqueta, publica la Release y crea
+5. 👁 Pedro pone `MENAIROS_PAUSA` mientras corre la tercera tarea; tras la fusión de su PR, la quita
+   y lanza el orquestador con `workflow_dispatch`.
+6. ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba.
+7. 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
+8. ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo.
+9. 👁 `/cerrar-hito 1 --aprobar` (lo lanza Pedro): fusiona, etiqueta, publica la Release y crea
    el N.1.
-9. ✅ El N.1 corrige el fallo sin Pedro.
+10. ✅ El N.1 corrige el fallo sin Pedro.
 
 ✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
 
