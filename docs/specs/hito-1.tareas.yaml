@@ -275,7 +275,7 @@ tareas:
     area: cierre
     especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
-      - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ y escribe el informe con las métricas de consumo y los disparos"
+      - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
       - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
 
@@ -308,3 +308,4 @@ tareas:
       - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ (pruebas externas, fuera de N1–N3, con su orden y credenciales) y pasan contra el repo de la demo"
       - "El mini-hito sintético de 4 tareas cubre la normal, la crítica, el escalado provocado y la comprobación que falla a propósito"
       - "La comprobación sembrada de la cuarta tarea está fijada: falla en el cerrar de la demo y pasa tras su N.1; las comprobaciones se recorren en el orden de «Validación funcional», todas antes del PR de cierre del H1"
+      - "Los tests/demo/test_h1_* los ejecuta el agente de T-20 desde Menairos, no el cerrar de la demo: test_h1_cerrar.py cuando ya existe el informe, y test_h1_n1.py cuando ya existe el N.1"

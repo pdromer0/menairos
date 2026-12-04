@@ -514,8 +514,12 @@ T-17, tema 8.3.
 T-18, tema 10.1.
 
 - Se lanza al cerrarse el último issue del hito. Lanza una sesión (`modelos.informe`, Sonnet) que
-  ejecuta las comprobaciones ✅ de la validación funcional y escribe el informe con `menairos
-  informe`, con las métricas de consumo y los disparos de los guardarraíles.
+  ejecuta las comprobaciones ✅ de la validación funcional **del hito que cierra** y escribe el
+  informe con `menairos informe`, con las métricas de consumo y los disparos de los guardarraíles.
+- En la demo (§6) son las ✅ del mini-hito sintético, con la sembrada, no los
+  `tests/demo/test_h1_*` de Menairos (decisión de Pedro, R-28). Esos tests son el verificador
+  externo de T-20 y los lanza su agente desde Menairos: `test_h1_cerrar.py` cuando ya existe el
+  informe, y `test_h1_n1.py` cuando ya existe el N.1.
 - La sesión entrega su `salida.json` con `papel: cerrar` (§1.4), y el publicador abre el PR de
   cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
 
@@ -605,6 +609,8 @@ con su orden; las 👁 las juzga Pedro.
 del H1. El `cerrar`, el PR de cierre, el `--aprobar` y el N.1 de la lista son los del mini-hito de
 la demo, no los del H1. Pedro lanza el `--aprobar` de la demo (👁) antes de la última ✅. T-20 fija
 la comprobación sembrada de la cuarta tarea: falla en el `cerrar` de la demo y pasa tras su N.1.
+El `cerrar` de la demo ejecuta las ✅ del mini-hito sintético; las de esta lista (`test_h1_*`) las
+ejecuta el agente de T-20 desde Menairos, cada una cuando existe lo que comprueba (§5.1, R-28).
 
 - ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset (`ci`, `revision` y `politica` de la App, CodeQL); `--comprobar` en verde — `menairos entorno --comprobar --raiz ../menairos-demo-h1`
 - ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, los tres checks salen en verde y la fusión automática la fusiona sin Pedro — `uv run pytest tests/demo/test_h1_fusion_automatica.py`
