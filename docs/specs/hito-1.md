@@ -739,6 +739,12 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   y, al quitarla, lanza el orquestador con `workflow_dispatch`. El agente de T-20 comprueba con
   `test_h1_pausa.py` que tras la fusión no arranca ninguna sesión y que la cuarta arranca tras el
   `workflow_dispatch`, con los plazos que fija T-20, sin esperar al repaso.
+- **2.ª validación, R-21.** T-20 se hace en una sesión acordada con Pedro. El agente lanza
+  `/preparar-entorno` en modo automático para el repo nuevo; lo que exige la web de GitHub
+  (instalar la App y poner el secreto) lo hace Pedro cuando el agente se lo pide, y después el agente
+  comprueba `--comprobar` en verde. Las intervenciones de Pedro (`aprobado-pedro`, la respuesta al
+  escalado, la pausa y `--aprobar`) el agente las pide en su momento y las espera, sin plazo: nada
+  se decide por paso del tiempo.
 
 ## Validación funcional
 

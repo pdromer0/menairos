@@ -332,6 +332,7 @@ tareas:
     especificacion: ["hito-1.md#6-demo-y-cierre-del-h1", "hito-1.md#validación-funcional", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "El repo de la demo se crea con /preparar-entorno en modo automático y `menairos entorno --comprobar` sale en verde"
+      - "T-20 se hace en una sesión acordada con Pedro: el agente lanza /preparar-entorno y pide a Pedro lo que exige la web (instalar la App y poner el secreto) antes de comprobar --comprobar; pide en su momento las intervenciones de Pedro (aprobado-pedro, respuesta al escalado, pausa y --aprobar) y las espera sin plazo (2.ª validación, R-21)"
       - "Las comprobaciones ✅ de la validación funcional tienen sus tests en tests/demo/ (pruebas externas, fuera de N1–N3, con su orden y credenciales) y pasan contra el repo de la demo"
       - "El mini-hito sintético de 4 tareas cubre la normal, la crítica, el escalado provocado y la comprobación que falla a propósito"
       - "La comprobación sembrada de la cuarta tarea está fijada: falla en el cerrar de la demo y pasa tras su N.1; las comprobaciones se recorren en el orden de «Validación funcional», todas antes del PR de cierre del H1"
