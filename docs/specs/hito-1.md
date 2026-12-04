@@ -567,6 +567,8 @@ T-19, temas 10.2 y 10.3.
   - los umbrales de los guardarraíles, con un margen del 20 % sobre lo observado;
   - proponer está permitido siempre, pero en el informe del primer hito del piloto la propuesta de
     política va marcada «no aplicable en el piloto», porque allí las críticas pasan por Pedro.
+  - T-19 fija la fórmula exacta de cada ajuste con estos números: el dato de partida, el umbral, el
+    redondeo y qué entrada de `[modelos]` cambia. Las deja en su anexo (decisión de Pedro, R-35).
 
 ### 5.3 Casos límite
 
@@ -616,6 +618,9 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **R-34.** `menairos-prueba` usa una versión `-dev` con `--ref`, como R-10. Antes de T-07, el
   workflow fino de `implementar` se escribe a mano con el SHA del commit de la rama de T-06, y el
   commit probado se identifica por `job.workflow_sha`, que va al anexo (§1.6).
+- **R-35.** Las fórmulas exactas de los ajustes las fija T-19 con los números de R-21: el dato de
+  partida, el umbral, el redondeo y qué entrada de `[modelos]` cambia. Van a su anexo, con tests
+  justo por debajo y en el límite (§5.2).
 
 ## Validación funcional
 

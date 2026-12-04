@@ -295,7 +295,7 @@ tareas:
       - "El N.1 se publica como un hito más (YAML de tareas, milestone, issues con marca y etiquetas) y --aprobar lanza al final el orquestador con workflow_dispatch; menairos siguiente lo elige con su recorrido real, sin pasos de Pedro tras --aprobar, y repetir un --aprobar cortado a mitad no duplica nada (tests)"
       - "Cada tarea del N.1 enlaza en especificacion la sección de hito-N.md con su comprobación y la demo (#validación-funcional); la prueba llega al arranque real: `menairos contexto` de una tarea publicada por --aprobar carga esa sección (test)"
       - "Un script sin modelo propone ajustes de política, umbrales y [modelos] con reglas fijas; --aprobar aplica solo los que Pedro acepta y nunca deja menairos.toml fuera de su esquema (tests)"
-      - "Las reglas usan los mínimos de R-21: política con 10 decisiones marcadas o más, [modelos] con 5 tareas o más, umbrales con un margen del 20 %; en el primer hito del piloto la propuesta de política sale marcada «no aplicable en el piloto» (tests de cada mínimo, justo por debajo y en el límite)"
+      - "Las reglas usan los mínimos de R-21: política con 10 decisiones marcadas o más, [modelos] con 5 tareas o más, umbrales con un margen del 20 %; en el primer hito del piloto la propuesta de política sale marcada «no aplicable en el piloto». T-19 fija la fórmula de cada ajuste (dato de partida, umbral, redondeo y qué entrada de [modelos] cambia) y la deja en el anexo (R-35; tests de cada mínimo, justo por debajo y en el límite)"
 
   # ── H1.6 Demo y cierre ─────────────────────────────────────────────────────
 
