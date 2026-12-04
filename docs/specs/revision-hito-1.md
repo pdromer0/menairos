@@ -5,7 +5,7 @@
 ## Bloqueantes
 
 - **R-01** · `docs/specs/hito-1.md` § 3.1 Orquestador — Los únicos disparadores son un PR fusionado y la retirada de `necesita-pedro`. Al publicar las primeras tareas todavía no existe ninguno de esos eventos. Tampoco se define qué despierta al orquestador al quitar `MENAIROS_PAUSA` si no hay una ejecución viva. La demo exige ambos recorridos y el repaso solo describe cómo recuperar intentos existentes.
-  **Cambio:** Asignar a T-11 y T-13 el arranque de un hito recién publicado y la reanudación con trabajo pendiente, con un disparador y una prueba para cada transición. **Estado:** abierto
+  **Cambio:** Asignar a T-11 y T-13 el arranque de un hito recién publicado y la reanudación con trabajo pendiente, con un disparador y una prueba para cada transición. **Estado:** resuelto
 - **R-02** · `docs/specs/hito-1.md` § 1.4 Contrato `salida.json` — El esquema prohíbe claves desconocidas y enumera los resultados permitidos, pero no define dónde van el veredicto `aprobado` o `cambios` ni las decisiones marcadas que exige T-08. Tampoco hay papel ni variante para la sesión de cierre de T-18, cuyo PR debe publicar T-05.
   **Cambio:** Definir en T-04 las variantes de revisión y cierre, con sus campos obligatorios y su relación con el bundle. Añadir a T-05 los casos correspondientes de publicación. **Estado:** abierto
 - **R-03** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — CodeQL es obligatorio, pero el job y el repaso solo esperan `ci`, `revision` y `politica`. Si CodeQL acaba último, la fusión puede recibir 405 y quedar esperando un evento que el flujo no escucha. El repaso repetiría la misma comprobación incompleta.

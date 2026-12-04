@@ -293,8 +293,10 @@ T-10.
 
 T-11, `menairos siguiente` y workflow `orquestador`.
 
-- Se despierta con eventos: PR fusionado y `necesita-pedro` quitada por Pedro. Lo primero que
-  comprueba es `MENAIROS_PAUSA` y el autor del evento (solo Pedro o la App).
+- Se despierta con eventos: PR fusionado y `necesita-pedro` quitada por Pedro. También se lanza a
+  mano con `workflow_dispatch` (solo Pedro): así arranca un hito recién publicado y se reanuda tras
+  quitar `MENAIROS_PAUSA`, porque ninguna de las dos cosas da un evento (decisión de Pedro, R-01).
+  Lo primero que comprueba es `MENAIROS_PAUSA` y el autor del evento (solo Pedro o la App).
 - `menairos siguiente` elige la tarea sin modelo: dependencias, `paralelismo` y `donde`.
 - Lanza la sesión en la misma ejecución, llamando al workflow reutilizable como un job más:
   elegir, sesión, publicar. Pone `en-curso`.
@@ -328,6 +330,9 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 
 - Relanza una vez una sesión colgada o fallida, y escala al segundo fallo (punto 13).
 - Comprueba que cada `en-curso` tiene una ejecución viva. Si no, la relanza.
+- Si hay hueco de `paralelismo`, nada en curso y tareas que se pueden elegir, llama a `menairos
+  siguiente` y lanza como el orquestador: cubre el arranque o la reanudación que nadie lanzó a mano
+  (R-01).
 - Recordatorio a las `escalado.recordatorio_horas` (24 h) de un `necesita-pedro` sin respuesta: un
   solo comentario que menciona a Pedro, sin repetirlo.
 - Cuota de Max agotada a mitad de sesión: es un fallo de infraestructura. Relanza cuando vuelve, sin
@@ -338,6 +343,8 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 ### 3.4 Casos límite
 
 - `MENAIROS_PAUSA` activa durante una sesión: la sesión acaba, y no se lanza la siguiente.
+- Hito recién publicado, o `MENAIROS_PAUSA` quitada: ningún evento despierta al orquestador. Lo
+  lanza Pedro con `workflow_dispatch` o, como muy tarde, el siguiente repaso.
 - Evento de un autor que no es Pedro ni la App: no hace nada.
 - Todas las tareas que quedan dependen de una local o de un escalado: aviso de «hito parado».
 - El repaso y un evento a la vez: el grupo de concurrencia evita la sesión doble.

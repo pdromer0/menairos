@@ -168,6 +168,7 @@ tareas:
     criterios_aceptacion:
       - "`menairos siguiente` elige la tarea respetando dependencias, paralelismo y donde; tests con YAML sintéticos"
       - "El workflow orquestador comprueba primero MENAIROS_PAUSA y el autor del evento, y lanza la sesión en la misma ejecución como un job más"
+      - "El orquestador se lanza también con workflow_dispatch (solo Pedro): arranca un hito recién publicado y reanuda tras quitar MENAIROS_PAUSA; un test por cada transición"
       - "Al llegar a guardarrailes.sesiones_dia no lanza y avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true (test)"
       - "Las tareas donde: local no se lanzan: se asignan a Pedro con el aviso «tarea local pendiente» y el orquestador sigue con las que no dependen de ellas (test)"
 
@@ -191,6 +192,7 @@ tareas:
     criterios_aceptacion:
       - "Relanza una vez una sesión fallida o colgada y escala al segundo fallo (test)"
       - "Relanza un en-curso sin ejecución viva (test)"
+      - "Con hueco de paralelismo, nada en curso y tareas elegibles, lanza la siguiente como el orquestador: cubre un hito recién publicado y una pausa quitada sin lanzamiento manual (tests)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza cuando vuelve sin gastar el reintento de la tarea (test)"
       - "Fusiona por el camino de §2.3 un PR abierto con ci, revision y politica en verde para su cabeza (red de seguridad; test)"
