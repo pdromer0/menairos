@@ -772,6 +772,8 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
 - **2.ª validación, R-34 y R-35.** T-16 tiene un solo criterio para la cuota agotada, el de R-19: con
   una señal verificable no gasta intento; sin ella, gasta intento, con su test de fallo ordinario, y
   queda pendiente en `abiertas.md`.
+- **2.ª validación, R-36.** Pedro prepara `menairos-prueba` (la App, el secreto de Claude y los
+  permisos) antes de la primera tarea que lo use, T-06 o T-09, la que vaya antes. Amplía R-20 a T-09.
 
 ## Validación funcional
 

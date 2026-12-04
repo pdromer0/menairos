@@ -152,7 +152,7 @@ tareas:
       - "`menairos politica PR` retiene un PR de tarea crítica, con rutas protegidas o con una dependencia nueva, y lo asigna a Pedro; un test por cada motivo"
       - "Solo lo deja pasar con aprobado-pedro puesto por la cuenta de Pedro según los eventos; puesto por la App u otra cuenta, sigue retenido (test)"
       - "El check politica lo crea la App"
-      - "Verifica en menairos-prueba si la asignación del PR a Pedro funciona con solo uno de los permisos issues o pull_requests, comprobándola por la API después (GitHub ignora en silencio una asignación sin permiso), y deja la fila de politica de §1.5 con el mínimo (anexo; test con el doble de que la asignación se lee después)"
+      - "menairos-prueba lo prepara Pedro antes de la primera tarea que lo use, T-06 o T-09, la que vaya antes (2.ª validación, R-36). Verifica en menairos-prueba si la asignación del PR a Pedro funciona con solo uno de los permisos issues o pull_requests, comprobándola por la API después (GitHub ignora en silencio una asignación sin permiso), y deja la fila de politica de §1.5 con el mínimo (anexo; test con el doble de que la asignación se lee después)"
       - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "El PR de cierre, reconocido por su rama de cierre, queda retenido siempre hasta aprobado-pedro, sea cual sea [autonomia] (R-36, test)"
       - "politica se recalcula con los eventos labeled y unlabeled de aprobado-pedro y con cada cabeza nueva del PR (test)"
