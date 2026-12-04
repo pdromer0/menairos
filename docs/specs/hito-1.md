@@ -765,6 +765,8 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   comprueba `--comprobar` en verde. Las intervenciones de Pedro (`aprobado-pedro`, la respuesta al
   escalado, la pausa y `--aprobar`) el agente las pide en su momento y las espera, sin plazo: nada
   se decide por paso del tiempo.
+- **2.ª validación, R-32.** T-17 no pasa a crítica: no decide qué se fusiona ni qué llega al
+  modelo, y si falla, bloquea una publicación, que es lo seguro.
 
 ## Validación funcional
 

@@ -56,7 +56,7 @@
 - **R-31** · `docs/hitos.md` § Demo funcional — La pausa figura solo como ✅, aunque la validación detallada exige que Pedro ponga y quite `MENAIROS_PAUSA` y lance `workflow_dispatch`. El criterio de salida de esta misma hoja de ruta limita sus intervenciones a los pasos 👁.
   **Cambio:** Añadir el paso 👁 de Pedro antes de la comprobación ✅ de la pausa y hacer explícitos también los pasos de instalación de la App y del secreto que T-20 le asigna. **Estado:** resuelto
 - **R-32** · `docs/specs/hito-1.tareas.yaml` § T-17 — La tarea carece de `critica` y modifica la condición que permite a `spec publicar` crear un milestone e issues. Una regresión en esa condición podría publicar el hito con paradas pendientes.
-  **Cambio:** Marcar la tarea como crítica y explicar en `motivo_critica` que controla una condición previa a las escrituras de publicación. **Estado:** abierto
+  **Cambio:** Marcar la tarea como crítica y explicar en `motivo_critica` que controla una condición previa a las escrituras de publicación. **Estado:** descartado: T-17 no decide qué se fusiona ni qué llega al modelo; si falla, bloquea una publicación, que es lo seguro
 - **R-33** · `docs/specs/hito-1.tareas.yaml` § T-08 — T-08 depende de T-06 y T-07, y T-07 ya depende de T-06. T-18 declara igualmente T-07 y T-10, aunque T-10 arrastra T-07 por T-08. La redundancia reaparece fuera de T-20 tras la corrección de R-14.
   **Cambio:** Retirar las dependencias directas transitivas de T-08 y T-18 cuando se ajuste el grafo. **Estado:** abierto
 
