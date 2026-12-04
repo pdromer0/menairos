@@ -454,6 +454,10 @@ T-17, tema 8.3.
 - Las paradas que predice `/validar-spec` (la «predicción de paradas» del revisor) pasan a ser
   preguntas para Pedro al validar.
 - El hito no se publica mientras quede alguna sin responder, como los bloqueantes con E15.
+- **Registro** (R-15): el `Estado` de la parada en `revision-hito-N.md`, el mismo que usan los
+  bloqueantes con E15. Una parada `abierto` bloquea `spec publicar`. La respuesta va a «Decisiones
+  de Pedro» de `hito-N.md`, y la parada pasa a `resuelto` (o `descartado: motivo`) en el informe.
+  Una ronda nueva conserva su estado. `/validar-spec` y `spec publicar` leen el mismo registro.
 
 ### 4.5 Casos límite
 

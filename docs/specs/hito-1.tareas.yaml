@@ -255,6 +255,7 @@ tareas:
     criterios_aceptacion:
       - "Las paradas que predice el revisor pasan a preguntas para Pedro en el informe de /validar-spec"
       - "`menairos spec publicar` no publica mientras quede alguna parada sin responder, como con E15 (test)"
+      - "El registro es el Estado de la parada en revision-hito-N.md, que leen /validar-spec y spec publicar: una parada abierta bloquea, una resuelta o descartada no, y la ronda 2 conserva su estado (tests)"
 
   # ── H1.5 Cierre y N.1 ──────────────────────────────────────────────────────
 
