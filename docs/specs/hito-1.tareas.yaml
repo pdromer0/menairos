@@ -293,7 +293,7 @@ tareas:
   - id: T-19
     titulo: "--aprobar: N.1 automático y ajustes propuestos"
     rama: feat/h1-aprobar
-    depende_de: [T-11, T-18]
+    depende_de: [T-09, T-11, T-18]
     area: cierre
     critica: true
     motivo_critica: "Aplica ajustes de menairos.toml que pueden retirar la aprobación de Pedro en las críticas"
@@ -302,6 +302,7 @@ tareas:
     criterios_aceptacion:
       - "/cerrar-hito N --aprobar lo ejecuta solo Pedro: ningún workflow lo lanza (un test recorre los workflows de Menairos y lo comprueba)"
       - "--aprobar fusiona el PR de cierre por REST con la credencial de Pedro solo si los checks obligatorios del ruleset (ci, revision, politica y CodeQL) están en verde para su cabeza, sin bypass; con alguno que no lo esté, para sin escribir nada (R-36, tests)"
+      - "Justo antes del PUT, --aprobar vuelve a leer los eventos del PR y exige una aprobación vigente para la cabeza con la función de politica de T-09, y fusiona con sha = la cabeza comprobada; un 409 lo para sin escribir nada. Tests de la aprobación retirada con el check aún verde y del cambio de cabeza entre la comprobación y la fusión"
       - "Con alguna comprobación no-ejecutada en el informe, --aprobar para sin escribir nada hasta que Pedro la relance o la juzgue (test)"
       - "--aprobar crea un issue de N.1 por comprobación fallida, con la comprobación como criterio de aceptación, salvo las marcadas «al siguiente hito»; sin fallos, no hay N.1 (tests)"
       - "El N.1 se publica como un hito más, con el YAML de tareas que llegó a main con la fusión del PR de cierre (milestone, issues con marca y etiquetas), y --aprobar lanza al final el orquestador con workflow_dispatch; menairos siguiente lo elige con su recorrido real, sin pasos de Pedro tras --aprobar, y repetir un --aprobar cortado a mitad no duplica nada (tests)"

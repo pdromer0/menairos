@@ -588,6 +588,11 @@ T-19, temas 10.2 y 10.3.
   `aprobado-pedro`. `--aprobar` lo fusiona por REST con la credencial de Pedro, después de comprobar
   que los checks obligatorios están en verde para su cabeza; con alguno que no lo esté, para sin
   escribir nada.
+- **Aprobación vigente y SHA** (decisión de Pedro, 2.ª validación, R-08): justo antes del `PUT`,
+  `--aprobar` hace lo mismo que el job de fusión (§2.3): vuelve a leer los eventos del PR y exige una
+  aprobación vigente para la cabeza, con la función de `politica` de T-09, aunque el check siga
+  verde. Fusiona con `sha` = la cabeza comprobada; con un 409 (la cabeza cambió), para sin escribir
+  nada.
 - `--aprobar` crea el mini-hito N.1: un issue por comprobación funcional fallida, con la propia
   comprobación como criterio de aceptación (y las instrucciones de la demo), en modo automático.
   Las que Pedro marca «al siguiente hito» no entran.
@@ -632,6 +637,8 @@ T-19, temas 10.2 y 10.3.
   repetirlo, no vuelve a fusionar, publica lo que falte y lanza el orquestador.
 - Todas las fallidas marcadas «al siguiente hito»: no hay N.1, y van a la especificación siguiente.
 - Un ajuste propuesto que deja `menairos.toml` fuera de su esquema: no se propone.
+- Pedro quita `aprobado-pedro` del PR de cierre con el check `politica` aún verde, o la cabeza
+  cambia entre la comprobación y la fusión: `--aprobar` no fusiona y para sin escribir nada.
 
 ## 6. Demo y cierre del H1
 
