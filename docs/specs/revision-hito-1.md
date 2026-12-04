@@ -1,6 +1,6 @@
 # Revisión del hito 1 — Modo automático
 
-> **Estado:** 2026-12-04, ronda 1. La escribe el revisor de `/validar-spec`.
+> **Estado:** 2026-12-04, ronda 2. La escribe el revisor de `/validar-spec`.
 
 ## Bloqueantes
 
@@ -24,6 +24,24 @@
   **Cambio:** Fijar por separado los valores y la etiqueta del repo sintético y los de la Release de Menairos. Asignar su preparación a una tarea y comprobarlos antes de cada `--aprobar`. **Estado:** resuelto
 - **R-10** · `docs/specs/hito-1.tareas.yaml` § T-18 — T-18 debe abrir un PR que la fusión automática excluye y que `politica` reconoce por su rama. Su grafo solo exige T-07 y T-15, así que puede arrancar antes de T-09 y T-10. No hay un contrato común para el nombre de la rama ni una tarea que pruebe que el PR real de `cerrar` recibe la revisión exigida para poder fusionarlo.
   **Cambio:** Fijar un identificador común del PR de cierre, declarar las dependencias de sus pruebas y comprobar el recorrido desde el PR creado por `cerrar` hasta `revision`, `politica` y la aprobación manual. **Estado:** resuelto
+- **R-22** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — La reserva impide lanzar otra corrección para la misma clave de cabeza, ronda y escalado. El repaso debe recuperar precisamente esa corrección si se corta antes de publicar (§3.3). Falta definir cómo recuperar una reserva fallida sin consumir otra ronda ni permitir dos sesiones vivas. R-02 y R-03 siguen sin resolverse en ese cruce.
+  **Cambio:** Distinguir la ronda del intento de ejecución y permitir al repaso recuperar una reserva solo cuando el intento anterior haya terminado sin publicar. Probar la recuperación con dos disparos simultáneos. **Estado:** abierto
+- **R-23** · `docs/specs/hito-1.md` § 3.3 Workflow `repaso` — El repaso recupera una corrección si `revision` pidió cambios. §2.3 también lanza `corregir` por un conflicto al actualizar una rama cuyo veredicto puede ser `aprobado`. Si esa sesión se corta, la regla de recuperación no la encuentra. R-02 queda pendiente para ese caso.
+  **Cambio:** Recuperar cualquier corrección fallida registrada para la cabeza actual, incluido el motivo de conflicto, y probar el relanzamiento con `revision` aprobada. **Estado:** abierto
+- **R-24** · `docs/specs/hito-1.md` § 3.1 Orquestador — Al quitar `necesita-pedro` con un PR abierto, el orquestador comprueba primero `MENAIROS_PAUSA`. Si está activa, pierde el evento que ordena retomar `corregir`. Al reanudar, `siguiente` excluye ese PR y el repaso solo busca revisiones pendientes o cambios pedidos. R-01 sigue abierto para una respuesta recibida durante la pausa, por ejemplo tras un conflicto con revisión aprobada.
+  **Cambio:** Conservar la reanudación pendiente al registrar la respuesta de Pedro y hacer que el arranque manual y el repaso la recojan al quitar la pausa. Probar que se retoma la corrección una sola vez. **Estado:** abierto
+- **R-25** · `docs/specs/hito-1.md` § 3.1 Orquestador — La plaza del repositorio se libera después de poner `en-curso`, pero el presupuesto se comprueba después, en otro job, y la sesión cuenta al arrancar. Con dos plazas y una sesión restante, dos ejecuciones pueden superar la comprobación antes de que arranque ninguna. Los tests de T-11 cubren el último cupo con una sesión cortada y una repetición del publicador, y la concurrencia con una sola plaza. R-05 queda incompleto.
+  **Cambio:** Hacer atómica la admisión de `implementar` contra el cupo diario compartido, con una reserva que se liquide al arrancar o se libere si el job no arranca. Probar dos arranques concurrentes con una sola sesión disponible. **Estado:** abierto
+- **R-26** · `docs/specs/hito-1.md` § 5.2 `--aprobar`, N.1 y ajustes — Esperar a que `--aprobar` termine para enviar `workflow_dispatch` protege ese disparo, pero §3.3 permite que el repaso arranque por su cuenta. Si `--aprobar` se corta con el YAML ya en `main` y solo parte de los issues publicados, no se define qué distingue ese N.1 de uno listo para ejecutar. R-06 sigue abierto para el repaso.
+  **Cambio:** Definir una marca verificable de publicación completa y exigirla en todos los disparadores que puedan elegir tareas del N.1. Probar un repaso durante la publicación parcial y otro después de reanudarla. **Estado:** abierto
+- **R-27** · `docs/specs/hito-1.md` § 5.1 Workflow `cerrar` — El registro distingue `pasa`, `falla` y `no-ejecutada`, pero no fija un identificador por comprobación ni cómo lo cita Pedro al marcar «al siguiente hito». T-18 exige probar varias marcas en una revisión sin definir cómo se vinculan al registro y al YAML. R-07 sigue abierto en ese enlace.
+  **Cambio:** Fijar un identificador estable por comprobación, usarlo en el informe y en la tarea de N.1, y definir cómo lo indica Pedro en su revisión. Probar dos comprobaciones con nombres parecidos y una referencia desconocida. **Estado:** abierto
+- **R-28** · `docs/specs/hito-1.tareas.yaml` § T-18 — Su aceptación exige llegar en `menairos-prueba` a la fusión con `--aprobar`, pero T-19 entrega la fusión del PR de cierre con la aprobación vigente y los checks obligatorios, y depende de T-18. El grafo tampoco exige T-11, aunque T-18 comprueba que el orquestador reconoce la rama de cierre. R-10 sigue abierto.
+  **Cambio:** Dejar en T-18 la prueba hasta `revision` y la retención de `politica`. Llevar a T-19 la fusión real con `--aprobar` y la prueba de que el orquestador reconoce el PR de cierre. **Estado:** abierto
+- **R-29** · `docs/specs/hito-1.tareas.yaml` § T-13 — Debe llamar a `menairos siguiente` y lanzar como el orquestador, pero solo depende de T-10, T-12 y T-16. T-16 arrastra T-11 por T-14, aunque el criterio no dice que el repaso deba reutilizar la admisión de T-11. Una implementación que la duplique puede aprobar las pruebas por separado y lanzar dos veces al coincidir un evento y el repaso.
+  **Cambio:** Exigir que ambos caminos usen la misma reserva de plaza y de tarea antes de lanzar. Probar la coincidencia entre un repaso y un evento del orquestador con una sola plaza. **Estado:** abierto
+- **R-30** · `docs/specs/hito-1.tareas.yaml` § T-15 — Exige probar que los topes duros actúan siempre y solo depende de T-06. §4.2 incluye entre esos topes el diario de sesiones, que entrega T-11, de modo que T-15 puede empezar antes de que exista parte de lo que debe comprobar.
+  **Cambio:** Asignar a T-11 la comprobación del tope diario con los guardarraíles suaves en observación y limitar en T-15 la prueba de topes duros a los que ya estén disponibles, o declarar la dependencia necesaria. **Estado:** abierto
 
 ## Mejoras
 
@@ -35,6 +53,12 @@
   **Cambio:** Dividir la aprobación del PR de cierre, la publicación reanudable del N.1 y las propuestas de ajustes en PR revisables por separado. **Estado:** descartado: ya hay 20 tareas (tema 13 de la preparación) y T-19 ya es crítica, con su plan revisado por revisor-plan y por Pedro
 - **R-14** · `docs/specs/hito-1.tareas.yaml` § T-20 — T-07, T-16 y T-10 aparecen como dependencias directas, aunque T-19 ya arrastra T-07 y T-13 ya arrastra T-16 y T-10. La lista mezcla requisitos directos y transitivos.
   **Cambio:** Retirar las tres dependencias redundantes y volver a comprobar el grafo si se dividen T-10 o T-19. **Estado:** resuelto
+- **R-31** · `docs/hitos.md` § Demo funcional — La pausa figura solo como ✅, aunque la validación detallada exige que Pedro ponga y quite `MENAIROS_PAUSA` y lance `workflow_dispatch`. El criterio de salida de esta misma hoja de ruta limita sus intervenciones a los pasos 👁.
+  **Cambio:** Añadir el paso 👁 de Pedro antes de la comprobación ✅ de la pausa y hacer explícitos también los pasos de instalación de la App y del secreto que T-20 le asigna. **Estado:** abierto
+- **R-32** · `docs/specs/hito-1.tareas.yaml` § T-17 — La tarea carece de `critica` y modifica la condición que permite a `spec publicar` crear un milestone e issues. Una regresión en esa condición podría publicar el hito con paradas pendientes.
+  **Cambio:** Marcar la tarea como crítica y explicar en `motivo_critica` que controla una condición previa a las escrituras de publicación. **Estado:** abierto
+- **R-33** · `docs/specs/hito-1.tareas.yaml` § T-08 — T-08 depende de T-06 y T-07, y T-07 ya depende de T-06. T-18 declara igualmente T-07 y T-10, aunque T-10 arrastra T-07 por T-08. La redundancia reaparece fuera de T-20 tras la corrección de R-14.
+  **Cambio:** Retirar las dependencias directas transitivas de T-08 y T-18 cuando se ajuste el grafo. **Estado:** abierto
 
 ## Preguntas para Pedro
 
@@ -44,6 +68,10 @@
   **Cambio:** Mantenerlas en el job determinista de fusión, con permisos acotados, y hacer explícita esa responsabilidad en §1.5 y en los criterios de salida de `docs/hitos.md`. **Estado:** resuelto
 - **R-17** · `docs/producto.md` § 4. Casos de uso — CU-07 promete `/implementar --auto` como entrada. T-11 y §3.1 definen el arranque por `workflow_dispatch` de Pedro o por el repaso, y ninguna tarea ni paso de demo exige que funcione el comando de producto.
   **Cambio:** Adoptar `workflow_dispatch` como entrada de H1 y actualizar CU-07. Si el comando sigue siendo parte del producto, darle una tarea y probar el arranque desde él. **Estado:** resuelto
+- **R-34** · `docs/specs/hito-1.tareas.yaml` § T-16 — El segundo criterio exige reconocer la cuota agotada y no gastar intento. El tercero permite dar por hecha la tarea sin señal verificable, gastando intento y dejando constancia. R-19 fijó una salida para ese caso, pero el segundo criterio aún lo deja fuera.
+  **Cambio:** Aplicar el criterio de reconocimiento y exención solo cuando se encuentre una señal verificable, y aceptar explícitamente la salida documentada del tercer criterio. **Estado:** abierto
+- **R-35** · `docs/specs/hito-1.tareas.yaml` § T-16 — El tercer criterio dice que, si no hay señal verificable, el fallo gasta intento. Una ejecución que siga ese criterio incumple la prueba incondicional del segundo.
+  **Cambio:** Exigir una prueba para la vía que corresponda a lo que encuentre T-16, incluida una prueba de fallo ordinario cuando no exista señal verificable. **Estado:** abierto
 
 ## Predicción de paradas
 
@@ -55,3 +83,7 @@
   **Cambio:** ¿Qué transición de la demo deja una tarea elegible bajo pausa, quién activa y quita la variable y con qué evento y plazo se comprueba la reanudación? **Estado:** resuelto
 - **R-21** · `docs/specs/hito-1.tareas.yaml` § T-20 — Para terminar una sola tarea se necesitan un repo nuevo con App, secreto y ruleset, la aprobación crítica de Pedro, su respuesta al escalado y su `--aprobar` antes de la última prueba externa. Los criterios piden que toda la demo pase, pero no fijan quién prepara las credenciales ni cuándo están disponibles esas intervenciones.
   **Cambio:** ¿Quién deja operativas la App y las credenciales del repo nuevo, y cuándo estarán disponibles las tres intervenciones de Pedro para ejecutar la demo de principio a fin? **Estado:** resuelto
+- **R-36** · `docs/specs/hito-1.tareas.yaml` § T-09 — La tarea debe verificar en `menairos-prueba` los permisos de la App para asignar el PR, pero puede empezar tras T-05. La preparación de ese repositorio por Pedro solo se exige antes de T-06. T-09 puede llegar a la prueba real antes de disponer del repositorio y las credenciales.
+  **Cambio:** ¿Estarán operativos `menairos-prueba`, la App y sus permisos antes de T-09, o debe T-09 esperar a la preparación que exige T-06? **Estado:** abierto
+- **R-37** · `docs/specs/hito-1.md` § Validación funcional — La demo exige que Pedro active la pausa mientras corre la tercera sesión, después de quitar `necesita-pedro`, y antes de que su PR se fusione. T-20 espera las intervenciones humanas sin plazo y no controla esa ventana. Si la cuarta tarea arranca antes de que Pedro active la variable, la prueba ya no puede observar la transición prevista. R-20 sigue abierto para esa carrera.
+  **Cambio:** ¿Qué condición controlada mantendrá abierta la tercera tarea hasta que se confirme `MENAIROS_PAUSA`, de modo que su fusión deje la cuarta elegible bajo pausa? **Estado:** abierto
