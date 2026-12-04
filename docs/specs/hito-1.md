@@ -127,8 +127,9 @@ Lo que la sesión entrega al publicador (tema 4). Es un esquema JSON nuevo en
     `cerrar`) e `intento`;
   - `resultado`: `pr-listo`, `escalado`, `plan-rechazado`, `revisado` o `fallo`, con su `motivo`;
   - `plan` (texto) y `revision_plan` (informe y ronda);
-  - `revision`: el veredicto (`aprobado` o `cambios`), su informe y las decisiones del fichero de
-    la tarea que marca el revisor (§2.1);
+  - `revision`: el veredicto (`aprobado` o `cambios`), su informe, las decisiones del fichero de
+    la tarea que marca el revisor (§2.1) y `sha`, la cabeza revisada (R-26). El `sha` no lo escribe
+    el modelo: lo pone el workflow con el commit que sacó para la sesión;
   - `escalado`, con el formato del punto 15 (§4.1);
   - `pr`: título y cuerpo con la plantilla y sus métricas;
   - `metricas` de la sesión.
@@ -159,7 +160,7 @@ Tema 2: el único que escribe en GitHub con token de escritura.
   | --- | --- |
   | `implementar` con `pr-listo` | La rama nueva, que tiene que partir del `main` esperado; abre el PR |
   | `corregir` con `pr-listo` | Solo un avance rápido sobre la cabeza actual del PR |
-  | `revisar` | Ningún bundle: solo el comentario de revisión y el check `revision` |
+  | `revisar` | Ningún bundle: solo el comentario de revisión y el check `revision`, en el `sha` revisado. Si la cabeza del PR ya no es ese `sha`, ni check ni comentario de revisión, solo las métricas (R-26) |
   | `cerrar` con `pr-listo` | La rama de cierre del hito, que tiene que partir del `main` esperado; abre el PR de cierre (§5.1) |
   | `fallo`, `escalado` o `plan-rechazado` | Ningún código: solo los comentarios (el reintento empieza limpio) |
 
@@ -255,7 +256,8 @@ T-08.
 - Escribe su veredicto (`aprobado` o `cambios`) y las decisiones del fichero de la tarea que marca,
   en `salida.json` con `papel: revisar`.
 - El publicador lo convierte en un comentario de revisión estructurado y en el check `revision`,
-  creado por la App.
+  creado por la App **en el SHA revisado** (`revision.sha`, §1.4). Si la cabeza ya cambió, no crea
+  ni el check ni el comentario: la cabeza nueva tiene su propia revisión (decisión de Pedro, R-26).
 - `menairos informe` recoge del comentario las decisiones marcadas por el revisor, porque
   escribirlas en el fichero obligaría a un commit en la rama, que relanzaría la revisión (tema 7.2).
 
@@ -336,6 +338,8 @@ T-10.
   verde: la comprobación de antes del `PUT` ya no encuentra la aprobación y no fusiona.
 - Un push nuevo tras la revisión: la cabeza cambia, el veredicto anterior no vale y se revisa de
   nuevo (salvo el caso de rama desfasada).
+- Una revisión tardía, que acaba cuando la cabeza ya cambió: su veredicto no crea `revision` en la
+  cabeza nueva y no habilita su fusión.
 - La actualización de la rama falla por un conflicto: lo resuelve una sesión `corregir`, que cuenta
   como ronda; si ya se gastaron las dos rondas o no puede resolverlo, `necesita-pedro`.
 
