@@ -169,6 +169,7 @@ tareas:
       - "Un 409 o un 405 al fusionar no son error y no hacen nada; no hay bypass de reglas"
       - "El job de fusión no toca el PR de cierre aunque tenga todos los checks en verde (R-36, test)"
       - "Con cambios pedidos hay como mucho dos rondas de corrección, y a la tercera necesita-pedro (test)"
+      - "Cada corrección se reserva con la clave cabeza + ronda (con el escalado respondido, si lo hay) en un grupo de concurrencia por PR que comparten el job de fusión, el orquestador y el repaso; la tarea fija dónde queda la reserva y prueba eventos repetidos y simultáneos sobre la misma cabeza antes de que la primera corrección publique: una sola sesión y una sola ronda (tests)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
       - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva (tests)"
       - "Si GitHub rechaza la actualización por un conflicto, una sesión corregir incorpora main y lo resuelve con un avance rápido sobre la cabeza del PR, que cuenta como ronda y lleva revisión nueva, o escala si no puede; tests del rechazo de la actualización y de los dos desenlaces"

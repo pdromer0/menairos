@@ -325,6 +325,12 @@ T-10.
     checks obligatorios en verde.
 - **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
   mucho dos rondas; a la tercera, `necesita-pedro` (§4.1).
+- **Reserva de la ronda** (decisión de Pedro, 2.ª validación, R-03): cada corrección se reserva con
+  la clave cabeza del PR + ronda. Las rondas se cuentan desde la última respuesta de Pedro (§4.1), y
+  la clave lleva también el escalado al que respondió, para que una ronda posterior no coincida con
+  una anterior sobre la misma cabeza. Quien va a lanzar `corregir` (el job de fusión, el orquestador
+  o el repaso) entra en un grupo de concurrencia por PR y, si ya hay una corrección reservada para
+  esa clave, no lanza otra. Dos eventos sobre la misma cabeza gastan una sola ronda.
 - **Rama desfasada con `main`** (tema 7.1): la actualiza el job de fusión por REST («Update a pull
   request branch»; T-10 verifica sus parámetros). Si el diff propio del PR no cambia (solo trajo
   `main`, sin conflictos), la App vuelve a crear `revision` en el commit nuevo con el veredicto
@@ -343,6 +349,8 @@ T-10.
   repaso. Nunca se fusiona sin CodeQL en verde para la cabeza actual.
 - Dos checks terminan a la vez: dos jobs de fusión. Uno fusiona y el otro recibe 405 o 409 y no
   hace nada.
+- Dos eventos sobre la misma cabeza con cambios pedidos, antes de que la primera corrección
+  publique: una sola sesión `corregir` y una sola ronda gastada (§2.3).
 - Un check con el nombre `revision` o `politica` creado por otro workflow: el ruleset no lo cuenta
   y la fusión tampoco.
 - `aprobado-pedro` puesto por la App o por otra cuenta: `politica` sigue reteniendo.
