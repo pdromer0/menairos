@@ -125,7 +125,7 @@ tareas:
   - id: T-08
     titulo: "revisor-pr y workflow revisar"
     rama: feat/h1-revisar
-    depende_de: [T-06, T-07]
+    depende_de: [T-07]
     area: revision
     critica: true
     motivo_critica: "Su veredicto abre la fusión automática y lee un diff no fiable"
@@ -188,7 +188,7 @@ tareas:
   - id: T-11
     titulo: "Orquestador"
     rama: feat/h1-orquestador
-    depende_de: [T-06, T-07, T-12]
+    depende_de: [T-07, T-12]
     area: orquestador
     critica: true
     motivo_critica: "Decide qué sesiones se lanzan y aplica el tope diario de sesiones"
@@ -221,7 +221,7 @@ tareas:
   - id: T-13
     titulo: "Workflow repaso"
     rama: feat/h1-repaso
-    depende_de: [T-10, T-12, T-16]
+    depende_de: [T-16]
     area: orquestador
     critica: true
     motivo_critica: "Fusiona PRs por la red de seguridad y relanza sesiones"
@@ -244,7 +244,7 @@ tareas:
   - id: T-14
     titulo: "Escalado"
     rama: feat/h1-escalado
-    depende_de: [T-05, T-10, T-11]
+    depende_de: [T-10, T-11]
     area: escalado
     especificacion: ["hito-1.md#41-escalado", "hito-1.md#45-casos-límite"]
     criterios_aceptacion:
@@ -292,7 +292,7 @@ tareas:
   - id: T-18
     titulo: "Workflow cerrar"
     rama: feat/h1-cerrar
-    depende_de: [T-07, T-10, T-15]
+    depende_de: [T-10, T-15]
     area: cierre
     especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
@@ -308,7 +308,7 @@ tareas:
   - id: T-19
     titulo: "--aprobar: N.1 automático y ajustes propuestos"
     rama: feat/h1-aprobar
-    depende_de: [T-09, T-11, T-18]
+    depende_de: [T-11, T-18]
     area: cierre
     critica: true
     motivo_critica: "Aplica ajustes de menairos.toml que pueden retirar la aprobación de Pedro en las críticas"

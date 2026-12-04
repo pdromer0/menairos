@@ -767,6 +767,8 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   se decide por paso del tiempo.
 - **2.ª validación, R-32.** T-17 no pasa a crítica: no decide qué se fusiona ni qué llega al
   modelo, y si falla, bloquea una publicación, que es lo seguro.
+- **2.ª validación, R-33.** `depende_de` solo lleva dependencias directas: se quitan las que ya
+  trae otra dependencia (como R-14), en T-08, T-11, T-13, T-14, T-18 y T-19.
 
 ## Validación funcional
 
