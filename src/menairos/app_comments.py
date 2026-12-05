@@ -421,14 +421,27 @@ def closing_failure_notice(
     return "\n".join(lines) + "\n"
 
 
-def failure_comment(mark: Mark, issue: int, run_url: str, reason: str) -> str:
-    """The fixed comment of a failed attempt, with the data of the run."""
+def failure_comment(
+    mark: Mark, issue: int, run_url: str, reason: str, *, pushed: bool = False
+) -> str:
+    """The fixed comment of a failed attempt, with the data of the run.
+
+    ``pushed``: the branch went up before the failure (the pull request could
+    not be opened), so the comment says so.
+    """
+    what = (
+        "El publicador subió la rama de la sesión, pero no ha abierto ni "
+        "actualizado el PR ni ha usado nada más de lo que dejó la sesión de esta "
+        "ejecución."
+        if pushed
+        else "El publicador no ha subido código ni ha usado nada de lo que dejó la "
+        "sesión de esta ejecución."
+    )
     lines = [
         mark.text,
         f"### Intento fallido · `{mark.role}` · intento {mark.attempt}",
         "",
-        "El publicador no ha subido código ni ha usado nada de lo que dejó la "
-        "sesión de esta ejecución.",
+        what,
         "",
         f"- Issue: #{issue}",
         f"- Ejecución: [{mark.run}]({run_url})",

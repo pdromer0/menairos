@@ -570,3 +570,13 @@ def test_la_revision_mas_larga_del_esquema_cabe_sin_aviso() -> None:
     assert ac.wrap(revision["informe"]).count("\n") == 1188
     assert ac.NOTICE not in cuerpo
     assert 63_000 < _bytes(cuerpo) <= ac.COMMENT_MAX
+
+
+def test_el_comentario_de_fallo_dice_si_la_rama_llego_a_subir() -> None:
+    marca = ac.Mark("fallo", 1, "T-05", "implementar", 1, 123456, HUELLA)
+    url = "https://github.com/ejemplo/ejemplo/actions/runs/123456"
+    subida = ac.failure_comment(marca, 78, url, "pr-ajeno", pushed=True)
+    sin_subir = ac.failure_comment(marca, 78, url, "pr-ajeno")
+    assert "subió la rama de la sesión, pero no ha abierto" in subida
+    assert "no ha subido código" not in subida
+    assert "no ha subido código" in sin_subir

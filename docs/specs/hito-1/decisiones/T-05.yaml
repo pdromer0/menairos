@@ -272,3 +272,26 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Concreta cómo se escribe lo que aprobó Pedro, sin cambiar qué hace el job
     agente: claude-opus-5-5
+
+  - id: T-05-D28
+    decision: El check revision no se crea si la App ya tiene uno en ese sha de una ejecución posterior, o de un intento posterior de la misma ejecución (leído de su external_id, ejecucion.intento.huella); un external_id con otra forma no cuenta
+    motivo: Repetir el publicador de una ejecución vieja que no llegó a crear su check pondría su veredicto como el último sobre uno más nuevo, lo que T-05-D20 quería evitar (/code-review)
+    alternativas:
+      - Ordenar por started_at o por id del check
+      - No crear el check si ya hay cualquier check de la App en el sha
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cierra el caso que el motivo de T-05-D20 ya daba por cubierto, sin cambiar qué check se crea en una publicación normal
+    agente: claude-opus-5-5
+
+  - id: T-05-D29
+    decision: Si el intento falla después de subir la rama (pr-ajeno en la relectura tras el 422), el comentario de fallo dice que la rama subió y que el PR no se abrió ni se actualizó, en lugar de «no ha subido código»
+    motivo: El texto fijo de antes era falso en ese caso (/code-review)
+    alternativas:
+      - Comprobar el PR ajeno solo antes del push (el que se abre entre el push y el POST quedaría sin rastro)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Corrige un texto fijo sin cambiar qué cuenta como intento fallido
+    agente: claude-opus-5-5

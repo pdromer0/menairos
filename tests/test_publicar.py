@@ -845,10 +845,16 @@ def test_un_pr_ajeno_abierto_tras_el_push_es_un_fallo_y_no_un_bucle(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "pr-ajeno"
     assert esc.punta() == punta
-    assert esc.comentarios() == [_fallo(esc, "pr-ajeno")]
+    [comentario] = esc.comentarios()
+    huella = ac.output_digest((esc.artefacto / "salida.json").read_bytes())
+    marca = ac.Mark("fallo", 1, "T-05", "implementar", 1, EJECUCION, huella)
+    assert comentario == ac.failure_comment(
+        marca, ISSUE, RUN_URL, "pr-ajeno", pushed=True
+    )
+    assert "subió la rama de la sesión" in comentario
     assert len(esc.doble.pulls) == 1
     assert esc.publica(capsys)[0] == 1  # repetirlo no escribe otro fallo
-    assert esc.comentarios() == [_fallo(esc, "pr-ajeno")]
+    assert esc.comentarios() == [comentario]
 
 
 @pytest.mark.parametrize(

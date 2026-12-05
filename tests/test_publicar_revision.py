@@ -289,7 +289,11 @@ def test_un_check_de_otra_app_o_de_otra_ejecucion_no_cuenta(
         external_id=externo,
     )
     esc.doble.add_check(
-        "revision", "failure", sha=cabeza, app={"id": APP_ID}, external_id="7.1.otra"
+        "revision",
+        "failure",
+        sha=cabeza,
+        app={"id": APP_ID},
+        external_id=f"7.1.{'0' * 16}",
     )
     assert esc.publica(capsys, papel="revisar")[0] == 0
     assert [c["conclusion"] for c in _checks(esc)] == ["success", "failure", "success"]
@@ -347,3 +351,47 @@ def test_cada_hilo_tiene_sus_marcas(
     assert esc.publica(capsys, papel="revisar")[0] == 0
     assert _tipos(_del_pr(esc, numero)) == ["metricas", "revision"]
     assert _tipos(esc.comentarios()) == ["revision", "metricas"]
+
+
+@pytest.mark.parametrize(
+    ("externo", "crea_el_suyo"),
+    [
+        (f"{EJECUCION + 1}.1.{'0' * 16}", False),
+        (f"{EJECUCION}.2.{'0' * 16}", False),
+        (f"{EJECUCION - 1}.9.{'0' * 16}", True),
+        (f"{EJECUCION}.1.{'0' * 16}", True),
+        ("de-otra-forma", True),
+    ],
+    ids=["ejecucion-posterior", "intento-posterior", "anterior", "misma", "ilegible"],
+)
+def test_no_se_crea_el_check_sobre_un_veredicto_posterior(
+    esc: Escenario,
+    capsys: pytest.CaptureFixture[str],
+    externo: str,
+    crea_el_suyo: bool,
+) -> None:
+    """Repetir el publicador de una ejecución vieja no tapa una revisión nueva."""
+    cabeza, numero = _con_pr(esc)
+    esc.escribe(salida_revision(cabeza, "cambios"))
+    esc.doble.add_check(
+        "revision", "success", sha=cabeza, app={"id": APP_ID}, external_id=externo
+    )
+    assert esc.publica(capsys, papel="revisar")[0] == 0
+    assert len(_checks(esc)) == (2 if crea_el_suyo else 1)
+    assert _tipos(_del_pr(esc, numero)) == ["revision"]
+
+
+def test_un_veredicto_posterior_de_otra_app_no_cuenta(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cabeza, _ = _con_pr(esc)
+    esc.escribe(salida_revision(cabeza))
+    esc.doble.add_check(
+        "revision",
+        "failure",
+        sha=cabeza,
+        app={"id": IMPOSTOR_APP_ID},
+        external_id=f"{EJECUCION + 1}.1.{'0' * 16}",
+    )
+    assert esc.publica(capsys, papel="revisar")[0] == 0
+    assert len(_checks(esc)) == 2

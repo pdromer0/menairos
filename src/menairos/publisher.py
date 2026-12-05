@@ -83,6 +83,8 @@ DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
 
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
+_EXTERNAL = re.compile(r"([1-9][0-9]*)\.([1-9][0-9]*)\.[0-9a-f]{16}")
+"""``external_id`` of the App's check: run, attempt and digest of the file."""
 _TASK = re.compile(r"T-(?:[0-9]{2}|[1-9][0-9]{2})")
 _IDENTITY = (
     ("issue", "issue"),
@@ -225,6 +227,7 @@ class _Publisher:
         self.issue_path = f"repos/{inputs.repo}/issues/{inputs.issue}"
         self.digest = ac.output_digest(b"")
         self._threads: dict[int, set[ac.Mark]] = {}
+        self._pushed = False
 
     def run(self) -> None:
         self._check_issue()
@@ -346,11 +349,13 @@ class _Publisher:
             if not work.contains(tip, start) or remote not in (start, tip):
                 raise _Rejected("no-avance-rapido")
         if remote == tip:
+            self._pushed = True
             self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {tip[:7]}")
             return
         pushed = work.push(branch)
         if pushed.refused is not None:
             raise _Rejected("push-rechazado")
+        self._pushed = True
         self.out.step("rama", DONE, f"{tip[:7]} subido a «{branch}»")
 
     def _workspace(self, tmp: Path) -> Workspace:
@@ -515,7 +520,9 @@ class _Publisher:
     def _failure(self, reason: str) -> None:
         self.out.code, self.out.reason = 1, reason
         mark = self._mark("fallo")
-        body = ac.failure_comment(mark, self.inputs.issue, self.inputs.run_url, reason)
+        body = ac.failure_comment(
+            mark, self.inputs.issue, self.inputs.run_url, reason, pushed=self._pushed
+        )
         self._post(mark, body)
 
     def _closing_notice(self, reason: str | None) -> None:
@@ -570,20 +577,37 @@ class _Publisher:
         self._check(sha, review["veredicto"], closing)
 
     def _check(self, sha: str, verdict: str, closing: bool) -> None:
-        """The App's check ``revision`` at ``sha``, once per run, attempt and file."""
+        """The App's check ``revision`` at ``sha``, once per run, attempt and file.
+
+        Not over a later verdict: if the App already has one at ``sha`` from a
+        later run, or a later attempt of this run, repeating an old publisher
+        does not create its own (it would become the latest).
+        """
         if verdict == "aprobado":
             conclusion = "success"
         else:
             conclusion = "neutral" if closing else "failure"
         external = f"{self.inputs.run}.{self.inputs.attempt}.{self.digest}"
-        mine = [
-            check
-            for check in self._check_runs(sha)
-            if _dig(check, "app", "id") == APP_ID
-            and check.get("external_id") == external
-        ]
+        order = (self.inputs.run, self.inputs.attempt)
+        mine = later = False
+        for check in self._check_runs(sha):
+            if _dig(check, "app", "id") != APP_ID:
+                continue
+            value = check.get("external_id")
+            mine = mine or value == external
+            found = _EXTERNAL.fullmatch(value) if isinstance(value, str) else None
+            later = later or (
+                found is not None and (int(found[1]), int(found[2])) > order
+            )
         if mine:
             self.out.step("check", UNCHANGED, f"«{REVIEW_CHECK}» ya está en {sha[:7]}")
+            return
+        if later:
+            self.out.step(
+                "check",
+                UNCHANGED,
+                f"ya hay un veredicto posterior en {sha[:7]}: no se crea otro",
+            )
             return
         summary = (
             f"Veredicto de la revisión: `{verdict}` (intento {self.inputs.attempt}), "
