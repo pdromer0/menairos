@@ -75,7 +75,7 @@ tareas:
     depende_de: [T-04]
     area: publicador
     critica: true
-    motivo_critica: "Es lo único que escribe en GitHub con token de escritura"
+    motivo_critica: "Es lo único que escribe en GitHub lo que produce una sesión del modelo"
     complejidad: delicada
     especificacion: ["hito-1.md#15-publicador", "hito-1.md#18-casos-límite", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
