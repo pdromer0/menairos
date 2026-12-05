@@ -21,7 +21,7 @@
 - **R-08** · `docs/specs/hito-1.md` § 2.3 Ruleset, fusión automática y rondas — Tras actualizar una rama desfasada sin cambiar su diff, la App conserva `revision` en la nueva cabeza. A la vez, §2.1 lanza `revisar` con cada actualización del PR. No se dice si prevalece el veredicto conservado o el de esa nueva sesión, por lo que la misma cabeza puede quedar habilitada mientras se revisa de nuevo.
   **Cambio:** Fijar una sola fuente de veredicto para esa transición y probar ambos órdenes de llegada entre la actualización de la rama y el evento de revisión. **Estado:** resuelto
 - **R-09** · `docs/specs/hito-1.md` § Validación funcional — La demo comprueba el informe, el fallo sembrado y el N.1, pero puede pasar sin demostrar que el cierre recoge las decisiones marcadas, registra los disparos de los guardarraíles y aplica solo los ajustes aceptados. `producto.md` §4 incluye los tres resultados en CU-10 completo.
-  **Cambio:** Añadir a T-20 datos sintéticos y comprobaciones del recorrido completo que acrediten esos resultados, incluidos dos ajustes con veredictos distintos. **Estado:** abierto
+  **Cambio:** Añadir a T-20 datos sintéticos y comprobaciones del recorrido completo que acrediten esos resultados, incluidos dos ajustes con veredictos distintos. **Estado:** resuelto
 
 ## Mejoras
 
