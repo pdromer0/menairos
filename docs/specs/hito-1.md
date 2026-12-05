@@ -1098,6 +1098,81 @@ El sexto era este anexo. La N2 cazó la lista de órdenes de la CLI en `test_spe
   se recortan o pasa a `null`.
 - **Para T-02:** el `$id` de `salida` apunta a `main` (T-04-D3).
 
+### T-05 — Publicador (1.ª parte)
+
+*Hecha el 2026-12-05.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (12 hallazgos: 9 aplicados, 1 corregido en el plan y 2 que pasaron a preguntas) y lo
+aprobó Pedro con sus respuestas. Va en dos PR en la misma rama (T-05-D1): esta parte publica
+`implementar` y `corregir`.
+
+**Qué se hizo**
+
+- `src/menairos/app_comments.py`: la marca de los comentarios de la App, en la primera línea; los
+  textos del modelo en bloques de código partidos a 100 columnas; un comentario por grupo de textos,
+  que siempre cabe; y el cuerpo del PR con el único `## Closes`, la línea «PR abierto», nada oculto
+  y ninguna palabra de cierre viva.
+- `src/menairos/publisher.py` y `publisher_git.py`: `menairos publicar` valida el artefacto contra
+  las entradas del workflow y sube la rama desde un repo vacío, sin hooks ni la configuración de git
+  de la máquina. Después abre o actualiza el PR, comenta y pone o quita las etiquetas.
+- El doble de GitHub escribe comentarios, etiquetas y PR, con la App como autora.
+
+**Decisiones del diff**
+
+T-05-D1 a T-05-D11 vienen del plan y de las respuestas de Pedro. P1 es T-05-D2: concreta el «no
+escribe nada» del criterio 1 con un comentario de fallo. T-05-D12 a T-05-D18 son del agente:
+`--cabeza`, git aislado, la cota de saltos, `<code>`, los tests con git de verdad, cerrar un bloque
+abierto y que `corregir` nunca abra un PR.
+
+**Medidas**
+
+- Partir tras el último espacio da como mucho dos saltos por cada 101 caracteres. El peor caso de
+  cada grupo cabe sin aviso (lo mide un test). Ninguna racha de comillas invertidas pasa de 100, así
+  que el aviso fijo solo salta con textos más largos de lo que admite el esquema.
+- 236 tests en los ficheros nuevos y en el del doble, en unos 11 s, con git de verdad contra un
+  `origin` en una carpeta. Unas 1 250 líneas de `src/` en 5 commits.
+
+**Versiones incorrectas**
+
+41, todas cazadas por su test, y repetidas tras la revisión:
+
+- la identidad, campo a campo; la ref, la base, los commits propios, la rama con otra punta, el
+  avance rápido y el push forzado;
+- un texto fuera del bloque, la marca al final, `en-curso` con cada resultado y la marca campo a
+  campo;
+- `core.hooksPath`, el aviso por tamaño, un valor del modelo en la salida y `allow_merge`;
+- cada forma de palabra de cierre, el `Closes` del modelo, el corte a 100 columnas y las tres de la
+  revisión.
+
+**Revisión**
+
+`/code-review high`, 8 hallazgos:
+
+- **Corregidos:** una palabra de cierre seguía viva dentro de un bloque HTML (ahora va en `<code>`);
+  «PR abierto» podía quedar dentro de un bloque sin cerrar; `corregir` podía abrir un PR; el
+  docstring de `contexto`, los nombres de la CLI y el mensaje de `--cabeza`.
+- **Ya decididos:** el mensaje del *squash* («Para T-10») y dónde ve GitHub código, donde la
+  palabra de cierre queda neutralizada igual.
+- **Ajustado en el texto:** `resultado`, un enum, sale en la salida.
+
+**Pendiente**
+
+- **2.ª parte:** `revisar` (check `revision`, `neutral` en el PR de cierre y comentario en el PR,
+  T-05-D6), `cerrar` con la identidad de cierre, y el workflow `publicar.yml` con su test.
+- **Para T-03:** la marca es la de `app_comments.read_mark`; los ids de la App en `is_trusted` los
+  usará también la idempotencia del publicador.
+- **Para T-06:**
+  - el artefacto es una carpeta con `salida.json` y, si hay rama, `rama.bundle`
+    (`git bundle create rama.bundle refs/heads/<rama>`, una sola ref);
+  - `--main` sale de un paso anterior a la sesión;
+  - el job que llama al publicador lleva `if: always()`;
+  - el `./` anidado del workflow reutilizable, por verificar en real.
+- **Para T-10:** el job de fusión fija `commit_title` y `commit_message` del *squash*, para que las
+  palabras de cierre de los commits no cierren issues. `corregir` necesita `--cabeza` (también en
+  T-14).
+- **Para T-12:** la marca del issue de seguimiento, para exigirla con la tarea `cierre`.
+- **Para T-14, T-15 y T-16:** el escalado ya está completo; las métricas son básicas; `texts()`
+  devuelve los textos partidos, y `salida.json` no dice si el plan de un `fallo` llegó a aprobarse.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
