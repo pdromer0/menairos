@@ -34,3 +34,6 @@ resumen = "H1 Modo automático: 6 tramos (base, revisión y fusión, orquestador
 [fase.8]
 estado = "cerrada"
 resumen = "Hito 1 en 20 tareas (T-01 a T-20), 13 críticas; 3.ª validación en dos rondas (R-01 a R-27) y revisión independiente del diff de la ronda 2 (R-28 a R-39)"
+
+[hito.1]
+aprobado = "2026-12-05"
