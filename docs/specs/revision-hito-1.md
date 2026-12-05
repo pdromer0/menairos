@@ -47,9 +47,9 @@
 - **R-18** · `docs/specs/hito-1.md` § 3.4 Casos límite — «La sesión acaba, y no se lanza la siguiente» puede impedir la sesión `revisar` que necesita el PR de la tercera tarea. «Validación funcional» exige que ese PR se fusione antes de quitar la pausa. §3.3 sí aplaza una corrección pendiente tras una respuesta de Pedro, así que tampoco basta con permitir toda sesión asociada a un PR abierto.
   **Cambio:** Recomiendo permitir la revisión inicial del PR de una implementación ya iniciada y definir expresamente qué correcciones, recuperaciones y cierres esperan al levantamiento de la pausa. Probar esa regla durante la pausa, además de comprobar que la cuarta tarea arranca al reanudar. **Estado:** resuelto
 - **R-19** · `docs/hitos.md` § Hito 1 — El criterio de salida limita las intervenciones de Pedro a pasos 👁, pero la instalación de la App y la carga del secreto forman parte del primer paso ✅. La decisión recogida en la especificación y el criterio de T-20 exigen que Pedro haga ambas operaciones en la web.
-  **Cambio:** Recomiendo identificar la instalación y la carga del secreto como pasos 👁 de preparación y dejar `--comprobar` como el paso ✅ posterior. **Estado:** abierto
+  **Cambio:** Recomiendo identificar la instalación y la carga del secreto como pasos 👁 de preparación y dejar `--comprobar` como el paso ✅ posterior. **Estado:** descartado: ya está en R-21 de la 2.ª validación («Decisiones de Pedro») y en el criterio 2 de T-20
 - **R-20** · `docs/specs/hito-1.tareas.yaml` § T-20 — La tarea exige que Pedro instale la App y ponga el secreto antes del verde de `--comprobar`, mientras el criterio de salida de `hitos.md` solo admite las intervenciones 👁 enumeradas en la demo. Un agente puede completar T-20 y aun así incumplir el criterio de salida.
-  **Cambio:** Recomiendo contabilizar las dos operaciones manuales dentro de la demo y exigir que el agente verifique su efecto con `--comprobar`. **Estado:** abierto
+  **Cambio:** Recomiendo contabilizar las dos operaciones manuales dentro de la demo y exigir que el agente verifique su efecto con `--comprobar`. **Estado:** descartado: ya está en R-21 de la 2.ª validación («Decisiones de Pedro») y en el criterio 2 de T-20
 
 ## Predicción de paradas
 
