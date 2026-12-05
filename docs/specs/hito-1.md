@@ -44,6 +44,7 @@ Esta sección **manda sobre `diseno.md` y sobre los ADRs mientras T-01 no los po
 | `diseno.md` 2.4, ADR 0009 | El orquestador lanza `implementar` con `workflow_dispatch` | La sesión va en la misma ejecución del orquestador, como un job más que llama al workflow reutilizable. La App no necesita `actions: write` | Tema 6.1 |
 | `diseno.md` 2.4 | La sesión de `implementar` abre el PR | La sesión nunca tiene token de escritura: deja una rama (*git bundle*) y `salida.json`, y el publicador, en otro job, hace el push y abre el PR | Tema 2 |
 | `diseno.md` 2.2 y 3.1, ADR 0013 (punto 17) | Al 100 % del presupuesto, pausa con `MENAIROS_PAUSA` y aviso | El orquestador no lanza y avisa en el issue de seguimiento. `MENAIROS_PAUSA` solo la escribe Pedro. El presupuesto se cuenta en sesiones, y el tope diario actúa desde el principio, también en modo observación | Temas 6.2 y 9.1 |
+| `diseno.md` 2.4 | Todos los workflows comprueban primero `MENAIROS_PAUSA` | La pausa solo para lo que lanzan el orquestador y el repaso; lo que disparan los eventos de un PR abierto y `cerrar` sigue (§3.1). No es un freno de emergencia | Decisión de Pedro, 3.ª validación, R-17 y R-18 |
 | ADR 0013 y `diseno.md` 3.1 | Esfuerzo configurable (`low` a `max`) | Máximo `high`: la CLI rebaja lo que pase de `high` y avisa. El enum se recorta en la próxima versión mayor | Tema 9.3 |
 | `diseno.md` 2.1 y 2.4, ADR 0017 | En Actions, el plugin llega por la URL del marketplace, sin referencia | Un solo commit de Menairos para todo: el workflow clona Menairos en `job.workflow_sha`, instala la CLI desde ahí, pasa la carpeta como marketplace local y comprueba que el SHA es el de la versión de `menairos.toml` | Tema 3 |
 | `diseno.md` §8 y 2.4, `abiertas.md` | `harden-runner` en `audit` hasta pasar a `block` | Descartado. La barrera es el *sandbox* de Claude Code, que impone Menairos con `--settings` | Tema 5 |
@@ -409,6 +410,11 @@ T-11, `menairos siguiente` y workflow `orquestador`.
   mano con `workflow_dispatch` (solo Pedro): así arranca un hito recién publicado y se reanuda tras
   quitar `MENAIROS_PAUSA`, porque ninguna de las dos cosas da un evento (decisión de Pedro, R-01).
   Lo primero que comprueba es `MENAIROS_PAUSA` y el autor del evento (solo Pedro o la App).
+- **Qué para `MENAIROS_PAUSA`** (decisión de Pedro, 3.ª validación, R-17 y R-18): solo lo que
+  lanzan el orquestador y el repaso: `implementar`, la corrección que se debe tras una respuesta de
+  Pedro (§3.3), las recuperaciones y la red de seguridad de la fusión. Siguen, para terminar lo
+  empezado, `ci`, `revisar`, `politica`, el job de fusión con sus correcciones (por cambios pedidos
+  o por un conflicto) y `cerrar`.
 - `menairos siguiente` elige la tarea sin modelo: dependencias, `paralelismo` y `donde`.
 - Lanza la sesión en la misma ejecución, llamando al workflow reutilizable como un job más:
   elegir, sesión, publicar. Pone `en-curso`.
@@ -496,6 +502,10 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 ### 3.4 Casos límite
 
 - `MENAIROS_PAUSA` activa durante una sesión: la sesión acaba, y no se lanza la siguiente.
+- `MENAIROS_PAUSA` puesta con un PR abierto: su revisión, sus correcciones por cambios pedidos o por
+  un conflicto y su fusión siguen (§3.1). El repaso no recupera ni fusiona nada hasta que se quita.
+- **La pausa no es un freno de emergencia** (decisión de Pedro, 3.ª validación, R-17 y R-18): para
+  que no se fusione ni se lance nada, Pedro desactiva los workflows en Actions o suspende la App.
 - Hito recién publicado, o `MENAIROS_PAUSA` quitada: ningún evento despierta al orquestador. Lo
   lanza Pedro con `workflow_dispatch` o, como muy tarde, el siguiente repaso.
 - Evento de un autor que no es Pedro ni la App: no hace nada.
@@ -809,6 +819,13 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   arrancar antes de que se fusione la tercera: en el mini-hito sintético la cuarta depende de la
   tercera, porque `en-curso` se quita al abrir el PR y el repaso podría lanzar otra tarea con la
   tercera aún en revisión. T-20 lo dice en su criterio.
+- **3.ª validación, R-17 y R-18.** `MENAIROS_PAUSA` solo para lo que lanzan el orquestador y el
+  repaso (`implementar`, la corrección tras una respuesta de Pedro, las recuperaciones y la red de
+  seguridad de la fusión). `ci`, `revisar`, `politica`, el job de fusión con sus correcciones y
+  `cerrar` siguen, para terminar lo empezado: así se fusiona el PR de la tercera tarea de la demo con
+  la pausa puesta. La pausa no es un freno de emergencia: para que no se fusione ni se lance nada,
+  Pedro desactiva los workflows en Actions o suspende la App. T-01 corrige `diseno.md` 2.4 y lo
+  explica en el manual (§3.1 y §3.4).
 
 ## Validación funcional
 

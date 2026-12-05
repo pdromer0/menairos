@@ -24,6 +24,7 @@ tareas:
       - "La sección de diseno.md donde quede Calidad, que fija la tarea (3.ª validación, R-15), distingue la suite ordinaria N1–N3, con dobles y sin llamadas a GitHub, de las pruebas externas de tests/demo/, con su orden y sus credenciales propias"
       - "producto.md §8 dice que los criterios del piloto se miden en el piloto, no en el H1, como hitos.md"
       - "CU-07 de producto.md dice que el modo automático se arranca lanzando el orquestador con workflow_dispatch, que lanza Pedro, y ya no cita /implementar --auto (2.ª validación, R-17)"
+      - "diseno.md 2.4 dice qué para MENAIROS_PAUSA (solo lo que lanzan el orquestador y el repaso) en lugar de «todos comprueban primero la pausa», y el manual explica que la pausa no es un freno de emergencia: para que no se fusione ni se lance nada, Pedro desactiva los workflows en Actions o suspende la App (3.ª validación, R-17 y R-18)"
 
   - id: T-02
     titulo: "Arreglos de código heredados"
@@ -133,7 +134,7 @@ tareas:
     critica: true
     motivo_critica: "Su veredicto abre la fusión automática y lee un diff no fiable"
     complejidad: delicada
-    especificacion: ["hito-1.md#21-revisor-pr-y-workflow-revisar", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión"]
+    especificacion: ["hito-1.md#21-revisor-pr-y-workflow-revisar", "hito-1.md#24-casos-límite", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "revisar corre con el token de solo lectura y la barrera de §1.6, y su veredicto sale en salida.json con papel revisar"
       - "El publicador crea el check revision como la App y un comentario de revisión estructurado con las decisiones marcadas"
@@ -202,6 +203,7 @@ tareas:
       - "`menairos siguiente` elige la tarea respetando dependencias, paralelismo y donde; tests con YAML sintéticos"
       - "`menairos siguiente` no elige un issue con en-curso, con necesita-pedro o con un PR abierto de su rama, y vuelve a poder elegirlo cuando Pedro quita necesita-pedro (tests)"
       - "El workflow orquestador comprueba primero MENAIROS_PAUSA y el autor del evento, y lanza la sesión en la misma ejecución como un job más"
+      - "Con MENAIROS_PAUSA puesta el orquestador no lanza nada, ni implementar ni la corrección tras una respuesta de Pedro, mientras revisar, politica, el job de fusión y sus correcciones siguen con el PR abierto; tests de un PR que se revisa y se fusiona durante la pausa sin que arranque la tarea siguiente (3.ª validación, R-17 y R-18)"
       - "El orquestador se lanza también con workflow_dispatch (solo Pedro): arranca un hito recién publicado y reanuda tras quitar MENAIROS_PAUSA; un test por cada transición"
       - "Cuentan todas las sesiones con modelo del día en UTC; al llegar a guardarrailes.sesiones_dia no se lanza ninguna sesión implementar más (tampoco un relanzamiento) y se avisa en el issue de seguimiento, sin escribir MENAIROS_PAUSA, también con modo_observacion = true; corregir, revisar y cerrar siguen. Lo comprueba un paso común del workflow reutilizable (tests)"
       - "Una sesión cuenta al arrancar su job, con o sin result, en el día UTC de su arranque, y una reejecución del publicador no cuenta; la tarea fija la fuente del registro (historial de Actions o marca de la App, nunca un fichero del repo ni un artefacto, tema 9.2) y prueba una sesión cortada y una reejecución del publicador justo en el límite (tests)"
@@ -236,6 +238,7 @@ tareas:
       - "Con un PR abierto, relanza revisar si falta revision en su cabeza sin una ejecución viva de revisar, y corregir si hay cambios pedidos sin una corrección viva ni publicada para esa cabeza y ronda, con la política de T-16 y sin un intento nuevo de implementar; tests de una revisión cortada, de una corrección cortada y de su segundo fallo, que escala"
       - "Relanza cualquier corrección reservada para la cabeza actual que murió sin publicar, por cambios pedidos o por un conflicto con revision aprobada, como otro intento de la misma ronda; y, tras quitar MENAIROS_PAUSA, la que se debe por una respuesta de Pedro con el PR abierto que la pausa dejó sin lanzar, una sola vez. Tests: una corrección cortada por cada motivo y la respuesta durante la pausa, que se retoma una sola vez (2.ª validación, R-23 y R-24)"
       - "Con hueco de paralelismo, nada en curso y tareas elegibles, lanza la siguiente como el orquestador: cubre un hito recién publicado y una pausa quitada sin lanzamiento manual (tests)"
+      - "Con MENAIROS_PAUSA puesta el repaso no lanza, no recupera ni lanza la red de seguridad de la fusión, salvo el recordatorio; al quitarla, lo hace en el primer repaso (3.ª validación, R-17 y R-18; tests)"
       - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
       - "Con la cuota de Max agotada a mitad de sesión relanza en el siguiente repaso, sin señal propia de vuelta y sin gastar el reintento de la tarea (salvo que T-16 no encontrara una señal verificable); si vuelve a fallar por cuota, espera al siguiente, y cada lanzamiento cuenta en el presupuesto diario (2.ª validación, R-19; tests)"
@@ -300,7 +303,7 @@ tareas:
     rama: feat/h1-cerrar
     depende_de: [T-10, T-12, T-15]
     area: cierre
-    especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#14-contrato-salidajson", "hito-1.md#17-workflows-finos-y-versión"]
+    especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#14-contrato-salidajson", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "cerrar se lanza al cerrarse el issue de la última tarea publicada del hito, aunque siga abierto el issue de seguimiento, en un grupo de concurrencia por hito, y no hace nada si ya existe la rama o el PR de cierre; tests con el issue de seguimiento abierto y de dos cierres simultáneos, que dan una sola sesión (3.ª validación, R-02)"
       - "Al cerrarse el issue de la última tarea, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
