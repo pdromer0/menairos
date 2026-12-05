@@ -128,6 +128,17 @@ pide bash 4 y coreutils. *Origen:* revisión de T-10; anotado en T-11.
 Pedro al especificarlo): hasta entonces la CLI rebaja a `high` lo que pase de `high` y avisa. Se
 quitan en la próxima versión mayor.
 
+### ¿Cuándo basta en `/validar-spec` con revisar el diff de los arreglos de la ronda 2?
+
+**Justificación:** cada `/validar-spec` nueva revisa la especificación entera y siempre encuentra
+algo, así que sin una regla de convergencia el ciclo no acaba (`proceso/lecciones.md`). En la 3.ª
+validación del H1, Pedro usó la vía b′: una revisión independiente con `revisor-spec` solo del diff
+de los arreglos de la ronda 2, en lugar de validar desde cero, porque la especificación convergía
+(«Decisiones de Pedro» de `specs/hito-1.md`). Falta formalizar en `/validar-spec` cuándo vale esa
+vía (cuántos bloqueantes, si derivan de los arreglos) y cómo se registra. Se relaciona con la idea
+«Especificación automática con un agente decisor» (Project de Claude, `menairos/ideas.md`). Se
+decide **antes de especificar el piloto**.
+
 ## Producto
 
 ### ¿Cuál es el producto piloto?
