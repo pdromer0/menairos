@@ -1017,6 +1017,87 @@ ya estaba previsto.
 - En `abiertas.md` siguen con plazos pasados el CI que valida la especificación, los plugins de
   claude.ai y el *sandbox* de Codex (T-01-D5).
 
+### T-04 — Contrato salida.json
+
+*Hecha el 2026-12-05.* En local, con Claude Code (Opus `high`), en modo manual; plan revisado por
+`revisor-plan` (5 hallazgos importantes, todos aplicados) y aprobado por Pedro.
+
+**Qué se hizo**
+
+- `src/menairos/esquemas/salida.schema.json`: los campos de §1.4, sin claves desconocidas (la rama
+  no cabe en ningún nivel), con las variantes por papel y por resultado en `if/then` anidados sin
+  `else` final, la tarea fija `cierre` y longitudes que salen de los límites de GitHub.
+- `src/menairos/session_output.py`: la lectura estricta del JSON y la coherencia de las decisiones
+  marcadas con la tarea. Con `session=True` rechaza `metricas` y `revision.sha`.
+- `menairos salida validar FICHERO [--sesion] [--json]`, que sale con 0, 1 o 2. `schemas.py`
+  admite `salida`, mide `maxLength` también en bytes UTF-8 y da mensajes en español de `const`,
+  `maxLength`, `maxItems` y `not`, con los valores largos recortados.
+
+**Decisiones del diff**
+
+T-04-D1 a T-04-D12 vienen del plan. T-04-D13, del agente: las restricciones de cada variante sobre
+`tarea` y `resultado` se escriben con `not`, para que un valor inválido dé un solo error.
+
+**Medidas**
+
+- Quién escribe cada campo: el workflow escribe `revision.sha` y `metricas` (`null` si no hay
+  mensaje `result`); el modelo, todo lo demás.
+- Los nombres de `metricas` siguen `SDKResultMessage` y `ModelUsage` de la referencia del Agent SDK
+  de TypeScript.
+- Techo de 65 535 por comentario: el `summary` de un check (documentado), por debajo de los 65 536
+  del cuerpo de un comentario o de un PR (mensaje de error de GitHub; la documentación REST no lo
+  da).
+- Grupos por comentario: plan, revisión del plan y motivo, 62 000; escalado, 42 500; revisión,
+  61 600; cuerpo del PR, 60 000. El título, 256. `test_cada_grupo_de_textos_cabe_en_un_comentario_de_github`
+  los recalcula desde el esquema.
+- La peor variante válida suma 121 256 bytes de texto, 727 536 con todo escapado: por debajo de
+  1 MiB.
+- 58 casos del esquema (14 válidos y 44 inválidos) y 47 tests de la CLI. 7 commits; 68 ficheros,
+  unas 3 600 líneas, casi todas de casos.
+
+**Versiones incorrectas**
+
+Diecinueve, todas cazadas:
+
+- en el esquema, una por caso: `additionalProperties`, `plan` con `revisar`, `revision` obligatoria,
+  `cierre` con `implementar`, `required` del `if`, `else` final, `metricas` y `sha` opcionales,
+  `cerrar` con `T-xx`, `revisado` con `implementar` y `cierre` con `escalado`;
+- en el código, con su test: la medida en bytes, el prefijo de las decisiones, `--sesion` con
+  `sha` y con `metricas`, JSON roto con salida 1, `NaN`, el tope de 1 MiB, el *surrogate* suelto y
+  el motivo de los mensajes.
+
+La lectura acotada a 1 MiB + 1 no tiene test propio: el tope lo cubre su test, y la lectura acotada
+solo protege la memoria.
+
+**Revisión**
+
+`/code-review high`: 6 hallazgos menores. Cinco se corrigieron:
+
+- mensajes que culpaban a la tarea o al resultado cuando el rechazo era del papel;
+- un valor largo sin recortar;
+- `stat` y lectura por separado, y un permiso denegado que salía como «no existe»;
+- `not` sin vigilar en la guarda de palabras clave;
+- la ayuda de `--json`.
+
+El sexto era este anexo. La N2 cazó la lista de órdenes de la CLI en `test_spec_validar.py`.
+
+**Pendiente**
+
+- **Para T-05:**
+  - el publicador neutraliza cualquier `<!-- menairos` en los textos que publica (T-04-D4);
+  - cada grupo de textos va en su propio comentario: plan y escalado juntos no caben;
+  - la reserva de 3 535 no cubre transformaciones línea a línea;
+  - completa la línea «PR abierto» del cuerpo;
+  - el criterio 5 de T-04 (`issue` es el de seguimiento) solo lo puede probar T-05, contra sus
+    entradas.
+- **Para T-06 y T-08:** el paso que completa el fichero lo valida con `salida validar --sesion` y
+  escribe `metricas` (T-06) y `revision.sha` (T-08) en otro fichero, fuera de la carpeta de la
+  sesión, que es el único que sube el artefacto. Si no pasa, no sube `salida.json`. T-06 lo
+  necesita aunque escriba `metricas: null` (T-04-D1, T-04-D11).
+- **Para T-06 y T-15:** con más de 10 modelos, un nombre de más de 100 caracteres o un decimal,
+  se recortan o pasa a `null`.
+- **Para T-02:** el `$id` de `salida` apunta a `main` (T-04-D3).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
