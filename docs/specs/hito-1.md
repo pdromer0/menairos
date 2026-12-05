@@ -953,6 +953,70 @@ ejecuta el agente de T-20 desde Menairos, cada una cuando existe lo que comprueb
 
 <!-- Una entrada por tarea, con la plantilla anexo-tarea.md, en el PR de la tarea. -->
 
+### T-01 — Poner al día diseno.md, los ADRs y abiertas.md
+
+*Hecha el 2026-12-05.* En local, con Claude Code (Sonnet `high`), en modo manual; plan aprobado por
+Pedro, sin `revisor-plan` (tarea no crítica).
+
+**Qué se hizo**
+
+- `docs/diseno.md` con los encabezados de la plantilla (Arquitectura, Componentes, Datos, Stack,
+  Entornos, Coste y Riesgos), sin números, y las 12 filas de «Cambios sobre el diseño». Calidad es un
+  apartado de Stack, con R-18. Lo nuevo del H1 lleva su tarea.
+- ADRs 0027 a 0031: los cuatro primeros sustituyen a 0009, 0012, 0013 y 0017 (que solo cambian su
+  estado); el 0031, la fusión automática por un job REST, cita 0010, 0016 y 0026. Índice al día.
+  Notas de actualización fechadas al final de 0002, 0010 y 0014, sin tocar contexto ni decisión.
+- `abiertas.md`: cerradas la del id de la App (pasa a T-03, §1.3) y la de `harden-runner` (descartado,
+  tema 5; la barrera es el *sandbox*). Codex como check, aplazado con el disparador de `hitos.md`. La
+  del plugin en Actions, intacta (T-06). La licencia, para antes de la v3.1.0.
+- Las líneas desfasadas del #72 (README, `hitos.md`, `producto.md`, ADR 0002, 0010 y 0014,
+  `github_settings.py`, `menairos.toml` a 3.0.1, `SECURITY.md` y la licencia) y las de
+  `hito-1-notas.md`; `producto.md` §8 (R-19), CU-07 (R-17) y CU-09.
+- Las citas de `diseno.md` por número pasan a citar el nombre de la sección en los documentos vivos.
+- `docs/manual.md`: el paso de versión con el marketplace fijado, el procedimiento de un parche y qué
+  para `MENAIROS_PAUSA` (no es un freno de emergencia).
+
+**Decisiones del diff**
+
+T-01-D1 (secciones; marcada por impacto alto) a T-01-D10, del plan. T-01-D11 (el paso de versión del
+manual) y T-01-D12 (la lista de destinos de red, solo en el anexo de `hito-0.md`), del agente.
+
+**Medidas**
+
+- `check_phase` de las fases 4, 5 y 6: de 7 problemas a 0. `spec validar --hito 1` sin errores, y
+  `--hito 0`, igual que antes.
+- Citas por número: 71 líneas antes; 0 en los documentos vivos y 26 en los registros del H0, la
+  especificación del H1 y el ADR 0017.
+- `claude plugin` (Claude Code 2.1.332), en una configuración aislada con `CLAUDE_CONFIG_DIR`: con
+  `#v3.0.0`, `marketplace update` y `plugin update` se quedan en 3.0.0; `marketplace add` con
+  `#v3.0.1` falla («its source doesn't match its extraKnownMarketplaces entry»); cambiar la `ref` en
+  `settings.json` deja el marketplace sin encontrar; `marketplace remove` desinstala el plugin, y
+  `add` + `install` deja la 3.0.1. La instalación de Pedro, igual antes y después (3.0.1).
+- 10 commits; 39 ficheros, +820 −274 líneas.
+
+**Versiones incorrectas**
+
+Nueve, todas cazadas: un encabezado con número (`test_diseno`), un valor del ejemplo de
+`menairos.toml` (`test_esquemas`), una fila de etiquetas (`test_etiquetas`), una cita por número
+(`test_diseno`), `@v3.0.0` en el manual (`test_versiones`), «T-26» quitado de `github_settings.py`
+(`test_entorno_github_ajustes`), una **Justificación:** quitada (`spec validar`, E11), un id ajeno en
+`T-01.yaml` (`decisiones validar`) y `menairos.toml` con otra versión (`test_versiones`).
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos. Corregidos: el parche no subía la versión de `menairos.toml`
+(test nuevo; el README ya no la fija), una cita por número que el test no ve en `hito-0.md` (el
+límite queda anotado en el test), los cuatro checks del ADR 0031 y la rebaja del esfuerzo marcada
+como de T-16. Que 0010 cambie con una nota y no se sustituya lo decidió la especificación; el anexo
+ya estaba previsto.
+
+**Pendiente**
+
+- Sin comprobar: si `marketplace remove` quita también las instalaciones de proyecto, y cómo pasa de
+  versión un proyecto con `ref` en su `.claude/settings.json`.
+- En `abiertas.md` siguen con plazos pasados el CI que valida la especificación, los plugins de
+  claude.ai y el *sandbox* de Codex (T-01-D5).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
