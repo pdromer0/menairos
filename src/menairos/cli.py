@@ -41,7 +41,12 @@ from menairos.milestone_report import MilestoneReport, build_report, write_repor
 from menairos.models import COMMAND_MODES
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
 from menairos.schemas import Issue
-from menairos.session_output import UnreadableOutput, check_output, read_output
+from menairos.session_output import (
+    CLOSING_TASK,
+    UnreadableOutput,
+    check_output,
+    read_output,
+)
 from menairos.spec_publication import Item, Publication, publish_spec
 from menairos.spec_review_codex import CodexReportInvalid, CodexUnavailable
 from menairos.spec_review_rounds import ReviewRefused, Saved
@@ -133,6 +138,11 @@ def _task_id(text: str) -> str:
             f"«{text}» no es el id de una tarea (T-05, T-104…)"
         )
     return text
+
+
+def _task_or_closing(text: str) -> str:
+    """``T-xx`` or ``cierre``, the fixed task of the milestone's closing."""
+    return text if text == CLOSING_TASK else _task_id(text)
 
 
 def _phase(text: str) -> int:
@@ -519,7 +529,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Sale con 0 si ha publicado, 1 si el intento ha fallado y 2 si no ha "
             "podido (entradas, git o GitHub). Lo lanza el workflow, con el token de "
             "la App. Con revisar, comenta la revisión en el PR y crea el check "
-            "revision en la cabeza revisada, si sigue siendo la del PR."
+            "revision en la cabeza revisada, si sigue siendo la del PR. Con --tarea "
+            "cierre, el issue es el de seguimiento y la rama, la de cierre del hito."
         ),
     )
     inputs_group = publish_parser.add_argument_group("entradas del workflow")
@@ -527,11 +538,17 @@ def build_parser() -> argparse.ArgumentParser:
     inputs_group.add_argument(
         "--issue", required=True, type=_issue_number, metavar="N", help="el issue"
     )
-    inputs_group.add_argument("--tarea", required=True, type=_task_id, metavar="T-xx")
+    inputs_group.add_argument(
+        "--tarea",
+        required=True,
+        type=_task_or_closing,
+        metavar="T-xx",
+        help="la tarea, o «cierre» con el issue de seguimiento del hito",
+    )
     inputs_group.add_argument(
         "--papel",
         required=True,
-        choices=("implementar", "corregir", "revisar"),
+        choices=("implementar", "corregir", "revisar", "cerrar"),
         metavar="PAPEL",
     )
     inputs_group.add_argument(

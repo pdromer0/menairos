@@ -614,11 +614,17 @@ def test_entradas_mal_formadas(
     assert esc.doble.calls == []
 
 
-@pytest.mark.parametrize("papel", ["cerrar"])
-def test_revisar_y_cerrar_aun_no(esc: Escenario, papel: str) -> None:
+@pytest.mark.parametrize(
+    ("papel", "tarea"),
+    [("otro", "T-05"), ("implementar", "T-5"), ("revisar", "Cierre")],
+)
+def test_un_papel_o_una_tarea_que_la_cli_no_admite(
+    esc: Escenario, papel: str, tarea: str
+) -> None:
     with pytest.raises(SystemExit) as salida_cli:
-        cli.main(esc.argv(papel))
+        cli.main(esc.argv(papel, tarea=tarea))
     assert salida_cli.value.code == 2
+    assert esc.doble.calls == []
 
 
 def test_una_rama_sin_yaml_en_main_es_un_error_de_entradas(

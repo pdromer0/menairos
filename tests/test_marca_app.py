@@ -311,7 +311,8 @@ def test_el_comentario_de_fallo_es_fijo_con_el_issue_y_la_ejecucion() -> None:
         "sesión de esta ejecución.\n\n"
         "- Issue: #78\n"
         "- Ejecución: [123456](https://github.com/ejemplo/ejemplo/actions/runs/123456)\n"
-        "- Motivo: `rama-ajena` (la rama del bundle no es la del issue)\n"
+        "- Motivo: `rama-ajena` (la rama del bundle no es la de la tarea ni la de "
+        "cierre)\n"
     )
 
 

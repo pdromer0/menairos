@@ -7,7 +7,10 @@ trusted beyond what is checked here.
 
 1. **Inputs** (exit code 2 and nothing written if they do not hold): their
    formats, and the issue carries the mark of ``spec publicar`` for that task
-   and milestone, by a trusted author.
+   and milestone, by a trusted author. With the closing identity (``--tarea
+   cierre``: ``cerrar``, or ``revisar`` and ``corregir`` of the closing pull
+   request), the issue is the milestone's tracking issue, by a trusted author
+   and with no task's mark, and the branch is ``closing_branch`` (R-03, R-25).
 2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
    and ``intento`` equal to the inputs. Missing, unreadable, invalid or from
    another run: a fixed failure comment, and exit code 1.
@@ -52,9 +55,11 @@ from menairos import labels
 from menairos.environment import core
 from menairos.environment.github_settings import APP_ID
 from menairos.github import GitHub, GitHubError
+from menairos.milestone_closing import closing_branch
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import load_text
 from menairos.session_output import (
+    CLOSING_TASK,
     SIZE_MAX,
     UnreadableOutput,
     check_output,
@@ -67,7 +72,7 @@ from menairos.task_issues import find_markers, normalize_body
 
 OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
-ROLES = ("implementar", "corregir", "revisar")
+ROLES = ("implementar", "corregir", "revisar", "cerrar")
 """The roles of a session."""
 REVIEW_CHECK = "revision"
 """The check of ``revisar``, which the ruleset requires from the App."""
@@ -115,8 +120,15 @@ class Inputs:
         ):
             if value < low:
                 problems.append(f"{name} tiene que ser {low} o más")
-        if not _TASK.fullmatch(self.task):
-            problems.append(f"--tarea «{self.task}» no es el id de una tarea (T-05)")
+        if not _TASK.fullmatch(self.task) and self.task != CLOSING_TASK:
+            problems.append(
+                f"--tarea «{self.task}» no es el id de una tarea (T-05) ni "
+                f"«{CLOSING_TASK}»"
+            )
+        elif self.role == "cerrar" and self.task != CLOSING_TASK:
+            problems.append(f"--papel cerrar va con --tarea {CLOSING_TASK}")
+        elif self.role == "implementar" and self.task == CLOSING_TASK:
+            problems.append(f"--tarea {CLOSING_TASK} no va con --papel implementar")
         if self.role not in ROLES:
             problems.append(f"--papel «{self.role}» no es {', '.join(ROLES)}")
         if not _SHA.fullmatch(self.main):
@@ -133,6 +145,11 @@ class Inputs:
             problems.append("--cabeza solo va con --papel corregir")
         if problems:
             raise UsageError("; ".join(problems))
+
+    @property
+    def closing(self) -> bool:
+        """Whether the inputs carry the closing identity (``--tarea cierre``)."""
+        return self.task == CLOSING_TASK
 
     @property
     def run_url(self) -> str:
@@ -222,8 +239,11 @@ class _Publisher:
                     self._review(output["revision"], Path(tmp))
         except _Rejected as rejected:
             self._failure(rejected.reason)
+            self._closing_notice(rejected.reason)
             return
         self._comments(output)
+        if output["resultado"] == "fallo":
+            self._closing_notice(None)
         self._labels(output["resultado"])
 
     # ── 1: the inputs ───────────────────────────────────────────────────
@@ -232,9 +252,24 @@ class _Publisher:
         issue = self.client.get(self.issue_path)
         if not isinstance(issue, dict) or issue.get("pull_request"):  # pyright: ignore[reportUnknownMemberType]
             raise UsageError(f"#{self.inputs.issue} no es un issue")
+        trusted = is_trusted(issue, self.owner)
         markers = []
-        if is_trusted(issue, self.owner):
+        if trusted:
             markers = find_markers(normalize_body(issue.get("body")))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        if self.inputs.closing:
+            if not trusted or markers:
+                raise UsageError(
+                    f"#{self.inputs.issue} no es un issue de seguimiento: con "
+                    f"--tarea {CLOSING_TASK} tiene que ser de un autor de confianza y "
+                    "sin la marca de ninguna tarea"
+                )
+            self.out.step(
+                "issue",
+                DONE,
+                f"#{self.inputs.issue} es el seguimiento del hito "
+                f"{self.inputs.milestone}",
+            )
+            return
         own = [(m.task, m.milestone) for m in markers]
         if own != [(self.inputs.task, self.inputs.milestone)]:
             raise UsageError(
@@ -293,7 +328,7 @@ class _Publisher:
         if tip is None:
             raise _Rejected("bundle-invalido")
         trusted, foreign = self._branch_pulls(branch)
-        if self.inputs.role == "implementar":
+        if self.inputs.role in ("implementar", "cerrar"):
             if not work.contains(tip, main):
                 raise _Rejected("base-ajena")
             if tip == main:
@@ -328,7 +363,13 @@ class _Publisher:
         return work
 
     def _branch(self, work: Workspace) -> str:
-        """The task's branch, from the tasks file of the expected ``main``."""
+        """The task's branch, from the tasks file of the expected ``main``.
+
+        With the closing identity, the milestone's closing branch.
+        """
+        if self.inputs.closing:
+            self.out.branch = closing_branch(self.inputs.milestone)
+            return self.out.branch
         path = f"{SPECS_DIR}/hito-{self.inputs.milestone}.tareas.yaml"
         text = work.show(self.inputs.main, path)
         if text is None:
@@ -477,6 +518,23 @@ class _Publisher:
         body = ac.failure_comment(mark, self.inputs.issue, self.inputs.run_url, reason)
         self._post(mark, body)
 
+    def _closing_notice(self, reason: str | None) -> None:
+        """A failed correction of the closing pull request, also told there (§5.1).
+
+        Its comments go to the tracking issue (criterion 11); the pull request,
+        assigned to Pedro, gets a fixed notice, if it is open.
+        """
+        if self.inputs.role != "corregir" or not self.inputs.closing:
+            return
+        found = self._open_pulls(closing_branch(self.inputs.milestone))
+        if not found:
+            return
+        mark = self._mark("fallo")
+        body = ac.closing_failure_notice(
+            mark, self.inputs.issue, self.inputs.run_url, reason
+        )
+        self._post(mark, body, found[0]["number"])
+
     # ── 3 and 4: the review ─────────────────────────────────────────────
 
     def _review(self, review: Mapping[str, Any], tmp: Path) -> None:
@@ -506,7 +564,7 @@ class _Publisher:
                 f"la cabeza de #{number} ya no es {sha[:7]}: sin check ni comentario",
             )
             return
-        closing = False
+        closing = branch == closing_branch(self.inputs.milestone)
         mark = self._mark("revision")
         self._post(mark, ac.review_comment(mark, review, closing), number)
         self._check(sha, review["veredicto"], closing)

@@ -381,7 +381,7 @@ REASONS: Mapping[str, str] = {
     ),
     "sin-bundle": "falta el bundle de la rama",
     "bundle-invalido": "el bundle no se puede leer o no trae una sola rama",
-    "rama-ajena": "la rama del bundle no es la del issue",
+    "rama-ajena": "la rama del bundle no es la de la tarea ni la de cierre",
     "base-ajena": "la rama no parte del `main` esperado",
     "sin-commits": "la rama no tiene commits propios",
     "rama-existente": "la rama ya existe en GitHub con otro contenido",
@@ -392,6 +392,33 @@ REASONS: Mapping[str, str] = {
     "bundle-en-revision": "una revisión no sube código, y el artefacto trae una rama",
 }
 """Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
+
+
+def closing_failure_notice(
+    mark: Mark, issue: int, run_url: str, reason: str | None
+) -> str:
+    """The fixed notice of a failed correction, in the closing pull request (§5.1).
+
+    ``reason`` is the publisher's, from :data:`REASONS`, or ``None`` if the
+    session itself ended in ``fallo``.
+    """
+    cause = (
+        "la sesión acabó en `fallo`"
+        if reason is None
+        else f"`{reason}` ({REASONS[reason]})"
+    )
+    lines = [
+        mark.text,
+        f"### Corrección sin publicar · `{mark.role}` · intento {mark.attempt}",
+        "",
+        "Esta corrección del PR de cierre no ha subido cambios. Nadie la relanza: "
+        "para pedir otra, deja un *Request changes* en este PR.",
+        "",
+        f"- Motivo: {cause}",
+        f"- Ejecución: [{mark.run}]({run_url})",
+        f"- El detalle y las métricas están en #{issue}.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def failure_comment(mark: Mark, issue: int, run_url: str, reason: str) -> str:
