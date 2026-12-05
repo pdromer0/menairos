@@ -354,7 +354,9 @@ informe` (un commit en la rama relanzaría la revisión).
   modelo. Las sesiones del cierre del hito llevan la tarea fija `cierre`.
 - **Comentarios estructurados de la App**, con su marca: plan, veredicto de revisión, escalado y
   «Métricas de la sesión». `menairos contexto` solo pasa al modelo los comentarios de la App que la
-  llevan (T-03).
+  llevan (T-03). La marca es la primera línea del comentario, `<!-- menairos:comentario tipo=… hito=…
+  tarea=… papel=… intento=… ejecucion=… huella=… -->`, y solo la escribe y la lee `app_comments`
+  (T-05-D4). Los textos del modelo van en bloques de código, partidos a 100 columnas (T-05-D3).
 - **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro; arriba, la tabla de
   estado por tarea; debajo, los avisos («hito parado», «presupuesto agotado», «tarea local
   pendiente»).

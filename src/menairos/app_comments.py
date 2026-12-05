@@ -1,0 +1,497 @@
+"""The App's structured comments and the pull request body (hito-1.md 1.5, T-05).
+
+Whatever a model session wrote reaches GitHub through here, with the App as its
+author, so nothing the model wrote may pass for something else:
+
+* **The mark.** Every structured comment of the App starts with one line::
+
+      <!-- menairos:comentario tipo=sesion hito=1 tarea=T-05 papel=implementar
+      intento=1 ejecucion=123 huella=0662cde8382740cb -->
+
+  (in one line: here it is cut to fit).
+
+  It is the **first** line, so no text after it (an unclosed code fence, an
+  unclosed HTML comment) can hide it. ``huella`` is the digest of the
+  ``salida.json`` the publisher received: repeating the publisher finds its own
+  comments, and a new session in the same run publishes its own. This is the
+  only place that writes or reads the mark; T-03 will make ``menairos
+  contexto`` keep only the App's comments that carry it.
+* **Texts of the model, in code blocks.** Each one goes in a fenced block longer
+  than any run of backticks in it, so it mentions nobody, links nothing, hides
+  nothing and holds no mark. Its lines are cut at 100 columns (at the last
+  space, or at 100 if there is none), because GitHub does not wrap a code block
+  and the escalations are answered from a phone. :func:`texts` gives them back,
+  cut.
+* **One comment per group of texts** (the groups of the schema, T-04-D12), and
+  each comment fits in GitHub: over :data:`COMMENT_MAX` bytes, the longest text
+  gives way to a fixed notice, until it fits.
+* **The pull request body** stays Markdown: every ``<!--`` is shown as text,
+  every closing keyword followed by an issue reference goes in inline code, and
+  the publisher writes the only ``## Closes #N``, with the issue of the
+  workflow's inputs, and the ``- PR abierto:`` line of ``## Métricas``.
+"""
+
+import hashlib
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from menairos import markdown
+
+COMMENT_MAX = 65535
+"""Bytes of a comment or a body: the ``summary`` of a check (T-04-D12)."""
+LINE_WIDTH = 100
+"""Columns of a line inside a code block."""
+NOTICE = "(texto omitido: no cabe en un comentario de GitHub)"
+"""What replaces a text that does not fit."""
+BODY_NOTICE = (
+    "(cuerpo omitido: no cabe en un PR de GitHub; el plan y las métricas están "
+    "en el issue)"
+)
+"""What replaces a pull request body that does not fit."""
+
+KINDS: tuple[str, ...] = ("sesion", "escalado", "metricas", "fallo")
+"""The kinds of comment; the review (T-05, 2nd part) and T-12 and T-13 add theirs."""
+ROLES: tuple[str, ...] = ("implementar", "corregir", "revisar", "cerrar")
+_TASK = r"T-(?:[0-9]{2}|[1-9][0-9]{2})|cierre"
+_PREFIX = "<!-- menairos:comentario "
+_MARK = re.compile(
+    re.escape(_PREFIX)
+    + rf"tipo=({'|'.join(KINDS)}) hito=(0|[1-9][0-9]*) tarea=({_TASK}) "
+    rf"papel=({'|'.join(ROLES)}) intento=([1-9][0-9]*) ejecucion=([1-9][0-9]*) "
+    r"huella=([0-9a-f]{16}) -->"
+)
+_DIGEST_LENGTH = 16
+
+
+@dataclass(frozen=True)
+class Mark:
+    """What a structured comment of the App is: its kind and the run it comes from."""
+
+    kind: str
+    milestone: int
+    task: str
+    role: str
+    attempt: int
+    run: int
+    digest: str
+
+    @property
+    def text(self) -> str:
+        """The line of the mark."""
+        return (
+            f"{_PREFIX}tipo={self.kind} hito={self.milestone} tarea={self.task} "
+            f"papel={self.role} intento={self.attempt} ejecucion={self.run} "
+            f"huella={self.digest} -->"
+        )
+
+
+def output_digest(data: bytes) -> str:
+    """The ``huella`` of a ``salida.json``: 16 hex digits of its SHA-256."""
+    return hashlib.sha256(data).hexdigest()[:_DIGEST_LENGTH]
+
+
+def read_mark(body: str | None) -> Mark | None:
+    """The mark of a comment: its first line, whole, or ``None``."""
+    if not body:
+        return None
+    first = body.split("\n", 1)[0].removesuffix("\r")
+    found = _MARK.fullmatch(first)
+    if found is None:
+        return None
+    kind, milestone, task, role, attempt, run, digest = found.groups()
+    return Mark(kind, int(milestone), task, role, int(attempt), int(run), digest)
+
+
+# ── Texts in code blocks ────────────────────────────────────────────────────
+
+_TICKS = re.compile(r"`+")
+_BREAK = re.compile(r"(\r\n|\r|\n)")
+
+
+def wrap(text: str, width: int = LINE_WIDTH) -> str:
+    """``text`` with its lines cut at ``width`` columns; its own breaks stay.
+
+    A line is cut after its last space within the first ``width`` characters,
+    or at ``width`` if there is none; nothing is removed.
+    """
+    parts = _BREAK.split(text)
+    out: list[str] = []
+    for index, part in enumerate(parts):
+        if index % 2:  # a line break of the text
+            out.append(part)
+            continue
+        pieces: list[str] = []
+        line = part
+        while len(line) > width:
+            cut = line.rfind(" ", 1, width) + 1 or width
+            pieces.append(line[:cut])
+            line = line[cut:]
+        pieces.append(line)
+        out.append("\n".join(pieces))
+    return "".join(out)
+
+
+def fence_for(text: str) -> str:
+    """A run of backticks longer than any in ``text`` (at least three)."""
+    longest = max((len(run) for run in _TICKS.findall(text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
+def block(text: str) -> list[str]:
+    """``text``, cut at 100 columns, in a code block that it cannot close."""
+    cut = wrap(text)
+    fence = fence_for(cut)
+    return [f"{fence}text", cut, fence]
+
+
+@dataclass(frozen=True)
+class Section:
+    """A text of the model under its heading, in a comment."""
+
+    heading: str
+    key: str
+    text: str
+
+
+def render(head: Sequence[str], sections: Sequence[Section]) -> str:
+    """A comment: ``head`` (its mark first), then each text under its heading.
+
+    Over :data:`COMMENT_MAX` bytes, the longest text left is replaced by
+    :data:`NOTICE`, until it fits.
+    """
+    texts = [section.text for section in sections]
+    while True:
+        lines = list(head)
+        for section, text in zip(sections, texts, strict=True):
+            lines += ["", section.heading, "", *block(text)]
+        body = "\n".join(lines) + "\n"
+        if _size(body) <= COMMENT_MAX:
+            return body
+        candidates = [i for i, text in enumerate(texts) if text != NOTICE]
+        if not candidates:
+            return body  # only headings: they always fit (a test checks it)
+        longest = max(candidates, key=lambda i: _size(wrap(texts[i])))
+        texts[longest] = NOTICE
+
+
+def texts(body: str) -> dict[str, str]:
+    """The texts of a comment written by :func:`render`, by heading, as cut.
+
+    A heading is a whole line written by this module; its text is the code
+    block right after it, which no line of the text can close.
+    """
+    found: dict[str, str] = {}
+    lines = body.split("\n")
+    index = 0
+    while index < len(lines):
+        key = _HEADINGS.get(lines[index])
+        if key is None or index + 2 >= len(lines):
+            index += 1
+            continue
+        opening = lines[index + 2]
+        fence = opening.removesuffix("text")
+        if not opening.endswith("text") or len(fence) < 3 or set(fence) != {"`"}:
+            index += 1
+            continue
+        try:
+            end = lines.index(fence, index + 3)
+        except ValueError:
+            break  # not written by render: nothing more can be read
+        found[key] = "\n".join(lines[index + 3 : end])
+        index = end + 1
+    return found
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+# ── The comments ────────────────────────────────────────────────────────────
+
+_REASON = "#### Motivo"
+_PLAN = "#### Plan"
+_CONTEXT = "#### Contexto"
+_QUESTION = "#### Pregunta"
+_RECOMMENDATION = "#### Recomendación"
+LETTERS = "ABCDEF"
+
+
+def _review_heading(round_: int) -> str:
+    return f"#### Revisión del plan (ronda {round_})"
+
+
+def _option_heading(letter: str) -> str:
+    return f"#### Opción {letter}"
+
+
+def _consequence_heading(letter: str) -> str:
+    return f"#### Consecuencia de {letter}"
+
+
+_HEADINGS: dict[str, str] = {
+    _REASON: "motivo",
+    _PLAN: "plan",
+    _review_heading(1): "revision_plan",
+    _review_heading(2): "revision_plan",
+    _CONTEXT: "contexto",
+    _QUESTION: "pregunta",
+    _RECOMMENDATION: "recomendacion",
+    **{_option_heading(letter): f"opcion_{letter.lower()}" for letter in LETTERS},
+    **{
+        _consequence_heading(letter): f"consecuencia_{letter.lower()}"
+        for letter in LETTERS
+    },
+}
+
+
+def session_comment(mark: Mark, output: Mapping[str, Any]) -> str | None:
+    """The result of the session, with its reason, plan and plan review.
+
+    ``None`` if the session left none of them (a review that passed).
+    """
+    sections: list[Section] = []
+    if "motivo" in output:
+        sections.append(Section(_REASON, "motivo", output["motivo"]))
+    if "plan" in output:
+        sections.append(Section(_PLAN, "plan", output["plan"]))
+    review = output.get("revision_plan")
+    if review is not None:
+        heading = _review_heading(review["ronda"])
+        sections.append(Section(heading, "revision_plan", review["informe"]))
+    if not sections:
+        return None
+    head = [
+        mark.text,
+        f"### Sesión `{mark.role}` · intento {mark.attempt} · resultado "
+        f"`{output['resultado']}`",
+    ]
+    return render(head, sections)
+
+
+def escalation_comment(mark: Mark, escalation: Mapping[str, Any]) -> str:
+    """The question for Pedro (point 15): context, question, options and more."""
+    sections = [
+        Section(_CONTEXT, "contexto", escalation["contexto"]),
+        Section(_QUESTION, "pregunta", escalation["pregunta"]),
+    ]
+    for letter, option in zip(LETTERS, escalation["opciones"], strict=False):
+        sections.append(
+            Section(
+                _option_heading(letter), f"opcion_{letter.lower()}", option["texto"]
+            )
+        )
+        sections.append(
+            Section(
+                _consequence_heading(letter),
+                f"consecuencia_{letter.lower()}",
+                option["consecuencia"],
+            )
+        )
+    sections.append(
+        Section(_RECOMMENDATION, "recomendacion", escalation["recomendacion"])
+    )
+    blocked = ", ".join(f"`{task}`" for task in escalation["bloquea"]) or "ninguna"
+    head = [
+        mark.text,
+        f"### Escalado · `{mark.role}` · intento {mark.attempt}",
+        "",
+        "Responde con un comentario (la letra de la opción o un matiz) y quita "
+        "`necesita-pedro`.",
+        "",
+        f"Tareas que bloquea: {blocked}.",
+    ]
+    return render(head, sections)
+
+
+def metrics_comment(mark: Mark, metrics: Mapping[str, Any] | None) -> str:
+    """«Métricas de la sesión»: what the workflow took from ``result`` (§4.2)."""
+    lines = [
+        mark.text,
+        f"### Métricas de la sesión · `{mark.role}` · intento {mark.attempt}",
+        "",
+    ]
+    if metrics is None:
+        lines.append("Sin dato: la sesión no dejó mensaje `result`.")
+        return "\n".join(lines) + "\n"
+    lines += [
+        f"- Duración: {metrics['duracion_ms']} ms",
+        f"- Turnos: {metrics['turnos']}",
+    ]
+    if metrics["modelos"]:
+        lines += [
+            "",
+            "| Modelo | Entrada | Salida | Caché (lectura) | Caché (creación) |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+        for model in metrics["modelos"]:
+            lines.append(
+                f"| {_cell(model['modelo'])} | {model['tokens_entrada']} | "
+                f"{model['tokens_salida']} | {model['tokens_cache_lectura']} | "
+                f"{model['tokens_cache_creacion']} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def _cell(text: str) -> str:
+    """A name in inline code inside a table cell: nothing in it is Markdown."""
+    text = " ".join(text.split())
+    ticks = "`" * (max((len(r) for r in _TICKS.findall(text)), default=0) + 1)
+    return f"{ticks} {text.replace('|', '\\|')} {ticks}"
+
+
+REASONS: Mapping[str, str] = {
+    "sin-salida": "no hay `salida.json`",
+    "salida-ilegible": "`salida.json` no se puede leer",
+    "salida-invalida": "`salida.json` no cumple su esquema",
+    "otra-ejecucion": (
+        "`salida.json` es de otra ejecución (issue, tarea, papel o intento)"
+    ),
+    "sin-bundle": "falta el bundle de la rama",
+    "bundle-invalido": "el bundle no se puede leer o no trae una sola rama",
+    "rama-ajena": "la rama del bundle no es la del issue",
+    "base-ajena": "la rama no parte del `main` esperado",
+    "sin-commits": "la rama no tiene commits propios",
+    "rama-existente": "la rama ya existe en GitHub con otro contenido",
+    "sin-pr": "no hay un PR abierto de la rama que corregir",
+    "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
+    "push-rechazado": "GitHub rechazó el push",
+}
+"""Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
+
+
+def failure_comment(mark: Mark, issue: int, run_url: str, reason: str) -> str:
+    """The fixed comment of a failed attempt, with the data of the run."""
+    lines = [
+        mark.text,
+        f"### Intento fallido · `{mark.role}` · intento {mark.attempt}",
+        "",
+        "El publicador no ha subido código ni ha usado nada de lo que dejó la "
+        "sesión de esta ejecución.",
+        "",
+        f"- Issue: #{issue}",
+        f"- Ejecución: [{mark.run}]({run_url})",
+        f"- Motivo: `{reason}` ({REASONS[reason]})",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# ── The pull request body ───────────────────────────────────────────────────
+
+_KEYWORD = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
+_REF = (
+    r"(?:#[0-9]+|GH-[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+"
+    r"|https?://(?:www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+)"
+)
+_CLOSING = re.compile(
+    rf"{_KEYWORD}(?:\s*:\s*|\s+){_REF}(?:\s*,\s*(?:and\s+)?{_REF})*",
+    re.IGNORECASE,
+)
+_CLOSES_HEADING = re.compile(r" {0,3}#{1,6}[ \t]+closes\b.*", re.IGNORECASE)
+METRICS_SECTION = "Métricas"
+OPENED = "- PR abierto:"
+_OPENED = re.compile(r"- PR abierto:.*")
+_UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
+def neutralize(text: str) -> str:
+    """``text`` with no hidden HTML comment and no live closing keyword.
+
+    ``<!--`` becomes ``&lt;!--``. A closing keyword and its references go in
+    ``<code>…</code>``, which is code in a Markdown paragraph and in an HTML
+    block alike, where backticks are not; its spaces become one.
+    """
+    text = text.replace("<!--", "&lt;!--")
+    return _CLOSING.sub(
+        lambda found: f"<code>{' '.join(found[0].split())}</code>", text
+    )
+
+
+def pull_body(body: str, issue: int, opened: str) -> str:
+    """The body the publisher writes: the model's, made safe, with its lines.
+
+    The template's ``## Closes …`` line becomes ``## Closes #issue`` (or the
+    heading goes first if there is none), and ``- PR abierto: opened`` goes in
+    ``## Métricas``, which is added if missing. Over :data:`COMMENT_MAX` bytes,
+    the model's text gives way to :data:`BODY_NOTICE`.
+    """
+    text = body.replace("\r\n", "\n").replace("\r", "\n")
+    closes = f"## Closes #{issue}"
+    lines = text.split("\n")
+    document = markdown.parse(text)
+    heading = next(
+        (
+            line.number - 1
+            for line in document.lines
+            if not line.in_code and _CLOSES_HEADING.fullmatch(line.text)
+        ),
+        None,
+    )
+    if heading is None:
+        result = f"{closes}\n\n{neutralize(text)}"
+    else:
+        before = neutralize("\n".join(lines[:heading]))
+        after = neutralize("\n".join(lines[heading + 1 :]))
+        result = "\n".join([before, closes, after])
+    result = _with_opened(_closed(result), opened)
+    if _size(result) > COMMENT_MAX:
+        result = _with_opened(f"{closes}\n\n{BODY_NOTICE}\n", opened)
+    return result
+
+
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+_CLOSING_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
+
+
+def _closed(text: str) -> str:
+    """``text`` with the code block it ends in, if one is left open, closed."""
+    lines = markdown.parse(text).lines
+    start = len(lines)
+    while start and lines[start - 1].in_code:
+        start -= 1
+    fence: str | None = None
+    for line in lines[start:]:
+        if fence is None:
+            opening = _FENCE.match(line.text)
+            fence = opening[1] if opening else None
+            continue
+        closing = _CLOSING_FENCE.fullmatch(line.text)
+        if closing and closing[1][0] == fence[0] and len(closing[1]) >= len(fence):
+            fence = None
+    return text if fence is None else text.rstrip("\n") + f"\n{fence}\n"
+
+
+def opened_value(body: str | None) -> str | None:
+    """The time on the ``- PR abierto:`` line of ``## Métricas``, if valid."""
+    document = markdown.parse((body or "").replace("\r\n", "\n"))
+    for heading in document.headings:
+        if heading.level != 2 or heading.text != METRICS_SECTION:
+            continue
+        for line in document.section(heading):
+            if not line.in_code and _OPENED.fullmatch(line.text.rstrip()):
+                value = line.text.removeprefix(OPENED).strip()
+                return value if _UTC_TIME.fullmatch(value) else None
+    return None
+
+
+def _with_opened(text: str, opened: str) -> str:
+    """``text`` with ``- PR abierto: opened`` in its ``## Métricas``."""
+    line = f"{OPENED} {opened}"
+    lines = text.split("\n")
+    document = markdown.parse(text)
+    section = next(
+        (h for h in document.headings if h.level == 2 and h.text == METRICS_SECTION),
+        None,
+    )
+    if section is None:
+        return text.rstrip("\n") + f"\n\n## {METRICS_SECTION}\n\n{line}\n"
+    own = document.section(section)
+    for found in own:
+        if not found.in_code and _OPENED.fullmatch(found.text.rstrip()):
+            lines[found.number - 1] = line
+            return "\n".join(lines)
+    filled = [found.number for found in own if found.text.strip()]
+    at = filled[-1] if filled else section.line
+    lines.insert(at, line)
+    return "\n".join(lines)

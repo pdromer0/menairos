@@ -1,0 +1,187 @@
+# Registro de decisiones de T-05 (publicador). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-05
+decisiones:
+  - id: T-05-D1
+    decision: T-05 va en dos PR en la rama feat/h1-publicador. El 1.º («Parte 1 de #78», sin Closes) trae menairos publicar para implementar y corregir y la marca de la App (criterios 1, 2 sin el check, 4 en la CLI, 5, 6, 7 y 9 de esos papeles). El 2.º (Closes #78) trae revisar, cerrar, la identidad de cierre y el workflow publicar.yml (criterios 3, 4 en el workflow, 8, 10, 11 y lo que queda de 1, 2 y 9). T-03 va después del PR 1, para reutilizar la marca
+    motivo: Once criterios y unas 3 000 líneas no caben con holgura en una sesión. Las métricas del hito leen todos los PR de la rama de la tarea
+    alternativas:
+      - Un solo PR
+      - Dos PR en ramas distintas (las métricas solo verían el de la rama de la tarea)
+      - Partir por capas (validación en uno, escrituras en otro), con una orden a medias en main
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-05-D2
+    decision: Una rama del bundle que no es la del issue o no parte del main esperado, y cualquier otra cosa que no encaja en la tabla de §1.5, deja el comentario de fallo con texto fijo y sale con 1, sin ninguna otra escritura. Concreta el «no escribe nada» del criterio 1
+    motivo: Sin rastro en el issue, el intento no cuenta como fallido para el repaso ni para T-16 (R-17 y §1.8)
+    alternativas:
+      - El criterio 1 al pie de la letra, sin ninguna escritura y salida 1
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D3
+    decision: En los comentarios de la App, cada texto del modelo va en un bloque de código con una valla más larga que cualquier racha de comillas invertidas del texto, y sus líneas se parten a 100 columnas (tras el último espacio, o a las 100 si no hay), respetando los saltos que ya hay. texts() los devuelve partidos
+    motivo: Un bloque no menciona a nadie, no enlaza nada, no oculta texto (comentarios HTML, definiciones de enlace) y no forma marcas. GitHub no parte las líneas de un bloque, y los escalados se responden desde el móvil
+    alternativas:
+      - Markdown neutralizando solo los comentarios HTML (deja menciones, referencias y texto oculto)
+      - Bloques sin partir las líneas
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D4
+    decision: 'La marca de los comentarios estructurados de la App es <!-- menairos:comentario tipo=K hito=H tarea=T papel=P intento=N ejecucion=RUN huella=H16 -->, en la primera línea del comentario, y solo app_comments la escribe y la lee. Tipos de este PR: sesion, escalado, metricas y fallo. huella es el resumen del salida.json recibido'
+    motivo: En la primera línea ningún texto detrás la puede tapar (un bloque sin cerrar). Con huella, repetir solo el publicador no duplica nada y repetir el workflow entero publica la sesión nueva. Sustituye a la parte de T-04-D4 que dejaba el formato a T-03 (nota 2 de Pedro)
+    alternativas:
+      - La marca en la última línea, como menairos:cierre
+      - Sin huella (la sesión de un workflow repetido entero no se publicaría)
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D5
+    decision: Un comentario o un cuerpo de PR de más de 65 535 bytes sustituye su texto más largo por un aviso fijo, y repite hasta que cabe
+    motivo: Publica todo lo que cabe; tratar la salida como inválida perdería el plan entero por un texto
+    alternativas:
+      - Tratar la salida como no válida
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-05-D6
+    decision: El comentario de revisión (2.ª parte) va en el PR, también en el de cierre; las métricas y los demás, en el issue de las entradas
+    motivo: Es lo que dicen §2.1 y §5.1 para el PR de cierre, y la revisión es del PR
+    alternativas:
+      - Todo en el issue
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D7
+    decision: 'El publicador escribe él mismo ## Closes #<issue de las entradas> (en la línea de la plantilla o, si no está, al principio) y neutraliza en el cuerpo del PR todo comentario HTML (&lt;!--) y toda palabra de cierre de GitHub (close, closes, closed, fix, fixes, fixed, resolve, resolves, resolved, con : opcional) seguida de referencias a issues (#N, owner/repo#N, GH-N, la URL de un issue, en lista con comas), metiéndola en código (<code>, T-05-D15). Las @menciones del cuerpo quedan en «Pendiente». El título va tal cual'
+    motivo: Un PR fusionado sin Pedro no puede cerrar otro issue. Un título es texto plano y neutralizarlo podía pasar de 256 caracteres
+    alternativas:
+      - No comprobarlo en T-05 y dejarlo en «Pendiente»
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D8
+    decision: El «veredicto» del criterio 4 es la revisión del plan (revision_plan), en el comentario sesion; el comentario de escalado va completo aquí (contexto, pregunta, opciones A–F con su consecuencia, recomendación y tareas que bloquea) y T-14 lo da por hecho
+    motivo: Es lo que §1.5 y el criterio 2 piden ya al publicador
+    alternativas:
+      - Dejar el formato del escalado a T-14
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-05-D9
+    decision: 'menairos publicar sale con 0 si ha publicado (también un fallo de la sesión), 1 si el intento ha fallado (solo el comentario de fallo) y 2 si no ha podido (entradas, git o GitHub). Lo que imprime no lleva ningún texto libre del modelo (solo resultado, que es un enum del esquema); el comentario de fallo da el issue, el enlace a la ejecución y un motivo de una lista cerrada'
+    motivo: 'Una línea que empieza por «::» es una orden del runner. Una repetición tras una salida 2 es segura porque cada escritura se salta si ya está hecha'
+    alternativas:
+      - Salir con 0 también al publicar el fallo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D10
+    decision: El publicador trabaja en un repo vacío y temporal, sin checkout del proyecto; toda orden git lleva -c core.hooksPath=/dev/null (vacío buscaría hooks en /), y el push va sin forzar y con --porcelain, de modo que un push que GitHub rechaza es un fallo push-rechazado y uno que no llega es salida 2
+    motivo: Criterio 3 y §1.5 (no ejecuta nada del repo). Un push rechazado por el servidor (sin el permiso workflows, push protection) tiene que contar como intento fallido para no relanzarse en bucle
+    alternativas:
+      - core.hooksPath vacío
+      - Cualquier fallo del push como salida 2
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D11
+    decision: El issue de las entradas tiene que llevar la marca de spec publicar de esa tarea y ese hito, de un autor de confianza (si no, salida 2 sin escribir nada), y la rama se toma del YAML de tareas del commit --main, con git show
+    motivo: Un error del workflow no puede publicar en otro issue; la rama no va en salida.json y se lee de un commit, no del disco
+    alternativas:
+      - Confiar en las entradas sin mirar el issue
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D12
+    decision: corregir recibe además --cabeza, la cabeza del PR de la que partió la sesión. Vale si la punta del bundle desciende de ella con algún commit nuevo y la rama de GitHub sigue en ella (se sube) o ya está en la punta (una repetición); si no, no-avance-rapido o sin-commits
+    motivo: Sin ella no se distingue una repetición tras el push de una corrección sin commits, y la repetición daba un fallo falso
+    alternativas:
+      - Tomar la cabeza actual del PR y aceptar como repetición una corrección sin commits
+      - Comentar antes de subir, para usar el comentario como prueba de que ya se publicó
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una entrada más del workflow que T-10 y T-14 ya conocen (lanzan corregir sobre la cabeza actual); no cambia qué se sube
+    agente: claude-opus-5-5
+
+  - id: T-05-D13
+    decision: Toda orden git del publicador corre con GIT_CONFIG_GLOBAL=/dev/null y GIT_CONFIG_NOSYSTEM=1
+    motivo: Así ninguna configuración del runner añade un hook, un core.fsmonitor o un credential helper; la credencial va solo con -c
+    alternativas:
+      - Confiar en un runner limpio
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Refuerza el criterio 3 sin cambiar nada de lo aprobado
+    agente: claude-opus-5-5
+
+  - id: T-05-D14
+    decision: Al partir tras el último espacio, en el peor caso hay dos saltos por cada 101 caracteres, no uno por cada 100 como decía el plan; las reservas siguen cubriéndolo (sesion, como mucho unos 1 230 saltos frente a 3 535) y un test lo mide con el peor patrón
+    motivo: Una línea con un espacio al principio y 99 caracteres sin espacios da un trozo corto y otro largo
+    alternativas:
+      - Cortar siempre a las 100 columnas, partiendo palabras
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el corte que aprobó Pedro; solo cambia la cota, que sigue dentro de las reservas
+    agente: claude-opus-5-5
+
+  - id: T-05-D15
+    decision: Las palabras de cierre se neutralizan en todo el cuerpo con <code>…</code> (no con comillas invertidas), también dentro de código, con los espacios de dentro reducidos a uno
+    motivo: <code> es código en un párrafo de Markdown y en un bloque HTML, donde las comillas invertidas no lo son (lo encontró /code-review con <div>Fixes #12</div>); dentro de un bloque de código se ve tal cual y sigue sin cerrar nada
+    alternativas:
+      - Código en línea con una racha de comillas invertidas más larga que cualquiera del cuerpo (vivo en un bloque HTML)
+      - Saltarse los bloques de código, como los ve menairos.markdown
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Concreta cómo se mete en código lo que aprobó Pedro, y cierra un hueco que la versión anterior dejaba
+    agente: claude-opus-5-5
+
+  - id: T-05-D16
+    decision: Los tests usan git de verdad con un origin en una carpeta (url.insteadOf en GIT_CONFIG_*), en un System propio, en vez de cambiar el push de FakeSystem
+    motivo: El push corre con su argv real, con sus -c, que es lo que pedía el hallazgo 2 del revisor del plan, sin tocar un doble que usan otras órdenes
+    alternativas:
+      - Cambiar allow_push de FakeSystem
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es solo de los tests
+    agente: claude-opus-5-5
+
+  - id: T-05-D17
+    decision: Si el cuerpo del PR acaba dentro de un bloque de código sin cerrar, el publicador lo cierra con su misma valla antes de añadir ## Métricas o la línea «PR abierto»
+    motivo: Si no, la línea quedaba dentro del bloque y ni GitHub la mostraba ni opened_value la leía en la repetición (/code-review)
+    alternativas:
+      - Poner la línea siempre al principio del cuerpo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Arregla la colocación de una línea que ya estaba en el plan
+    agente: claude-opus-5-5
+
+  - id: T-05-D18
+    decision: Una corrección nunca abre un PR. Si su PR se cierra entre la comprobación y el paso del PR (con la rama ya subida), la orden para con salida 2 sin escribir nada más
+    motivo: Un PR nuevo de una sesión corregir sería un PR que nadie pidió, con otra hora de apertura (/code-review)
+    alternativas:
+      - Comentario de fallo sin-pr después de subir la rama
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo pasa si Pedro cierra el PR a mitad de la publicación, y parar es lo seguro
+    agente: claude-opus-5-5

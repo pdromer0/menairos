@@ -241,6 +241,10 @@ ISSUE_TITLE_MAX = 256
 ISSUE_BODY_MAX = 65536
 
 
+def _is_app(author: Mapping[str, Any]) -> bool:
+    return author.get("login") == APP_BOT["login"] and author.get("type") == "Bot"
+
+
 def _too_long(value: Any, limit: int) -> bool:
     return isinstance(value, str) and len(value) > limit
 
@@ -253,6 +257,19 @@ MAIN_SHA = "a" * 40
 def user(login: str, kind: str = "User") -> dict[str, Any]:
     """The author of an issue or a comment, as GitHub gives it."""
     return {"login": login, "type": kind}
+
+
+APP_ID = 5980951
+"""The id of the App (``performed_via_github_app.id``, seen in T-26)."""
+APP_BOT: dict[str, Any] = {
+    "login": "menairos-agente[bot]",
+    "type": "Bot",
+    "id": 362780672,
+}
+"""The App's bot user, with its id (seen in T-26)."""
+NOW = "2026-12-05T10:00:00Z"
+"""``created_at`` of what the double creates through a ``POST``."""
+PULL_TITLE_MAX = 256
 
 
 OWNER: Any = object()
@@ -308,6 +325,15 @@ class FakeGitHub:
     repository unless another is given, or ``None``, which GitHub's schema
     allows. Comments are listed by ascending id (GitHub's documentation, T-19).
 
+    Writes of the publisher (T-05): ``POST issues/{n}/comments`` (a body over
+    65536 characters is a 422), ``POST issues/{n}/labels`` (a label that does not
+    exist is created, as GitHub does), ``POST pulls`` and ``PATCH pulls/{n}``.
+    A new pull request needs its branch in ``heads`` (if not, a 422 on ``head``),
+    and a second open one for the same branch is a 422 with GitHub's message
+    («A pull request already exists for …»). What these routes create is written
+    by ``writer`` (by default the owner, like ``POST issues``; ``APP_BOT`` for the
+    App, whose comments carry ``performed_via_github_app``), at ``now``.
+
     Past ``limit`` calls it raises ``RunawayLoop``, and keeps raising it: the
     count only grows.
     """
@@ -342,6 +368,8 @@ class FakeGitHub:
         self.releases: list[dict[str, Any]] = []
         self.other_repos: list[FakeGitHub] = []
         self.session = repo.split("/")[0]
+        self.writer: dict[str, Any] | None = None
+        self.now = NOW
         self._failures: list[_Failure] = []
         self._ids = itertools.count(9001)
         self._route_table = [
@@ -458,11 +486,20 @@ class FakeGitHub:
             "updated_at": "2026-01-02T03:04:05Z",
             "performed_via_github_app": None,
         }
+        if author is not OWNER and author is not None and _is_app(author):
+            comment["performed_via_github_app"] = {
+                "id": APP_ID,
+                "slug": APP_BOT["login"].removesuffix("[bot]"),
+            }
         self.comments.setdefault(number, []).append(comment)
         return comment
 
     def _author(self, author: dict[str, Any] | None) -> dict[str, Any] | None:
         return user(self.repo.split("/")[0]) if author is OWNER else author
+
+    def _writer(self) -> dict[str, Any]:
+        """Who writes what a ``POST`` of the publisher creates."""
+        return copy.deepcopy(self.writer) if self.writer else user(self.session)
 
     def add_pull(
         self,
@@ -734,10 +771,14 @@ class FakeGitHub:
             ),
             ("issues", {"GET": self._list_issues, "POST": self._create_issue}),
             ("issues/([0-9]+)", {"GET": self._get_issue, "PATCH": self._update_issue}),
-            ("issues/([0-9]+)/comments", {"GET": self._list_comments}),
+            (
+                "issues/([0-9]+)/comments",
+                {"GET": self._list_comments, "POST": self._create_comment},
+            ),
+            ("issues/([0-9]+)/labels", {"POST": self._add_issue_labels}),
             ("issues/([0-9]+)/labels/([^/]+)", {"DELETE": self._remove_issue_label}),
-            ("pulls", {"GET": self._list_pulls}),
-            ("pulls/([0-9]+)", {"GET": self._get_pull}),
+            ("pulls", {"GET": self._list_pulls, "POST": self._create_pull}),
+            ("pulls/([0-9]+)", {"GET": self._get_pull, "PATCH": self._update_pull}),
             ("pulls/([0-9]+)/reviews", {"GET": self._list_reviews}),
             ("pulls/([0-9]+)/merge", {"PUT": self._merge_pull}),
             ("rules/branches/main", {"GET": self._branch_rules}),
@@ -961,6 +1002,102 @@ class FakeGitHub:
         self._only(call)
         self._issue(int(number))
         return self._page(call, self.comments.get(int(number), []))
+
+    def _create_comment(self, call: Call, number: str) -> Response:
+        body = self._body(call, "body")
+        self._issue(int(number))
+        text = body.get("body")
+        if not isinstance(text, str) or not text.strip():
+            raise _invalid("IssueComment", "body", "missing_field")
+        if _too_long(text, ISSUE_BODY_MAX):
+            raise _invalid("IssueComment", "body")
+        comment = self.add_comment(int(number), text, author=self._writer())
+        comment["created_at"] = comment["updated_at"] = self.now
+        return self._created(comment)
+
+    def _add_issue_labels(self, call: Call, number: str) -> Response:
+        """Adds the labels; one that does not exist is created, as GitHub does."""
+        body = self._body(call, "labels")
+        issue = self._issue(int(number))
+        names = body.get("labels")
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):  # pyright: ignore[reportUnknownVariableType]
+            raise _invalid("Label", "labels")
+        for name in names:  # pyright: ignore[reportUnknownVariableType]
+            if not self._has_label(name):  # pyright: ignore[reportUnknownArgumentType]
+                self.add_label(name)  # pyright: ignore[reportUnknownArgumentType]
+            label = self._label(name)  # pyright: ignore[reportUnknownArgumentType]
+            if all(old["name"] != label["name"] for old in issue["labels"]):
+                issue["labels"].append(label)
+        return Response(200, {}, copy.deepcopy(issue["labels"]))
+
+    def _check_pull_lengths(self, body: Mapping[str, Any]) -> None:
+        if "title" in body and (
+            not isinstance(body["title"], str) or not body["title"].strip()
+        ):
+            raise _invalid("PullRequest", "title", "missing_field")
+        if _too_long(body.get("title"), PULL_TITLE_MAX):
+            raise _invalid("PullRequest", "title")
+        if _too_long(body.get("body"), ISSUE_BODY_MAX):
+            raise _invalid("PullRequest", "body")
+
+    def _create_pull(self, call: Call) -> Response:
+        body = self._body(call, "title", "head", "base", "body")
+        if "title" not in body:
+            raise _invalid("PullRequest", "title", "missing_field")
+        self._check_pull_lengths(body)
+        head = body.get("head")
+        if not isinstance(head, str):
+            raise _invalid("PullRequest", "head", "missing_field")
+        owner, colon, branch = head.rpartition(":")
+        if colon and owner.lower() != self.session.lower():
+            raise _invalid("PullRequest", "head")
+        sha = self.heads(branch)
+        if sha is None:
+            raise _invalid("PullRequest", "head")
+        if body.get("base") != "main":
+            raise _invalid("PullRequest", "base")
+        for pull in self.pulls.values():
+            if pull["state"] == "open" and pull["head"]["ref"] == branch:
+                reply = _Reply(422)
+                reply.response = Response(
+                    422,
+                    {},
+                    {
+                        "message": "Validation Failed",
+                        "errors": [
+                            {
+                                "resource": "PullRequest",
+                                "code": "custom",
+                                "message": "A pull request already exists for "
+                                f"{self.session}:{branch}.",
+                            }
+                        ],
+                        "documentation_url": "https://docs.github.com/rest",
+                        "status": "422",
+                    },
+                )
+                raise reply
+        pull = self.add_pull(
+            branch,
+            body.get("body") or "",
+            title=body["title"],
+            created_at=self.now,
+            author=self._writer(),
+            head_sha=sha,
+        )
+        return self._created(pull)
+
+    def _update_pull(self, call: Call, number: str) -> Response:
+        body = self._body(call, "title", "body")
+        if int(number) not in self.pulls:
+            raise _Reply(404)
+        self._check_pull_lengths(body)
+        pull = self.pulls[int(number)]
+        for key in ("title", "body"):
+            if key in body:
+                pull[key] = body[key]
+                self.issues[int(number)][key] = body[key]
+        return Response(200, {}, copy.deepcopy(pull))
 
     def _refresh_heads(self) -> None:
         """The head of an open pull request follows its branch."""
