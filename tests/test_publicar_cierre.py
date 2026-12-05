@@ -232,13 +232,24 @@ def test_un_corte_en_cada_escritura_de_cerrar_acaba_igual(
 # ── Lo que no encaja en cerrar y no se sube (criterio 9) ────────────────────
 
 
-def test_cerrar_con_una_rama_que_no_parte_del_main_esperado(
+def test_cerrar_con_una_rama_desde_un_main_mas_viejo_que_el_esperado(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
     viejo = esc.main
-    esc.avanza_main()
-    esc.main = esc.commit(viejo, "fuera.txt", rama="otra")
+    esc.main = esc.avanza_main()
     esc.commit(viejo, "informe.md", rama=CIERRE)
+    esc.bundle(f"refs/heads/{CIERRE}")
+    esc.escribe(salida_cierre())
+    codigo, informe, _ = _publica(esc, capsys)
+    assert codigo == 1 and informe is not None and informe["motivo"] == "base-ajena"
+    assert esc.punta(CIERRE) is None
+
+
+def test_cerrar_con_un_main_esperado_que_no_esta_en_main(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    esc.main = esc.commit(esc.main, "fuera.txt", rama="otra")
+    esc.commit(esc.main, "informe.md", rama=CIERRE)
     esc.bundle(f"refs/heads/{CIERRE}")
     esc.escribe(salida_cierre())
     codigo, informe, _ = _publica(esc, capsys)
