@@ -143,10 +143,14 @@ Lo que la sesión entrega al publicador (tema 4). Es un esquema JSON nuevo en
     no lleva `plan`, `revision_plan` ni `revision`;
   - `implementar` y `corregir`: no llevan `revision`, y no usan `revisado`.
 - Sin claves desconocidas, con textos de longitud acotada. La rama no va en el fichero: el
-  publicador la deduce del issue, o del hito con `papel: cerrar`.
+  publicador la deduce del issue, o del hito, con `closing_branch`, en las sesiones del cierre.
 - **Con `papel: cerrar`** (3.ª validación, R-03), `issue` es el issue de seguimiento del hito (§3.2)
   y `tarea`, un valor fijo de cierre que fija T-04. El workflow `cerrar` los pasa como entradas, y
   en ese issue de seguimiento van el comentario de fallo de §1.8 y las métricas de la sesión.
+- **La misma identidad vale para `revisar` y `corregir` sobre el PR de cierre** (3.ª validación,
+  R-25): los workflows que las lanzan pasan como entradas el issue de seguimiento y la tarea fija de
+  cierre, y el publicador valida con ellas. La rama es la de `closing_branch` del hito, y una
+  corrección solo la actualiza por avance rápido (§1.5).
 - `menairos salida validar FICHERO` sale con 0, 1 (con los motivos) o 2, como `spec validar`.
 - El consumo no lo escribe el modelo: lo saca el workflow del `execution_file` (§4.2).
 
@@ -162,14 +166,15 @@ con token de escritura», al final de esta sección.
 - Recibe el artefacto de la sesión: el *git bundle* de la rama y `salida.json`, y nada más, porque
   en un repo público lo descarga cualquiera con sesión en GitHub.
 - `menairos publicar` valida primero que `salida.json` cumple su esquema y que la rama del bundle
-  es la del issue. **La referencia son las entradas del workflow** (decisión de Pedro, 2.ª
+  es la del issue o, con la tarea fija de cierre en las entradas, la de `closing_branch` del hito
+  (§1.4, 3.ª validación, R-25). **La referencia son las entradas del workflow** (decisión de Pedro, 2.ª
   validación, R-04): si `issue`, `tarea`, `papel` o `intento` de `salida.json` no coinciden con
   ellas, el fichero se trata como inválido (§1.8). Lo que sube depende del papel y del resultado:
 
   | Papel o resultado | Lo que sube |
   | --- | --- |
   | `implementar` con `pr-listo` | La rama nueva, que tiene que partir del `main` esperado; abre el PR |
-  | `corregir` con `pr-listo` | Solo un avance rápido sobre la cabeza actual del PR |
+  | `corregir` con `pr-listo` | Solo un avance rápido sobre la cabeza actual del PR; en el PR de cierre, de la rama de `closing_branch` (R-25) |
   | `revisar` | Ningún bundle: solo el comentario de revisión y el check `revision`, en el `sha` revisado. Si la cabeza del PR ya no es ese `sha`, ni check ni comentario de revisión, solo las métricas (R-26) |
   | `cerrar` con `pr-listo` | La rama de cierre del hito, que tiene que partir del `main` esperado; abre el PR de cierre (§5.1) |
   | `fallo`, `escalado` o `plan-rechazado` | Ningún código: solo los comentarios (el reintento empieza limpio) |
@@ -275,7 +280,8 @@ T-07, tema 3.
   issue de las entradas del workflow y el `run_id`), y el intento cuenta como fallido (R-17).
 - `salida.json` válida, pero con `issue`, `tarea`, `papel` o `intento` distintos de las entradas del
   workflow: igual que un fichero inválido (2.ª validación, R-04).
-- La rama del bundle no es la del issue o no parte del `main` esperado: no se sube.
+- La rama del bundle no es la del issue (en el PR de cierre, la de `closing_branch`) o no parte
+  del `main` esperado: no se sube.
 - Comentario de la App sin marca, o de otro bot con el mismo login: no llega al modelo.
 - Versión `-dev` con SHA distinto: aviso, no fallo. Versión publicada con SHA distinto: fallo.
 
