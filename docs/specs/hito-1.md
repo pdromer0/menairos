@@ -50,7 +50,7 @@ Esta sección **manda sobre `diseno.md` y sobre los ADRs mientras T-01 no los po
 | `diseno.md` 2.4, ADR 0010 | Auto-merge por *squash* (el de GitHub) | **Fusión automática**: un job con el token de la App fusiona por *squash* con REST. **No es el auto-merge de GitHub**, que no se puede activar por REST (verificado en la documentación de la API, 2026-12-04) | Tema 7 y decisión de Pedro |
 | ADR 0010, `diseno.md` 3.1 (`segunda_opinion_critica`) | Codex como segunda opinión en las críticas | Aplazado: en el piloto, las críticas pasan por Pedro. El ADR 0010 no se sustituye | Tema 1 |
 | ADR 0012, `diseno.md` 3.1 (`resumen_aprendizaje`) | Resumen de aprendizaje en el informe | Aplazado (`hitos.md`, «Más adelante») | Tema 1 |
-| ADR 0012 | `/cerrar-hito --aprobar` abre el N.1 | Igual, y además: `cerrar` prepara el informe en Actions, `--aprobar` lo lanza siempre Pedro y aplica los ajustes que acepta | Tema 10 |
+| ADR 0012 | `/cerrar-hito --aprobar` abre el N.1 | Igual, y además: `cerrar` prepara el informe en Actions, `--aprobar` lo lanza siempre Pedro, y los ajustes que acepta entran con el PR de cierre (3.ª validación, R-04) | Tema 10 |
 | `diseno.md` 2.4 (`cerrar`) | `cerrar` abre la tarea de cierre | `cerrar` lanza una sesión que hace las ✅ y escribe el informe, y el publicador abre el PR de cierre | Tema 10.1 |
 
 ## 1. Base
@@ -619,7 +619,8 @@ T-18, tema 10.1.
   `cerrar` lo escribe con una tarea por comprobación fallida (§5.2), así que entra en `main` con la
   fusión, sin otra escritura en `main`. Sin comprobaciones fallidas, no lo escribe.
 - Las marcas «al siguiente hito» de Pedro llegan como cambios pedidos en el PR de cierre. Una sesión
-  `corregir` las aplica al YAML del N.1 y al informe antes del `aprobado-pedro` de Pedro.
+  `corregir` las aplica al YAML del N.1 y al informe antes del `aprobado-pedro` de Pedro. Igual los
+  ajustes que acepta, que escribe en `menairos.toml` (§5.2, 3.ª validación, R-04).
 - **Id de cada comprobación** (decisión de Pedro, 2.ª validación, R-27): cada ✅ tiene un id estable,
   el mismo en el informe y en el YAML del N.1, y Pedro lo cita en su «Request changes» para marcarla
   «al siguiente hito». T-18 fija su formato y lo prueba.
@@ -674,7 +675,17 @@ T-19, temas 10.2 y 10.3.
   - umbrales de los guardarraíles (lo observado, con margen);
   - `[modelos]` (por ejemplo, tareas de Sonnet que necesitaron reintento con Opus).
 
-  Pedro acepta o rechaza cada uno, y `--aprobar` aplica los aceptados.
+  Pedro acepta o rechaza cada uno.
+- **Los ajustes aceptados entran con el PR de cierre** (decisión de Pedro, 3.ª validación, R-04).
+  Pedro los acepta en su «Request changes» del PR de cierre, citando cada ajuste, como las marcas
+  «al siguiente hito» (§5.1). Una sesión `corregir` escribe los aceptados en el `menairos.toml` de la
+  rama de cierre, así que llegan a `main` con la fusión y el N.1 ya arranca con ellos. En un repo en
+  manual (§5.2, R-01) los escribe la sesión local de `/cerrar-hito` con lo que acepta Pedro.
+  - Antes de fusionar, `--aprobar` comprueba de forma determinista que el cambio de `menairos.toml`
+    en la rama de cierre es exactamente el de los ajustes aceptados, ni más ni menos; si no, para
+    sin escribir nada.
+  - Cambia el mecanismo del tema 10.3 de la preparación («`--aprobar` aplica las aceptadas»), no su
+    efecto: solo se aplican los ajustes que acepta Pedro, y entran al fusionar con `--aprobar`.
 - **Mínimos y márgenes** (decisión de Pedro, R-21):
   - la política solo se propone con 10 decisiones marcadas o más;
   - `[modelos]`, con 5 tareas o más;
@@ -872,7 +883,7 @@ especificar.
 | 9 Consumo | 9.3 Reintento con un escalón de modelo; esfuerzo máximo `high` | §4.3 (T-16); «Cómo se trabaja en este hito» |
 | 10 `/cerrar-hito` | 10.1 Preparación en Actions; `--aprobar` solo Pedro | §5.1 (T-18) y §5.2 (T-19) |
 | 10 `/cerrar-hito` | 10.2 N.1 automático (lo crea `--aprobar`) | §5.2 (T-19) |
-| 10 `/cerrar-hito` | 10.3 Ajustes propuestos por un script sin modelo | §5.2 (T-19) |
+| 10 `/cerrar-hito` | 10.3 Ajustes propuestos por un script sin modelo | §5.2 (T-18 y T-19; el mecanismo cambia en la 3.ª validación, R-04) |
 | 11 Estado | 11.1 Tabla de estado en el issue de seguimiento y `menairos estado` | §3.2 (T-12) |
 | 11 Estado | 11.1 Página visual con gráficos | Aplazada: cuando haya datos reales de un hito automático («Más adelante») |
 | 11 Estado | 11.2 Estimación de tiempo y coste | Aplazada: tras el piloto, con sus métricas («Más adelante») |
