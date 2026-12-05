@@ -37,6 +37,8 @@ from menairos.environment import core
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
+from menairos.schemas import Issue
+from menairos.session_output import UnreadableOutput, check_output, read_output
 from menairos.spec_publication import Item, Publication, publish_spec
 from menairos.spec_review_codex import CodexReportInvalid, CodexUnavailable
 from menairos.spec_review_rounds import ReviewRefused, Saved
@@ -459,6 +461,38 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _spec_options(validar_decisiones, "salida en JSON: ok, ficheros, total y errores")
     validar_decisiones.set_defaults(run=_decisiones_validar)
+    salida = commands.add_parser(
+        "salida",
+        help="el salida.json que una sesión entrega al publicador",
+        description="Órdenes sobre el salida.json de una sesión (hito-1.md 1.4).",
+    )
+    salida_commands = salida.add_subparsers(
+        title="órdenes", dest="suborden", metavar="ORDEN", required=True
+    )
+    validar_salida: _Parser = salida_commands.add_parser(
+        "validar",
+        help="comprueba un salida.json contra su esquema",
+        description=(
+            "Comprueba un salida.json: su esquema (con las variantes por papel y por "
+            "resultado), las longitudes en caracteres y en bytes UTF-8 y que las "
+            "decisiones marcadas sean de la tarea. Sin --sesion, el fichero final "
+            "que recibe el publicador; con --sesion, el que deja el modelo, sin los "
+            "campos que escribe el workflow (metricas y revision.sha). Sale con 0 si "
+            "es válido, 1 con los motivos si no lo es y 2 si no se puede leer."
+        ),
+    )
+    validar_salida.add_argument_group("argumentos").add_argument(
+        "fichero", type=Path, metavar="FICHERO", help="el salida.json"
+    )
+    validar_salida.options.add_argument(
+        "--sesion",
+        action="store_true",
+        help="el fichero del modelo: rechaza metricas y revision.sha",
+    )
+    validar_salida.options.add_argument(
+        "--json", action="store_true", help="salida en JSON: ok, fichero y errores"
+    )
+    validar_salida.set_defaults(run=_salida_validar)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -952,6 +986,47 @@ def _print_decisions(report: DecisionReport, out: TextIO) -> None:
     files = _count(report.checked, "fichero", "ficheros", "ningún fichero")
     errors = _count(len(report.errors), "error", "errores", "ningún error")
     print(f"\nResultado: {files} y {errors}.", file=out)
+
+
+# ── salida validar ──────────────────────────────────────────────────────────
+
+
+def _salida_validar(args: argparse.Namespace) -> int:
+    path: Path = args.fichero
+    try:
+        document, issues = read_output(path)
+        if not issues:
+            issues = check_output(document, session=args.sesion)
+    except UnreadableOutput as error:
+        print(f"menairos salida validar: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        report = {
+            "ok": not issues,
+            "fichero": str(path),
+            "sesion": args.sesion,
+            "errores": [_output_issue(i) for i in issues],
+        }
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        _print_output(path, args.sesion, issues, sys.stdout)
+    return 1 if issues else 0
+
+
+def _output_issue(issue: Issue) -> dict[str, str]:
+    return {"codigo": issue.keyword, "ruta": issue.path, "mensaje": issue.message}
+
+
+def _print_output(path: Path, session: bool, issues: list[Issue], out: TextIO) -> None:
+    moment = "de la sesión" if session else "final"
+    print(f"salida.json {moment} · {path}", file=out)
+    if issues:
+        print(f"\nErrores ({len(issues)}):", file=out)
+        for issue in issues:
+            print(f"  {issue.path or '(raíz)'}  {issue.keyword}", file=out)
+            print(f"       {issue.message}", file=out)
+    errors = _count(len(issues), "error", "errores", "ningún error")
+    print(f"\nResultado: {errors}.", file=out)
 
 
 # ── spec publicar ───────────────────────────────────────────────────────────

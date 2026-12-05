@@ -83,7 +83,13 @@ def read_output(path: Path) -> tuple[Any, list[Issue]]:
         raise UnreadableOutput(
             "no se puede leer: está anidado demasiado hondo"
         ) from None
-    if _has_lone_surrogate(document):
+    try:
+        lone_surrogate = _has_lone_surrogate(document)
+    except RecursionError:
+        raise UnreadableOutput(
+            "no se puede leer: está anidado demasiado hondo"
+        ) from None
+    if lone_surrogate:
         raise UnreadableOutput(
             "no se puede leer: un texto tiene un carácter suelto que no es UTF-8 "
             "válido (\\ud800–\\udfff)"
