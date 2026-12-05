@@ -830,6 +830,10 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   subirla antes de la N3: aprobar su plan cubre esa subida. El plan dice cuándo la sube y con qué
   orden (la del paso 8 de `AGENTS.md`). Solo sube su propia rama, sin forzar y sin abrir el PR. Si
   el modo auto bloquea el push, lo lanza Pedro. Vale para T-06, T-08, T-10, T-13, T-18 y T-19.
+- **3.ª validación, R-22.** Para la fusión real del PR de cierre en `menairos-prueba` (R-28 de la
+  2.ª validación), el agente de T-19 pide a Pedro en su momento que ponga `aprobado-pedro` en la
+  cabeza del PR y que lance `--aprobar`, y lo espera sin plazo, como en T-20. Su plan dice en qué
+  paso.
 
 ## Validación funcional
 
