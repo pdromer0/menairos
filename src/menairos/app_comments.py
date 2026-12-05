@@ -51,8 +51,8 @@ BODY_NOTICE = (
 )
 """What replaces a pull request body that does not fit."""
 
-KINDS: tuple[str, ...] = ("sesion", "escalado", "metricas", "fallo")
-"""The kinds of comment; the review (T-05, 2nd part) and T-12 and T-13 add theirs."""
+KINDS: tuple[str, ...] = ("sesion", "escalado", "metricas", "fallo", "revision")
+"""The kinds of comment; T-12 and T-13 add theirs."""
 ROLES: tuple[str, ...] = ("implementar", "corregir", "revisar", "cerrar")
 _TASK = r"T-(?:[0-9]{2}|[1-9][0-9]{2})|cierre"
 _PREFIX = "<!-- menairos:comentario "
@@ -211,6 +211,7 @@ def _size(text: str) -> int:
 # ── The comments ────────────────────────────────────────────────────────────
 
 _REASON = "#### Motivo"
+_REPORT = "#### Informe"
 _PLAN = "#### Plan"
 _CONTEXT = "#### Contexto"
 _QUESTION = "#### Pregunta"
@@ -232,6 +233,7 @@ def _consequence_heading(letter: str) -> str:
 
 _HEADINGS: dict[str, str] = {
     _REASON: "motivo",
+    _REPORT: "informe",
     _PLAN: "plan",
     _review_heading(1): "revision_plan",
     _review_heading(2): "revision_plan",
@@ -303,6 +305,35 @@ def escalation_comment(mark: Mark, escalation: Mapping[str, Any]) -> str:
         f"Tareas que bloquea: {blocked}.",
     ]
     return render(head, sections)
+
+
+DECISIONS = "Decisiones marcadas:"
+"""The line of the decisions the reviewer marked (for ``menairos informe``)."""
+CLOSING_REVIEW = (
+    "En el PR de cierre la revisión informa y no bloquea: el check `revision` va "
+    "como `neutral`. Decide Pedro, con un *Request changes* o con `aprobado-pedro`."
+)
+"""The fixed line of a review that asks for changes in the closing pull request."""
+
+
+def review_comment(mark: Mark, review: Mapping[str, Any], closing: bool) -> str:
+    """The review of a pull request, in the pull request (T-05-D6).
+
+    The verdict is an enum, ``sha`` and the decisions match the schema's
+    patterns, so they go as they are; the report, in a code block.
+    """
+    verdict: str = review["veredicto"]
+    marked = ", ".join(f"`{decision}`" for decision in review["decisiones"])
+    head = [
+        mark.text,
+        f"### Revisión · intento {mark.attempt} · veredicto `{verdict}`",
+        "",
+        f"Cabeza revisada: `{review['sha']}`.",
+    ]
+    if closing and verdict == "cambios":
+        head += ["", CLOSING_REVIEW]
+    head += ["", f"{DECISIONS} {marked or 'ninguna'}."]
+    return render(head, [Section(_REPORT, "informe", review["informe"])])
 
 
 def metrics_comment(mark: Mark, metrics: Mapping[str, Any] | None) -> str:

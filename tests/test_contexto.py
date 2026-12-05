@@ -314,8 +314,9 @@ def test_comentarios_en_la_segunda_pagina(doble: FakeGitHub, raiz: Path) -> None
         f"{MARCA}\r\nresto",
         MARCA,
         MARCA.replace("tipo=sesion", "tipo=fallo"),
+        MARCA.replace("tipo=sesion", "tipo=revision"),
     ],
-    ids=["lf", "crlf", "sola", "fallo"],
+    ids=["lf", "crlf", "sola", "fallo", "revision"],
 )
 def test_un_comentario_de_la_app_con_su_marca_llega(
     doble: FakeGitHub, raiz: Path, cuerpo: str
@@ -335,7 +336,7 @@ def test_un_comentario_de_la_app_con_su_marca_llega(
         f"{SECRETO}\n{MARCA}",
         f" {MARCA}\n{SECRETO}",
         f"\ufeff{MARCA}\n{SECRETO}",
-        f"{MARCA.replace('tipo=sesion', 'tipo=revision')}\n{SECRETO}",
+        f"{MARCA.replace('tipo=sesion', 'tipo=aviso')}\n{SECRETO}",
         f"{MARCA.replace('huella=44136fa355b3678a', 'huella=xyz')}\n{SECRETO}",
         f"<!-- menairos:comentario {SECRETO} -->",
         "",

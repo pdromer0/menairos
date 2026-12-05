@@ -505,3 +505,67 @@ def test_sin_plantilla_y_con_un_bloque_abierto_la_linea_queda_fuera() -> None:
     cuerpo = ac.pull_body("Texto.\n\n```\nabierto", 78, AHORA)
     assert cuerpo.endswith(f"abierto\n```\n\n## Métricas\n\n- PR abierto: {AHORA}\n")
     assert ac.opened_value(cuerpo) == AHORA
+
+
+# ── El comentario de revisión (2.ª parte) ──────────────────────────────────
+
+SHA = "c" * 40
+REVISION = {
+    "veredicto": "cambios",
+    "informe": "Falta un test.\n\n@alguien <!-- oculto --> Closes #9",
+    "decisiones": ["T-05-D3", "T-05-D19"],
+    "sha": SHA,
+}
+MARCA_REVISION = ac.Mark("revision", 1, "T-05", "revisar", 1, 123456, HUELLA)
+
+
+def test_la_marca_de_revision_se_lee() -> None:
+    assert ac.read_mark(MARCA_REVISION.text) == MARCA_REVISION
+
+
+def test_la_revision_lleva_veredicto_cabeza_decisiones_y_el_informe_en_codigo() -> None:
+    cuerpo = ac.review_comment(MARCA_REVISION, REVISION, closing=False)
+    lineas = cuerpo.split("\n")
+    assert lineas[0] == MARCA_REVISION.text
+    assert lineas[1] == "### Revisión · intento 1 · veredicto `cambios`"
+    assert f"Cabeza revisada: `{SHA}`." in lineas
+    assert "Decisiones marcadas: `T-05-D3`, `T-05-D19`." in lineas
+    assert ac.CLOSING_REVIEW not in cuerpo
+    assert ac.texts(cuerpo) == {"informe": REVISION["informe"]}
+    fuera = markdown.parse(cuerpo)
+    vivas = [linea.text for linea in fuera.lines if not linea.in_code]
+    assert not any("oculto" in linea or "Closes" in linea for linea in vivas)
+
+
+@pytest.mark.parametrize(
+    ("veredicto", "cierre", "aviso"),
+    [("cambios", True, True), ("aprobado", True, False), ("cambios", False, False)],
+)
+def test_la_linea_del_cierre_solo_con_cambios_en_el_pr_de_cierre(
+    veredicto: str, cierre: bool, aviso: bool
+) -> None:
+    cuerpo = ac.review_comment(
+        MARCA_REVISION, REVISION | {"veredicto": veredicto}, closing=cierre
+    )
+    assert (ac.CLOSING_REVIEW in cuerpo.split("\n")) == aviso
+
+
+def test_sin_decisiones_marcadas_lo_dice() -> None:
+    cuerpo = ac.review_comment(MARCA_REVISION, REVISION | {"decisiones": []}, False)
+    assert "Decisiones marcadas: ninguna." in cuerpo.split("\n")
+
+
+def test_la_revision_mas_larga_del_esquema_cabe_sin_aviso() -> None:
+    """63 626 bytes en el plan: 100 ids de 16 y el peor patrón de partición."""
+    patron = "a " + "x" * 98 + " "
+    marca = ac.Mark("revision", 12, "cierre", "revisar", 99, 99999999999, HUELLA)
+    revision = {
+        "veredicto": "cambios",
+        "informe": (patron * 700)[:60_000],
+        "decisiones": [f"T-05-D{1_000_000_000 + n}" for n in range(100)],
+        "sha": SHA,
+    }
+    cuerpo = ac.review_comment(marca, revision, closing=True)
+    assert ac.wrap(revision["informe"]).count("\n") == 1188
+    assert ac.NOTICE not in cuerpo
+    assert 63_000 < _bytes(cuerpo) <= ac.COMMENT_MAX
