@@ -101,7 +101,7 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente | `/validar-spec` (tras el OK), `/preparar-entorno` |
 | `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13): dependencias, `paralelismo` y `donde` (T-11) | Orquestador, repaso |
-| `menairos salida validar FICHERO` | Valida `salida.json` contra su esquema (T-04) | Publicador |
+| `menairos salida validar FICHERO [--sesion]` | Valida `salida.json` contra su esquema (T-04): el fichero final o, con `--sesion`, el que deja el modelo, sin los campos del workflow | Publicador, workflows con sesión |
 | `menairos publicar` | El publicador: valida la rama y `salida.json`, sube lo que toca según el papel, abre o actualiza el PR, publica los comentarios estructurados y las etiquetas y crea su check (T-05) | Workflows con sesión |
 | `menairos politica PR` | El check `politica` (punto 14, T-09) | Workflow de revisión, job de fusión |
 | `menairos estado` | La tabla de estado del hito en la terminal, la misma del issue de seguimiento (T-12) | Pedro |
@@ -348,7 +348,10 @@ informe` (un commit en la rama relanzaría la revisión).
   (`pr-listo`, `escalado`, `plan-rechazado`, `revisado` o `fallo`, con su motivo); plan y revisión
   del plan; veredicto de la revisión; escalado; PR; métricas. Sin claves desconocidas. Va en el
   artefacto con el *bundle* de la rama, y nada más: en un repo público lo descarga cualquiera con
-  sesión en GitHub.
+  sesión en GitHub. Esquema: `salida.schema.json`, con las variantes por papel y por resultado y las
+  longitudes que salen de los límites de GitHub. `revision.sha` y `metricas` los escribe el workflow
+  después de la sesión, nunca el modelo: `salida validar --sesion` los rechaza en el fichero del
+  modelo. Las sesiones del cierre del hito llevan la tarea fija `cierre`.
 - **Comentarios estructurados de la App**, con su marca: plan, veredicto de revisión, escalado y
   «Métricas de la sesión». `menairos contexto` solo pasa al modelo los comentarios de la App que la
   llevan (T-03).

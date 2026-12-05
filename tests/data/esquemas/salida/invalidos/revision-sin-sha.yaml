@@ -1,0 +1,24 @@
+# Inválido: en el fichero final, el sha de la revisión es obligatorio.
+# regla: revision.sha
+# error: revision.sha required
+version: 1
+tarea: T-07
+issue: 7
+papel: revisar
+intento: 1
+resultado: revisado
+revision:
+  veredicto: aprobado
+  informe: Sin hallazgos bloqueantes.
+  decisiones:
+  - T-07-D1
+  - T-07-D3
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

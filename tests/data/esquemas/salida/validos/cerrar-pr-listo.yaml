@@ -1,0 +1,42 @@
+# Válido: cerrar abre el PR de cierre (R-03).
+# regla: variante.cerrar
+# regla: tarea.cierre
+version: 1
+tarea: cierre
+issue: 40
+papel: cerrar
+intento: 1
+resultado: pr-listo
+pr:
+  titulo: 'feat: contrato salida.json (T-04)'
+  cuerpo: '## Resumen
+
+
+    El esquema de salida.json.
+
+
+    ## Closes #7
+
+
+    Closes #7
+
+
+    ## Métricas
+
+
+    - Plan aprobado: 2026-01-31T09:00:00Z
+
+    - N3: 3 min
+
+    - PR abierto:
+
+    '
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

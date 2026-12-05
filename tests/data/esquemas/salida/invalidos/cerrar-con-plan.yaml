@@ -1,0 +1,55 @@
+# Inválido: cerrar no lleva plan, revisión del plan ni revision.
+# regla: variante.cerrar
+# error: plan not
+# error: revision_plan not
+# error: revision not
+version: 1
+tarea: cierre
+issue: 7
+papel: cerrar
+intento: 1
+resultado: pr-listo
+pr:
+  titulo: 'feat: contrato salida.json (T-04)'
+  cuerpo: '## Resumen
+
+
+    El esquema de salida.json.
+
+
+    ## Closes #7
+
+
+    Closes #7
+
+
+    ## Métricas
+
+
+    - Plan aprobado: 2026-01-31T09:00:00Z
+
+    - N3: 3 min
+
+    - PR abierto:
+
+    '
+plan: x
+revision_plan:
+  informe: Dos hallazgos menores, corregidos.
+  ronda: 1
+revision:
+  veredicto: aprobado
+  informe: Sin hallazgos bloqueantes.
+  decisiones:
+  - T-07-D1
+  - T-07-D3
+  sha: 0123456789abcdef0123456789abcdef01234567
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

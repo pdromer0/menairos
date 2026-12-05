@@ -1,0 +1,32 @@
+# Inválido: revisar no lleva plan ni revisión del plan.
+# regla: variante.revisar
+# regla: plan
+# regla: revision_plan
+# error: plan not
+# error: revision_plan not
+version: 1
+tarea: T-07
+issue: 7
+papel: revisar
+intento: 1
+resultado: revisado
+revision:
+  veredicto: aprobado
+  informe: Sin hallazgos bloqueantes.
+  decisiones:
+  - T-07-D1
+  - T-07-D3
+  sha: 0123456789abcdef0123456789abcdef01234567
+plan: x
+revision_plan:
+  informe: Dos hallazgos menores, corregidos.
+  ronda: 1
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

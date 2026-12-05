@@ -1,0 +1,444 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/main/src/menairos/esquemas/salida.schema.json",
+  "title": "Salida de una sesión del modelo para el publicador",
+  "description": "Formato de salida.json (hito-1.md 1.4): lo que una sesión sin token de escritura entrega al publicador, con el bundle de su rama. Una clave desconocida es un error; la rama no va en el fichero. Describe el fichero final: revision.sha y metricas los escribe el workflow después de la sesión, nunca el modelo, y `menairos salida validar --sesion` rechaza el fichero del modelo que los traiga. Las variantes por papel y por resultado van en los if/then. Las longitudes salen del cuerpo de un comentario o de un PR de GitHub (65 536) y del summary de un check (65 535); la CLI las mide además en bytes UTF-8. La CLI comprueba también que las decisiones marcadas sean de la tarea.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "tarea", "issue", "papel", "intento", "resultado", "metricas"],
+  "properties": {
+    "version": {
+      "description": "Versión del esquema.",
+      "type": "integer",
+      "const": 1
+    },
+    "tarea": {
+      "description": "Id de la tarea (T-05) o, en las sesiones del cierre del hito, el valor fijo «cierre». implementar solo admite una tarea y cerrar solo «cierre».",
+      "type": "string",
+      "pattern": "^(?:T-(?:[0-9]{2}|[1-9][0-9]{2})|cierre)$"
+    },
+    "issue": {
+      "description": "Número del issue de la tarea; con la tarea de cierre, el del issue de seguimiento del hito.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "papel": {
+      "description": "Qué sesión es.",
+      "enum": ["implementar", "corregir", "revisar", "cerrar"]
+    },
+    "intento": {
+      "description": "Número del intento, desde 1.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "resultado": {
+      "description": "Cómo acabó la sesión. Los que admite cada papel van en las variantes.",
+      "enum": ["pr-listo", "escalado", "plan-rechazado", "revisado", "fallo"]
+    },
+    "motivo": {
+      "description": "Por qué acabó así: obligatorio con escalado, plan-rechazado y fallo; no va con pr-listo ni revisado.",
+      "$ref": "#/$defs/texto_no_vacio",
+      "maxLength": 2000
+    },
+    "plan": {
+      "description": "El plan de 8 apartados, en Markdown. No va con revisar ni cerrar.",
+      "$ref": "#/$defs/texto_no_vacio",
+      "maxLength": 40000
+    },
+    "revision_plan": {
+      "description": "Lo que devolvió revisor-plan. No va con revisar ni cerrar.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["informe", "ronda"],
+      "properties": {
+        "informe": {
+          "description": "El informe del revisor.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 20000
+        },
+        "ronda": {
+          "description": "Ronda de revisión del plan: 1 o 2 (al segundo rechazo, la sesión para).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        }
+      }
+    },
+    "revision": {
+      "description": "El veredicto de revisor-pr. Obligatorio con revisar y revisado; no va en los otros papeles.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["veredicto", "informe", "decisiones", "sha"],
+      "properties": {
+        "veredicto": {
+          "description": "Si el PR se puede fusionar o pide cambios.",
+          "enum": ["aprobado", "cambios"]
+        },
+        "informe": {
+          "description": "El informe de la revisión.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 60000
+        },
+        "decisiones": {
+          "description": "Ids de las decisiones del fichero de la tarea que marca el revisor; con la tarea de cierre, vacía.",
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id_decision"
+          }
+        },
+        "sha": {
+          "description": "La cabeza revisada. La escribe el workflow con el commit que sacó para la sesión, nunca el modelo.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      }
+    },
+    "escalado": {
+      "description": "La pregunta para Pedro, con el formato del punto 15. Obligatorio con escalado y solo con él.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contexto", "pregunta", "opciones", "recomendacion", "bloquea"],
+      "properties": {
+        "contexto": {
+          "description": "Lo que Pedro necesita saber para decidir.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 16000
+        },
+        "pregunta": {
+          "description": "La pregunta.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 2000
+        },
+        "opciones": {
+          "description": "De 2 a 6 opciones; el publicador les pone letra (A a F).",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/opcion"
+          }
+        },
+        "recomendacion": {
+          "description": "La opción recomendada y por qué.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 4000
+        },
+        "bloquea": {
+          "description": "Ids de las tareas que bloquea; puede estar vacía.",
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id_tarea"
+          }
+        }
+      }
+    },
+    "pr": {
+      "description": "El PR que abre o actualiza el publicador. Obligatorio con pr-listo y solo con él.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["titulo", "cuerpo"],
+      "properties": {
+        "titulo": {
+          "description": "Título del PR: el límite de GitHub (256); el publicador no le añade nada.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 256
+        },
+        "cuerpo": {
+          "description": "Cuerpo con la plantilla del PR y sus métricas.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 60000
+        }
+      }
+    },
+    "metricas": {
+      "description": "Consumo de la sesión, sacado del mensaje result del execution_file. Lo escribe el workflow, nunca el modelo; null si no hay mensaje result (sin dato).",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["duracion_ms", "turnos", "modelos"],
+      "properties": {
+        "duracion_ms": {
+          "description": "Duración de la sesión en milisegundos (duration_ms).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "turnos": {
+          "description": "Turnos de la sesión (num_turns).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "modelos": {
+          "description": "Consumo por modelo (modelUsage).",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/consumo"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "texto_no_vacio": {
+      "description": "Texto con al menos un carácter que no sea un espacio.",
+      "type": "string",
+      "pattern": "[^\\s\\uFEFF]"
+    },
+    "id_tarea": {
+      "description": "Id de una tarea: T- y 2 dígitos, o 3 sin cero delante (T-01, T-104; no T-001).",
+      "type": "string",
+      "pattern": "^T-(?:[0-9]{2}|[1-9][0-9]{2})$"
+    },
+    "id_decision": {
+      "description": "Id de una decisión: el de la tarea, -D y un número desde 1 (T-05-D1).",
+      "type": "string",
+      "pattern": "^T-(?:[0-9]{2}|[1-9][0-9]{2})-D[1-9][0-9]*$",
+      "maxLength": 16
+    },
+    "opcion": {
+      "description": "Una opción del escalado.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["texto", "consecuencia"],
+      "properties": {
+        "texto": {
+          "description": "La opción.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 1000
+        },
+        "consecuencia": {
+          "description": "Qué pasa si Pedro la elige.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 2000
+        }
+      }
+    },
+    "consumo": {
+      "description": "Tokens de un modelo en la sesión.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modelo",
+        "tokens_entrada",
+        "tokens_salida",
+        "tokens_cache_lectura",
+        "tokens_cache_creacion"
+      ],
+      "properties": {
+        "modelo": {
+          "description": "Nombre del modelo.",
+          "$ref": "#/$defs/texto_no_vacio",
+          "maxLength": 100
+        },
+        "tokens_entrada": {
+          "description": "inputTokens.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_salida": {
+          "description": "outputTokens.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_cache_lectura": {
+          "description": "cacheReadInputTokens.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_cache_creacion": {
+          "description": "cacheCreationInputTokens.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "implementar_o_corregir": {
+      "description": "Variantes por resultado de implementar y corregir: sin revision ni revisado.",
+      "properties": {
+        "resultado": {"not": {"const": "revisado"}},
+        "revision": {"not": {}}
+      },
+      "if": {
+        "properties": {
+          "resultado": {"const": "pr-listo"}
+        },
+        "required": ["resultado"]
+      },
+      "then": {
+        "required": ["pr"],
+        "properties": {
+          "motivo": {"not": {}},
+          "escalado": {"not": {}}
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "resultado": {"const": "escalado"}
+          },
+          "required": ["resultado"]
+        },
+        "then": {
+          "required": ["escalado", "motivo"],
+          "properties": {
+            "pr": {"not": {}}
+          }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "resultado": {"const": "plan-rechazado"}
+            },
+            "required": ["resultado"]
+          },
+          "then": {
+            "required": ["plan", "revision_plan", "motivo"],
+            "properties": {
+              "pr": {"not": {}},
+              "escalado": {"not": {}}
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "resultado": {"const": "fallo"}
+              },
+              "required": ["resultado"]
+            },
+            "then": {
+              "required": ["motivo"],
+              "properties": {
+                "pr": {"not": {}},
+                "escalado": {"not": {}}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "papel": {"const": "revisar"}
+    },
+    "required": ["papel"]
+  },
+  "then": {
+    "properties": {
+      "resultado": {"not": {"enum": ["pr-listo", "escalado", "plan-rechazado"]}},
+      "plan": {"not": {}},
+      "revision_plan": {"not": {}},
+      "pr": {"not": {}},
+      "escalado": {"not": {}}
+    },
+    "if": {
+      "properties": {
+        "resultado": {"const": "revisado"}
+      },
+      "required": ["resultado"]
+    },
+    "then": {
+      "required": ["revision"],
+      "properties": {
+        "motivo": {"not": {}}
+      }
+    },
+    "else": {
+      "if": {
+        "properties": {
+          "resultado": {"const": "fallo"}
+        },
+        "required": ["resultado"]
+      },
+      "then": {
+        "required": ["motivo"],
+        "properties": {
+          "revision": {"not": {}}
+        }
+      }
+    }
+  },
+  "else": {
+    "if": {
+      "properties": {
+        "papel": {"const": "cerrar"}
+      },
+      "required": ["papel"]
+    },
+    "then": {
+      "properties": {
+        "tarea": {"not": {"pattern": "^T-(?:[0-9]{2}|[1-9][0-9]{2})$"}},
+        "resultado": {"not": {"enum": ["escalado", "plan-rechazado", "revisado"]}},
+        "plan": {"not": {}},
+        "revision_plan": {"not": {}},
+        "revision": {"not": {}},
+        "escalado": {"not": {}}
+      },
+      "if": {
+        "properties": {
+          "resultado": {"const": "pr-listo"}
+        },
+        "required": ["resultado"]
+      },
+      "then": {
+        "required": ["pr"],
+        "properties": {
+          "motivo": {"not": {}}
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "resultado": {"const": "fallo"}
+          },
+          "required": ["resultado"]
+        },
+        "then": {
+          "required": ["motivo"],
+          "properties": {
+            "pr": {"not": {}}
+          }
+        }
+      }
+    },
+    "else": {
+      "if": {
+        "properties": {
+          "papel": {"const": "implementar"}
+        },
+        "required": ["papel"]
+      },
+      "then": {
+        "$ref": "#/$defs/implementar_o_corregir",
+        "properties": {
+          "tarea": {"not": {"const": "cierre"}}
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "papel": {"const": "corregir"}
+          },
+          "required": ["papel"]
+        },
+        "then": {
+          "$ref": "#/$defs/implementar_o_corregir",
+          "if": {
+            "properties": {
+              "tarea": {"const": "cierre"}
+            },
+            "required": ["tarea"]
+          },
+          "then": {
+            "properties": {
+              "resultado": {"not": {"enum": ["escalado", "plan-rechazado"]}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

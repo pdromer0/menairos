@@ -1,0 +1,130 @@
+# Registro de decisiones de T-04 (contrato salida.json). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-04
+decisiones:
+  - id: T-04-D1
+    decision: El esquema describe el fichero final que recibe el publicador (metricas obligatoria y revision.sha obligatorio en revision); `menairos salida validar --sesion` valida el fichero del modelo, que no puede traer esos dos campos. El paso que los completa, en un fichero aparte que es el único que sube el artefacto, es de T-06 y T-08 (anexo)
+    motivo: El sha y el consumo los pone el workflow (§1.4 y §4.2); así un valor escrito por el modelo nunca llega al publicador, ni siquiera si falla el paso que completa
+    alternativas:
+      - Que T-04 traiga también `menairos salida completar` (sin execution_file ni sha reales, solo tendría dobles)
+      - Que el workflow sobrescriba los campos sin rechazar el fichero del modelo que los trae
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D2
+    decision: metricas la escribe entera el workflow, es un objeto o null (sin dato) y lleva duracion_ms, turnos y modelos (modelo y cuatro cuentas de tokens), con los nombres de SDKResultMessage y ModelUsage del Agent SDK
+    motivo: El modelo no tiene métricas fiables; las del PR (plan aprobado y N3) van en pr.cuerpo. §4.5 pide «sin dato» sin inventar. T-15 puede añadir campos opcionales sin romper nada
+    alternativas:
+      - Dejar la forma de metricas para T-15 (el esquema no admite objetos sin additionalProperties false)
+      - Métricas escritas por el modelo además del consumo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D3
+    decision: El $id de salida.schema.json apunta a main, como los otros cuatro esquemas; T-02 lo cambiará con los demás, y no se lanza hasta que esta rama esté fusionada
+    motivo: T-02 no está en main; su test, parametrizado por los nombres de los esquemas, cubrirá salida
+    alternativas:
+      - Apuntar ya a la etiqueta de la versión, antes de que T-02 fije su forma
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-04-D4
+    decision: El esquema no rechaza la marca de la App (`<!-- menairos…`) en los textos del modelo; la neutraliza el publicador en lo que publica (anexo, «Para T-05»)
+    motivo: El formato de la marca lo fija T-03, que no está en main, y el falso positivo invalidaría cualquier plan que hable de las marcas, también los del propio Menairos
+    alternativas:
+      - Rechazar `<!--\s*menairos` sin distinguir mayúsculas en todos los textos del modelo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D5
+    decision: Cada maxLength se mide también en bytes UTF-8 (comprobación estricta en código); solo habla si los caracteres caben, para no dar dos errores por un texto
+    motivo: Hay informes de que GitHub cuenta bytes; los bytes acotan también los caracteres y las unidades UTF-16
+    alternativas:
+      - Solo maxLength, en caracteres
+      - Límites de una cuarta parte, para cubrir 4 bytes por carácter
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-04-D6
+    decision: La tarea fija de cierre es «cierre» (CLOSING_TASK en session_output); implementar no la admite, cerrar solo admite esa y revisar y corregir admiten las dos
+    motivo: No cabe en el patrón de id de tarea, así que no se confunde con una (R-03, R-25)
+    alternativas:
+      - Un id con forma de tarea reservado (T-00)
+      - El nombre de la rama de cierre
+    reversibilidad: dificil
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-04-D7
+    decision: Los casos del esquema van en YAML en tests/data/esquemas/salida, con la cabecera de comentarios de los demás esquemas; los tests de la CLI escriben JSON de verdad
+    motivo: El JSON no admite comentarios, y la lectura estricta del JSON se prueba aparte
+    alternativas:
+      - Casos en JSON con las reglas en un fichero aparte
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-04-D8
+    decision: Variantes por papel y por resultado de la tabla 2.2 del plan, con if/then anidados sin else final. Además, motivo es obligatorio con escalado, plan-rechazado y fallo y no va con pr-listo ni revisado; pr solo con pr-listo, y obligatorio también en corregir; revision_plan fuera de revisar y con ronda 1 o 2; con la tarea de cierre, revision.decisiones vacía; opciones de 2 a 6, bloquea y decisiones hasta 100 y modelos hasta 10
+    motivo: §1.4 da las variantes por papel pero no qué lleva cada resultado; lo estricto es barato ahora y caro después (lecciones, «Contratos»). Sin else final, un papel que falta o no existe no arrastra los errores de otra variante
+    alternativas:
+      - Solo las reglas de §1.4, con todo lo demás opcional
+      - Las variantes en código, fuera del esquema
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D9
+    decision: Un fichero de más de 1 MiB sale con 1 sin parsearlo
+    motivo: La peor variante válida escrita sin relleno no pasa de 727 536 bytes ni con todo escapado; el tope evita leer un fichero enorme en el publicador
+    alternativas:
+      - Sin tope de tamaño
+      - Tratarlo como ilegible (salida 2)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-04-D10
+    decision: Con la tarea de cierre, resultado no puede ser escalado ni plan-rechazado
+    motivo: El PR de cierre no escala, y en el issue de seguimiento necesita-pedro solo significa un cierre fallido (§4.1 y §5.1, R-35)
+    alternativas:
+      - Admitirlos y dejar que T-05 los rechace
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D11
+    decision: No se tocan los criterios de otras tareas en hito-1.tareas.yaml; el paso que completa el fichero con --sesion queda en el anexo, «Para T-06/T-08», y en «Pendiente» del PR
+    motivo: T-08 ya exige que el sha lo ponga el workflow y T-05 ya compara la identidad con las entradas; T-06 necesita el paso aunque escriba metricas null, porque metricas es obligatoria en el fichero final
+    alternativas:
+      - Añadir el paso a los criterios de T-06 y T-08 y republicar sus issues
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D12
+    decision: Longitudes máximas de la sección 4 del plan, con un techo de 65 535 por comentario (el summary de un check, por debajo de los 65 536 del cuerpo de un comentario o un PR) y cada grupo de textos de un comentario dentro de él; el título del PR, 256
+    motivo: Así cualquier comentario que arme el publicador cabe en GitHub con una reserva para su marca; un test recalcula los grupos desde el esquema
+    alternativas:
+      - Un mismo máximo para todos los textos
+      - Límites más bajos con un margen fijo de 50 000
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-04-D13
+    decision: Las restricciones de cada variante sobre tarea y resultado se escriben con not (por ejemplo, implementar no admite «cierre»), no repitiendo un enum o un patrón más estrecho
+    motivo: Con un enum o un patrón en la variante, un valor inválido daba dos errores (el de la base y el de la variante); con not sale uno solo, y el mensaje dice el papel
+    alternativas:
+      - Enum y patrón en la variante, y quitar los errores repetidos en código
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cambia cómo se escribe la restricción, no qué se admite; los casos válidos e inválidos son los mismos
+    agente: claude-opus-5-5

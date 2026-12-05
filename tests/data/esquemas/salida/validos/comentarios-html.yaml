@@ -1,0 +1,26 @@
+# Válido: los textos pueden llevar comentarios HTML, también una marca (P4: la neutraliza T-05).
+# regla: comentarios-html
+version: 1
+tarea: T-07
+issue: 7
+papel: implementar
+intento: 1
+resultado: pr-listo
+pr:
+  titulo: Título
+  cuerpo: '## Resumen
+
+    <!-- Qué trae -->
+
+    <!-- menairos:tarea=T-07 hito=1 -->
+
+    '
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000
