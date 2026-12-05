@@ -43,14 +43,18 @@ En un proyecto preparado con `/preparar-entorno`, su `.claude/settings.json` ya 
 
 **Comprobar:** `menairos --version` y, dentro de Claude Code, escribir `/menairos:` y ver la lista de skills.
 
-**Actualizar** a una versión nueva:
+**Actualizar** a una versión nueva, con el marketplace fijado a una versión (`#vX.Y.Z`, como al instalar):
 
 ```bash
 uv tool install --reinstall git+https://github.com/pdromer0/menairos@v<versión>
-claude plugin marketplace update menairos && claude plugin update menairos@menairos
+claude plugin marketplace remove menairos
+claude plugin marketplace add "pdromer0/menairos#v<versión>"
+claude plugin install menairos@menairos --scope user
 ```
 
-Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: Claude Code solo lo actualiza cuando esa versión sube, también con un parche como la v3.0.1.
+Después, abre una sesión nueva. Con el marketplace fijado no basta con actualizar: `claude plugin marketplace update menairos` lo refresca en la misma referencia, y `claude plugin update menairos@menairos` responde que ya está en la última. Tampoco se puede añadir otra vez con la referencia nueva (falla porque «its source doesn't match its extraKnownMarketplaces entry»), y cambiar a mano la referencia en `~/.claude/settings.json` deja el marketplace sin encontrar. `marketplace remove` desinstala el plugin de ese marketplace, así que va siempre seguido de `add` e `install`. Comprobado con Claude Code 2.1.332, de la v3.0.0 a la v3.0.1, en una configuración de usuario de prueba (T-01 del H1, 2026-12-05). Sin comprobar: si `remove` quita también las instalaciones de proyecto que vienen del mismo marketplace, y cómo pasa de versión un proyecto preparado con `/preparar-entorno` (su `.claude/settings.json` fija la referencia).
+
+Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: con un marketplace sin fijar, Claude Code solo lo actualiza cuando esa versión sube, también con un parche como la v3.0.1.
 
 **Los proyectos ya generados** (con una versión anterior) no reciben solos lo nuevo de la v3.0.1: sus `.claude/settings.json` y `AGENTS.md` siguen como estaban, con `Bash(git push *)` como regla de push y sin las reglas `deny` nuevas. `menairos entorno --comprobar` los lista en `cambiados_por_el_proyecto`, y `menairos entorno repo` nunca sobrescribe un fichero: copia tú a mano lo que quieras tomar. Las reglas de la v3.0.1 son las de [`.claude/settings.json`](https://github.com/pdromer0/menairos/blob/v3.0.1/.claude/settings.json) (sus `deny` y sus reglas `git push` de `allow` son las de la plantilla `base`), y el ciclo, el de su `AGENTS.md`.
 
@@ -179,12 +183,29 @@ Explican por qué Menairos se comporta como lo hace. Las más importantes tienen
 | **Modelo según el papel:** Opus `high` en las tareas críticas, la especificación y la revisión del plan; Sonnet `high` en las normales; Codex como revisor de la especificación | La calidad la pone el proceso (plan revisado, versiones incorrectas, `/code-review`, pruebas reales), no el esfuerzo máximo |
 | **CLI y plugin, la misma versión**, con versionado semántico: mayor si cambia un contrato (YAML de tareas, plantillas, `menairos.toml`) | Cada proyecto fija su versión en `menairos.toml` |
 
+## Publicar un parche
+
+Un parche (vX.Y.Z+1) arregla algo sin abrir un hito: no pasa por `/crear-spec` ni por `/cerrar-hito`, porque la CLI trabaja con hitos enteros. Así salió la v3.0.1, sin orden propia:
+
+1. **Issues sueltos**, uno por arreglo (o uno con varios PR), fuera del YAML de tareas. `menairos contexto` los da con el aviso `sin-marca`: no hay fichero de decisiones ni anexo, y las decisiones van en el PR.
+2. **Cada uno con `/implementar N`**, en su rama (`fix/…`, `docs/…`), con su plan, N1–N3 y PR. Lo fusionas tú, como siempre.
+3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Los tests de `tests/test_versiones.py` comprueban que coinciden.
+4. **Tú creas la etiqueta y la Release** sobre el commit fusionado de `main`, con el texto de la sección de `docs/versiones.md`, por REST (crea también la etiqueta):
+
+   ```bash
+   gh api --method POST repos/OWNER/REPO/releases -f tag_name=vX.Y.Z -f target_commitish=SHA -f name=vX.Y.Z -F body=@notas.md
+   ```
+
+5. **Actualizas** las instalaciones como en «Actualizar», más arriba.
+
 ## Problemas conocidos y lo que viene
 
 La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la prueba de punta a punta del hito 0). Lo que salió de esa prueba lo arregla la v3.0.1 (el detalle, en `docs/versiones.md`), salvo lo que queda para el H1:
 
 | Problema | Qué hacer mientras | Cuándo se arregla |
 | --- | --- | --- |
-| `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | H1 |
+| `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | Más adelante (`docs/hitos.md`): cuando un proyecto cambie sin querer un fichero del contrato |
 
 **El hito 1 de Menairos** trae el **modo automático**: un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo. La v3.0.1 lo prepara, pero no lo incluye.
+
+**La pausa del modo automático** (`MENAIROS_PAUSA`, una variable del repo que solo pones tú) solo para lo que lanzan el orquestador y el repaso: las sesiones nuevas de `implementar`, la corrección que se debe tras tu respuesta a un escalado, las recuperaciones y la red de seguridad de la fusión. Lo empezado termina: `ci`, la revisión, `politica`, la fusión de un PR abierto con sus correcciones y el cierre siguen. Al quitarla, lanza el orquestador con `workflow_dispatch`. **No es un freno de emergencia:** para que no se fusione ni se lance nada, desactiva los workflows en la pestaña Actions del repo o suspende la App `menairos-agente`.
