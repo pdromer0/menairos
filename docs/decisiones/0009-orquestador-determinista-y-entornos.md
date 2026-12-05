@@ -1,6 +1,6 @@
 # ADR 0009 — Orquestador determinista y entornos de ejecución por modo
 
-- **Estado:** Aceptada
+- **Estado:** Sustituida por 0027
 - **Fecha:** 2026-11-24
 - **Tipo:** arquitectura
 - **Decidido por:** Pedro
