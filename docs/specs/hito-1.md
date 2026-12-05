@@ -593,7 +593,10 @@ T-17, tema 8.3.
 
 T-18, tema 10.1.
 
-- Se lanza al cerrarse el último issue del hito. Lanza una sesión (`modelos.informe`, Sonnet) que
+- **Disparo** (3.ª validación, R-02): se lanza al cerrarse el issue de la última tarea publicada del
+  hito; el issue de seguimiento (§3.2) no cuenta. Va en un grupo de concurrencia por hito y, si ya
+  existe la rama o el PR de cierre, no hace nada: dos cierres a la vez dan una sola sesión.
+- Lanza una sesión (`modelos.informe`, Sonnet) que
   ejecuta las comprobaciones ✅ de la validación funcional **del hito que cierra** y escribe el
   informe con `menairos informe`, con las métricas de consumo y los disparos de los guardarraíles.
 - En la demo (§6) son las ✅ del mini-hito sintético, con la sembrada, no los

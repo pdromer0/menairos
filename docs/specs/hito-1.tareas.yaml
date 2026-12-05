@@ -296,7 +296,8 @@ tareas:
     area: cierre
     especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#17-workflows-finos-y-versión"]
     criterios_aceptacion:
-      - "Al cerrarse el último issue del hito, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
+      - "cerrar se lanza al cerrarse el issue de la última tarea publicada del hito, aunque siga abierto el issue de seguimiento, en un grupo de concurrencia por hito, y no hace nada si ya existe la rama o el PR de cierre; tests con el issue de seguimiento abierto y de dos cierres simultáneos, que dan una sola sesión (3.ª validación, R-02)"
+      - "Al cerrarse el issue de la última tarea, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
       - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
       - "La rama de cierre es la de closing_branch (chore/hN-cierre), y el publicador, politica y el job de fusión la reconocen con esa misma función (test); se prueba en menairos-prueba el recorrido desde el PR que abre cerrar hasta revision y la retención de politica (anexo). La fusión real con --aprobar y el orquestador son de T-19 (2.ª validación, R-28)"
       - "El informe registra cada ✅ con su resultado (pasa, falla o no-ejecutada) y solo falla entra en el YAML del N.1; la tarea fija el formato del registro (en el informe, con marca) y prueba un fallo funcional, una ejecución incompleta y un fallo marcado «al siguiente hito» (tests)"
