@@ -1,0 +1,117 @@
+# Registro de decisiones de T-01 (diseno.md, ADRs y abiertas.md). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-01
+decisiones:
+  - id: T-01-D1
+    decision: diseno.md lleva los siete encabezados de la plantilla, sin números y en su orden; Contratos pasa a Datos, Flujos a un apartado de Componentes, Calidad a un apartado de Stack y la sección de ADRs a la cabecera
+    motivo: Son los que comprueba check_phase en las fases 4 a 6, y la plantilla dice que los encabezados son fijos
+    alternativas:
+      - Calidad como sección propia, fuera de la plantilla
+      - Conservar los números en los encabezados (check_phase no los acepta)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-01-D2
+    decision: Las secciones de diseno.md se citan por su nombre en los documentos vivos (hito-0.md, abiertas.md, ADR 0002 y el Origen de 0015, 0016 y 0018 a 0020, el índice, el código y los tests); los registros del H0, la especificación del H1 y el ADR 0017 se quedan como estaban
+    motivo: Los registros dicen lo que valía cuando se escribieron, editar la especificación del H1 movería las huellas de sus tareas, y en un ADR sustituido solo cambia el estado
+    alternativas:
+      - Reescribir también los registros históricos y la especificación del H1
+      - Llevar la referencia de 0002 a su nota de actualización en vez de renombrarla en el sitio
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D3
+    decision: menairos.toml del repo pasa de 3.0.0-dev a 3.0.1
+    motivo: Es la versión publicada que usa el repo; la pista de reinstalar de contexto da @v3.0.1
+    alternativas:
+      - 3.1.0-dev, la versión que se construye
+      - Dejarlo y sacarlo de la lista del #72
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D4
+    decision: La pregunta de la licencia se queda abierta, con el plazo de antes de publicar la v3.1.0
+    motivo: v3.0.0 y v3.0.1 salieron sin licencia y elegirla es de Pedro
+    alternativas:
+      - Elegir ahora MIT o Apache-2.0 y añadir LICENSE en este PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D5
+    decision: Las otras preguntas de abiertas.md con plazos ya pasados (el CI que valida la especificación, los plugins de claude.ai y el sandbox de Codex) no se tocan y van a Pendiente del PR
+    motivo: No están en las dos listas de la tarea y piden una decisión, no solo cambiar el texto
+    alternativas:
+      - Volver a fecharlas en esta tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D6
+    decision: tests/test_diseno.py comprueba que check_phase no da problemas en las fases 4, 5 y 6 sobre el repo y que ningún documento vivo cita diseno.md por número
+    motivo: Hace comprobables dos criterios de aceptación y evita que se repita la lección de la especificación del H1
+    alternativas:
+      - Comprobarlo solo a mano en esta tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D7
+    decision: El paso de versión con el marketplace fijado se verifica con claude plugin en una configuración aislada (CLAUDE_CONFIG_DIR en el scratchpad), sin tocar la instalación de Pedro
+    motivo: Quitar el marketplace real desinstala el plugin, y podría afectar a las instalaciones de proyecto de menairos-prueba y menairos-demo
+    alternativas:
+      - Probarlo sobre la instalación de Pedro y restaurarla después
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D8
+    decision: Calidad distingue la suite ordinaria N1–N3, con dobles, de las pruebas externas de la demo del H1 (tests/demo/test_h1_*.py); los tests de la demo del H0, con el doble, siguen en la N3, y cómo quedan fuera las del H1 lo fija T-20
+    motivo: R-18 habla de las pruebas de la demo del H1, y tests/demo/ ya tiene tests del H0 que usan el doble y corren en la N3
+    alternativas:
+      - Declarar externa toda la carpeta tests/demo/
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D9
+    decision: diseno.md recoge también lo nuevo del H1 (órdenes publicar, salida validar y estado; jobs del publicador, la fusión y el seguimiento), marcado con su tarea
+    motivo: El diseño describe lo acordado; marcar la tarea dice qué falta por construir
+    alternativas:
+      - Solo las 12 filas de «Cambios sobre el diseño»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D10
+    decision: Los ADR nuevos son 0027 a 0031, con fecha 2026-12-05 (la de la especificación aprobada), estado Aceptada y decididos por Pedro; los que sustituyen conservan lo que sigue valiendo del sustituido
+    motivo: El último ADR era 0026; un ADR sustituido no se edita, así que el nuevo tiene que leerse solo
+    alternativas:
+      - La fecha de cada tema de la preparación
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-01-D11
+    decision: El manual pasa de versión con marketplace remove, add con la referencia nueva e install, y avisa de que cambiar la referencia a mano en ~/.claude/settings.json no sirve
+    motivo: En la prueba aislada, add con otra referencia falló y editar la entrada dejó el marketplace sin encontrar; remove, add e install pasó de 3.0.0 a 3.0.1
+    alternativas:
+      - Documentar solo marketplace update y plugin update, que no cambian de versión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el resultado de la verificación que pedía el plan; la variante de editar la referencia se probó en la misma configuración aislada, sin tocar nada de Pedro
+
+  - id: T-01-D12
+    decision: La lista de destinos de red de T-26 sale de diseno.md y queda solo en el anexo de hito-0.md
+    motivo: Con el sandbox como barrera y harden-runner descartado, la lista ya no decide nada del diseño
+    alternativas:
+      - Conservarla entera en «Entornos»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No cambia ninguna decisión y el dato sigue en el anexo de hito-0.md y en hito-1-notas.md
