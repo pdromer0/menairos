@@ -1,0 +1,132 @@
+# El publicador (hito-1.md §1.5, T-05): el único que escribe en GitHub lo que
+# produce una sesión del modelo. Es un workflow reutilizable: lo llama, en la
+# misma ejecución que la sesión, el workflow de cada papel (T-06 en adelante),
+# con `if: always()` en su job, para que corra también si la sesión falla.
+#
+# No ejecuta nada del proyecto: no lo saca, ni corre sus hooks ni sus scripts.
+# Saca Menairos en el commit de este workflow (`job.workflow_sha`), instala su
+# CLI con su `uv.lock` y le pasa el artefacto de la sesión. El token de la App
+# se pide al final, solo con los permisos de §1.5 y solo para este repo.
+# `test_workflow_publicar.py` lo comprueba.
+
+name: publicar
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: El issue de la tarea, o el de seguimiento con la tarea cierre
+        required: true
+        type: number
+      tarea:
+        description: La tarea (T-xx), o cierre
+        required: true
+        type: string
+      papel:
+        description: implementar, corregir, revisar o cerrar
+        required: true
+        type: string
+      intento:
+        description: El intento de la sesión
+        required: true
+        type: number
+      hito:
+        description: El hito
+        required: true
+        type: number
+      main:
+        description: El commit de main del que partió la sesión
+        required: true
+        type: string
+      cabeza:
+        description: Con corregir, la cabeza del PR de la que partió la sesión
+        required: false
+        type: string
+        default: ""
+      artefacto:
+        description: El nombre del artefacto de la sesión (salida.json y rama.bundle)
+        required: true
+        type: string
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  publicar:
+    name: publicar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    steps:
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: Artefacto de la sesión
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: ${{ inputs.artefacto }}
+          path: ${{ runner.temp }}/artefacto
+
+      - name: Token de la App
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-checks: write
+
+      - name: menairos publicar
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_TAREA: ${{ inputs.tarea }}
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+          ENTRADA_INTENTO: ${{ inputs.intento }}
+          ENTRADA_HITO: ${{ inputs.hito }}
+          ENTRADA_MAIN: ${{ inputs.main }}
+          ENTRADA_CABEZA: ${{ inputs.cabeza }}
+        run: |
+          opciones=(
+            --repo "$GITHUB_REPOSITORY"
+            --issue "$ENTRADA_ISSUE"
+            --tarea "$ENTRADA_TAREA"
+            --papel "$ENTRADA_PAPEL"
+            --intento "$ENTRADA_INTENTO"
+            --hito "$ENTRADA_HITO"
+            --main "$ENTRADA_MAIN"
+            --ejecucion "$GITHUB_RUN_ID"
+            --artefacto "$RUNNER_TEMP/artefacto"
+          )
+          if [ -n "$ENTRADA_CABEZA" ]; then
+            opciones+=(--cabeza "$ENTRADA_CABEZA")
+          fi
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" publicar "${opciones[@]}"
