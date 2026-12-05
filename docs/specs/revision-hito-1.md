@@ -38,7 +38,7 @@
 - **R-15** · `docs/specs/hito-1.tareas.yaml` § T-01 — El primer criterio exige sustituir los apartados de diseño por los nombres de la plantilla y otro criterio pide actualizar específicamente `diseno.md §6`. En el documento actual, §6 es Calidad, un nombre que no figura entre los apartados nuevos.
   **Cambio:** Identificar el apartado de destino por su nombre nuevo y comprobar ahí la separación entre N1–N3 y las pruebas externas. **Estado:** resuelto
 - **R-16** · `docs/abiertas.md` § ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto? — La pregunta incluye `CLAUDE_CODE_REMOTE`, pero T-06 manda cerrarla entera y su lista de verificaciones cubre los hooks, el tiempo, el sandbox y las credenciales. Reconocer `GITHUB_ACTIONS` en `menairos contexto` no comprueba si algún hook sigue dependiendo de `CLAUDE_CODE_REMOTE`.
-  **Cambio:** Añadir a T-06 una comprobación explícita de esa variable o registrar qué partes dejan de depender de ella y con qué evidencia se cierra la pregunta. **Estado:** abierto
+  **Cambio:** Añadir a T-06 una comprobación explícita de esa variable o registrar qué partes dejan de depender de ella y con qué evidencia se cierra la pregunta. **Estado:** resuelto
 
 ## Preguntas para Pedro
 
