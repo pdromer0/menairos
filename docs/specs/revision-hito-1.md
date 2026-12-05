@@ -1,6 +1,6 @@
 # Revisión del hito 1 — Modo automático
 
-> **Estado:** 2026-12-05, ronda 1. La escribe el revisor de `/validar-spec`.
+> **Estado:** 2026-12-05, ronda 2. La escribe el revisor de `/validar-spec`.
 
 ## Bloqueantes
 
@@ -22,6 +22,10 @@
   **Cambio:** Fijar una sola fuente de veredicto para esa transición y probar ambos órdenes de llegada entre la actualización de la rama y el evento de revisión. **Estado:** resuelto
 - **R-09** · `docs/specs/hito-1.md` § Validación funcional — La demo comprueba el informe, el fallo sembrado y el N.1, pero puede pasar sin demostrar que el cierre recoge las decisiones marcadas, registra los disparos de los guardarraíles y aplica solo los ajustes aceptados. `producto.md` §4 incluye los tres resultados en CU-10 completo.
   **Cambio:** Añadir a T-20 datos sintéticos y comprobaciones del recorrido completo que acrediten esos resultados, incluidos dos ajustes con veredictos distintos. **Estado:** resuelto
+- **R-24** · `docs/specs/hito-1.md` § 5.1 Workflow `cerrar` — No hay recuperación definida si la sesión de cierre falla antes de publicar su rama o PR. El único disparador previsto es el cierre de la última tarea; §3.3 recupera tareas con `en-curso` y sesiones con un PR abierto, pero el cierre se identifica mediante el issue de seguimiento y todavía puede no tener PR. Un fallo deja el hito sin informe ni camino especificado para reintentarlo.
+  **Cambio:** Definir quién recupera un cierre fallido sin PR, dónde registra sus intentos y cómo evita duplicarlo; comprobar un corte antes de publicar y su recuperación. **Estado:** abierto
+- **R-25** · `docs/specs/hito-1.md` § 1.5 Publicador — La solución de R-03 de la ronda 1 identifica la sesión `cerrar`, pero no las sesiones `corregir` de su PR. El publicador deduce la rama del issue, salvo con `papel: cerrar`; §5.1 exige corregir la rama `chore/hN-cierre` mediante `papel: corregir`, cuyo issue sería el de seguimiento. No se define cómo obtiene esa rama ni la identidad de cierre para validar sus entradas. Esto afecta a las salidas de `no-ejecutada` y a los ajustes aceptados introducidos para resolver R-05 y R-04.
+  **Cambio:** Extender el contrato de identidad y resolución de rama a las correcciones y revisiones del PR de cierre; probar que una corrección sobre el issue de seguimiento actualiza exclusivamente la rama de cierre por avance rápido. **Estado:** abierto
 
 ## Mejoras
 
@@ -39,6 +43,8 @@
   **Cambio:** Identificar el apartado de destino por su nombre nuevo y comprobar ahí la separación entre N1–N3 y las pruebas externas. **Estado:** resuelto
 - **R-16** · `docs/abiertas.md` § ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto? — La pregunta incluye `CLAUDE_CODE_REMOTE`, pero T-06 manda cerrarla entera y su lista de verificaciones cubre los hooks, el tiempo, el sandbox y las credenciales. Reconocer `GITHUB_ACTIONS` en `menairos contexto` no comprueba si algún hook sigue dependiendo de `CLAUDE_CODE_REMOTE`.
   **Cambio:** Añadir a T-06 una comprobación explícita de esa variable o registrar qué partes dejan de depender de ella y con qué evidencia se cierra la pregunta. **Estado:** resuelto
+- **R-26** · `docs/specs/hito-1.tareas.yaml` § T-18 — Falta `critica` tras ampliar esta tarea con la aplicación de ajustes aceptados en `menairos.toml`. Su criterio exige que una sesión `corregir` escriba esos ajustes, y §5.2 permite que afecten a la política de aprobación de tareas críticas. T-19 sí se marca crítica precisamente por ese efecto, pero T-18 implementa ahora la escritura que lo produce.
+  **Cambio:** Marcar T-18 como crítica por aplicar cambios de autonomía y por atribuir a Pedro las instrucciones que autorizan esos cambios. **Estado:** abierto
 
 ## Preguntas para Pedro
 
@@ -50,6 +56,8 @@
   **Cambio:** Recomiendo identificar la instalación y la carga del secreto como pasos 👁 de preparación y dejar `--comprobar` como el paso ✅ posterior. **Estado:** descartado: ya está en R-21 de la 2.ª validación («Decisiones de Pedro») y en el criterio 2 de T-20
 - **R-20** · `docs/specs/hito-1.tareas.yaml` § T-20 — La tarea exige que Pedro instale la App y ponga el secreto antes del verde de `--comprobar`, mientras el criterio de salida de `hitos.md` solo admite las intervenciones 👁 enumeradas en la demo. Un agente puede completar T-20 y aun así incumplir el criterio de salida.
   **Cambio:** Recomiendo contabilizar las dos operaciones manuales dentro de la demo y exigir que el agente verifique su efecto con `--comprobar`. **Estado:** descartado: ya está en R-21 de la 2.ª validación («Decisiones de Pedro») y en el criterio 2 de T-20
+- **R-27** · `docs/specs/hito-1.tareas.yaml` § T-19 — R-01 de la ronda 1 queda resuelto de forma contradictoria: un criterio nuevo exige aprobación vigente solo si el ruleset exige `politica`, pero el criterio inmediatamente posterior exige esa aprobación antes de todo `PUT`, sin excepción. §5.2 contiene la misma oposición entre «Cierre de un repo en modo manual» y «Aprobación vigente y SHA». Una implementación literal puede seguir bloqueando el cierre manual de Menairos.
+  **Cambio:** Recomiendo que tanto la comprobación inicial como la inmediatamente anterior al `PUT` exijan aprobación vigente únicamente cuando el ruleset exija `politica`; hacer explícita esa condición en ambos criterios y comprobar el cierre manual sin esa etiqueta. **Estado:** abierto
 
 ## Predicción de paradas
 
