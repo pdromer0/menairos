@@ -10,6 +10,8 @@ import pytest
 from doble_github import (
     APP_BOT,
     APP_ID,
+    IMPOSTOR_APP_ID,
+    IMPOSTOR_BOT,
     MAIN_SHA,
     NOW,
     Call,
@@ -912,6 +914,42 @@ def test_un_comentario_de_la_app_lleva_su_bot_y_performed_via_github_app() -> No
     assert creado["created_at"] == NOW
     listados = _cliente(doble).get_all(f"{REPO}/issues/1/comments")
     assert [c["body"] for c in listados] == ["hola"]
+
+
+def test_el_bot_de_otra_app_con_el_login_de_la_app_lleva_su_propia_app() -> None:
+    """Otra App que tomó el nombre: el mismo login, otro id y su App (T-03)."""
+    doble = FakeGitHub()
+    doble.add_issue("T-05")
+    doble.writer = IMPOSTOR_BOT
+    creado = _cliente(doble).post(f"{REPO}/issues/1/comments", {"body": "x"})
+    assert creado["user"]["login"] == APP_BOT["login"]
+    assert creado["user"]["id"] != APP_BOT["id"]
+    assert creado["performed_via_github_app"]["id"] == IMPOSTOR_APP_ID != APP_ID
+
+
+@pytest.mark.parametrize(
+    ("autor", "via"),
+    [
+        (APP_BOT, 5980951),
+        (IMPOSTOR_BOT, 1234567),
+        (user("ejemplo"), None),
+        (user("dependabot[bot]", "Bot"), None),
+        (None, None),
+    ],
+)
+def test_un_issue_lleva_performed_via_github_app_como_un_comentario(
+    autor: dict[str, object] | None, via: int | None
+) -> None:
+    doble = FakeGitHub()
+    issue = doble.add_issue("x", author=autor)
+    comentario = doble.add_comment(issue["number"], "y", author=autor)
+    for creado in (issue, comentario):
+        app = creado["performed_via_github_app"]
+        assert (app and app["id"]) == via
+
+
+def test_un_issue_del_dueno_no_lleva_app() -> None:
+    assert FakeGitHub().add_issue("x")["performed_via_github_app"] is None
 
 
 def test_un_comentario_sin_writer_es_del_dueno_y_sin_app() -> None:

@@ -241,8 +241,19 @@ ISSUE_TITLE_MAX = 256
 ISSUE_BODY_MAX = 65536
 
 
-def _is_app(author: Mapping[str, Any]) -> bool:
-    return author.get("login") == APP_BOT["login"] and author.get("type") == "Bot"
+def _performed_via(author: Any) -> dict[str, Any] | None:
+    """``performed_via_github_app`` of what ``author`` writes, as GitHub gives it.
+
+    The App's bot writes through the App; a bot with the App's login and another
+    id (another App that took the name) writes through its own App.
+    """
+    if not isinstance(author, Mapping) or author.get("type") != "Bot":
+        return None
+    if author.get("login") != APP_BOT["login"]:
+        return None
+    if author.get("id") == APP_BOT["id"]:
+        return {"id": APP_ID, "slug": APP_BOT["login"].removesuffix("[bot]")}
+    return {"id": IMPOSTOR_APP_ID, "slug": "otra-app"}
 
 
 def _too_long(value: Any, limit: int) -> bool:
@@ -267,6 +278,14 @@ APP_BOT: dict[str, Any] = {
     "id": 362780672,
 }
 """The App's bot user, with its id (seen in T-26)."""
+IMPOSTOR_APP_ID = 1234567
+"""The id of another App that took the App's name after it was deleted."""
+IMPOSTOR_BOT: dict[str, Any] = {
+    "login": "menairos-agente[bot]",
+    "type": "Bot",
+    "id": 987654321,
+}
+"""The bot of that other App: the App's login, with another id."""
 NOW = "2026-12-05T10:00:00Z"
 """``created_at`` of what the double creates through a ``POST``."""
 PULL_TITLE_MAX = 256
@@ -332,7 +351,9 @@ class FakeGitHub:
     and a second open one for the same branch is a 422 with GitHub's message
     («A pull request already exists for …»). What these routes create is written
     by ``writer`` (by default the owner, like ``POST issues``; ``APP_BOT`` for the
-    App, whose comments carry ``performed_via_github_app``), at ``now``.
+    App), at ``now``. Issues and comments carry ``performed_via_github_app``, as on
+    GitHub (T-26): the App's for ``APP_BOT``, another App's for ``IMPOSTOR_BOT``
+    (the App's login with another id) and ``None`` for anybody else (T-03).
 
     Past ``limit`` calls it raises ``RunawayLoop``, and keeps raising it: the
     count only grows.
@@ -453,6 +474,9 @@ class FakeGitHub:
             "title": title,
             "body": body or None,
             "user": self._author(author),
+            "performed_via_github_app": None
+            if author is OWNER
+            else _performed_via(author),
             "state": state,
             "labels": [self._label(name) for name in labels],
             "milestone": self._milestone(milestone),
@@ -484,13 +508,10 @@ class FakeGitHub:
             "body": body,
             "created_at": "2026-01-02T03:04:05Z",
             "updated_at": "2026-01-02T03:04:05Z",
-            "performed_via_github_app": None,
+            "performed_via_github_app": None
+            if author is OWNER
+            else _performed_via(author),
         }
-        if author is not OWNER and author is not None and _is_app(author):
-            comment["performed_via_github_app"] = {
-                "id": APP_ID,
-                "slug": APP_BOT["login"].removesuffix("[bot]"),
-            }
         self.comments.setdefault(number, []).append(comment)
         return comment
 
