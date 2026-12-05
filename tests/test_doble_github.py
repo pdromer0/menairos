@@ -8,7 +8,10 @@ import re
 
 import pytest
 from doble_github import (
+    APP_BOT,
+    APP_ID,
     MAIN_SHA,
+    NOW,
     Call,
     FakeGitHub,
     RunawayLoop,
@@ -885,3 +888,115 @@ def test_el_segundo_repo_contesta_y_sus_llamadas_se_anotan_en_el_primero() -> No
     assert otro.issues[creado["number"]]["title"] == "uno"
     assert creado["user"]["login"] == "ejemplo"  # quien tiene la sesión
     assert doble.issues == {} and len(doble.calls) == 1
+
+
+# ── Las escrituras del publicador (T-05) ────────────────────────────────────
+
+CABEZA = "c" * 40
+
+
+def _como_app() -> FakeGitHub:
+    doble = FakeGitHub()
+    doble.writer = APP_BOT
+    doble.add_label("en-curso")
+    doble.add_issue("T-05", labels=["en-curso"])
+    doble.heads = lambda rama: CABEZA if rama == "feat/x" else None
+    return doble
+
+
+def test_un_comentario_de_la_app_lleva_su_bot_y_performed_via_github_app() -> None:
+    doble = _como_app()
+    creado = _cliente(doble).post(f"{REPO}/issues/1/comments", {"body": "hola"})
+    assert creado["user"] == APP_BOT
+    assert creado["performed_via_github_app"]["id"] == APP_ID
+    assert creado["created_at"] == NOW
+    listados = _cliente(doble).get_all(f"{REPO}/issues/1/comments")
+    assert [c["body"] for c in listados] == ["hola"]
+
+
+def test_un_comentario_sin_writer_es_del_dueno_y_sin_app() -> None:
+    doble = FakeGitHub()
+    doble.add_issue("T-05")
+    creado = _cliente(doble).post(f"{REPO}/issues/1/comments", {"body": "x"})
+    assert creado["user"] == user("ejemplo")
+    assert creado["performed_via_github_app"] is None
+
+
+def test_un_comentario_de_mas_de_65536_da_422_y_el_limite_exacto_vale() -> None:
+    doble = _como_app()
+    cli = _cliente(doble)
+    cli.post(f"{REPO}/issues/1/comments", {"body": "a" * 65536})
+    with pytest.raises(GitHubError) as error:
+        cli.post(f"{REPO}/issues/1/comments", {"body": "a" * 65537})
+    assert error.value.status == 422
+    assert len(doble.comments[1]) == 1
+
+
+def test_poner_etiquetas_crea_la_que_falta_y_no_repite() -> None:
+    doble = _como_app()
+    cli = _cliente(doble)
+    puestas = cli.post(f"{REPO}/issues/1/labels", {"labels": ["necesita-pedro"]})
+    assert [e["name"] for e in puestas] == ["en-curso", "necesita-pedro"]
+    cli.post(f"{REPO}/issues/1/labels", {"labels": ["necesita-pedro"]})
+    assert [e["name"] for e in doble.issues[1]["labels"]] == [
+        "en-curso",
+        "necesita-pedro",
+    ]
+    assert [e["name"] for e in doble.labels] == ["en-curso", "necesita-pedro"]
+
+
+def test_crear_un_pr_toma_la_cabeza_de_su_rama_y_lo_escribe_la_app() -> None:
+    doble = _como_app()
+    cuerpo = {"title": "feat: x", "head": "feat/x", "base": "main", "body": "b"}
+    pr = _cliente(doble).post(f"{REPO}/pulls", cuerpo)
+    assert pr["number"] == 2
+    assert pr["head"]["sha"] == CABEZA
+    assert pr["user"] == APP_BOT
+    assert pr["created_at"] == NOW
+    assert doble.issues[2]["pull_request"]
+
+
+def test_un_segundo_pr_abierto_de_la_misma_rama_da_el_422_de_github() -> None:
+    doble = _como_app()
+    cli = _cliente(doble)
+    cuerpo = {"title": "feat: x", "head": "feat/x", "base": "main", "body": "b"}
+    cli.post(f"{REPO}/pulls", cuerpo)
+    with pytest.raises(GitHubError) as error:
+        cli.post(f"{REPO}/pulls", cuerpo)
+    assert error.value.status == 422
+    assert "A pull request already exists for ejemplo:feat/x." in str(
+        error.value.detail
+    )
+    assert len(doble.pulls) == 1
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"head": "feat/otra"},
+        {"base": "develop"},
+        {"title": " "},
+        {"title": "t" * 257},
+        {"body": "b" * 65537},
+        {"head": "otro:feat/x"},
+    ],
+)
+def test_un_pr_imposible_da_422(cambio: dict[str, str]) -> None:
+    doble = _como_app()
+    cuerpo = {"title": "feat: x", "head": "feat/x", "base": "main", "body": "b"}
+    with pytest.raises(GitHubError) as error:
+        _cliente(doble).post(f"{REPO}/pulls", cuerpo | cambio)
+    assert error.value.status == 422
+    assert not doble.pulls
+
+
+def test_actualizar_un_pr_cambia_titulo_y_cuerpo_tambien_en_su_issue() -> None:
+    doble = _como_app()
+    doble.add_pull("feat/x", "viejo", title="viejo")
+    cli = _cliente(doble)
+    cli.patch(f"{REPO}/pulls/2", {"title": "nuevo", "body": "nuevo cuerpo"})
+    assert cli.get(f"{REPO}/pulls/2")["body"] == "nuevo cuerpo"
+    assert doble.issues[2]["title"] == "nuevo"
+    with pytest.raises(GitHubError) as error:
+        cli.patch(f"{REPO}/pulls/9", {"title": "x"})
+    assert error.value.status == 404
