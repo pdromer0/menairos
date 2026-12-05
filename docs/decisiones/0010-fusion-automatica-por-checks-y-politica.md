@@ -27,3 +27,4 @@ En el método v2, Pedro revisa y fusiona cada PR; en modo automático hace falta
 ## Consecuencias
 
 - El historial distingue lo que hizo el agente de lo que hizo Pedro.
+- Actualización (2026-12-05, T-01 del H1): la fusión no es el auto-merge de GitHub, que no se puede activar por REST, sino un job con el token de la App que fusiona por *squash* con REST: ADR 0031. Codex como revisor bloqueante: T-26 vio que es viable, pero su señal es una frase y no un contrato; queda aplazado con su disparador (`abiertas.md`, «¿Puede exigirse Codex como check obligatorio?», y `hitos.md`, «Más adelante»). Codex como segunda opinión en las críticas: aplazado tras el piloto, en el que las críticas pasan por Pedro (`hitos.md`, «Más adelante»).
