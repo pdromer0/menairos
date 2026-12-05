@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import labels, markdown
+from menairos import app_comments, labels, markdown
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.models import COMMAND_MODES, launch_command, model_choice
@@ -194,12 +194,18 @@ def build_context(
 
 
 def read_comments(client: GitHub, repo: str, number: int) -> Item:
-    """The trusted comments of an issue, and how many others were ignored."""
+    """The trusted comments of an issue, and how many others were ignored.
+
+    A comment of the App counts as somebody else's unless it starts with its
+    mark (hito-1.md 1.3): the App writes nothing else in an issue.
+    """
     owner = repo.split("/")[0]
     trusted: list[Item] = []
     ignored = 0
     for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
-        if not is_trusted(comment, owner):
+        if not is_trusted(comment, owner) or (
+            is_app(comment) and app_comments.read_mark(comment.get("body")) is None
+        ):
             ignored += 1
             continue
         trusted.append(

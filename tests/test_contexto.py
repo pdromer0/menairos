@@ -41,6 +41,11 @@ SPEC = "docs/specs/hito-0.md"
 APP = APP_BOT
 AJENO = user("otra-persona")
 SECRETO = "TEXTO-AJENO-7391"
+MARCA = (
+    "<!-- menairos:comentario tipo=sesion hito=1 tarea=T-03 papel=implementar "
+    "intento=1 ejecucion=123 huella=44136fa355b3678a -->"
+)
+"""La marca de un comentario de la App, literal (la de app_comments, T-05)."""
 NUBE = {"CLAUDE_CODE_REMOTE": "true"}
 
 
@@ -268,18 +273,21 @@ def test_solo_pasan_los_comentarios_validos_y_se_cuenta_el_resto(
     ]
     for autor in ajenos:
         doble.add_comment(n, SECRETO, autor)
-    doble.add_comment(n, "de la App", APP)
+    doble.add_comment(n, "de la App, sin marca", APP)
+    doble.add_comment(n, f"{MARCA}\nde la App", APP)
     contexto = build_context(raiz, n)
     assert contexto.ok
     assert contexto.comments is not None
-    assert contexto.comments["ignorados"] == len(ajenos)
+    assert contexto.comments["ignorados"] == len(ajenos) + 1
     assert contexto.comments["validos"][0] == {
         "autor": "PDRomer0",
         "fecha": "2026-01-02T03:04:05Z",
         "url": primero["html_url"],
         "texto": "del dueño\ncon CRLF",
     }
-    assert [c["texto"] for c in contexto.comments["validos"][1:]] == ["de la App"]
+    assert [c["texto"] for c in contexto.comments["validos"][1:]] == [
+        f"{MARCA}\nde la App"
+    ]
     assert SECRETO not in str(contexto)
     _solo_lee(doble)
 
@@ -297,6 +305,75 @@ def test_comentarios_en_la_segunda_pagina(doble: FakeGitHub, raiz: Path) -> None
     ]
     assert contexto.comments["ignorados"] == 101
     assert SECRETO not in str(contexto)
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        f"{MARCA}\nresto",
+        f"{MARCA}\r\nresto",
+        MARCA,
+        MARCA.replace("tipo=sesion", "tipo=fallo"),
+    ],
+    ids=["lf", "crlf", "sola", "fallo"],
+)
+def test_un_comentario_de_la_app_con_su_marca_llega(
+    doble: FakeGitHub, raiz: Path, cuerpo: str
+) -> None:
+    n = _publica(doble, raiz)
+    doble.add_comment(n, cuerpo, APP)
+    contexto = build_context(raiz, n)
+    assert contexto.comments is not None
+    assert contexto.comments["ignorados"] == 0
+    assert [c["autor"] for c in contexto.comments["validos"]] == [APP_LOGIN]
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        SECRETO,
+        f"{SECRETO}\n{MARCA}",
+        f" {MARCA}\n{SECRETO}",
+        f"\ufeff{MARCA}\n{SECRETO}",
+        f"{MARCA.replace('tipo=sesion', 'tipo=revision')}\n{SECRETO}",
+        f"{MARCA.replace('huella=44136fa355b3678a', 'huella=xyz')}\n{SECRETO}",
+        f"<!-- menairos:comentario {SECRETO} -->",
+        "",
+        None,
+    ],
+    ids=[
+        "sin-marca",
+        "en-la-2a-linea",
+        "con-espacio",
+        "con-bom",
+        "tipo-invalido",
+        "huella-invalida",
+        "solo-el-prefijo",
+        "vacio",
+        "sin-cuerpo",
+    ],
+)
+def test_un_comentario_de_la_app_sin_su_marca_se_ignora(
+    doble: FakeGitHub, raiz: Path, cuerpo: str | None
+) -> None:
+    n = _publica(doble, raiz)
+    doble.add_comment(n, cuerpo, APP)  # pyright: ignore[reportArgumentType]
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.comments == {"validos": [], "ignorados": 1}
+    assert SECRETO not in str(contexto)
+
+
+def test_al_dueno_no_se_le_pide_marca(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz)
+    doble.add_comment(n, "sin marca")
+    doble.add_comment(n, f"cita:\n{MARCA}")
+    contexto = build_context(raiz, n)
+    assert contexto.comments is not None
+    assert [c["texto"] for c in contexto.comments["validos"]] == [
+        "sin marca",
+        f"cita:\n{MARCA}",
+    ]
 
 
 def test_sin_comentarios(doble: FakeGitHub, raiz: Path) -> None:
@@ -1266,6 +1343,8 @@ def test_cli_json_con_todos_los_campos(
     doble.add_blocked_by(n, previa)
     doble.add_comment(n, "del dueño")
     doble.add_comment(n, SECRETO, AJENO)
+    doble.add_comment(n, SECRETO, APP)
+    doble.add_comment(n, f"{MARCA}\nde la App", APP)
     codigo, salida, error = _cli(capsys, raiz, str(n), "--json")
     assert (codigo, error) == (0, "")
     datos = json.loads(salida)
@@ -1273,8 +1352,11 @@ def test_cli_json_con_todos_los_campos(
     assert datos["ok"] is True and datos["errores"] == [] and datos["avisos"] == []
     assert all(datos[clave] is not None for clave in CLAVES)
     assert datos["tarea"]["id"] == "T-02"
-    assert datos["comentarios"]["validos"][0]["texto"] == "del dueño"
-    assert datos["comentarios"]["ignorados"] == 1
+    assert [c["texto"] for c in datos["comentarios"]["validos"]] == [
+        "del dueño",
+        f"{MARCA}\nde la App",
+    ]
+    assert datos["comentarios"]["ignorados"] == 2
     assert datos["especificacion"][0]["texto"] == "### 1.2 Lectura\n\nCómo se leen."
     assert SECRETO not in salida
     _solo_lee(doble)
