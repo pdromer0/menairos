@@ -27,9 +27,10 @@ trusted beyond what is checked here.
    ``necesita-pedro`` with ``escalado``, and ``en-curso`` taken off with
    ``pr-listo`` and ``escalado``.
 
-It never merges: its client has no ``allow_merge``. What it prints holds no text
-of the model, nor any value of the file: a line that starts with ``::`` is an
-order to the runner.
+It never merges: its client has no ``allow_merge``. What it prints holds no free
+text of the model (only ``resultado``, an enum of the schema): a line that starts
+with ``::`` is an order to the runner. A ``corregir`` never opens a pull
+request: if its own closes while publishing, it stops (:class:`Stopped`).
 """
 
 import re
@@ -114,11 +115,13 @@ class Inputs:
             )
         if not _SHA.fullmatch(self.main):
             problems.append("--main tiene que ser un commit (40 cifras hexadecimales)")
-        if self.role == "corregir" and (
-            self.head is None or not _SHA.fullmatch(self.head)
-        ):
+        if self.role == "corregir" and self.head is None:
             problems.append(
                 "--cabeza (la cabeza del PR de la que partió) es obligatoria"
+            )
+        elif self.head is not None and not _SHA.fullmatch(self.head):
+            problems.append(
+                "--cabeza tiene que ser un commit (40 cifras hexadecimales)"
             )
         if self.role != "corregir" and self.head is not None:
             problems.append("--cabeza solo va con --papel corregir")
@@ -134,7 +137,8 @@ class Inputs:
 class Publication:
     """What ``publicar`` did: its exit code, the reason of a failure and its steps.
 
-    No message holds a text of the model or a value of ``salida.json``.
+    No message holds free text of the model: only codes, numbers, commits, the
+    branch of the tasks file and ``resultado``, an enum of the schema.
     """
 
     code: int = 0
@@ -144,6 +148,10 @@ class Publication:
 
     def step(self, name: str, state: str, message: str) -> None:
         self.steps.append({"paso": name, "estado": state, "mensaje": message})
+
+
+class Stopped(Exception):
+    """GitHub changed while publishing; nothing more is written (exit code 2)."""
 
 
 class _Rejected(Exception):
@@ -346,6 +354,11 @@ class _Publisher:
         branch = self.out.branch or ""
         title: str = pr["titulo"]
         found = self._open_pulls(branch)
+        if not found and self.inputs.role == "corregir":
+            raise Stopped(
+                f"el PR de «{branch}» se cerró mientras se publicaba la corrección: "
+                "la rama ya está subida y no se abre otro PR"
+            )
         if not found:
             opened = self.now().strftime("%Y-%m-%dT%H:%M:%SZ")
             body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
@@ -465,5 +478,6 @@ __all__ = [
     "GitFailure",
     "Inputs",
     "Publication",
+    "Stopped",
     "publish",
 ]

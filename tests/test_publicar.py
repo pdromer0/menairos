@@ -26,7 +26,7 @@ from doble_github import APP_BOT, FakeGitHub, user
 
 from menairos import app_comments as ac
 from menairos import cli, publisher
-from menairos.publisher_git import ISOLATED, NO_HOOKS
+from menairos.publisher_git import ISOLATED, NO_HOOKS, Pushed, Workspace
 from menairos.synchronization import closing_issue
 
 AHORA = "2026-12-05T17:46:56Z"
@@ -205,7 +205,7 @@ def test_el_titulo_va_tal_cual_y_el_cuerpo_sin_nada_oculto(
     assert pr["title"] == titulo
     assert "<!--" not in pr["body"]
     assert closing_issue(pr["body"]) == (ISSUE, 1)
-    assert "#9" not in re.sub(r"(`+)[^`]*\1", "", pr["body"])
+    assert "#9" not in re.sub(r"<code>[^<]*</code>", "", pr["body"])
 
 
 # ── Lo que no encaja: solo el comentario de fallo ───────────────────────────
@@ -596,6 +596,7 @@ def test_un_issue_que_no_es_el_de_la_tarea(
         ({"papel": "corregir"}, "--cabeza"),
         ({"cabeza": "c" * 40}, "--cabeza solo va con --papel corregir"),
         ({"main": "abc"}, "--main tiene que ser un commit"),
+        ({"papel": "corregir", "cabeza": "abc"}, "--cabeza tiene que ser un commit"),
         ({"repo": "sin-barra"}, "--repo"),
     ],
 )
@@ -758,3 +759,26 @@ def test_repetir_el_workflow_entero_publica_la_sesion_nueva(
     assert esc.publica(capsys)[0] == 0
     assert [m.kind if m else None for m in _marcas(esc)] == ["sesion", "metricas"] * 2
     assert json.loads(esc.salidas[-1])["ok"]
+
+
+def test_corregir_no_abre_otro_pr_si_el_suyo_se_cierra_a_medias(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cabeza = _con_pr(esc)
+    punta = esc.commit(cabeza, "b.txt")
+    esc.bundle()
+    esc.escribe(salida(papel="corregir"))
+    original = Workspace.push
+
+    def y_lo_cierran(self: Workspace, branch: str) -> Pushed:
+        for pull in esc.doble.pulls.values():
+            pull["state"] = "closed"
+        return original(self, branch)
+
+    monkeypatch.setattr(Workspace, "push", y_lo_cierran)
+    codigo, informe, error = esc.publica(capsys, papel="corregir", cabeza=cabeza)
+    assert (codigo, informe) == (2, None)
+    assert "se cerró mientras se publicaba" in error
+    assert esc.punta() == punta
+    assert len(esc.doble.pulls) == 1
+    assert f"POST repos/{REPO}/pulls" not in _escrituras(esc.doble)

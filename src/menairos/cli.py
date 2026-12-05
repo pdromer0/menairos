@@ -39,7 +39,7 @@ from menairos.github import ForbiddenRequest, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
-from menairos.publisher import GitFailure, Inputs, publish
+from menairos.publisher import GitFailure, Inputs, Stopped, publish
 from menairos.schemas import Issue
 from menairos.session_output import UnreadableOutput, check_output, read_output
 from menairos.spec_publication import Item, Publication, publish_spec
@@ -507,7 +507,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
-    publicar_salida: _Parser = commands.add_parser(
+    publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
         description=(
@@ -521,50 +521,50 @@ def build_parser() -> argparse.ArgumentParser:
             "la App; esta versión publica implementar y corregir."
         ),
     )
-    entradas = publicar_salida.add_argument_group("entradas del workflow")
-    entradas.add_argument("--repo", required=True, metavar="DUEÑO/REPO")
-    entradas.add_argument(
+    inputs_group = publish_parser.add_argument_group("entradas del workflow")
+    inputs_group.add_argument("--repo", required=True, metavar="DUEÑO/REPO")
+    inputs_group.add_argument(
         "--issue", required=True, type=_issue_number, metavar="N", help="el issue"
     )
-    entradas.add_argument("--tarea", required=True, type=_task_id, metavar="T-xx")
-    entradas.add_argument(
+    inputs_group.add_argument("--tarea", required=True, type=_task_id, metavar="T-xx")
+    inputs_group.add_argument(
         "--papel", required=True, choices=("implementar", "corregir"), metavar="PAPEL"
     )
-    entradas.add_argument(
+    inputs_group.add_argument(
         "--intento",
         required=True,
         type=lambda text: _positive_number(text, "un intento"),
         metavar="N",
     )
-    entradas.add_argument("--hito", required=True, type=_milestone, metavar="N")
-    entradas.add_argument(
+    inputs_group.add_argument("--hito", required=True, type=_milestone, metavar="N")
+    inputs_group.add_argument(
         "--main", required=True, metavar="SHA", help="el commit de main esperado"
     )
-    entradas.add_argument(
+    inputs_group.add_argument(
         "--cabeza",
         metavar="SHA",
         help="con corregir, la cabeza del PR de la que partió la sesión",
     )
-    entradas.add_argument(
+    inputs_group.add_argument(
         "--ejecucion",
         required=True,
         type=_run_id,
         metavar="ID",
         help="el run_id de la ejecución",
     )
-    entradas.add_argument(
+    inputs_group.add_argument(
         "--artefacto",
         required=True,
         type=Path,
         metavar="CARPETA",
         help="la carpeta con salida.json y rama.bundle",
     )
-    publicar_salida.options.add_argument(
+    publish_parser.options.add_argument(
         "--json",
         action="store_true",
         help="salida en JSON: ok, codigo, motivo, rama y pasos",
     )
-    publicar_salida.set_defaults(run=_publicar)
+    publish_parser.set_defaults(run=_publish)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -1104,7 +1104,7 @@ def _print_output(path: Path, session: bool, issues: list[Issue], out: TextIO) -
 # ── publicar ────────────────────────────────────────────────────────────────
 
 
-def _publicar(args: argparse.Namespace) -> int:
+def _publish(args: argparse.Namespace) -> int:
     inputs = Inputs(
         repo=args.repo,
         issue=args.issue,
@@ -1122,7 +1122,7 @@ def _publicar(args: argparse.Namespace) -> int:
     except UsageError as error:
         print(f"menairos publicar: error: {error}", file=sys.stderr)
         return 2
-    except (GitHubError, ForbiddenRequest, GitFailure) as error:
+    except (GitHubError, ForbiddenRequest, GitFailure, Stopped) as error:
         print(f"menairos publicar: error: {error}", file=sys.stderr)
         return 2
     if args.json:

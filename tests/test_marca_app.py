@@ -321,6 +321,7 @@ def test_el_comentario_de_fallo_es_fijo_con_el_issue_y_la_ejecucion() -> None:
 def _sin_codigo(cuerpo: str) -> str:
     """El texto que GitHub no muestra como código: fuera de bloques y de spans."""
     fuera = "\n".join(ln.text for ln in markdown.parse(cuerpo).lines if not ln.in_code)
+    fuera = re.sub(r"<code>.*?</code>", "", fuera, flags=re.DOTALL)
     partes: list[str] = []
     resto = fuera
     while resto:
@@ -463,3 +464,44 @@ def test_texts_de_un_cuerpo_cortado_da_lo_que_puede_leer() -> None:
     cortado = cuerpo[: cuerpo.rindex("```")]
     assert ac.texts(cortado) == {"motivo": "se cortó"}
     assert ac.texts("") == {}
+
+
+@pytest.mark.parametrize(
+    "final",
+    [
+        "```\nabierto",
+        "~~~~\n```\nabierto",
+        "```\ncerrado\n```\n~~~\nabierto",
+        "## Métricas\n\n- N3: 1 min\n\n````text\nabierto",
+    ],
+)
+def test_un_bloque_sin_cerrar_al_final_se_cierra_antes_de_la_linea(final: str) -> None:
+    cuerpo = ac.pull_body(_plantilla() + "\n" + final, 78, AHORA)
+    assert not markdown.parse(cuerpo + "detrás\n").lines[-1].in_code
+    assert ac.opened_value(cuerpo) == AHORA
+    assert closing_issue(cuerpo) == (78, 1)
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<div>Fixes #12</div>",
+        "<details>\n<summary>x</summary>\nfixes otro/repo#3\n</details>",
+        "<table><tr><td>resolves #4</td></tr></table>",
+        "<p>\ncloses https://github.com/o/r/issues/5\n</p>",
+    ],
+)
+def test_una_palabra_de_cierre_en_un_bloque_html_queda_en_code(html: str) -> None:
+    cuerpo = ac.pull_body(_plantilla() + "\n" + html + "\n", 78, AHORA)
+    sin_code = re.sub(r"<code>.*?</code>", "", cuerpo, flags=re.DOTALL)
+    assert not re.search(
+        r"(?i)(close|fix|resolve)[sd]?e?[sd]?\s*:?\s*\S*#?[0-9]",
+        sin_code.replace("Closes #78", ""),
+    )
+    assert closing_issue(cuerpo) == (78, 1)
+
+
+def test_sin_plantilla_y_con_un_bloque_abierto_la_linea_queda_fuera() -> None:
+    cuerpo = ac.pull_body("Texto.\n\n```\nabierto", 78, AHORA)
+    assert cuerpo.endswith(f"abierto\n```\n\n## Métricas\n\n- PR abierto: {AHORA}\n")
+    assert ac.opened_value(cuerpo) == AHORA

@@ -14,8 +14,8 @@ author, so nothing the model wrote may pass for something else:
   unclosed HTML comment) can hide it. ``huella`` is the digest of the
   ``salida.json`` the publisher received: repeating the publisher finds its own
   comments, and a new session in the same run publishes its own. This is the
-  only place that writes or reads the mark; ``menairos contexto`` (T-03) keeps
-  only the App's comments that carry it.
+  only place that writes or reads the mark; T-03 will make ``menairos
+  contexto`` keep only the App's comments that carry it.
 * **Texts of the model, in code blocks.** Each one goes in a fenced block longer
   than any run of backticks in it, so it mentions nobody, links nothing, hides
   nothing and holds no mark. Its lines are cut at 100 columns (at the last
@@ -395,22 +395,17 @@ _OPENED = re.compile(r"- PR abierto:.*")
 _UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
-def neutralize(text: str, ticks: str) -> str:
+def neutralize(text: str) -> str:
     """``text`` with no hidden HTML comment and no live closing keyword.
 
     ``<!--`` becomes ``&lt;!--``. A closing keyword and its references go in
-    inline code with ``ticks``, a run longer than any in the body, so it can
-    pair with nothing else; a space keeps it apart from a backtick next to it.
+    ``<code>…</code>``, which is code in a Markdown paragraph and in an HTML
+    block alike, where backticks are not; its spaces become one.
     """
     text = text.replace("<!--", "&lt;!--")
-
-    def inert(found: re.Match[str]) -> str:
-        words = " ".join(found[0].split())
-        before = " " if found.start() and text[found.start() - 1] == "`" else ""
-        after = " " if text[found.end() : found.end() + 1] == "`" else ""
-        return f"{before}{ticks}{words}{ticks}{after}"
-
-    return _CLOSING.sub(inert, text)
+    return _CLOSING.sub(
+        lambda found: f"<code>{' '.join(found[0].split())}</code>", text
+    )
 
 
 def pull_body(body: str, issue: int, opened: str) -> str:
@@ -423,7 +418,6 @@ def pull_body(body: str, issue: int, opened: str) -> str:
     """
     text = body.replace("\r\n", "\n").replace("\r", "\n")
     closes = f"## Closes #{issue}"
-    ticks = "`" * (max((len(r) for r in _TICKS.findall(text)), default=0) + 1)
     lines = text.split("\n")
     document = markdown.parse(text)
     heading = next(
@@ -435,15 +429,37 @@ def pull_body(body: str, issue: int, opened: str) -> str:
         None,
     )
     if heading is None:
-        result = f"{closes}\n\n{neutralize(text, ticks)}"
+        result = f"{closes}\n\n{neutralize(text)}"
     else:
-        before = neutralize("\n".join(lines[:heading]), ticks)
-        after = neutralize("\n".join(lines[heading + 1 :]), ticks)
+        before = neutralize("\n".join(lines[:heading]))
+        after = neutralize("\n".join(lines[heading + 1 :]))
         result = "\n".join([before, closes, after])
-    result = _with_opened(result, opened)
+    result = _with_opened(_closed(result), opened)
     if _size(result) > COMMENT_MAX:
         result = _with_opened(f"{closes}\n\n{BODY_NOTICE}\n", opened)
     return result
+
+
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+_CLOSING_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
+
+
+def _closed(text: str) -> str:
+    """``text`` with the code block it ends in, if one is left open, closed."""
+    lines = markdown.parse(text).lines
+    start = len(lines)
+    while start and lines[start - 1].in_code:
+        start -= 1
+    fence: str | None = None
+    for line in lines[start:]:
+        if fence is None:
+            opening = _FENCE.match(line.text)
+            fence = opening[1] if opening else None
+            continue
+        closing = _CLOSING_FENCE.fullmatch(line.text)
+        if closing and closing[1][0] == fence[0] and len(closing[1]) >= len(fence):
+            fence = None
+    return text if fence is None else text.rstrip("\n") + f"\n{fence}\n"
 
 
 def opened_value(body: str | None) -> str | None:

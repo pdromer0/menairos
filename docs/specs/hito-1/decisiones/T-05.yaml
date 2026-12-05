@@ -62,7 +62,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-05-D7
-    decision: 'El publicador escribe él mismo ## Closes #<issue de las entradas> (en la línea de la plantilla o, si no está, al principio) y neutraliza en el cuerpo del PR todo comentario HTML (&lt;!--) y toda palabra de cierre de GitHub (close, closes, closed, fix, fixes, fixed, resolve, resolves, resolved, con : opcional) seguida de referencias a issues (#N, owner/repo#N, GH-N, la URL de un issue, en lista con comas), metiéndola en código en línea. Las @menciones del cuerpo quedan en «Pendiente». El título va tal cual'
+    decision: 'El publicador escribe él mismo ## Closes #<issue de las entradas> (en la línea de la plantilla o, si no está, al principio) y neutraliza en el cuerpo del PR todo comentario HTML (&lt;!--) y toda palabra de cierre de GitHub (close, closes, closed, fix, fixes, fixed, resolve, resolves, resolved, con : opcional) seguida de referencias a issues (#N, owner/repo#N, GH-N, la URL de un issue, en lista con comas), metiéndola en código (<code>, T-05-D15). Las @menciones del cuerpo quedan en «Pendiente». El título va tal cual'
     motivo: Un PR fusionado sin Pedro no puede cerrar otro issue. Un título es texto plano y neutralizarlo podía pasar de 256 caracteres
     alternativas:
       - No comprobarlo en T-05 y dejarlo en «Pendiente»
@@ -80,7 +80,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-05-D9
-    decision: 'menairos publicar sale con 0 si ha publicado (también un fallo de la sesión), 1 si el intento ha fallado (solo el comentario de fallo) y 2 si no ha podido (entradas, git o GitHub). Lo que imprime no lleva ningún texto del modelo ni ningún valor de salida.json; el comentario de fallo da el issue, el enlace a la ejecución y un motivo de una lista cerrada'
+    decision: 'menairos publicar sale con 0 si ha publicado (también un fallo de la sesión), 1 si el intento ha fallado (solo el comentario de fallo) y 2 si no ha podido (entradas, git o GitHub). Lo que imprime no lleva ningún texto libre del modelo (solo resultado, que es un enum del esquema); el comentario de fallo da el issue, el enlace a la ejecución y un motivo de una lista cerrada'
     motivo: 'Una línea que empieza por «::» es una orden del runner. Una repetición tras una salida 2 es segura porque cada escritura se salta si ya está hecha'
     alternativas:
       - Salir con 0 también al publicar el fallo
@@ -142,14 +142,15 @@ decisiones:
     agente: claude-opus-5-5
 
   - id: T-05-D15
-    decision: Las palabras de cierre se neutralizan en todo el cuerpo, también dentro de código, con una racha de comillas invertidas más larga que cualquiera del cuerpo y los espacios de dentro reducidos a uno
-    motivo: Con una racha distinta, el código en línea nuevo no se empareja con ninguna comilla del cuerpo, y saltarse el código exigiría reconocerlo igual que GitHub (un bloque abierto dentro de HTML no lo es)
+    decision: Las palabras de cierre se neutralizan en todo el cuerpo con <code>…</code> (no con comillas invertidas), también dentro de código, con los espacios de dentro reducidos a uno
+    motivo: <code> es código en un párrafo de Markdown y en un bloque HTML, donde las comillas invertidas no lo son (lo encontró /code-review con <div>Fixes #12</div>); dentro de un bloque de código se ve tal cual y sigue sin cerrar nada
     alternativas:
+      - Código en línea con una racha de comillas invertidas más larga que cualquiera del cuerpo (vivo en un bloque HTML)
       - Saltarse los bloques de código, como los ve menairos.markdown
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
-    por_que_no_escalo: Concreta cómo se mete en código lo que aprobó Pedro
+    por_que_no_escalo: Concreta cómo se mete en código lo que aprobó Pedro, y cierra un hueco que la versión anterior dejaba
     agente: claude-opus-5-5
 
   - id: T-05-D16
@@ -161,4 +162,26 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es solo de los tests
+    agente: claude-opus-5-5
+
+  - id: T-05-D17
+    decision: Si el cuerpo del PR acaba dentro de un bloque de código sin cerrar, el publicador lo cierra con su misma valla antes de añadir ## Métricas o la línea «PR abierto»
+    motivo: Si no, la línea quedaba dentro del bloque y ni GitHub la mostraba ni opened_value la leía en la repetición (/code-review)
+    alternativas:
+      - Poner la línea siempre al principio del cuerpo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Arregla la colocación de una línea que ya estaba en el plan
+    agente: claude-opus-5-5
+
+  - id: T-05-D18
+    decision: Una corrección nunca abre un PR. Si su PR se cierra entre la comprobación y el paso del PR (con la rama ya subida), la orden para con salida 2 sin escribir nada más
+    motivo: Un PR nuevo de una sesión corregir sería un PR que nadie pidió, con otra hora de apertura (/code-review)
+    alternativas:
+      - Comentario de fallo sin-pr después de subir la rama
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo pasa si Pedro cierra el PR a mitad de la publicación, y parar es lo seguro
     agente: claude-opus-5-5
