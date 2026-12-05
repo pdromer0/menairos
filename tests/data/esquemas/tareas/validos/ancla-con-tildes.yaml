@@ -8,6 +8,6 @@ tareas:
     rama: feat/h1-primera
     especificacion:
       - hito-1.md#validación-funcional
-      - ../diseno.md#31-menairostoml-ejemplo
+      - ../diseno.md#menairostoml-ejemplo
     criterios_aceptacion:
       - La primera tarea funciona

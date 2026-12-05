@@ -343,11 +343,11 @@ def test_cada_regla_tiene_un_caso_valido_y_uno_invalido(esquema: SchemaName) -> 
 
 
 def _ejemplo_de_diseno() -> dict[str, Any]:
-    """El bloque TOML de diseno.md 3.1, leído del propio documento."""
+    """El bloque TOML de «`menairos.toml` (ejemplo)», leído de diseno.md."""
     diseno = (RAIZ / "docs" / "diseno.md").read_text(encoding="utf-8")
-    seccion = diseno.split("### 3.1", 1)[1]
+    seccion = diseno.split("### `menairos.toml` (ejemplo)", 1)[1]
     bloque = re.search(r"```toml\n(.*?)```", seccion, re.DOTALL)
-    assert bloque is not None, "diseno.md 3.1 no tiene un bloque toml"
+    assert bloque is not None, "diseno.md: el ejemplo no tiene un bloque toml"
     return tomllib.loads(bloque.group(1))
 
 

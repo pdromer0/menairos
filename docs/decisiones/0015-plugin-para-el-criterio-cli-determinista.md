@@ -5,7 +5,7 @@
 - **Tipo:** arquitectura
 - **Decidido por:** Pedro
 - **Reversibilidad:** difícil de revertir
-- **Origen:** `diseno.md` 2.1–2.2
+- **Origen:** `diseno.md`, «Plugin de Claude Code» y «CLI determinista `menairos`»
 
 ## Contexto
 

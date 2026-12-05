@@ -1,4 +1,4 @@
-"""Tests del catálogo de etiquetas (T-08): el de diseno.md 3.4, válido para GitHub."""
+"""Tests del catálogo de etiquetas (T-08): el de diseno.md, válido para GitHub."""
 
 import re
 from pathlib import Path
@@ -10,9 +10,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 
 def _etiquetas_de_diseno() -> set[str]:
-    """Los nombres de la tabla de diseno.md 3.4, salvo `area:*`."""
+    """Los nombres de la tabla «Etiquetas de GitHub» de diseno.md, salvo `area:*`."""
     texto = (RAIZ / "docs" / "diseno.md").read_text(encoding="utf-8")
-    seccion = texto.split("### 3.4 Etiquetas de GitHub", 1)[1].split("\n## ", 1)[0]
+    seccion = texto.split("### Etiquetas de GitHub", 1)[1].split("\n## ", 1)[0]
     filas = [linea for linea in seccion.splitlines() if linea.startswith("| `")]
     nombres = {
         n for fila in filas for n in re.findall(r"`([^`]+)`", fila.split("|")[1])
@@ -20,7 +20,7 @@ def _etiquetas_de_diseno() -> set[str]:
     return nombres - {"area:*"}
 
 
-def test_el_catalogo_es_el_de_diseno_3_4() -> None:
+def test_el_catalogo_es_el_de_diseno() -> None:
     assert {label.name for label in BASE_LABELS} == _etiquetas_de_diseno()
     assert len(BASE_LABELS) == 10
 

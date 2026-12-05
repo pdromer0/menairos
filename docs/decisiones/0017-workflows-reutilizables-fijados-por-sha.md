@@ -1,6 +1,6 @@
 # ADR 0017 — Workflows reutilizables fijados por SHA
 
-- **Estado:** Aceptada
+- **Estado:** Sustituida por 0030
 - **Fecha:** 2026-11-25
 - **Tipo:** arquitectura
 - **Decidido por:** Pedro

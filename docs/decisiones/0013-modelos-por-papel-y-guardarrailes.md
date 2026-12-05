@@ -1,6 +1,6 @@
 # ADR 0013 — Modelos por papel y guardarraíles por falta de progreso
 
-- **Estado:** Aceptada
+- **Estado:** Sustituida por 0029
 - **Fecha:** 2026-11-24
 - **Tipo:** proceso
 - **Decidido por:** Pedro
