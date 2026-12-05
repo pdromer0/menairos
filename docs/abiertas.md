@@ -120,14 +120,24 @@ entorno de trabajo es WSL2 o Linux (ver «Supuestos»), y la capa local de `mena
 comprueba. Se decide cuando un proyecto lo necesite: o se reescriben en POSIX `sh`, o la capa local
 pide bash 4 y coreutils. *Origen:* revisión de T-10; anotado en T-11.
 
-### ¿Debe `menairos entorno --comprobar` comparar estrictamente los ficheros del contrato?
+### ¿Cuándo se quitan `xhigh` y `max` del enum de `esfuerzo`?
 
-**Justificación:** desde #65, `--comprobar` da como información (`cambiados_por_el_proyecto`) todo
-fichero de la plantilla con otro contenido, también los del contrato (`scripts/n*.sh`,
-`.claude/settings.json`, el CI) y los fijados a `v<versión>` al subir la versión de Menairos; y en un
-repo aún sin preparar (un MVP) no distingue lo que ya estaba de lo que el proyecto cambió. La
-alternativa es que el manifiesto diga de quién es cada fichero (del método o del proyecto) y que los del
-método se comparen estrictamente. Se decide en el **H1**.
+**Justificación:** el esfuerzo máximo es `high`, nunca `xhigh` (decisión de Pedro, tema 9 de
+`specs/hito-1-preparacion.md`), pero el esquema de `menairos.toml` admite `low`, `medium`, `high`,
+`xhigh` y `max`. Quitarlos del enum rompe la compatibilidad, y el H1 sale como v3.1.0 (decisión de
+Pedro al especificarlo): hasta entonces la CLI rebaja a `high` lo que pase de `high` y avisa. Se
+quitan en la próxima versión mayor.
+
+### ¿Cuándo basta en `/validar-spec` con revisar el diff de los arreglos de la ronda 2?
+
+**Justificación:** cada `/validar-spec` nueva revisa la especificación entera y siempre encuentra
+algo, así que sin una regla de convergencia el ciclo no acaba (`proceso/lecciones.md`). En la 3.ª
+validación del H1, Pedro usó la vía b′: una revisión independiente con `revisor-spec` solo del diff
+de los arreglos de la ronda 2, en lugar de validar desde cero, porque la especificación convergía
+(«Decisiones de Pedro» de `specs/hito-1.md`). Falta formalizar en `/validar-spec` cuándo vale esa
+vía (cuántos bloqueantes, si derivan de los arreglos) y cómo se registra. Se relaciona con la idea
+«Especificación automática con un agente decisor» (Project de Claude, `menairos/ideas.md`). Se
+decide **antes de especificar el piloto**.
 
 ## Producto
 

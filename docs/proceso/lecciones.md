@@ -167,6 +167,17 @@ tareas a las que afecta.
   (`fix/codeql-t16`).
 - **La comprobación y la fusión van encadenadas con `&&`**: con `;` o en órdenes sueltas, la fusión
   se hace aunque la comprobación falle. *Origen:* T-16 (sus alertas de CodeQL llegaron a `main`).
+- **Un test sobre el propio repo de Menairos no puede suponer que el método nunca se usará en
+  él**: el de T-15 exigía que no hubiera `.menairos/estado-spec.toml`, y `/crear-spec --siguiente`
+  lo crea al especificar el H1 de Menairos (y `/validar-spec` lo necesita después). Se comprueba lo
+  que importa, sin fases «a revisar» al acabar, no la ausencia del fichero. *Origen:* especificación
+  del H1. *Afecta a:* los tests de `menairos spec` que miran el repo de Menairos.
+- **Una revisión de la especificación en curso no debe poner en rojo la comprobación local**:
+  durante `/validar-spec`, `test_el_propio_repo_valida` falla por E15 en cada turno mientras queda
+  algún bloqueante abierto, y la N2 sale en rojo aunque no haya nada que arreglar fuera de las
+  decisiones de Pedro. Debería tolerar E15 cuando hay una revisión en curso. La CI del PR seguiría
+  parando la fusión con bloqueantes abiertos. *Origen:* segunda validación del H1 (`/validar-spec`).
+  *Afecta a:* los tests que validan la especificación del propio repo.
 
 ## Contratos
 
@@ -203,6 +214,13 @@ tareas a las que afecta.
   `.github/pull_request_template.md` real, rellenado y sin rellenar. *Origen:* T-23 (corrección
   `fix/sincronizar-closes`). *Afecta a:* todo lo que lea el cuerpo de un PR o de un issue que
   escribe una plantilla nuestra.
+- **Los documentos del propio Menairos tienen que seguir las plantillas que comprueba la CLI, o
+  no se pueden reabrir sus fases.** El `diseno.md` de Menairos es anterior a las plantillas: usa
+  «1. Arquitectura», «8. Riesgos»… y no tiene «Datos» ni «Entornos», así que `menairos spec fase
+  cerrar 5` no lo acepta. En `/crear-spec --siguiente` del H1 no se pudo reabrir la fase 5, y los
+  cambios de diseño fueron a `specs/hito-1.md`, que manda hasta que `diseno.md` se ponga al día.
+  *Origen:* especificación del H1. *Afecta a:* la primera tarea del H1, que pone al día
+  `diseno.md` con las secciones de la plantilla.
 
 ## Herramientas
 
@@ -252,6 +270,12 @@ tareas a las que afecta.
   de T-08 (decisión de Pedro, 2026-11-27).
 - **La entrada del anexo de una tarea ocupa unas 80 líneas como mucho**: el detalle va en el
   registro de decisiones y en el PR. *Origen:* auditoría de T-08 (decisión de Pedro, 2026-11-27).
+- **Cada `/validar-spec` nueva revisa la especificación entera y siempre encuentra algo**: sin una
+  regla de convergencia, el ciclo de validar y arreglar no acaba. En la 3.ª validación del H1, la
+  ronda 2 dejó 2 bloqueantes que nacían de los arreglos de la propia validación, y se usó la vía b′:
+  una revisión independiente (`revisor-spec`, contexto limpio) solo del diff de los arreglos de la
+  ronda 2, en lugar de una cuarta validación. Formalizar la regla es una pregunta de `abiertas.md`.
+  *Origen:* 3.ª validación del H1 (decisión de Pedro, 2026-12-05). *Afecta a:* `/validar-spec`.
 
 - **Los nombres de los proyectos anteriores no entran en el repo**: se citan como «el método v2»
   o «un proyecto anterior». El patrón de búsqueda no se guarda en el repo, porque haría fallar el

@@ -114,7 +114,14 @@ def test_la_cli_en_texto_lista_los_avisos(
     assert "A05  .menairos/estado-spec.toml  fase.5" in fuera
 
 
-def test_el_propio_repo_de_menairos_no_tiene_estado_ni_aviso() -> None:
+def test_el_propio_repo_de_menairos_no_deja_fases_a_revisar() -> None:
+    """Menairos especifica sus hitos con su propia CLI (`/crear-spec --siguiente`),
+    así que puede tener estado; lo que no puede es acabar con fases «a revisar»."""
     raiz = Path(__file__).resolve().parents[1]
-    assert not (raiz / FICHERO).exists()
-    assert not [w for w in validate_spec(raiz, 0).warnings if w.code == "A05"]
+    hito = 0
+    if spec_state.exists(raiz):
+        estado = spec_state.read(raiz)
+        if estado.current != spec_state.DONE:
+            pytest.skip("la especificación del hito está a medias (/crear-spec)")
+        hito = estado.specifying
+    assert not [w for w in validate_spec(raiz, hito).warnings if w.code == "A05"]

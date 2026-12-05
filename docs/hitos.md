@@ -91,30 +91,70 @@ En un repo de prueba público:
 
 ## Hito 1 — Modo automático
 
-**Objetivo.** Un hito de un proyecto se construye en modo automático: el orquestador lanza las
-tareas, los revisores aprueban planes y PRs, la política fusiona, y Pedro solo responde escalados
-y revisa el cierre.
-
 **Preparación:** `docs/specs/hito-1-preparacion.md` (los temas grandes, con las decisiones de
 Pedro ya cerradas) y `docs/specs/hito-1-notas.md` (lo que verificó T-26). `/crear-spec --siguiente`
-parte de ellos: no vuelve a preguntar lo decidido, solo lo que quede abierto.
+parte de ellos: no vuelve a preguntar lo decidido, solo lo que quede abierto. El detalle, en
+`specs/hito-1.md`.
 
-**Se especifica al cerrar el H0**, con lo aprendido en sus verificaciones. Contenido previsto:
+Todo el H1 se construye en modo manual, con `/implementar`: el primer uso real del modo automático
+es el piloto.
 
-- GitHub App `menairos-agente` y workflows reutilizables (`ci`, `implementar`, `revisar`,
-  `orquestador`, `repaso`, `cerrar`);
-- orquestador: `menairos siguiente`, eventos, repaso programado e interruptor `MENAIROS_PAUSA`;
-- revisión y fusión: checks `revision` y `politica`, auto-merge y `revisor-pr`;
-- escalado: `necesita-pedro`, comentario estructurado, avisos y paradas adelantadas;
-- registro de decisiones completo: marcas, resumen del hito y veredictos;
-- guardarraíles y consumo: topes duros, hook anti-bucle, guardarraíles suaves en modo
-  observación, presupuestos y medición;
-- `/cerrar-hito` completo: métricas de consumo, ajuste de autonomía y mini-hito de corrección;
-- resumen de aprendizaje (on/off).
+### Objetivo
 
-**Demo funcional prevista:** en el repo de prueba, un hito de 3 o 4 tareas se completa en modo
-automático, con un escalado provocado a propósito que Pedro responde desde el móvil, y se cierra
-con `/cerrar-hito --aprobar`.
+Con el H1 terminado, un hito de un proyecto se construye en modo automático en GitHub Actions: el
+orquestador elige y lanza las tareas; una sesión sin token de escritura las planifica, implementa
+y revisa; un publicador sube su resultado y abre el PR; los checks `ci`, `revision` y `politica`
+(los dos últimos, creados por la App) deciden la fusión; y Pedro solo responde escalados, aprueba las críticas y revisa el
+cierre.
+
+### Contenido
+
+Seis tramos, entre 15 y 20 tareas en total:
+
+| Tramo | Contenido | Casos de uso | Depende de |
+| --- | --- | --- | --- |
+| **H1.1 Base** | Primera tarea: poner al día `diseno.md` (con sus secciones renombradas a las de la plantilla y los enlaces a ellas actualizados), ADRs nuevos que sustituyen a 0009, 0012, 0013 y 0017, `abiertas.md` y los arreglos de documentación heredados (líneas desfasadas del #72, actualizar con el marketplace fijado en el manual, procedimiento de los parches). Después: el contrato `salida.json` con su esquema; el publicador (runner limpio, valida y sube la rama, abre el PR, publica comentarios, etiquetas y check); la sesión de implementar en Actions, una por intento, con el *sandbox* impuesto por Menairos y `dontAsk`; el plugin por ruta local desde el commit del workflow, con los workflows finos generados por `menairos entorno`, la comprobación de su SHA y del `init`; las verificaciones pendientes de la sesión en Actions; `is_trusted` con el id de la App y `menairos contexto` solo con los comentarios de la App con su marca; y, en otra tarea, los arreglos de código heredados (`deny` de `--prune` y `--mirror`, `--siguiente` lee `hito-N+1-*.md`, etiqueta `v` + versión en `cierre`, `$id` de los esquemas) | CU-07 | — |
+| **H1.2 Revisión y fusión** | Workflow `revisar` y `revisor-pr`, que marca decisiones en su comentario estructurado; checks `revision` y `politica` creados por la App, con el ruleset exigiendo su origen, y CodeQL obligatorio; fusión automática por *squash* (un job por REST, no el auto-merge de GitHub); dos rondas de corrección y `necesita-pedro` a la tercera; rama desfasada con `main`; `politica` comprueba quién puso `aprobado-pedro` | CU-07 | H1.1 |
+| **H1.3 Orquestador y estado** | `menairos siguiente`; workflows `orquestador` (eventos, sesión en la misma ejecución) y `repaso` (cada 3 h); `MENAIROS_PAUSA`, que solo escribe Pedro; tareas `donde: local`; issue de seguimiento del hito con la tabla de estado y `menairos estado` | CU-07, CU-09 | H1.1 |
+| **H1.4 Escalado, reintentos y métricas** | `necesita-pedro` con su comentario estructurado, respuesta de Pedro por comentario y recordatorio de 24 h; paradas adelantadas en `/validar-spec`; reintento de Sonnet `high` a Opus `high` (esfuerzo máximo `high`); métricas de cada sesión en un comentario de la App; tope diario de sesiones activo desde el principio; guardarraíles suaves en modo observación; anti-bucle que escala | CU-07, CU-08 | H1.2, H1.3 |
+| **H1.5 Cierre y N.1** | Workflow `cerrar`: sesión que hace las comprobaciones ✅ y escribe el informe con el consumo y los disparos de los guardarraíles, y PR de cierre del publicador; `--aprobar`, siempre de Pedro, crea el mini-hito N.1 con las comprobaciones que fallan y aplica los ajustes de `menairos.toml` que propone un script y Pedro acepta | CU-10 completo | H1.4 |
+| **H1.6 Demo y cierre** | El mini-hito sintético de la demo en un repo nuevo; versión v3.1.0 | — | H1.5 |
+
+### Criterios de salida
+
+- La demo funcional pasa entera en un repo nuevo, y Pedro solo interviene en sus pasos 👁.
+- Ninguna sesión del modelo tiene un token de escritura: lo que produce una sesión solo lo escribe el
+  publicador; los jobs sin modelo escriben con la App, con permisos acotados y sin ejecutar nada del
+  repo.
+- `menairos entorno --comprobar` en verde en el repo de la demo, con la App, el secreto y el ruleset
+  que exige `ci` (de GitHub Actions), `revision` y `politica` (creados por la App) y CodeQL.
+- Todo el H1 se hace en modo manual con `/implementar`, y la v3.1.0 se publica con
+  `/cerrar-hito 1 --aprobar`.
+
+Los criterios del piloto («Después: el piloto») se miden en el piloto, no aquí.
+
+### Demo funcional
+
+En un repo público nuevo, con un mini-hito sintético de 4 tareas en modo automático:
+
+1. ✅ `/preparar-entorno` en modo automático crea el repo con la App, el secreto y el ruleset con
+   los checks nuevos; `--comprobar` en verde.
+2. ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, `ci`, `revision` y
+   `politica` salen en verde y se fusiona sola.
+3. 👁 Una tarea crítica: `politica` retiene el PR y se lo asigna a Pedro; con su `aprobado-pedro`,
+   se fusiona.
+4. 👁 Un escalado provocado: Pedro responde desde el móvil y quita `necesita-pedro`; la tarea se
+   relanza y la decisión queda como «decidido por Pedro».
+5. 👁 Pedro pone `MENAIROS_PAUSA` mientras corre la tercera tarea; tras la fusión de su PR, la quita
+   y lanza el orquestador con `workflow_dispatch`.
+6. ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba.
+7. 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
+8. ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo.
+9. 👁 `/cerrar-hito 1 --aprobar` (lo lanza Pedro): fusiona, etiqueta, publica la Release y crea
+   el N.1.
+10. ✅ El N.1 corrige el fallo sin Pedro.
+
+✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
 
 ## Más adelante (sin fecha)
 
@@ -127,6 +167,12 @@ Cada pieza entra con su disparador, como un módulo:
 | Codex como revisor bloqueante | La verificación del H0 lo permite y la cuota de Claude lo pide |
 | Tareas programadas de Claude Code como alternativa a Actions | Salen de la vista previa |
 | Paralelismo 2 | El piloto cumple sus criterios de éxito |
+| Codex como segunda opinión automática en las críticas (en el piloto pasan por Pedro, que puede pedir `@codex review`) | Tras el piloto, si la cuota de Claude lo pide |
+| Resumen de aprendizaje | Tras el piloto, si Pedro echa en falta saber qué hizo el agente |
+| Campo `corrige:` en el YAML de tareas | En el piloto molesta cerrar a mano los issues de Backlog |
+| Estimación de tiempo y coste de las tareas | Tras el piloto, con sus métricas |
+| Página visual del estado del hito | Hay datos reales de un hito automático |
+| `menairos entorno --comprobar` compara estrictamente los ficheros del contrato (por propiedad en el manifiesto) | Un proyecto cambia sin querer un fichero del contrato |
 
 ## Después: el piloto
 

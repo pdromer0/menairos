@@ -1,0 +1,40 @@
+# Lo escribe «menairos spec»: no se edita a mano.
+version = 1
+fase_actual = 9
+hito_actual = 1
+
+[fase.1]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.2]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.3]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.4]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.5]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.6]
+estado = "cerrada"
+resumen = "anteriores al estado"
+
+[fase.7]
+estado = "cerrada"
+resumen = "H1 Modo automático: 6 tramos (base, revisión y fusión, orquestador, escalado, cierre y N.1, demo), 9 pasos de demo en repo nuevo, v3.1.0"
+
+[fase.8]
+estado = "cerrada"
+resumen = "Hito 1 en 20 tareas (T-01 a T-20), 13 críticas; 3.ª validación en dos rondas (R-01 a R-27) y revisión independiente del diff de la ronda 2 (R-28 a R-39)"
+
+[hito.1]
+aprobado = "2026-12-05"
+publicado = "2026-12-05"
