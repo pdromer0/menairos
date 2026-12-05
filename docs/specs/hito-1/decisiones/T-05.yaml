@@ -185,3 +185,90 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Solo pasa si Pedro cierra el PR a mitad de la publicación, y parar es lo seguro
     agente: claude-opus-5-5
+
+  - id: T-05-D19
+    decision: 'Con revisar y revisado, el publicador saca la rama como en los demás papeles (main esperado en origin/main y el YAML de --main, o closing_branch con cierre) y busca el PR abierto de confianza. Si su cabeza es revision.sha: el comentario de revisión en el PR, el check revision en ese sha y las métricas en el issue. Con otra cabeza, o sin PR abierto de confianza (fusionado, cerrado o de otro autor), solo las métricas, con salida 0 (P3). Un rama.bundle con revisado es bundle-en-revision (comentario de fallo y salida 1); con fallo se ignora, como en los demás papeles. revisar no toca etiquetas'
+    motivo: Es R-26 (la cabeza nueva tiene su propia revisión). Un PR que ya no está abierto no necesita revisión, y el repaso solo recupera revisar con el PR abierto; un intento fallido en el issue lo contaría T-16 sin motivo
+    alternativas:
+      - Sin PR abierto, el fallo sin-pr con salida 1
+      - Rechazar también el bundle de una revisión con fallo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D20
+    decision: 'El check revision va en revision.sha, con conclusión success con aprobado, neutral con cambios en el PR de cierre (rama closing_branch del hito) y failure con cambios en cualquier otro. Título y resumen fijos (veredicto, intento, sha y enlace a la ejecución, sin texto del modelo), details_url la ejecución y external_id ejecucion.intento.huella. Antes de crearlo, se leen todas las páginas de los checks del sha con check_name=revision, app_id de la App y filter=all: si ya hay uno de la App con ese external_id, no se crea otro'
+    motivo: Criterios 2 y 8, §2.1 y R-37. Con filter=all, repetir un publicador viejo no reescribe un veredicto posterior; el app_id deja fuera un check con el mismo nombre de otra App o de Actions
+    alternativas:
+      - Idempotencia por el último check del sha (filter=latest)
+      - El informe en el resumen del check
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D21
+    decision: 'El comentario de revisión (tipo revision, que entra en KINDS) lleva el veredicto, la cabeza revisada, en el PR de cierre con cambios una línea fija (informa y no bloquea; decide Pedro) y la línea «Decisiones marcadas:» con los ids en código o «ninguna»; el informe, en un bloque bajo #### Informe. Cada hilo (el issue y cada PR) tiene su propio conjunto de marcas publicadas'
+    motivo: menairos informe lee las decisiones del comentario (§2.1). Con marcas por hilo, la misma marca puede ir al issue y al PR (T-05-D24)
+    alternativas:
+      - Las decisiones en el fichero de la tarea (un commit relanzaría la revisión)
+      - Un solo conjunto de marcas para todo
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D22
+    decision: '--tarea cierre lleva la identidad de cierre: cerrar la exige e implementar no la admite (si no, salida 2). El issue tiene que ser un issue de un autor de confianza sin la marca de ninguna tarea (si no, salida 2); la marca propia del seguimiento la exigirá T-12. La rama es closing_branch(hito), sin leer el YAML. cerrar sube la rama de cierre como implementar (desde el main esperado, con commits propios) y abre el PR de cierre; revisar y corregir actúan sobre ese PR; comentarios y métricas van al issue de seguimiento'
+    motivo: Criterios 10 y 11, R-03 y R-25. Sin la marca del seguimiento (T-12), lo que se puede exigir es que no sea el issue de una tarea
+    alternativas:
+      - Confiar en las entradas sin mirar el issue de seguimiento
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D23
+    decision: 'El PR de cierre lleva ## Closes #<issue de seguimiento>, como cualquier PR del publicador (P1)'
+    motivo: La plantilla lo pide; al fusionar el cierre con --aprobar se cierra el seguimiento del hito, y el disparo de cerrar ya excluye ese issue (§5.1)
+    alternativas:
+      - Sin Closes con la tarea cierre
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-05-D24
+    decision: Un corregir del PR de cierre que no publica (un rechazo del publicador o una sesión con fallo) deja su comentario y sus métricas en el issue de seguimiento y, además, un aviso de texto fijo en el PR de cierre abierto (tipo fallo, con el motivo de la lista cerrada, la ejecución, el enlace al seguimiento y «pide otra con un Request changes») (P2)
+    motivo: El criterio 11 manda los comentarios al seguimiento, donde se cuentan los intentos, y §5.1 y §5.3 piden que la App lo comente en el PR, que es el que tiene asignado Pedro
+    alternativas:
+      - Solo el issue de seguimiento (el criterio al pie de la letra)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-05-D25
+    decision: 'publicar.yml es un workflow reutilizable (solo workflow_call) con un job en ubuntu-24.04: checkout de Menairos en job.workflow_sha (nunca del proyecto, sin credenciales), setup-uv sin caché, la CLI con uv sync --locked --no-dev --no-config en esa copia, llamada por su ruta (P4), el artefacto con continue-on-error, y al final el token de la App con client-id, private-key y solo contents, pull_requests, issues y checks en escritura, sin owner ni repositories. core.hooksPath=/dev/null por GIT_CONFIG_* en todo el job. El client id llega como entrada (el fichero fino pasará vars.MENAIROS_APP_CLIENT_ID) y la clave, como el secreto MENAIROS_APP_PRIVATE_KEY'
+    motivo: Criterios 3 y 4 y §1.5. uv tool install no usa uv.lock (lección de T-22). No está documentado de qué repo lee vars un workflow llamado. Sin artefacto, el publicador tiene que correr para dejar sin-salida
+    alternativas:
+      - uv tool install con restricciones exportadas del lock (sin hashes)
+      - El client id por vars dentro del workflow reutilizable
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D26
+    decision: Solo un PR abierto de un autor de confianza (el dueño o la App, is_trusted) es el de la rama. Un PR de otro autor en la rama da el fallo pr-ajeno (comentario de fallo y salida 1), antes del push y en la relectura tras el 422 al crear el PR (P6)
+    motivo: En un repo público cualquiera puede abrir un PR desde una rama del repo; con la salida 2 de antes, el publicador se repetía en bucle sin dejar rastro. Es lo que pide el anexo de T-03
+    alternativas:
+      - Salida 2 sin comentario
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-05-D27
+    decision: 'En publicar.yml, además de contents: read en el job, permissions: {} a nivel del workflow; las entradas llegan al paso de publicar como variables ENTRADA_* y --cabeza solo se pasa si no está vacía'
+    motivo: Ningún otro job que se añada hereda permisos, y una entrada nunca se interpola en el texto de run (inyección de órdenes)
+    alternativas:
+      - Solo los permisos del job
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Concreta cómo se escribe lo que aprobó Pedro, sin cambiar qué hace el job
+    agente: claude-opus-5-5
