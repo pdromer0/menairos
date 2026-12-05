@@ -306,6 +306,8 @@ tareas:
     rama: feat/h1-cerrar
     depende_de: [T-13, T-15]
     area: cierre
+    critica: true
+    motivo_critica: "Escribe en menairos.toml los ajustes que acepta Pedro y le atribuye las instrucciones de su «Request changes»"
     especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#14-contrato-salidajson", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "cerrar se lanza al cerrarse el issue de la última tarea publicada del hito, aunque siga abierto el issue de seguimiento, o lo relanza el repaso (§5.1), en un grupo de concurrencia por hito, y no hace nada si ya existe la rama o el PR de cierre; tests con el issue de seguimiento abierto y de dos cierres simultáneos, que dan una sola sesión (3.ª validación, R-02)"

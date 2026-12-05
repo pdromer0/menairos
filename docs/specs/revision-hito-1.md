@@ -44,7 +44,7 @@
 - **R-16** · `docs/abiertas.md` § ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto? — La pregunta incluye `CLAUDE_CODE_REMOTE`, pero T-06 manda cerrarla entera y su lista de verificaciones cubre los hooks, el tiempo, el sandbox y las credenciales. Reconocer `GITHUB_ACTIONS` en `menairos contexto` no comprueba si algún hook sigue dependiendo de `CLAUDE_CODE_REMOTE`.
   **Cambio:** Añadir a T-06 una comprobación explícita de esa variable o registrar qué partes dejan de depender de ella y con qué evidencia se cierra la pregunta. **Estado:** resuelto
 - **R-26** · `docs/specs/hito-1.tareas.yaml` § T-18 — Falta `critica` tras ampliar esta tarea con la aplicación de ajustes aceptados en `menairos.toml`. Su criterio exige que una sesión `corregir` escriba esos ajustes, y §5.2 permite que afecten a la política de aprobación de tareas críticas. T-19 sí se marca crítica precisamente por ese efecto, pero T-18 implementa ahora la escritura que lo produce.
-  **Cambio:** Marcar T-18 como crítica por aplicar cambios de autonomía y por atribuir a Pedro las instrucciones que autorizan esos cambios. **Estado:** abierto
+  **Cambio:** Marcar T-18 como crítica por aplicar cambios de autonomía y por atribuir a Pedro las instrucciones que autorizan esos cambios. **Estado:** resuelto
 
 ## Preguntas para Pedro
 
