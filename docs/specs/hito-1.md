@@ -916,6 +916,11 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   - El resto se aplicó con la recomendación del agente: R-28 a R-33, R-36, R-38 y R-39, y R-34
     reducido por la regla anterior a `revisar` con la identidad de cierre, el camino del «Request
     changes» y la recuperación de un `revisar` cortado, con un test de cada uno.
+- **3.ª validación, aprobación sin una cuarta `/validar-spec`.** La especificación se aprueba sin
+  una cuarta validación. Los arreglos de la ronda 2 (R-24 a R-27) pasaron una revisión
+  independiente de su diff con `revisor-spec`, porque la especificación convergía: 2 bloqueantes,
+  derivados de cambios de la propia ronda. Sus hallazgos (R-28 a R-39) se resolvieron con las
+  decisiones de la entrada anterior, sin segunda pasada del revisor.
 
 ## Validación funcional
 
