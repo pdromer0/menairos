@@ -17,8 +17,10 @@ import yaml
 from doble_github import FakeGitHub
 
 from menairos.cli import build_parser, main
+from menairos.environment.github_settings import APP_BOT_ID
 from menairos.models import SKILL as COMANDO
 from menairos.schemas import apply_defaults, load_document
+from menairos.task_context import APP_LOGIN
 from menairos.task_issues import render
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -221,10 +223,18 @@ def test_el_cuerpo_del_pr_solo_sale_si_es_propio() -> None:
     assert filtro == (
         'select((((.user.login | ascii_downcase) == ("DUENO" | ascii_downcase) '
         'and .user.type == "User") or '
-        '(.user.login == "menairos-agente[bot]" and .user.type == "Bot")) and '
+        '(.user.login == "menairos-agente[bot]" and .user.type == "Bot" and '
+        ".user.id == 362780672)) and "
         '(.head.repo.full_name | ascii_downcase) == ("REPO" | ascii_downcase) and '
         '.head.ref == "RAMA") | .body'
     )
+
+
+def test_el_id_del_bot_del_filtro_es_el_de_la_cli() -> None:
+    """Un PR no trae performed_via_github_app: basta el id del usuario (T-03)."""
+    orden = _orden(SKILL.read_text(encoding="utf-8"), LEER_PR)
+    assert f".user.id == {APP_BOT_ID})" in orden
+    assert f'.user.login == "{APP_LOGIN}"' in orden
 
 
 def test_la_rama_no_sigue_a_main_y_el_push_lleva_su_destino() -> None:
