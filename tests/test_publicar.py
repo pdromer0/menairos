@@ -614,7 +614,7 @@ def test_entradas_mal_formadas(
     assert esc.doble.calls == []
 
 
-@pytest.mark.parametrize("papel", ["revisar", "cerrar"])
+@pytest.mark.parametrize("papel", ["cerrar"])
 def test_revisar_y_cerrar_aun_no(esc: Escenario, papel: str) -> None:
     with pytest.raises(SystemExit) as salida_cli:
         cli.main(esc.argv(papel))

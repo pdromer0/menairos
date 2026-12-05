@@ -518,7 +518,8 @@ def build_parser() -> argparse.ArgumentParser:
             "válida o no encaja, solo publica un comentario de fallo con texto fijo. "
             "Sale con 0 si ha publicado, 1 si el intento ha fallado y 2 si no ha "
             "podido (entradas, git o GitHub). Lo lanza el workflow, con el token de "
-            "la App; esta versión publica implementar y corregir."
+            "la App. Con revisar, comenta la revisión en el PR y crea el check "
+            "revision en la cabeza revisada, si sigue siendo la del PR."
         ),
     )
     inputs_group = publish_parser.add_argument_group("entradas del workflow")
@@ -528,7 +529,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     inputs_group.add_argument("--tarea", required=True, type=_task_id, metavar="T-xx")
     inputs_group.add_argument(
-        "--papel", required=True, choices=("implementar", "corregir"), metavar="PAPEL"
+        "--papel",
+        required=True,
+        choices=("implementar", "corregir", "revisar"),
+        metavar="PAPEL",
     )
     inputs_group.add_argument(
         "--intento",

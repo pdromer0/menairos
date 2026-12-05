@@ -389,6 +389,7 @@ REASONS: Mapping[str, str] = {
     "pr-ajeno": "la rama tiene un PR abierto de otro autor",
     "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
     "push-rechazado": "GitHub rechazó el push",
+    "bundle-en-revision": "una revisión no sube código, y el artefacto trae una rama",
 }
 """Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
 

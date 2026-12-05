@@ -7,8 +7,7 @@ trusted beyond what is checked here.
 
 1. **Inputs** (exit code 2 and nothing written if they do not hold): their
    formats, and the issue carries the mark of ``spec publicar`` for that task
-   and milestone, by a trusted author. This first part of T-05 publishes the
-   sessions of a task, ``implementar`` and ``corregir``.
+   and milestone, by a trusted author.
 2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
    and ``intento`` equal to the inputs. Missing, unreadable, invalid or from
    another run: a fixed failure comment, and exit code 1.
@@ -19,13 +18,18 @@ trusted beyond what is checked here.
    ``corregir``: an open pull request of the branch, and the bundle is a fast
    forward of the head the session started from (``--cabeza``), with at least one
    commit; GitHub's branch is still that head, or already the new one. ``fallo``,
-   ``escalado`` and ``plan-rechazado``: no code, bundle or not. Only a pull
+   ``escalado`` and ``plan-rechazado``: no code, bundle or not. ``revisado`` of
+   ``revisar``: no bundle at all; the review comment goes in the pull request
+   and the check ``revision`` at the reviewed ``sha``, only if the pull
+   request's head is still that ``sha`` (if not, or with no open pull request,
+   only the metrics). Only a pull
    request by a trusted author (the owner or the App) is the branch's: one by
    anybody else on the branch is ``pr-ajeno``. Whatever does not fit, or a push
    GitHub refuses, is a failed attempt: the failure comment only.
 4. **Writes, in this order**, each one skipped if it is done already: the push
-   (never forced), the pull request (created or updated), the comments with
-   their mark (:mod:`menairos.app_comments`) and, last, the labels:
+   (never forced), the pull request (created or updated), or the review comment
+   and the check; the comments with their mark (:mod:`menairos.app_comments`),
+   each thread with its own; and, last, the labels:
    ``necesita-pedro`` with ``escalado``, and ``en-curso`` taken off with
    ``pr-listo`` and ``escalado``.
 
@@ -46,6 +50,7 @@ from typing import Any
 from menairos import app_comments as ac
 from menairos import labels
 from menairos.environment import core
+from menairos.environment.github_settings import APP_ID
 from menairos.github import GitHub, GitHubError
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import load_text
@@ -62,8 +67,10 @@ from menairos.task_issues import find_markers, normalize_body
 
 OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
-ROLES = ("implementar", "corregir")
-"""The roles this part publishes; ``revisar`` and ``cerrar`` come in the second."""
+ROLES = ("implementar", "corregir", "revisar")
+"""The roles of a session."""
+REVIEW_CHECK = "revision"
+"""The check of ``revisar``, which the ruleset requires from the App."""
 NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
@@ -111,10 +118,7 @@ class Inputs:
         if not _TASK.fullmatch(self.task):
             problems.append(f"--tarea «{self.task}» no es el id de una tarea (T-05)")
         if self.role not in ROLES:
-            problems.append(
-                f"--papel «{self.role}»: esta versión solo publica "
-                f"{' y '.join(ROLES)} (revisar y cerrar llegan en la 2.ª parte de T-05)"
-            )
+            problems.append(f"--papel «{self.role}» no es {', '.join(ROLES)}")
         if not _SHA.fullmatch(self.main):
             problems.append("--main tiene que ser un commit (40 cifras hexadecimales)")
         if self.role == "corregir" and self.head is None:
@@ -203,6 +207,7 @@ class _Publisher:
         self.owner = inputs.repo.split("/")[0]
         self.issue_path = f"repos/{inputs.repo}/issues/{inputs.issue}"
         self.digest = ac.output_digest(b"")
+        self._threads: dict[int, set[ac.Mark]] = {}
 
     def run(self) -> None:
         self._check_issue()
@@ -212,6 +217,9 @@ class _Publisher:
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._push(output, Path(tmp))
                 self._pull(output["pr"])
+            elif output["resultado"] == "revisado":
+                with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
+                    self._review(output["revision"], Path(tmp))
         except _Rejected as rejected:
             self._failure(rejected.reason)
             return
@@ -271,11 +279,8 @@ class _Publisher:
         bundle = self.inputs.artifact / BUNDLE_FILE
         if not bundle.is_file():
             raise _Rejected("sin-bundle")
-        work = Workspace(tmp / "repo", self.inputs.repo, self.system)
+        work = self._workspace(tmp)
         main = self.inputs.main
-        tip_of_main = work.fetch_main()
-        if work.commit(main) is None or not work.contains(tip_of_main, main):
-            raise _Rejected("base-ajena")
         branch = self._branch(work)
         heads = work.bundle_heads(bundle)
         if heads is None or len(heads) != 1:
@@ -312,6 +317,15 @@ class _Publisher:
         if pushed.refused is not None:
             raise _Rejected("push-rechazado")
         self.out.step("rama", DONE, f"{tip[:7]} subido a «{branch}»")
+
+    def _workspace(self, tmp: Path) -> Workspace:
+        """An empty repository with ``main``, which has the expected ``main``."""
+        work = Workspace(tmp / "repo", self.inputs.repo, self.system)
+        main = self.inputs.main
+        tip_of_main = work.fetch_main()
+        if work.commit(main) is None or not work.contains(tip_of_main, main):
+            raise _Rejected("base-ajena")
+        return work
 
     def _branch(self, work: Workspace) -> str:
         """The task's branch, from the tasks file of the expected ``main``."""
@@ -412,9 +426,17 @@ class _Publisher:
         i = self.inputs
         return ac.Mark(kind, i.milestone, i.task, i.role, i.attempt, i.run, self.digest)
 
-    def _published(self) -> set[ac.Mark]:
-        """The marks of the App's comments already in the issue."""
-        comments = self.client.get_all(f"{self.issue_path}/comments")
+    def _published(self, number: int) -> set[ac.Mark]:
+        """The marks of the App's comments already in issue or pull ``number``.
+
+        Each thread has its own: the same mark may go to the issue and to the
+        pull request.
+        """
+        if number in self._threads:
+            return self._threads[number]
+        comments = self.client.get_all(
+            f"repos/{self.inputs.repo}/issues/{number}/comments"
+        )
         found: set[ac.Mark] = set()
         for comment in comments:
             if not is_app(comment):
@@ -422,35 +444,133 @@ class _Publisher:
             mark = ac.read_mark(comment.get("body"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
             if mark is not None:
                 found.add(mark)
+        self._threads[number] = found
         return found
 
-    def _post(self, published: set[ac.Mark], mark: ac.Mark, body: str) -> None:
+    def _post(self, mark: ac.Mark, body: str, number: int | None = None) -> None:
+        """Comment ``body`` in issue or pull ``number`` (the inputs' issue)."""
+        number = self.inputs.issue if number is None else number
+        published = self._published(number)
         if mark in published:
             self.out.step(f"comentario {mark.kind}", UNCHANGED, "ya estaba publicado")
             return
-        self.client.post(f"{self.issue_path}/comments", {"body": body})
-        published.add(mark)
-        self.out.step(
-            f"comentario {mark.kind}", DONE, f"publicado en #{self.inputs.issue}"
+        self.client.post(
+            f"repos/{self.inputs.repo}/issues/{number}/comments", {"body": body}
         )
+        published.add(mark)
+        self.out.step(f"comentario {mark.kind}", DONE, f"publicado en #{number}")
 
     def _comments(self, output: Mapping[str, Any]) -> None:
-        published = self._published()
         mark = self._mark("sesion")
         session = ac.session_comment(mark, output)
         if session is not None:
-            self._post(published, mark, session)
+            self._post(mark, session)
         if output["resultado"] == "escalado":
             mark = self._mark("escalado")
-            self._post(published, mark, ac.escalation_comment(mark, output["escalado"]))
+            self._post(mark, ac.escalation_comment(mark, output["escalado"]))
         mark = self._mark("metricas")
-        self._post(published, mark, ac.metrics_comment(mark, output["metricas"]))
+        self._post(mark, ac.metrics_comment(mark, output["metricas"]))
 
     def _failure(self, reason: str) -> None:
         self.out.code, self.out.reason = 1, reason
         mark = self._mark("fallo")
         body = ac.failure_comment(mark, self.inputs.issue, self.inputs.run_url, reason)
-        self._post(self._published(), mark, body)
+        self._post(mark, body)
+
+    # ── 3 and 4: the review ─────────────────────────────────────────────
+
+    def _review(self, review: Mapping[str, Any], tmp: Path) -> None:
+        """The review comment in the pull request and the check, at ``sha``.
+
+        Only if the pull request's head is still the reviewed ``sha``: the new
+        head has its own review (R-26). Without an open pull request by a
+        trusted author there is nothing to review either. In both cases only the
+        metrics are published.
+        """
+        if (self.inputs.artifact / BUNDLE_FILE).is_file():
+            raise _Rejected("bundle-en-revision")
+        branch = self._branch(self._workspace(tmp))
+        found = self._open_pulls(branch)
+        sha: str = review["sha"]
+        if not found:
+            self.out.step(
+                "revision", UNCHANGED, f"«{branch}» no tiene un PR abierto: sin check"
+            )
+            return
+        number = found[0]["number"]
+        head = _dig(found[0], "head", "sha")
+        if head != sha:
+            self.out.step(
+                "revision",
+                UNCHANGED,
+                f"la cabeza de #{number} ya no es {sha[:7]}: sin check ni comentario",
+            )
+            return
+        closing = False
+        mark = self._mark("revision")
+        self._post(mark, ac.review_comment(mark, review, closing), number)
+        self._check(sha, review["veredicto"], closing)
+
+    def _check(self, sha: str, verdict: str, closing: bool) -> None:
+        """The App's check ``revision`` at ``sha``, once per run, attempt and file."""
+        if verdict == "aprobado":
+            conclusion = "success"
+        else:
+            conclusion = "neutral" if closing else "failure"
+        external = f"{self.inputs.run}.{self.inputs.attempt}.{self.digest}"
+        mine = [
+            check
+            for check in self._check_runs(sha)
+            if _dig(check, "app", "id") == APP_ID
+            and check.get("external_id") == external
+        ]
+        if mine:
+            self.out.step("check", UNCHANGED, f"«{REVIEW_CHECK}» ya está en {sha[:7]}")
+            return
+        summary = (
+            f"Veredicto de la revisión: `{verdict}` (intento {self.inputs.attempt}), "
+            f"en `{sha}`. El informe está en el comentario de revisión del PR. "
+            f"Ejecución: {self.inputs.run_url}"
+        )
+        self.client.post(
+            f"repos/{self.inputs.repo}/check-runs",
+            {
+                "name": REVIEW_CHECK,
+                "head_sha": sha,
+                "conclusion": conclusion,
+                "external_id": external,
+                "details_url": self.inputs.run_url,
+                "output": {"title": f"Revisión: {verdict}", "summary": summary},
+            },
+        )
+        self.out.step("check", DONE, f"«{REVIEW_CHECK}» {conclusion} en {sha[:7]}")
+
+    def _check_runs(self, sha: str) -> list[dict[str, Any]]:
+        """Every run of the App's ``revision`` at ``sha``, page by page.
+
+        The answer is an object with ``total_count``, not a list.
+        """
+        found: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            answer = self.client.get(
+                f"repos/{self.inputs.repo}/commits/{sha}/check-runs",
+                {
+                    "check_name": REVIEW_CHECK,
+                    "app_id": APP_ID,
+                    "filter": "all",
+                    "per_page": 100,
+                    "page": page,
+                },
+            )
+            runs = _dig(answer, "check_runs")
+            if not isinstance(runs, list) or not runs:
+                return found
+            found.extend(run for run in runs if isinstance(run, dict))  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            total = _dig(answer, "total_count")
+            if not isinstance(total, int) or len(found) >= total:
+                return found
+            page += 1
 
     # ── 4.4: the labels ─────────────────────────────────────────────────
 
