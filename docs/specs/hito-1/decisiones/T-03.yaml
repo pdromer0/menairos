@@ -53,7 +53,7 @@ decisiones:
 
   - id: T-03-D6
     decision: 'El jq de plugin/skills/implementar/SKILL.md que lee el cuerpo del PR propio pide también .user.id == 362780672 para la App, con un test que lo ata a APP_BOT_ID (P2)'
-    motivo: Es el mismo filtro copiado. Un PR no trae performed_via_github_app, así que basta el id del usuario
+    motivo: Es el mismo filtro copiado. Un PR no trae performed_via_github_app, así que basta el id del usuario. Es más estricto que is_app con las mayúsculas del login, y falla cerrado (la skill para y pregunta). jq no distingue 362780672.0 de 362780672, pero GitHub da los ids como enteros
     alternativas:
       - Dejar la skill con login y tipo solo
     reversibilidad: reversible
