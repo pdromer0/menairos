@@ -23,7 +23,7 @@ from ayuda_cierre import (
     crear,
 )
 from ayuda_sincronizar import git
-from doble_github import user
+from doble_github import IMPOSTOR_BOT, user
 
 from menairos import cli, milestone_closing
 from menairos.github import GitHub, Request, Response, TimedOut
@@ -256,10 +256,11 @@ def test_la_raiz_tiene_que_ser_la_del_repositorio(tmp_path: Path) -> None:
     [
         {"author": user("otra-persona")},
         {"author": None},
+        {"author": IMPOSTOR_BOT},
         {"head_repo": "ejemplo/otro"},
         {"base": "desarrollo"},
     ],
-    ids=["ajeno", "sin-autor", "otro-repo", "otra-base"],
+    ids=["ajeno", "sin-autor", "bot-con-otro-id", "otro-repo", "otra-base"],
 )
 def test_un_pr_que_no_es_el_del_cierre_no_cuenta(
     tmp_path: Path, datos: dict[str, Any]

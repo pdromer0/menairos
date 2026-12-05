@@ -1,7 +1,7 @@
 """Tests de los issues del cierre (T-25): marcas, texto ajeno y autores de confianza."""
 
 import pytest
-from doble_github import FakeGitHub, user
+from doble_github import APP_BOT, IMPOSTOR_BOT, FakeGitHub, user
 
 from menairos.closing_issues import (
     correction,
@@ -109,9 +109,8 @@ def test_solo_cuentan_los_issues_de_confianza_abiertos_o_cerrados() -> None:
     doble.add_issue("citada", f"```\n{issue.mark}\n```")
     assert marked_issues(doble.issues.values(), "ejemplo") == {}
     cerrado = doble.add_issue("nuestro", issue.body, state="closed")["number"]
-    app = doble.add_issue(
-        "de la App", issue.body, author=user("menairos-agente[bot]", "Bot")
-    )["number"]
+    doble.add_issue("bot con otro id", issue.body, author=IMPOSTOR_BOT)
+    app = doble.add_issue("de la App", issue.body, author=APP_BOT)["number"]
     assert marked_issues(doble.issues.values(), "ejemplo") == {
         issue.mark: [cerrado, app]
     }

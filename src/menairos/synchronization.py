@@ -287,7 +287,7 @@ class _Runner:
         own = [
             pull["number"]
             for pull in found
-            if is_trusted(pull.get("user"), self.owner)
+            if is_trusted(pull, self.owner)
             and _head_ref(pull) == self.current
             and _head_repo(pull).lower() == self.repo.lower()
         ]
@@ -313,7 +313,7 @@ class _Runner:
                 "pr-sin-fusionar",
                 f"el PR #{n} {what}: no se hace nada hasta que Pedro lo fusione",
             )
-        if not is_trusted(pull.get("user"), self.owner):
+        if not is_trusted(pull, self.owner):
             raise self._stop(
                 "pr",
                 "pr-ajeno",
@@ -541,7 +541,7 @@ class _Runner:
         path = f"repos/{self.repo}/issues/{number}"
         issue: Mapping[str, Any] = self.client.get(path)
         self.issue = issue
-        if issue.get("pull_request") or not is_trusted(issue.get("user"), self.owner):
+        if issue.get("pull_request") or not is_trusted(issue, self.owner):
             self._warn(
                 "issue-ajeno",
                 f"#{number} es un PR o no lo abrió {self.owner} ni la App: no se toca",
@@ -640,9 +640,7 @@ class _Runner:
             f"repos/{self.repo}/issues",
             {"state": "all", "labels": labels.TASK},
         ):
-            if found.get("pull_request") or not is_trusted(
-                found.get("user"), self.owner
-            ):
+            if found.get("pull_request") or not is_trusted(found, self.owner):
                 continue
             for other in find_markers(normalize_body(found.get("body"))):
                 if other.milestone != marker.milestone:

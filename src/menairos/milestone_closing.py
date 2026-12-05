@@ -391,7 +391,7 @@ class _Runner:
         own = [
             pull
             for pull in found
-            if is_trusted(pull.get("user"), self.owner)
+            if is_trusted(pull, self.owner)
             and _text(pull, "head", "ref") == self.branch
             and _text(pull, "head", "repo", "full_name").lower() == self.repo.lower()
             and _text(pull, "base", "ref") == MAIN

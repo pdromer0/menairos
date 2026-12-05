@@ -5,7 +5,7 @@ Se prueban contra el doble de GitHub, a través del envoltorio real y solo con
 """
 
 import pytest
-from doble_github import FakeGitHub, user
+from doble_github import APP_BOT, IMPOSTOR_BOT, FakeGitHub, user
 
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_metrics import (
@@ -19,7 +19,7 @@ from menairos.milestone_metrics import (
 )
 
 REPO = "ejemplo/ejemplo"
-APP = user("menairos-agente[bot]", "Bot")
+APP = APP_BOT
 
 
 def _recoger(doble: FakeGitHub, *ramas: str) -> Metrics:
@@ -104,9 +104,10 @@ def test_un_pr_de_un_autor_ajeno_no_cuenta_y_se_cuenta_aparte() -> None:
     doble.add_pull("feat/a", _cuerpo("2026-01-02T03:00:00Z"), author=user("intruso"))
     doble.add_pull("feat/a", author=None)
     doble.add_pull("feat/a", author=user("ejemplo", "Bot"))
+    doble.add_pull("feat/a", author=IMPOSTOR_BOT)
     resultado = _recoger(doble, "feat/a")
     assert resultado.tasks[0].pulls == ()
-    assert resultado.ignored == 3
+    assert resultado.ignored == 4
 
 
 def test_cuentan_el_dueno_y_la_app_y_salen_por_numero() -> None:
@@ -302,6 +303,7 @@ def test_las_rondas_son_las_reviews_que_piden_cambios_de_alguien_de_confianza() 
     doble.add_review(1, "CHANGES_REQUESTED", "SECRETO-DE-LA-REVIEW")
     doble.add_review(1, "CHANGES_REQUESTED")
     doble.add_review(1, "CHANGES_REQUESTED", author=APP)
+    doble.add_review(1, "CHANGES_REQUESTED", author=IMPOSTOR_BOT)
     doble.add_review(1, "CHANGES_REQUESTED", author=user("intruso"))
     doble.add_review(1, "CHANGES_REQUESTED", author=None)
     doble.add_review(1, "APPROVED")

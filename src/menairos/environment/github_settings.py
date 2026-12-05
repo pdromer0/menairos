@@ -35,6 +35,14 @@ LAYER = "github"
 RERUN = "menairos entorno github"
 APP = "GitHub App"
 APP_NAME = "menairos-agente"
+APP_ID = 5980951
+"""The App's id: ``performed_via_github_app.id`` of what it writes (seen in T-26)."""
+APP_BOT_ID = 362780672
+"""The id of the App's bot user, ``menairos-agente[bot]`` (seen in T-26).
+
+Both ids are constants, never a parameter or a setting (hito-1.md 1.3): a name
+of a deleted App can be taken by another one, whose bot has the same login.
+"""
 
 OK = "ok"
 MISSING = "falta"

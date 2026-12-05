@@ -4,17 +4,20 @@ El proyecto es el ejemplo congelado de tests/data/spec_publicar/ejemplo, y cada
 issue lleva el cuerpo que le pondría spec publicar. GitHub es siempre el doble.
 """
 
+import inspect
 import json
 import shlex
 import shutil
 from pathlib import Path
 from typing import Any
 
+import doble_github
 import pytest
-from doble_github import OWNER, FakeGitHub, user
+from doble_github import APP_BOT, IMPOSTOR_BOT, OWNER, FakeGitHub, user
 
 from menairos import github, markdown, task_context
 from menairos.cli import main
+from menairos.environment.github_settings import APP_BOT_ID, APP_ID
 from menairos.models import DEFAULT_EFFORT, launch_command, model_choice
 from menairos.schemas import apply_defaults, load_document, load_schema
 from menairos.spec_validation import UsageError
@@ -24,6 +27,7 @@ from menairos.task_context import (
     SPEC_MAX,
     Context,
     build_context,
+    is_app,
     is_trusted,
     read_ranges,
 )
@@ -34,7 +38,7 @@ REPO = "pdromer0/menairos-prueba"
 DUENO = "pdromer0"
 TAREAS = "docs/specs/hito-0.tareas.yaml"
 SPEC = "docs/specs/hito-0.md"
-APP = user("menairos-agente[bot]", "Bot")
+APP = APP_BOT
 AJENO = user("otra-persona")
 SECRETO = "TEXTO-AJENO-7391"
 NUBE = {"CLAUDE_CODE_REMOTE": "true"}
@@ -116,18 +120,95 @@ def test_el_login_de_la_app() -> None:
     assert APP_LOGIN == "menairos-agente[bot]"
 
 
+def test_los_ids_de_la_app_son_los_vistos_en_t26() -> None:
+    """hito-0.md, anexo de T-26: la App 5980951 y su usuario 362780672."""
+    assert (APP_ID, APP_BOT_ID) == (5980951, 362780672)
+    assert doble_github.APP_ID == APP_ID
+    assert doble_github.APP_BOT["id"] == APP_BOT_ID
+
+
+def test_los_ids_de_la_app_no_se_pasan_por_parametro() -> None:
+    assert list(inspect.signature(is_trusted).parameters) == ["item", "owner"]
+    assert list(inspect.signature(is_app).parameters) == ["item"]
+
+
+# Datos literales (no las constantes que se prueban): T-26 los vio así.
+BOT = {"login": "menairos-agente[bot]", "type": "Bot", "id": 362780672}
+VIA = {"id": 5980951, "slug": "menairos-agente"}
+OTRA_VIA = {"id": 1234567, "slug": "otra-app"}
+OTRO_BOT = {"login": "menairos-agente[bot]", "type": "Bot", "id": 987654321}
+
+
 @pytest.mark.parametrize(
-    ("autor", "dueno"),
+    ("objeto", "dueno"),
     [
-        (user("pdromer0"), "pdromer0"),
-        (user("PDRomer0"), "pdromer0"),
-        (user("pdromer0"), "PDROMER0"),
-        (APP, "pdromer0"),
-        (user("Menairos-Agente[bot]", "Bot"), "pdromer0"),
+        ({"user": user("pdromer0")}, "pdromer0"),
+        ({"user": user("PDRomer0")}, "pdromer0"),
+        ({"user": user("pdromer0")}, "PDROMER0"),
+        ({"user": BOT}, "pdromer0"),  # un PR o una revisión: sin performed_via
+        ({"user": BOT, "performed_via_github_app": None}, "pdromer0"),
+        ({"user": BOT, "performed_via_github_app": VIA}, "pdromer0"),
+        ({"user": BOT | {"login": "Menairos-Agente[bot]"}}, "pdromer0"),
+        # Basta uno de los dos ids (hito-1.md 1.3).
+        ({"user": OTRO_BOT, "performed_via_github_app": VIA}, "pdromer0"),
+        ({"user": BOT, "performed_via_github_app": OTRA_VIA}, "pdromer0"),
     ],
 )
-def test_entran_el_dueno_y_la_app(autor: dict[str, Any], dueno: str) -> None:
-    assert is_trusted(autor, dueno)
+def test_entran_el_dueno_y_la_app(objeto: dict[str, Any], dueno: str) -> None:
+    assert is_trusted(objeto, dueno)
+
+
+@pytest.mark.parametrize(
+    "objeto",
+    [
+        # Otra App que tomó el nombre: el mismo login y otro id.
+        {"user": OTRO_BOT},
+        {"user": OTRO_BOT, "performed_via_github_app": None},
+        {"user": OTRO_BOT, "performed_via_github_app": OTRA_VIA},
+        # Los ids, solo como enteros.
+        {"user": BOT | {"id": 362780672.0}},
+        {"user": BOT | {"id": "362780672"}},
+        {"user": BOT | {"id": True}},
+        {"user": BOT | {"id": None}},
+        {"user": OTRO_BOT, "performed_via_github_app": {"id": 5980951.0}},
+        {"user": OTRO_BOT, "performed_via_github_app": {"id": "5980951"}},
+        {"user": OTRO_BOT, "performed_via_github_app": 5980951},
+        # performed_via_github_app es del objeto, no del usuario.
+        {"user": OTRO_BOT | {"performed_via_github_app": VIA}},
+        # Un usuario con el login de la App.
+        {"user": BOT | {"type": "User"}},
+        {"user": BOT | {"type": "User"}, "performed_via_github_app": VIA},
+        # Otro login con los ids de la App.
+        {"user": BOT | {"login": "otro[bot]"}},
+        {"user": BOT | {"login": "otro[bot]"}, "performed_via_github_app": VIA},
+        {"user": BOT | {"login": "menairos-agente"}},
+        {"user": user("otra-persona"), "performed_via_github_app": VIA},
+        {"user": None, "performed_via_github_app": VIA},
+        # El usuario a secas no es un objeto escrito por nadie.
+        BOT,
+        None,
+        "menairos-agente[bot]",
+    ],
+)
+def test_la_app_necesita_login_tipo_y_uno_de_sus_ids(objeto: Any) -> None:
+    assert not is_app(objeto)
+    assert not is_trusted(objeto, "pdromer0")
+
+
+@pytest.mark.parametrize(
+    "objeto",
+    [
+        {"user": BOT},
+        {"user": BOT, "performed_via_github_app": VIA},
+        {"user": OTRO_BOT, "performed_via_github_app": VIA},
+    ],
+)
+def test_es_de_la_app(objeto: dict[str, Any]) -> None:
+    assert is_app(objeto)
+
+
+def test_el_dueno_no_es_la_app() -> None:
+    assert not is_app({"user": user("pdromer0")})
 
 
 @pytest.mark.parametrize(
@@ -167,7 +248,8 @@ def test_entran_el_dueno_y_la_app(autor: dict[str, Any], dueno: str) -> None:
     ],
 )
 def test_no_entra_nadie_mas(autor: Any) -> None:
-    assert not is_trusted(autor, "kiko")
+    assert not is_trusted({"user": autor}, "kiko")
+    assert not is_trusted(autor, "kiko")  # el usuario a secas tampoco
 
 
 def test_solo_pasan_los_comentarios_validos_y_se_cuenta_el_resto(
@@ -182,6 +264,7 @@ def test_solo_pasan_los_comentarios_validos_y_se_cuenta_el_resto(
         user(f"{DUENO}-"),
         user("dependabot[bot]", "Bot"),
         user("menairos-agente"),
+        IMPOSTOR_BOT,
     ]
     for autor in ajenos:
         doble.add_comment(n, SECRETO, autor)
@@ -222,7 +305,8 @@ def test_sin_comentarios(doble: FakeGitHub, raiz: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "autor", [AJENO, None, user("ghost"), user("menairos-agente[bot]")]
+    "autor",
+    [AJENO, None, user("ghost"), user("menairos-agente[bot]"), IMPOSTOR_BOT],
 )
 def test_un_issue_ajeno_para_sin_leer_nada_mas(
     doble: FakeGitHub, raiz: Path, autor: dict[str, Any] | None
