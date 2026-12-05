@@ -834,6 +834,11 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   2.ª validación), el agente de T-19 pide a Pedro en su momento que ponga `aprobado-pedro` en la
   cabeza del PR y que lance `--aprobar`, y lo espera sin plazo, como en T-20. Su plan dice en qué
   paso.
+- **3.ª validación, R-23.** Amplía la ventana de R-37 de la 2.ª validación: Pedro pone
+  `MENAIROS_PAUSA` entre el arranque de la sesión relanzada de la tercera tarea y la fusión de su PR.
+  Con la pausa puesta, ese PR se revisa y se fusiona igual (R-17 y R-18), así que la prueba vale.
+  El agente de T-20 avisa a Pedro al ver arrancar esa sesión. Si aun así se pierde la ventana, T-20
+  para y escala, sin improvisar cómo repetirla.
 
 ## Validación funcional
 
