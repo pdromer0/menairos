@@ -697,10 +697,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="reúne lo que necesita la sesión para hacer la tarea de un issue",
         description=(
             "Reúne el issue, su tarea del YAML, las dependencias, los comentarios "
-            "(solo los del dueño del repo y los de la App; el resto se cuenta), la "
-            "especificación enlazada, el modo, el modelo y el esfuerzo recomendados "
-            "(con la orden para lanzar la sesión), el entorno y el desfase con el "
-            "YAML. "
+            "(solo los del dueño del repo y los de la App con su marca; el resto se "
+            "cuenta), la especificación enlazada, el modo, el modelo y el esfuerzo "
+            "recomendados (con la orden para lanzar la sesión), el entorno y el "
+            "desfase con el YAML. "
             "Solo lee de GitHub. Sale con 0 si la tarea se puede hacer (aunque haya "
             "avisos), 1 si hay que parar (el issue está cerrado, es un PR o de otra "
             "persona, tiene dependencias abiertas, es «donde: local» en la nube…) y 2 "
