@@ -143,6 +143,9 @@ Lo que la sesión entrega al publicador (tema 4). Es un esquema JSON nuevo en
   - `implementar` y `corregir`: no llevan `revision`, y no usan `revisado`.
 - Sin claves desconocidas, con textos de longitud acotada. La rama no va en el fichero: el
   publicador la deduce del issue, o del hito con `papel: cerrar`.
+- **Con `papel: cerrar`** (3.ª validación, R-03), `issue` es el issue de seguimiento del hito (§3.2)
+  y `tarea`, un valor fijo de cierre que fija T-04. El workflow `cerrar` los pasa como entradas, y
+  en ese issue de seguimiento van el comentario de fallo de §1.8 y las métricas de la sesión.
 - `menairos salida validar FICHERO` sale con 0, 1 (con los motivos) o 2, como `spec validar`.
 - El consumo no lo escribe el modelo: lo saca el workflow del `execution_file` (§4.2).
 
