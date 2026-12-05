@@ -249,6 +249,8 @@ tareas:
     rama: feat/h1-escalado
     depende_de: [T-10, T-11]
     area: escalado
+    critica: true
+    motivo_critica: "Decide qué comentario cuenta como respuesta de Pedro (decidido_por: pedro) y qué reactiva un PR que agotó sus rondas"
     especificacion: ["hito-1.md#41-escalado", "hito-1.md#45-casos-límite"]
     criterios_aceptacion:
       - "Con resultado escalado, el publicador pone necesita-pedro y publica el comentario estructurado (contexto, pregunta, opciones con su consecuencia, recomendación y tareas que bloquea)"

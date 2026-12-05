@@ -32,7 +32,7 @@
 - **R-12** · `docs/specs/hito-1.tareas.yaml` § T-02 — La tarea carece de `critica` aunque cambia los permisos del agente para operaciones Git y las condiciones bajo las que `cierre --aprobar` puede escribir una etiqueta o una Release.
   **Cambio:** Marcar como críticas las piezas que modifican permisos y publicación, o separarlas de los demás arreglos heredados y marcar las tareas resultantes. **Estado:** abierto
 - **R-13** · `docs/specs/hito-1.tareas.yaml` § T-14 — La tarea carece de `critica` aunque decide qué comentario se atribuye a Pedro y qué respuesta reactiva un PR que agotó sus rondas de corrección.
-  **Cambio:** Marcarla como crítica y usar como motivo la atribución de decisiones y la reanudación de PRs retenidos. **Estado:** abierto
+  **Cambio:** Marcarla como crítica y usar como motivo la atribución de decisiones y la reanudación de PRs retenidos. **Estado:** resuelto
 - **R-14** · `docs/specs/hito-1.tareas.yaml` § T-05 — El motivo de `critica` dice que el publicador es lo único que escribe en GitHub con token de escritura. La tabla de §1.5 autoriza también a los jobs deterministas de política, fusión, orquestación, seguimiento y repaso.
   **Cambio:** Mantener `critica` y precisar que el publicador controla las escrituras derivadas de la salida del modelo. **Estado:** abierto
 - **R-15** · `docs/specs/hito-1.tareas.yaml` § T-01 — El primer criterio exige sustituir los apartados de diseño por los nombres de la plantilla y otro criterio pide actualizar específicamente `diseno.md §6`. En el documento actual, §6 es Calidad, un nombre que no figura entre los apartados nuevos.
