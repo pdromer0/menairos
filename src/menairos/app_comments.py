@@ -355,6 +355,7 @@ REASONS: Mapping[str, str] = {
     "sin-commits": "la rama no tiene commits propios",
     "rama-existente": "la rama ya existe en GitHub con otro contenido",
     "sin-pr": "no hay un PR abierto de la rama que corregir",
+    "pr-ajeno": "la rama tiene un PR abierto de otro autor",
     "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
     "push-rechazado": "GitHub rechazó el push",
 }

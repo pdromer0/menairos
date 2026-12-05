@@ -19,8 +19,10 @@ trusted beyond what is checked here.
    ``corregir``: an open pull request of the branch, and the bundle is a fast
    forward of the head the session started from (``--cabeza``), with at least one
    commit; GitHub's branch is still that head, or already the new one. ``fallo``,
-   ``escalado`` and ``plan-rechazado``: no code, bundle or not. Whatever does not
-   fit, or a push GitHub refuses, is a failed attempt: the failure comment only.
+   ``escalado`` and ``plan-rechazado``: no code, bundle or not. Only a pull
+   request by a trusted author (the owner or the App) is the branch's: one by
+   anybody else on the branch is ``pr-ajeno``. Whatever does not fit, or a push
+   GitHub refuses, is a failed attempt: the failure comment only.
 4. **Writes, in this order**, each one skipped if it is done already: the push
    (never forced), the pull request (created or updated), the comments with
    their mark (:mod:`menairos.app_comments`) and, last, the labels:
@@ -209,11 +211,10 @@ class _Publisher:
             if output["resultado"] == "pr-listo":
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._push(output, Path(tmp))
+                self._pull(output["pr"])
         except _Rejected as rejected:
             self._failure(rejected.reason)
             return
-        if output["resultado"] == "pr-listo":
-            self._pull(output["pr"])
         self._comments(output)
         self._labels(output["resultado"])
 
@@ -286,6 +287,7 @@ class _Publisher:
         tip = work.take_bundle(bundle, ref)
         if tip is None:
             raise _Rejected("bundle-invalido")
+        trusted, foreign = self._branch_pulls(branch)
         if self.inputs.role == "implementar":
             if not work.contains(tip, main):
                 raise _Rejected("base-ajena")
@@ -293,12 +295,14 @@ class _Publisher:
                 raise _Rejected("sin-commits")
             if remote is not None and remote != tip:
                 raise _Rejected("rama-existente")
+            if foreign and not trusted:
+                raise _Rejected("pr-ajeno")
         else:
             start = self.inputs.head or ""
             if tip == start:
                 raise _Rejected("sin-commits")
-            if not self._open_pulls(branch):
-                raise _Rejected("sin-pr")
+            if not trusted:
+                raise _Rejected("pr-ajeno" if foreign else "sin-pr")
             if not work.contains(tip, start) or remote not in (start, tip):
                 raise _Rejected("no-avance-rapido")
         if remote == tip:
@@ -336,12 +340,19 @@ class _Publisher:
 
     # ── 4.2: the pull request ───────────────────────────────────────────
 
-    def _open_pulls(self, branch: str) -> list[dict[str, Any]]:
+    def _branch_pulls(
+        self, branch: str
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The open pull requests of ``branch``: by a trusted author, and the rest.
+
+        Anybody may open a pull request from a branch of the repository; only
+        one by the owner or the App (:func:`is_trusted`) is the task's.
+        """
         listed = self.client.get_all(
             f"repos/{self.inputs.repo}/pulls",
             {"head": f"{self.owner}:{branch}", "state": "open"},
         )
-        return [
+        own = [
             pull
             for pull in listed
             if isinstance(pull, dict)
@@ -349,6 +360,12 @@ class _Publisher:
             and str(_dig(pull, "head", "repo", "full_name")).lower()
             == self.inputs.repo.lower()
         ]
+        trusted = [pull for pull in own if is_trusted(pull, self.owner)]
+        return trusted, [pull for pull in own if pull not in trusted]
+
+    def _open_pulls(self, branch: str) -> list[dict[str, Any]]:
+        """The open pull requests of ``branch`` by a trusted author."""
+        return self._branch_pulls(branch)[0]
 
     def _pull(self, pr: Mapping[str, Any]) -> None:
         branch = self.out.branch or ""
@@ -366,7 +383,11 @@ class _Publisher:
             try:
                 created = self.client.post(f"repos/{self.inputs.repo}/pulls", payload)
             except GitHubError as error:
-                found = self._open_pulls(branch) if error.status == 422 else []
+                if error.status != 422:
+                    raise
+                found, foreign = self._branch_pulls(branch)
+                if not found and foreign:
+                    raise _Rejected("pr-ajeno") from None
                 if not found:
                     raise
             else:

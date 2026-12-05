@@ -805,3 +805,76 @@ def test_corregir_no_abre_otro_pr_si_el_suyo_se_cierra_a_medias(
     assert esc.punta() == punta
     assert len(esc.doble.pulls) == 1
     assert f"POST repos/{REPO}/pulls" not in _escrituras(esc.doble)
+
+
+# ── Solo los PR de un autor de confianza son de la rama (T-03, P6) ──────────
+
+
+def test_implementar_con_un_pr_ajeno_en_la_rama_no_sube(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lista(esc)
+    esc.doble.add_pull(RAMA, "ajeno", author=user("otra-persona"))
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "pr-ajeno"
+    assert esc.punta() is None
+    assert esc.comentarios() == [_fallo(esc, "pr-ajeno")]
+    assert _escrituras(esc.doble) == [f"POST {ISSUE_PATH}/comments"]
+
+
+def test_un_pr_ajeno_abierto_tras_el_push_es_un_fallo_y_no_un_bucle(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    punta = _lista(esc)
+    original = Workspace.push
+
+    def y_abren_otro(self: Workspace, branch: str) -> Pushed:
+        hecho = original(self, branch)
+        esc.doble.add_pull(RAMA, "ajeno", author=user("otra-persona"))
+        return hecho
+
+    monkeypatch.setattr(Workspace, "push", y_abren_otro)
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "pr-ajeno"
+    assert esc.punta() == punta
+    assert esc.comentarios() == [_fallo(esc, "pr-ajeno")]
+    assert len(esc.doble.pulls) == 1
+    assert esc.publica(capsys)[0] == 1  # repetirlo no escribe otro fallo
+    assert esc.comentarios() == [_fallo(esc, "pr-ajeno")]
+
+
+@pytest.mark.parametrize(
+    "autor",
+    [user("otra-persona"), IMPOSTOR_BOT, None],
+    ids=["otra-persona", "bot-con-otro-id", "sin-autor"],
+)
+def test_corregir_con_solo_un_pr_ajeno(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], autor: dict[str, Any] | None
+) -> None:
+    cabeza = esc.commit(esc.main, "a.txt")
+    esc.sube(RAMA, cabeza)
+    esc.doble.add_pull(RAMA, "ajeno", author=autor, head_sha=cabeza)
+    esc.commit(cabeza, "b.txt")
+    esc.bundle()
+    esc.escribe(salida(papel="corregir"))
+    codigo, informe, _ = esc.publica(capsys, papel="corregir", cabeza=cabeza)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "pr-ajeno"
+    assert esc.punta() == cabeza
+    assert [p["body"] for p in esc.doble.pulls.values()] == ["ajeno"]
+
+
+def test_corregir_con_el_pr_de_la_app_actualiza_ese(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cabeza = esc.commit(esc.main, "a.txt")
+    esc.sube(RAMA, cabeza)
+    esc.doble.add_pull(RAMA, "", author=APP_BOT, head_sha=cabeza)
+    esc.commit(cabeza, "b.txt")
+    esc.bundle()
+    esc.escribe(salida(papel="corregir"))
+    assert esc.publica(capsys, papel="corregir", cabeza=cabeza)[0] == 0
+    [pr] = esc.doble.pulls.values()
+    assert closing_issue(pr["body"]) == (ISSUE, 1)
