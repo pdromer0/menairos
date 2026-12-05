@@ -86,9 +86,9 @@ T-01 va la primera del tramo y no bloquea a las demás.
   - en el manual, cómo se pasa a una versión nueva con el marketplace fijado (`#vX.Y.Z`), verificado
     con `claude plugin`;
   - el procedimiento para publicar un parche (issues sueltos, Release), documentado sin orden nueva.
-- **`diseno.md` §6 (calidad)** (R-18): la suite ordinaria (N1–N3) usa dobles y ningún test suyo
-  llama a GitHub; los de `tests/demo/` son pruebas externas, fuera de N1–N3, con su orden y sus
-  credenciales propias.
+- **Calidad en `diseno.md`** (R-18), en la sección donde quede, que fija T-01 (3.ª validación,
+  R-15): la suite ordinaria (N1–N3) usa dobles y ningún test suyo llama a GitHub; los de
+  `tests/demo/` son pruebas externas, fuera de N1–N3, con su orden y sus credenciales propias.
 - **`producto.md` §8** (R-19): los criterios de éxito del piloto se miden en el piloto, no en el H1,
   como dice `hitos.md`. El H1 se acepta con la demo y sus criterios de salida.
 
@@ -740,8 +740,8 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   la ejecución (issue de las entradas del workflow y `run_id`), y el intento cuenta como fallido
   (§1.8, T-05).
 - **R-18.** La suite ordinaria (N1–N3) sigue con dobles; los tests de `tests/demo/` se declaran
-  pruebas externas, con su orden y credenciales propias. T-01 lo deja en `diseno.md` §6 y T-20 lo
-  sigue.
+  pruebas externas, con su orden y credenciales propias. T-01 lo deja en `diseno.md`, en la sección
+  donde quede Calidad (3.ª validación, R-15), y T-20 lo sigue.
 - **R-19.** El H1 se acepta con la demo y sus criterios de salida; los umbrales del piloto
   (escalados, decisiones aceptadas, cuota) se miden en el piloto. T-01 alinea `producto.md` §8 con
   `hitos.md`.

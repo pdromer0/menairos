@@ -21,7 +21,7 @@ tareas:
       - "abiertas.md ya no tiene las preguntas de harden-runner ni del id de la App; la del plugin en Actions no la toca (es de T-06); mantiene la nota de que xhigh y max se eliminan del enum de esfuerzo en la próxima versión mayor, y no tiene la pregunta de --comprobar estricto, cuya fila de «Más adelante» en hitos.md tiene disparador"
       - "Corregidas las líneas desfasadas que lista el #72 y las de hito-1-notas.md («Líneas que quedan desfasadas»)"
       - "El manual explica cómo pasar a una versión nueva con el marketplace fijado (#vX.Y.Z), comprobado con claude plugin, y documenta el procedimiento para publicar un parche"
-      - "diseno.md §6 distingue la suite ordinaria N1–N3, con dobles y sin llamadas a GitHub, de las pruebas externas de tests/demo/, con su orden y sus credenciales propias"
+      - "La sección de diseno.md donde quede Calidad, que fija la tarea (3.ª validación, R-15), distingue la suite ordinaria N1–N3, con dobles y sin llamadas a GitHub, de las pruebas externas de tests/demo/, con su orden y sus credenciales propias"
       - "producto.md §8 dice que los criterios del piloto se miden en el piloto, no en el H1, como hitos.md"
       - "CU-07 de producto.md dice que el modo automático se arranca lanzando el orquestador con workflow_dispatch, que lanza Pedro, y ya no cita /implementar --auto (2.ª validación, R-17)"
 
