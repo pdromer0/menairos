@@ -28,7 +28,8 @@ prohíbe las fusiones con `gh api`, salvo el camino `allow_merge` del cliente.
   los eventos del PR.
 - Sin *bypass*. Un 409 o un 405 no son error: espera al siguiente evento. No toca el PR de cierre,
   que fusiona `--aprobar` (ADR 0028).
-- Los tres checks, la política y las rondas siguen siendo los del ADR 0010, que no se sustituye.
+- Los tres checks, la política y las rondas siguen siendo los del ADR 0010, que no se sustituye;
+  CodeQL se suma como cuarto check obligatorio (tema 12 de la preparación, T-10).
 
 ## Alternativas consideradas
 

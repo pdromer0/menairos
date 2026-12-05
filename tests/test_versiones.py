@@ -68,6 +68,12 @@ def test_la_version_mas_reciente_es_la_del_paquete() -> None:
     assert next(iter(_secciones())) == f"v{_version_del_paquete()}"
 
 
+def test_menairos_toml_del_repo_lleva_la_version_del_paquete() -> None:
+    """El repo usa la versión publicada que construye (T-01 del H1, T-01-D3)."""
+    texto = (RAIZ / "menairos.toml").read_text(encoding="utf-8")
+    assert f'version = "{_version_del_paquete()}"' in texto
+
+
 def test_el_manual_describe_la_version_del_paquete() -> None:
     manual = (RAIZ / "docs" / "manual.md").read_text(encoding="utf-8")
     version = _version_del_paquete()

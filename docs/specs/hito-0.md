@@ -4572,7 +4572,8 @@ plan con P1–P4 (2026-12-03T10:27:34Z).*
 - **Skill `hola` retirada (D2):** el paso «Claude Code» de la capa nube pide mirar que
   `claude plugin list` muestra `menairos@menairos` habilitado (lo que vio la prueba C de T-04). Las
   menciones históricas (1.6, 6.5, este anexo, `hito-1-notas.md`) se quedan (P3).
-- **`/sincronizar` en `diseno.md` (D3):** en los comandos de 2.1, la orden en 2.2 y la fila de 4 (P4).
+- **`/sincronizar` en `diseno.md` (D3):** en los comandos del plugin, la orden de la CLI y la fila de
+  los flujos (P4).
 - **`$id` de los esquemas (D4):** no se fija a la etiqueta con `v3.0.0`; queda para el H1.
 - `informe.md` no se toca (D5): lo genera `/cerrar-hito 0`.
 

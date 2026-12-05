@@ -189,7 +189,7 @@ Un parche (vX.Y.Z+1) arregla algo sin abrir un hito: no pasa por `/crear-spec` n
 
 1. **Issues sueltos**, uno por arreglo (o uno con varios PR), fuera del YAML de tareas. `menairos contexto` los da con el aviso `sin-marca`: no hay fichero de decisiones ni anexo, y las decisiones van en el PR.
 2. **Cada uno con `/implementar N`**, en su rama (`fix/…`, `docs/…`), con su plan, N1–N3 y PR. Lo fusionas tú, como siempre.
-3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Los tests de `tests/test_versiones.py` comprueban que coinciden.
+3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), la versión de `menairos.toml` del repo, la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Los tests de `tests/test_versiones.py` comprueban que coinciden.
 4. **Tú creas la etiqueta y la Release** sobre el commit fusionado de `main`, con el texto de la sección de `docs/versiones.md`, por REST (crea también la etiqueta):
 
    ```bash

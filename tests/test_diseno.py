@@ -21,7 +21,8 @@ def test_las_fases_del_diseno_cierran_sobre_el_repo(fase: int) -> None:
 
 
 # Una cita de diseno.md por el número de sección que tenía antes de T-01 (con o
-# sin «§», o un ancla que empieza por un número): ahora se citan por su nombre.
+# sin «§», o un ancla que empieza por un número): ahora se citan por su nombre. Solo ve
+# el número detrás del nombre; «los comandos de 2.1 de diseno.md» se revisa a mano.
 _CITA_POR_NUMERO = re.compile(
     r"dise(?:no\.md|ño)`*\)?,? ?(?:§ ?|sección |secciones )?\d+(?:\.\d+)?(?!\d)"
     r"|diseno\.md#\d"

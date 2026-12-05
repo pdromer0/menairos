@@ -240,7 +240,7 @@ didactico = "nube"
 automatico = "actions"           # actions | tareas-programadas
 
 [modelos]                        # "opus", o { modelo = "opus", esfuerzo = "high" } (por defecto, high)
-crear_spec = "opus"              # esfuerzo máximo high: la CLI rebaja xhigh y max y avisa
+crear_spec = "opus"              # esfuerzo máximo high: la CLI rebajará xhigh y max (T-16)
 revisor_plan = "opus"
 revisor_pr = "opus"
 informe = "sonnet"
@@ -300,8 +300,8 @@ auto_merge = "inactivo"
   humana de módulos (con disparadores y fechas) la genera la CLI en `docs/proceso/modulos.md`.
 - Los valores numéricos son de partida: el primer hito automático los calibra, y `/cerrar-hito`
   propone ajustes con un script sin modelo que Pedro acepta o rechaza (T-19).
-- **Esfuerzo máximo `high`:** el esquema aún admite `xhigh` y `max`; la CLI los rebaja a `high` y
-  avisa, y se quitan del enum en la próxima versión mayor (`abiertas.md`).
+- **Esfuerzo máximo `high`:** el esquema aún admite `xhigh` y `max`; `menairos contexto` y
+  `spec validar` los rebajarán a `high` y avisarán (T-16), y se quitan del enum en la próxima versión mayor (`abiertas.md`).
 - `resumen_aprendizaje` y `segunda_opinion_critica` siguen en el esquema, pero sin efecto: están
   aplazados con su disparador en `hitos.md`, «Más adelante».
 
