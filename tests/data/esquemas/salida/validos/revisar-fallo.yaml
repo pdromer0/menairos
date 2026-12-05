@@ -1,0 +1,18 @@
+# Válido: revisar falla sin veredicto.
+# regla: variante.revisar
+version: 1
+tarea: T-07
+issue: 7
+papel: revisar
+intento: 1
+resultado: fallo
+motivo: El diff no se pudo leer.
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

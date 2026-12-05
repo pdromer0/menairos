@@ -1,0 +1,31 @@
+# Válido: corregir escala al agotar las rondas.
+# regla: variante.corregir
+# regla: escalado
+version: 1
+tarea: T-07
+issue: 7
+papel: corregir
+intento: 1
+resultado: escalado
+motivo: Tercera ronda.
+escalado:
+  contexto: La especificación no dice qué hacer con un fichero vacío.
+  pregunta: ¿Se trata como inválido?
+  opciones:
+  - texto: Inválido
+    consecuencia: El intento cuenta como fallido.
+  - texto: Válido
+    consecuencia: El publicador no publica nada.
+  recomendacion: 'A: es lo seguro.'
+  bloquea:
+  - T-08
+  - T-09
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

@@ -1,0 +1,27 @@
+# Inválido: la tarea de cierre no tiene decisiones.
+# regla: tarea.cierre
+# regla: revision.decisiones
+# error: revision.decisiones[0] task_mismatch
+# error: revision.decisiones[1] task_mismatch
+version: 1
+tarea: cierre
+issue: 7
+papel: revisar
+intento: 1
+resultado: revisado
+revision:
+  veredicto: aprobado
+  informe: Sin hallazgos bloqueantes.
+  decisiones:
+  - T-07-D1
+  - T-07-D3
+  sha: 0123456789abcdef0123456789abcdef01234567
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

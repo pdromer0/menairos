@@ -1,0 +1,18 @@
+# Válido: cerrar falla.
+# regla: variante.cerrar
+version: 1
+tarea: cierre
+issue: 40
+papel: cerrar
+intento: 1
+resultado: fallo
+motivo: El informe no se pudo escribir.
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

@@ -1,15 +1,17 @@
 """JSON Schemas of the Menairos contract: load, validate and fill in defaults.
 
-The four schemas (``menairos``, ``tareas``, ``decisiones`` and ``plantilla``)
-live in the ``esquemas/`` folder inside the package, so they travel with
+The five schemas (``menairos``, ``tareas``, ``decisiones``, ``plantilla`` and
+``salida``) live in the ``esquemas/`` folder inside the package, so they travel with
 ``uv tool install``, and are read with :mod:`importlib.resources`.
 
 Validation has three layers:
 
 * the schema itself, checked with :class:`jsonschema.Draft202012Validator`;
 * strict checks the schema cannot express portably (``1.0`` is not an integer,
-  and an anchored pattern does not accept a trailing line break);
-* for decision files, :func:`check_decisions` (coherence across fields).
+  an anchored pattern does not accept a trailing line break, and a ``maxLength``
+  also bounds the text in UTF-8 bytes);
+* for decision files, :func:`check_decisions` (coherence across fields); for
+  ``salida.json``, :mod:`menairos.session_output`.
 
 Every problem is an :class:`Issue` whose ``message`` is in Spanish, because it
 is shown to the user. Checks that look at keys the user wrote (such as the A01
@@ -32,7 +34,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
-type SchemaName = Literal["menairos", "tareas", "decisiones", "plantilla"]
+type SchemaName = Literal["menairos", "tareas", "decisiones", "plantilla", "salida"]
 type _Part = str | int
 type _Found = tuple[tuple[_Part, ...], str, str]
 
@@ -40,6 +42,8 @@ SCHEMA_NAMES: tuple[SchemaName, ...] = get_args(SchemaName.__value__)
 
 _SCHEMA_DIR = files("menairos") / "esquemas"
 _LOCAL_REF = "#/$defs/"
+_SHOWN_MAX = 200
+"""Longest value shown in a message: a long text is cut, not repeated."""
 _NOT_BLANK = r"[^\s\uFEFF]"
 _TYPE_NAMES = {
     "string": "un texto",
@@ -271,6 +275,17 @@ def _message(keyword: str, error: ValidationError) -> str:
             return "tiene elementos repetidos"
         case "contains":
             return f"debe incluir {_show(value.get('const'))}"
+        case "const":
+            return f"debe ser {_show(value)} (valor: {shown})"
+        case "maxLength" if isinstance(error.instance, str):
+            length = len(error.instance)
+            return f"tiene {length} caracteres; el máximo es {value}"
+        case "maxItems" if isinstance(error.instance, list):
+            return f"tiene {len(error.instance)} elementos; el máximo es {value}"
+        case "not" if value == {}:
+            return "no se admite aquí"
+        case "not":
+            return f"valor {shown} no admitido aquí"
         case "minimum":
             return f"debe ser como mínimo {value} (valor: {shown})"
         case "maximum":
@@ -284,9 +299,12 @@ def _show(value: object) -> str:
     if isinstance(value, datetime.date | datetime.time):
         return f"{value.isoformat()}, una fecha u hora sin comillas"
     try:
-        return json.dumps(value, ensure_ascii=False, default=str)
+        text = json.dumps(value, ensure_ascii=False, default=str)
     except ValueError:  # a YAML alias that contains itself
         return "un valor que se contiene a sí mismo"
+    if len(text) > _SHOWN_MAX:
+        return f"{text[:_SHOWN_MAX]}… ({len(text)} caracteres)"
+    return text
 
 
 def _resolve(schema: Mapping[str, Any], root: Mapping[str, Any]) -> dict[str, Any]:
@@ -325,7 +343,12 @@ def _strict(
     root: Mapping[str, Any],
     parts: tuple[_Part, ...],
 ) -> Iterator[_Found]:
-    """Strict checks after the schema: no ``1.0`` integers, no trailing line break."""
+    """Strict checks after the schema.
+
+    No ``1.0`` integers, no trailing line break, and a ``maxLength`` that also
+    bounds the UTF-8 bytes (GitHub may count bytes). The byte check only speaks
+    when the characters fit, so a text never gets two length errors.
+    """
     schema = _resolve(schema, root)
     if (
         schema.get("type") == "integer"
@@ -353,6 +376,15 @@ def _strict(
             "pattern",
             f"{_show(value)} no tiene el formato esperado: acaba en salto de línea",
         )
+    limit = schema.get("maxLength")
+    if isinstance(value, str) and isinstance(limit, int) and len(value) <= limit:
+        size = len(value.encode("utf-8", "surrogatepass"))
+        if size > limit:
+            yield (
+                parts,
+                "maxLength",
+                f"ocupa {size} bytes en UTF-8; el máximo es {limit}",
+            )
     for key, child, child_schema in _children(value, schema):
         yield from _strict(child, child_schema, root, (*parts, key))
 

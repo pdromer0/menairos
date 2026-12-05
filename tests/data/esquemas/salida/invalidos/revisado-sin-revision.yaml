@@ -1,0 +1,19 @@
+# Inválido: revisar con revisado exige revision.
+# regla: variante.revisar
+# regla: revision
+# error: revision required
+version: 1
+tarea: T-07
+issue: 7
+papel: revisar
+intento: 1
+resultado: revisado
+metricas:
+  duracion_ms: 1500000
+  turnos: 42
+  modelos:
+  - modelo: claude-opus-5-5
+    tokens_entrada: 1200
+    tokens_salida: 3400
+    tokens_cache_lectura: 50000
+    tokens_cache_creacion: 8000

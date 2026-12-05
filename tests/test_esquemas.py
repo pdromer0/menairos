@@ -25,6 +25,7 @@ from menairos.schemas import (
     load_schema,
     validate,
 )
+from menairos.session_output import CLOSING_TASK, check_output
 
 RAIZ = Path(__file__).resolve().parents[1]
 DATOS = RAIZ / "tests" / "data" / "esquemas"
@@ -108,6 +109,35 @@ REGLAS: dict[SchemaName, set[str]] = {
         "ficheros.fusionables",
         "comprobaciones",
     },
+    # salida.json (T-04, hito-1.md 1.4): los campos, las variantes por papel y por
+    # resultado, la tarea fija de cierre y las longitudes en caracteres y en bytes.
+    "salida": {
+        "claves-desconocidas",
+        "rama",
+        "version",
+        "tarea",
+        "issue",
+        "papel",
+        "intento",
+        "resultado",
+        "motivo",
+        "plan",
+        "revision_plan",
+        "revision",
+        "revision.sha",
+        "revision.decisiones",
+        "escalado",
+        "pr",
+        "metricas",
+        "variante.implementar",
+        "variante.corregir",
+        "variante.revisar",
+        "variante.cerrar",
+        "tarea.cierre",
+        "longitudes",
+        "bytes",
+        "comentarios-html",
+    },
 }
 
 # Claves opcionales sin valor por defecto (decisión de Pedro, P2).
@@ -136,6 +166,11 @@ SIN_DEFAULT: set[tuple[SchemaName, str]] = {
             "tests_area",
         )
     ),
+    # salida.json (T-04): lo que lleva cada papel y resultado no tiene valor natural.
+    *(
+        ("salida", clave)
+        for clave in ("motivo", "plan", "revision_plan", "revision", "escalado", "pr")
+    ),
 }
 
 EXTENSION: dict[SchemaName, str] = {
@@ -143,6 +178,9 @@ EXTENSION: dict[SchemaName, str] = {
     "tareas": "yaml",
     "decisiones": "yaml",
     "plantilla": "toml",
+    # En YAML para llevar la cabecera de comentarios; el JSON lo prueba
+    # test_salida_validar.py (decisión de Pedro, P7).
+    "salida": "yaml",
 }
 
 
@@ -161,7 +199,9 @@ def _cabecera(ruta: Path) -> tuple[list[str], list[tuple[str, str]]]:
 
 
 def _problemas(esquema: SchemaName, documento: Any) -> list[Issue]:
-    """Esquema y comprobaciones estrictas; en decisiones, también las coherencias."""
+    """Esquema y comprobaciones estrictas; en decisiones y salida, las coherencias."""
+    if esquema == "salida":
+        return check_output(documento)
     problemas = validate(esquema, documento)
     if esquema == "decisiones" and not problemas:
         problemas = check_decisions(documento)
@@ -201,6 +241,9 @@ def _subesquemas(esquema: Any) -> Iterator[dict[str, Any]]:
 # Las palabras clave que siguen el recorrido estricto y apply_defaults (properties,
 # items y $ref) y las que solo comprueba jsonschema. Una nueva (anyOf, oneOf,
 # prefixItems, patternProperties…) obliga a revisar antes esos dos recorridos.
+# maxLength, maxItems y not (T-04) son de hoja: no tienen subesquemas que recorrer
+# (not solo se usa como {"not": {}}, «esta clave no va aquí»). La medida en bytes
+# de maxLength sí la hace _strict.
 PALABRAS_CLAVE = {
     "$schema",
     "$id",
@@ -225,6 +268,9 @@ PALABRAS_CLAVE = {
     "minItems",
     "uniqueItems",
     "contains",
+    "maxLength",
+    "maxItems",
+    "not",
 }
 
 
@@ -240,6 +286,7 @@ def test_hay_reglas_para_cada_esquema() -> None:
             "tareas",
             "decisiones",
             "plantilla",
+            "salida",
         }
     )
 
@@ -264,6 +311,22 @@ def test_el_id_de_tarea_es_el_mismo_en_tareas_y_en_decisiones() -> None:
     assert decisiones["$defs"]["id_tarea"] == tareas
     patron_decision = decisiones["$defs"]["decision"]["properties"]["id"]["pattern"]
     assert patron_decision == tareas["pattern"].removesuffix("$") + "-D[1-9][0-9]*$"
+    salida = load_schema("salida")["$defs"]
+    assert salida["id_tarea"] == tareas
+    assert salida["id_decision"]["pattern"] == patron_decision
+
+
+def test_la_tarea_de_salida_es_un_id_o_la_tarea_fija_de_cierre() -> None:
+    """El patrón de tarea es id_tarea o CLOSING_TASK; cerrar y implementar, uno solo."""
+    esquema = load_schema("salida")
+    patron = esquema["$defs"]["id_tarea"]["pattern"]
+    id_tarea = patron.removeprefix("^").removesuffix("$")
+    tarea = esquema["properties"]["tarea"]["pattern"]
+    assert tarea == f"^(?:{id_tarea}|{CLOSING_TASK})$"
+    cerrar = esquema["else"]["then"]["properties"]["tarea"]
+    assert cerrar == {"not": {"pattern": patron}}
+    implementar = esquema["else"]["else"]["then"]["properties"]["tarea"]
+    assert implementar == {"not": {"const": CLOSING_TASK}}
 
 
 @pytest.mark.parametrize("esquema", SCHEMA_NAMES)
