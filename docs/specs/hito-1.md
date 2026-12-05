@@ -1173,6 +1173,62 @@ abierto y que `corregir` nunca abra un PR.
 - **Para T-14, T-15 y T-16:** el escalado ya está completo; las métricas son básicas; `texts()`
   devuelve los textos partidos, y `salida.json` no dice si el plan de un `fallo` llegó a aprobarse.
 
+### T-03 — is_trusted con el id de la App
+
+*Hecha el 2026-12-05.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (8 hallazgos, todos aplicados, y 2 datos para las preguntas) y lo aprobó Pedro, con
+P1 (constantes) y P2 (la skill).
+
+**Qué se hizo**
+
+- `is_trusted(item, owner)` recibe el objeto de GitHub (issue, comentario, PR o revisión), no su
+  usuario, y la App pasa con `is_app`: login, tipo `Bot` y el id de su usuario (362780672) o
+  `performed_via_github_app.id` (5980951), solo como enteros. Los ids son constantes de
+  `github_settings.py`. Los 13 usos de los seis módulos pasan el objeto.
+- `menairos contexto` cuenta como ajeno cada comentario de la App sin su marca en la primera línea.
+- El publicador reconoce sus comentarios con `is_app`, y la skill `implementar` pide el id del bot
+  al leer el cuerpo del PR.
+- El doble da `performed_via_github_app` también en los issues, y `IMPOSTOR_BOT` (el login de la
+  App con otro id) escribe con otra App.
+
+**Comentarios de la App** (nota 3 de Pedro): solo los escribe el publicador, con cuatro tipos
+(`sesion`, `escalado`, `metricas` y `fallo`), todos con marca. Los cuatro siguen llegando al modelo.
+Sin marca solo había el de la prueba de T-26, en `menairos-prueba`.
+
+**Decisiones del diff**
+
+T-03-D1 a T-03-D7, todas del plan (`decidido_por: pedro`). En D6, tras la revisión, se anota que el
+`jq` distingue mayúsculas (falla cerrado) y no distingue `362780672.0`.
+
+**Medidas**
+
+- 7 commits; 21 ficheros, +461 −82 líneas antes del anexo, de ellas 84 en `src/`. 14 tests
+  nuevos, casi todos parametrizados (la matriz de `is_app` tiene 30 casos).
+- El `jq` de la skill, probado con `jq`: con el id del bot da el cuerpo; con otro id, nada.
+
+**Versiones incorrectas**
+
+22, todas cazadas, con un script que restaura desde memoria y sin bytecode: sin ids, «y» en lugar de
+«o», ids con `==`, `performed_via` del usuario, sin login, sin tipo, `performed_via` sin mirar su
+id, un parámetro `app_id`, la constante cambiada; sin marca, la marca en cualquier línea, `startswith`
+del prefijo, marca exigida al dueño; el publicador por login; siete llamadores con el usuario en vez
+del objeto, y el `jq` sin id.
+
+**Revisión**
+
+`/code-review high`: ningún fallo del cambio. 4 hallazgos: este anexo, la nota de D6 y dos
+anteriores a la rama, que quedan pendientes.
+
+**Pendiente**
+
+- **Para T-05 (2.ª parte):** `_open_pulls` toma como suyo cualquier PR abierto de la rama, sin
+  `is_trusted`. Los otros lectores de PR lo piden.
+- **Para T-11, T-12 y T-13:** un comentario nuevo de la App (avisos, seguimiento, escalado de un
+  cierre) lleva la marca de `app_comments`, con su tipo en `KINDS`; sin ella, `contexto` lo descarta.
+- **Sin tarea:** `spec publicar` lee las marcas de tarea de issues de cualquiera, sin `is_trusted`.
+  `app_step` dice a cada dueño que cree «su» App `menairos-agente`, pero el nombre es único en
+  GitHub. El cuerpo de un PR de la App llega al modelo sin marca.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

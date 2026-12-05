@@ -102,7 +102,7 @@ def _is_own(pull: Any, repo: str, branch: str) -> bool:
     head = _dig(pull, "head")
     source = _dig(head, "repo", "full_name")
     return (
-        is_trusted(pull.get("user"), repo.split("/")[0])  # pyright: ignore[reportUnknownMemberType]
+        is_trusted(pull, repo.split("/")[0])
         and isinstance(source, str)
         and source.lower() == repo.lower()
         and _dig(head, "ref") == branch
@@ -117,7 +117,7 @@ def _metrics(
     rounds = sum(
         isinstance(r, dict)
         and r.get("state") == CHANGES_REQUESTED  # pyright: ignore[reportUnknownMemberType]
-        and is_trusted(r.get("user"), owner)  # pyright: ignore[reportUnknownMemberType]
+        and is_trusted(r, owner)
         for r in reviews
     )
     text = pull.get("body")

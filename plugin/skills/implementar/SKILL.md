@@ -36,7 +36,7 @@ gh api --method GET "repos/REPO/pulls" -f "head=DUENO:RAMA" -f state=all --jq '.
 Leer su cuerpo, con su número en `PR`. Si no sale nada, para y pregunta:
 
 ```bash
-gh api --method GET "repos/REPO/pulls/PR" --jq 'select((((.user.login | ascii_downcase) == ("DUENO" | ascii_downcase) and .user.type == "User") or (.user.login == "menairos-agente[bot]" and .user.type == "Bot")) and (.head.repo.full_name | ascii_downcase) == ("REPO" | ascii_downcase) and .head.ref == "RAMA") | .body'
+gh api --method GET "repos/REPO/pulls/PR" --jq 'select((((.user.login | ascii_downcase) == ("DUENO" | ascii_downcase) and .user.type == "User") or (.user.login == "menairos-agente[bot]" and .user.type == "Bot" and .user.id == 362780672)) and (.head.repo.full_name | ascii_downcase) == ("REPO" | ascii_downcase) and .head.ref == "RAMA") | .body'
 ```
 
 ## Empezar o reanudar

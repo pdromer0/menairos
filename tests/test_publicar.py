@@ -22,7 +22,7 @@ from ayuda_publicar import (
     salida,
 )
 from ayuda_sincronizar import git
-from doble_github import APP_BOT, FakeGitHub, user
+from doble_github import APP_BOT, IMPOSTOR_BOT, FakeGitHub, user
 
 from menairos import app_comments as ac
 from menairos import cli, publisher
@@ -748,6 +748,29 @@ def test_la_marca_de_otra_sesion_no_tapa_la_nueva(
         "sesion",
         "metricas",
     ]
+
+
+@pytest.mark.parametrize(
+    "autor",
+    [IMPOSTOR_BOT, user("ejemplo"), user("menairos-agente[bot]")],
+    ids=["bot-con-otro-id", "dueno", "usuario-con-el-login-de-la-app"],
+)
+def test_la_misma_marca_de_otro_autor_no_cuenta_como_publicada(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], autor: dict[str, Any]
+) -> None:
+    """Solo la App, con su id, escribe sus comentarios (T-03)."""
+    _lista(esc, salida("fallo"))
+    huella = ac.output_digest((esc.artefacto / "salida.json").read_bytes())
+    for tipo in ("sesion", "metricas"):
+        marca = ac.Mark(tipo, 1, "T-05", "implementar", 1, EJECUCION, huella)
+        esc.doble.add_comment(ISSUE, marca.text, author=autor)
+    assert esc.publica(capsys)[0] == 0
+    de_la_app = [
+        ac.read_mark(c["body"])
+        for c in esc.doble.comments[ISSUE]
+        if c["user"] == APP_BOT
+    ]
+    assert [m.kind if m else None for m in de_la_app] == ["sesion", "metricas"]
 
 
 def test_repetir_el_workflow_entero_publica_la_sesion_nueva(

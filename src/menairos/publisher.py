@@ -55,7 +55,7 @@ from menairos.session_output import (
 )
 from menairos.spec_validation import SPECS_DIR, UsageError
 from menairos.synchronization import is_branch_name
-from menairos.task_context import is_trusted
+from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
 
 OUTPUT_FILE = "salida.json"
@@ -224,7 +224,7 @@ class _Publisher:
         if not isinstance(issue, dict) or issue.get("pull_request"):  # pyright: ignore[reportUnknownMemberType]
             raise UsageError(f"#{self.inputs.issue} no es un issue")
         markers = []
-        if is_trusted(issue.get("user"), self.owner):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        if is_trusted(issue, self.owner):
             markers = find_markers(normalize_body(issue.get("body")))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
         own = [(m.task, m.milestone) for m in markers]
         if own != [(self.inputs.task, self.inputs.milestone)]:
@@ -396,15 +396,12 @@ class _Publisher:
         comments = self.client.get_all(f"{self.issue_path}/comments")
         found: set[ac.Mark] = set()
         for comment in comments:
-            if not isinstance(comment, dict) or not self._by_app(comment.get("user")):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+            if not is_app(comment):
                 continue
             mark = ac.read_mark(comment.get("body"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
             if mark is not None:
                 found.add(mark)
         return found
-
-    def _by_app(self, user: Any) -> bool:
-        return is_trusted(user, self.owner) and _dig(user, "type") == "Bot"
 
     def _post(self, published: set[ac.Mark], mark: ac.Mark, body: str) -> None:
         if mark in published:

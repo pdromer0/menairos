@@ -134,7 +134,7 @@ def marked_issues(
     """
     found: dict[str, list[int]] = {}
     for issue in issues:
-        if issue.get("pull_request") or not is_trusted(issue.get("user"), owner):
+        if issue.get("pull_request") or not is_trusted(issue, owner):
             continue
         for mark in find_marks(issue.get("body")):
             found.setdefault(mark, []).append(issue["number"])

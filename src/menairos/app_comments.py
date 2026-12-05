@@ -14,8 +14,8 @@ author, so nothing the model wrote may pass for something else:
   unclosed HTML comment) can hide it. ``huella`` is the digest of the
   ``salida.json`` the publisher received: repeating the publisher finds its own
   comments, and a new session in the same run publishes its own. This is the
-  only place that writes or reads the mark; T-03 will make ``menairos
-  contexto`` keep only the App's comments that carry it.
+  only place that writes or reads the mark; ``menairos contexto`` keeps only
+  the App's comments that carry it (T-03).
 * **Texts of the model, in code blocks.** Each one goes in a fenced block longer
   than any run of backticks in it, so it mentions nobody, links nothing, hides
   nothing and holds no mark. Its lines are cut at 100 columns (at the last

@@ -6,7 +6,8 @@ milestone's YAML, found by the hidden marker, and the linked sections of the
 specification.
 
 Only issues and comments whose author is the owner of ``proyecto.repo`` or the
-App reach the output (ADR 0014): :func:`is_trusted` is the only filter. GitHub
+App reach the output (ADR 0014), by :func:`is_trusted`; of the App's comments,
+only those with its mark (:func:`menairos.app_comments.read_mark`, T-03). GitHub
 gives the author, not who edited the text later, so an edit by somebody with
 permission on the repository is not seen. Of an ignored comment nothing comes
 out but the count. No text of a blocking issue comes out either, because
@@ -26,8 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import labels, markdown
-from menairos.environment.github_settings import APP_NAME
+from menairos import app_comments, labels, markdown
+from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.models import COMMAND_MODES, launch_command, model_choice
 from menairos.schemas import apply_defaults
@@ -50,7 +51,7 @@ from menairos.task_issues import (
 )
 
 APP_LOGIN = f"{APP_NAME}[bot]"
-"""The login of the App's bot user. Its id is not checked yet (``abiertas.md``)."""
+"""The login of the App's bot user; :func:`is_app` checks its id too."""
 
 CLOUD_VARIABLE = "CLAUDE_CODE_REMOTE"
 """``true`` in the cloud sessions of Claude Code and never ``true`` locally
@@ -100,21 +101,54 @@ class Context:
         self.specification = None
 
 
-def is_trusted(user: Any, owner: str) -> bool:
-    """Whether ``user`` (as GitHub gives it) is the owner or the App's bot.
+def is_trusted(item: Any, owner: str) -> bool:
+    """Whether ``item`` (an issue, comment, pull request or review, as GitHub
+    gives it) was written by the owner or by the App (:func:`is_app`).
 
-    The whole login is compared, whatever its case, together with its type. A
-    login that is not ASCII is refused first: lower-casing could turn it into
-    another one (the Kelvin sign becomes ``k``). ``None``, which GitHub's schema
-    allows, is nobody.
+    It takes the whole object, not its ``user``: the App's id may be only in its
+    ``performed_via_github_app``. The owner is its whole login, whatever its
+    case, with type ``User``.
     """
-    if not isinstance(user, dict):
+    return is_app(item) or _login(_field(item, "user")) == (owner.lower(), "User")
+
+
+def is_app(item: Any) -> bool:
+    """Whether ``item`` (an issue, comment, pull request or review) is the App's.
+
+    Its ``user`` has the App's login, whatever its case, and type ``Bot``, and
+    either that user's ``id`` is the bot's or the item's
+    ``performed_via_github_app.id`` is the App's (hito-1.md 1.3). The name of a
+    deleted App can be taken by another one, whose bot has the same login and
+    another id. The ids are compared as integers only (``True`` and
+    ``362780672.0`` are not ids).
+    """
+    user = _field(item, "user")
+    if _login(user) != (APP_LOGIN, "Bot"):
         return False
-    login: Any = user.get("login")  # pyright: ignore[reportUnknownMemberType]
-    kind: Any = user.get("type")  # pyright: ignore[reportUnknownMemberType]
+    via = _field(item, "performed_via_github_app")
+    return _is_id(_field(user, "id"), APP_BOT_ID) or _is_id(_field(via, "id"), APP_ID)
+
+
+def _field(value: Any, key: str) -> Any:
+    """``value[key]`` if ``value`` is a dict, or ``None``."""
+    return value.get(key) if isinstance(value, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+
+
+def _login(user: Any) -> tuple[str, Any] | None:
+    """The login of ``user`` in lower case, with its type; ``None`` if unusable.
+
+    A login that is not ASCII is refused first: lower-casing could turn it into
+    another one (the Kelvin sign becomes ``k``). ``None``, which GitHub's schema
+    allows for a deleted user, is nobody.
+    """
+    login = _field(user, "login")
     if not isinstance(login, str) or not login.isascii():
-        return False
-    return (login.lower(), kind) in ((owner.lower(), "User"), (APP_LOGIN, "Bot"))
+        return None
+    return login.lower(), _field(user, "type")
+
+
+def _is_id(value: Any, expected: int) -> bool:
+    return type(value) is int and value == expected
 
 
 def build_context(
@@ -160,12 +194,18 @@ def build_context(
 
 
 def read_comments(client: GitHub, repo: str, number: int) -> Item:
-    """The trusted comments of an issue, and how many others were ignored."""
+    """The trusted comments of an issue, and how many others were ignored.
+
+    A comment of the App counts as somebody else's unless it starts with its
+    mark (hito-1.md 1.3): the App writes nothing else in an issue.
+    """
     owner = repo.split("/")[0]
     trusted: list[Item] = []
     ignored = 0
     for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
-        if not is_trusted(comment.get("user"), owner):
+        if not is_trusted(comment, owner) or (
+            is_app(comment) and app_comments.read_mark(comment.get("body")) is None
+        ):
             ignored += 1
             continue
         trusted.append(
@@ -228,7 +268,7 @@ class _Builder:
         """Fill ``issue``; False for a pull request or somebody else's issue."""
         number = issue["number"]
         owner = self.repo.split("/")[0]
-        trusted = is_trusted(issue.get("user"), owner)
+        trusted = is_trusted(issue, owner)
         self.out.issue = {
             "numero": number,
             "url": issue["html_url"],
@@ -287,8 +327,7 @@ class _Builder:
         linked = {
             marker.task
             for issue in blocking
-            if issue["repository_url"].lower() == here
-            and is_trusted(issue.get("user"), owner)
+            if issue["repository_url"].lower() == here and is_trusted(issue, owner)
             for marker in find_markers(normalize_body(issue.get("body")))
             if marker.milestone == task["hito"]
         }

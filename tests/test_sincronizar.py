@@ -21,7 +21,7 @@ from ayuda_sincronizar import (
     git_ok,
     publica,
 )
-from doble_github import FakeGitHub, user
+from doble_github import IMPOSTOR_BOT, FakeGitHub, user
 
 from menairos import labels
 from menairos.github import GitHub
@@ -240,9 +240,10 @@ def test_sin_numero_y_sin_pr_de_la_rama_se_para(
     [
         {"user": user("otra-persona")},
         {"user": None},
+        {"user": IMPOSTOR_BOT},
         {"base": {"ref": "otra", "repo": {"full_name": REPO}}},
     ],
-    ids=["otra-persona", "sin-autor", "otra-base"],
+    ids=["otra-persona", "sin-autor", "bot-con-otro-id", "otra-base"],
 )
 def test_un_pr_ajeno_o_de_otra_base_para_sin_tocar_nada(
     escenario: Escenario, cambio: dict[str, Any]

@@ -1,0 +1,70 @@
+# Registro de decisiones de T-03 (is_trusted con el id de la App). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-03
+decisiones:
+  - id: T-03-D1
+    decision: is_trusted recibe el objeto de GitHub entero (issue, comentario, PR o revisión) y el dueño, no el usuario. Los 13 usos de task_context, publisher, synchronization, milestone_metrics, milestone_closing y closing_issues pasan el objeto
+    motivo: performed_via_github_app está en el comentario o el issue, no en el usuario. Con el objeto ningún llamador puede olvidar el segundo id, y si alguien pasa el usuario sale False (falla cerrado)
+    alternativas:
+      - is_trusted(user, owner, via=None), con performed_via_github_app aparte
+      - Mantener la firma y mirar solo user.id
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D2
+    decision: 'is_app(item) acepta a la App solo si user.login es ASCII y en minúsculas es menairos-agente[bot], user.type es Bot, y user.id es 362780672 o performed_via_github_app.id es 5980951. Los ids solo valen como enteros (type is int): True, "362780672" o 362780672.0 no. El dueño no cambia (login entero, ASCII, tipo User)'
+    motivo: Es el «o» de hito-1.md 1.3. El nombre de una App borrada lo puede tomar otra, con el mismo login y otro id. Los PR y las revisiones no traen performed_via_github_app, y les basta user.id
+    alternativas:
+      - Exigir los dos ids (un PR de la App no pasaría)
+      - Comparar los ids con == (362780672.0 pasaría)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D3
+    decision: Los ids son constantes de src/menairos/environment/github_settings.py (APP_ID 5980951 y APP_BOT_ID 362780672, vistos en T-26), junto a APP_NAME, con su test. Ninguna función ni orden de la CLI recibe un id (P1)
+    motivo: El nombre de una App es único en GitHub y APP_NAME ya es constante. contexto lee menairos.toml del disco, así que una sesión que editara su copia podría ampliar el filtro
+    alternativas:
+      - Campos de menairos.toml validados por el esquema
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D4
+    decision: menairos contexto cuenta en ignorados, como uno ajeno, cada comentario de la App cuya primera línea no es su marca (app_comments.read_mark). La marca no se compara con la tarea ni el hito del issue. Al dueño no se le pide, y el cuerpo de un issue de la App tampoco la necesita. La forma de la salida no cambia
+    motivo: Es lo que piden hito-1.md 1.3 y 1.8, que hablan de comentarios. Solo el publicador escribe como la App, y valida antes sus entradas contra la marca del issue
+    alternativas:
+      - Exigir que la marca sea de la tarea y el hito del issue
+      - Pedir marca también al cuerpo de los issues de la App
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D5
+    decision: La idempotencia del publicador reconoce sus comentarios con is_app (los ids incluidos) y su marca; _by_app desaparece
+    motivo: Lo pide el anexo de T-05 («Para T-03»). Con login y tipo solo, un comentario de otra App con el mismo nombre y la misma marca impediría publicar el de esta
+    alternativas:
+      - Mantener _by_app con login y tipo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-03-D6
+    decision: 'El jq de plugin/skills/implementar/SKILL.md que lee el cuerpo del PR propio pide también .user.id == 362780672 para la App, con un test que lo ata a APP_BOT_ID (P2)'
+    motivo: Es el mismo filtro copiado. Un PR no trae performed_via_github_app, así que basta el id del usuario. Es más estricto que is_app con las mayúsculas del login, y falla cerrado (la skill para y pregunta). jq no distingue 362780672.0 de 362780672, pero GitHub da los ids como enteros
+    alternativas:
+      - Dejar la skill con login y tipo solo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-03-D7
+    decision: El doble de GitHub da performed_via_github_app también en los issues, y un bot con el login de la App y otro id (IMPOSTOR_BOT) escribe con otra App (id 1234567), no con null
+    motivo: Los datos de un test tienen la forma real (lecciones); con null, una versión que solo mire si performed_via_github_app existe pasaría el test del impostor
+    alternativas:
+      - Que el impostor lleve performed_via_github_app null
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
