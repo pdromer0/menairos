@@ -826,6 +826,10 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   la pausa puesta. La pausa no es un freno de emergencia: para que no se fusione ni se lance nada,
   Pedro desactiva los workflows en Actions o suspende la App. T-01 corrige `diseno.md` 2.4 y lo
   explica en el manual (§3.1 y §3.4).
+- **3.ª validación, R-21.** Una tarea que prueba en `menairos-prueba` con el SHA de su rama puede
+  subirla antes de la N3: aprobar su plan cubre esa subida. El plan dice cuándo la sube y con qué
+  orden (la del paso 8 de `AGENTS.md`). Solo sube su propia rama, sin forzar y sin abrir el PR. Si
+  el modo auto bloquea el push, lo lanza Pedro. Vale para T-06, T-08, T-10, T-13, T-18 y T-19.
 
 ## Validación funcional
 
