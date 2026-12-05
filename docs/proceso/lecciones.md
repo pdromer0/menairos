@@ -270,6 +270,12 @@ tareas a las que afecta.
   de T-08 (decisión de Pedro, 2026-11-27).
 - **La entrada del anexo de una tarea ocupa unas 80 líneas como mucho**: el detalle va en el
   registro de decisiones y en el PR. *Origen:* auditoría de T-08 (decisión de Pedro, 2026-11-27).
+- **Cada `/validar-spec` nueva revisa la especificación entera y siempre encuentra algo**: sin una
+  regla de convergencia, el ciclo de validar y arreglar no acaba. En la 3.ª validación del H1, la
+  ronda 2 dejó 2 bloqueantes que nacían de los arreglos de la propia validación, y se usó la vía b′:
+  una revisión independiente (`revisor-spec`, contexto limpio) solo del diff de los arreglos de la
+  ronda 2, en lugar de una cuarta validación. Formalizar la regla es una pregunta de `abiertas.md`.
+  *Origen:* 3.ª validación del H1 (decisión de Pedro, 2026-12-05). *Afecta a:* `/validar-spec`.
 
 - **Los nombres de los proyectos anteriores no entran en el repo**: se citan como «el método v2»
   o «un proyecto anterior». El patrón de búsqueda no se guarda en el repo, porque haría fallar el
