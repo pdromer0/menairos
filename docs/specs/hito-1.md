@@ -615,6 +615,10 @@ T-18, tema 10.1.
   cada ✅ con su resultado: `pasa`, `falla` o `no-ejecutada` (no se pudo ejecutar). Solo `falla`
   entra en el YAML del N.1. Con alguna `no-ejecutada`, `--aprobar` para sin escribir nada hasta
   que Pedro la relance o la juzgue (§5.2).
+- **Salida de una `no-ejecutada`** (3.ª validación, R-05): Pedro la resuelve en su «Request changes»
+  del PR de cierre, citando el id de la comprobación: pide relanzarla o da su veredicto (`pasa` o
+  `falla`). Una sesión `corregir` lo aplica al informe y al YAML del N.1, y después `--aprobar`
+  sigue.
 - **El YAML del N.1 va en el PR de cierre** (decisión de Pedro, 2.ª validación, R-06): la sesión
   `cerrar` lo escribe con una tarea por comprobación fallida (§5.2), así que entra en `main` con la
   fusión, sin otra escritura en `main`. Sin comprobaciones fallidas, no lo escribe.
