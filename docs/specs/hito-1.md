@@ -200,7 +200,7 @@ permisos de escritura:
 | Fusión (T-10) | La fusión, la actualización de la rama, `revision` conservado y `necesita-pedro` a la tercera ronda | `contents`, `pull_requests`, `checks` e `issues` |
 | Orquestador (T-11) | `en-curso`, la asignación de las tareas locales y los avisos | `issues` |
 | Seguimiento (T-12) | El issue de seguimiento y su tabla | `issues` |
-| Repaso (T-13) | `en-curso`, el recordatorio y el lanzamiento del job de fusión (§2.3) | `issues` |
+| Repaso (T-13) | `en-curso`, `necesita-pedro` y el escalado de un cierre fallido (§5.1), el recordatorio y el lanzamiento del job de fusión (§2.3) y de `cerrar` | `issues` |
 
 **Regla común:** ninguno de estos jobs ejecuta nada del repo (ni hooks de git, ni scripts, ni la
 N3), como el publicador. Cada tarea lo comprueba en su workflow.
@@ -300,6 +300,11 @@ T-08.
 - El publicador lo convierte en un comentario de revisión estructurado y en el check `revision`,
   creado por la App **en el SHA revisado** (`revision.sha`, §1.4). Si la cabeza ya cambió, no crea
   ni el check ni el comentario: la cabeza nueva tiene su propia revisión (decisión de Pedro, R-26).
+- **En el PR de cierre `revision` informa y no bloquea** (decisión de Pedro, 3.ª validación, R-37):
+  con `cambios`, la App crea el check con conclusión `neutral`, que GitHub da por superado como
+  `success` y `skipped` («Troubleshooting required status checks»), y el veredicto va en el
+  comentario del PR. Lo reconoce con `closing_branch`, la función única de §5.1. En cualquier otro
+  PR, `cambios` es `failure`. La decisión en ese PR es el `aprobado-pedro` de Pedro (§5.1).
 - `menairos informe` recoge del comentario las decisiones marcadas por el revisor, porque
   escribirlas en el fichero obligaría a un commit en la rama, que relanzaría la revisión (tema 7.2).
 
@@ -360,7 +365,8 @@ T-10.
     para un PR abierto con todos los checks obligatorios en verde. La fusión la hace ese job, con sus
     permisos; el repaso no fusiona por sí mismo.
 - **Rondas de corrección:** si `revision` pide cambios, una sesión `corregir` en la misma rama. Como
-  mucho dos rondas; a la tercera, `necesita-pedro` (§4.1).
+  mucho dos rondas; a la tercera, `necesita-pedro` (§4.1). El PR de cierre no tiene rondas
+  automáticas ni reserva: sus correcciones las pide Pedro (§5.1, 3.ª validación, R-37).
 - **Reserva de la ronda** (decisión de Pedro, 2.ª validación, R-03): cada corrección se reserva con
   la clave cabeza del PR + ronda. Las rondas se cuentan desde la última respuesta de Pedro (§4.1), y
   la clave lleva también el escalado al que respondió, para que una ronda posterior no coincida con
@@ -493,9 +499,13 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 
   Usa la política de T-16: relanza una vez y escala al segundo fallo. Con `necesita-pedro` no
   recupera nada.
-- **Cierre fallido** (3.ª validación, R-24): con todas las tareas publicadas del hito cerradas, sin
-  rama ni PR de cierre y sin una ejecución viva de `cerrar`, relanza `cerrar` con la política de
-  T-16 y, al segundo fallo, escala en el issue de seguimiento (§5.1).
+
+  En el PR de cierre solo recupera un `revisar` cortado, con la identidad de cierre (§1.4); nunca
+  relanza una corrección, que pide Pedro (§5.1, 3.ª validación, R-37).
+- **Cierre fallido** (3.ª validación, R-24 y R-28): con todas las tareas publicadas del hito
+  cerradas, sin la rama de cierre ni ningún PR de cierre del hito (abierto, cerrado o fusionado) y
+  sin una ejecución viva de `cerrar`, relanza `cerrar` con la política de T-16 y, al segundo fallo,
+  escala en el issue de seguimiento. Con la rama y sin PR de cierre, no lo relanza: escala (§5.1).
 - Si hay hueco de `paralelismo`, nada en curso y tareas que se pueden elegir, llama a `menairos
   siguiente` y lanza como el orquestador: cubre el arranque o la reanudación que nadie lanzó a mano
   (R-01).
@@ -527,7 +537,8 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 - Una tarea con su PR abierto, esperando la revisión o la aprobación de Pedro, aunque le haya
   quedado `en-curso`: ni el repaso relanza `implementar` ni `siguiente` la elige.
 - Una revisión o una corrección cortadas con el PR abierto: el repaso relanza `revisar` o
-  `corregir` sobre la cabeza actual (§3.3), una vez; al segundo fallo, `necesita-pedro`.
+  `corregir` sobre la cabeza actual (§3.3), una vez; al segundo fallo, `necesita-pedro`. En el PR de
+  cierre solo relanza la revisión (§5.1).
 - Una tarea esperando a Pedro con `necesita-pedro`: igual, hasta que Pedro quite la etiqueta.
 - Pedro responde y quita `necesita-pedro` con el PR abierto y `MENAIROS_PAUSA` puesta: el
   orquestador no lanza nada, y el primer repaso tras quitar la pausa lanza `corregir` una sola vez
@@ -552,6 +563,9 @@ T-14, punto 15 y tema 8.
   durante una corrección (rondas agotadas o un conflicto que no pudo resolver) y el PR sigue abierto,
   al quitar Pedro la etiqueta el orquestador lanza `corregir` sobre la cabeza actual del PR, con su
   respuesta. La respuesta de Pedro reinicia el contador de rondas: vuelve a haber dos (§2.3).
+- **En el issue de seguimiento** `necesita-pedro` solo es un cierre fallido (§5.1): al quitarla
+  Pedro, lo retoma el repaso, no el orquestador. El PR de cierre no escala por rondas (3.ª
+  validación, R-35 y R-37).
 - En modo automático, el anti-bucle escala en vez de parar (pendiente de T-20 del H0).
 - Nada se decide por paso del tiempo.
 
@@ -624,12 +638,19 @@ T-18, tema 10.1.
   existe la rama o el PR de cierre, no hace nada: dos cierres a la vez dan una sola sesión.
 - **Cierre fallido sin rama ni PR** (3.ª validación, R-24): el repaso (§3.3) relanza `cerrar` (el
   mismo workflow reutilizable, como el job de fusión) cuando todas las tareas publicadas del hito
-  están cerradas, no existe la rama de `closing_branch` ni el PR de cierre y no hay una ejecución
-  viva de `cerrar`. Usa la política de T-16: lo relanza una vez y, al segundo fallo, escala en el
-  issue de seguimiento (`necesita-pedro` y el comentario de §4.1). Con esa etiqueta no lo relanza;
-  cuando Pedro la quita, vuelve a intentarlo una vez. Los intentos se cuentan en el issue de
-  seguimiento, donde van el comentario de fallo y las métricas de `cerrar` (§1.4). El grupo de
-  concurrencia por hito y la comprobación de la rama o el PR evitan un cierre doble.
+  están cerradas, no existe la rama de `closing_branch` ni ningún PR de cierre del hito, abierto,
+  cerrado o fusionado (R-28), y no hay una ejecución viva de `cerrar`, lanzado por su evento o por
+  el repaso (R-39). Usa la política de T-16, con su escalón de modelo: lo relanza una vez y, al
+  segundo fallo, escala en el issue de seguimiento (`necesita-pedro` y un comentario de escalado).
+  Con esa etiqueta no lo relanza; cuando Pedro la quita, lo intenta una vez más y, si ese intento
+  falla, vuelve a escalar (R-31). Los intentos se cuentan en el issue de seguimiento desde la última
+  retirada de la etiqueta; allí van el comentario de fallo y las métricas de `cerrar` (§1.4). El
+  grupo de concurrencia por hito y la comprobación de la rama o el PR evitan un cierre doble.
+  - Con la rama de cierre y sin PR de cierre (el publicador subió la rama y se cortó), el repaso no
+    relanza `cerrar`: escala en el issue de seguimiento (R-30).
+  - El comentario de escalado lo escribe el repaso, un job sin modelo: es de texto fijo, con la
+    marca de §4.1 y el `run_id` de los dos fallos, y lo fija T-13 (R-32).
+  - En el issue de seguimiento, `necesita-pedro` solo significa un cierre fallido (R-35).
 - Lanza una sesión (`modelos.informe`, Sonnet) que
   ejecuta las comprobaciones ✅ de la validación funcional **del hito que cierra** y escribe el
   informe con `menairos informe`, con las métricas de consumo y los disparos de los guardarraíles.
@@ -639,6 +660,14 @@ T-18, tema 10.1.
   informe, y `test_h1_n1.py` cuando ya existe el N.1.
 - La sesión entrega su `salida.json` con `papel: cerrar` (§1.4), y el publicador abre el PR de
   cierre. Pedro revisa, da los veredictos y hace las comprobaciones 👁.
+- **Sin rondas automáticas en el PR de cierre** (decisión de Pedro, 3.ª validación, R-37): si
+  `revision` pide cambios, la App lo comenta en el propio PR, ya asignado a Pedro y retenido por
+  `politica`, con el check `neutral` (§2.1). Pedro decide: un «Request changes», que lanza un
+  `corregir`, o su `aprobado-pedro` si no está de acuerdo con el revisor; después, `--aprobar` con la
+  aprobación vigente (§5.2). No hay contador de rondas ni reserva en ese PR. Si un `corregir` del PR
+  de cierre falla, la App lo comenta en el PR y Pedro lo vuelve a pedir: ni el repaso ni el
+  orquestador relanzan correcciones del PR de cierre. El repaso sí recupera un `revisar` cortado
+  sobre él, con la identidad de cierre (§3.3).
 - **La rama de cierre** (decisión de Pedro, 2.ª validación, R-10) es la de `closing_branch`
   (`chore/hN-cierre`, `milestone_closing.py`): el publicador, `politica`, el job de fusión y el
   orquestador la reconocen con esa misma función.
@@ -737,6 +766,12 @@ T-19, temas 10.2 y 10.3.
 - La sesión `cerrar` falla antes de publicar su rama o su PR: el repaso la relanza una vez y, al
   segundo fallo, escala en el issue de seguimiento (§5.1, 3.ª validación, R-24). Con
   `MENAIROS_PAUSA` puesta, espera a que se quite, como las demás recuperaciones (§3.4).
+- La rama de cierre existe y el PR no: el repaso no relanza `cerrar` y escala (R-30). Un hito ya
+  cerrado (PR de cierre fusionado, rama borrada) o con su PR de cierre cerrado sin fusionar: no
+  relanza nada (R-28).
+- `revision` pide cambios en el PR de cierre: check `neutral` y comentario; Pedro pide la corrección
+  o aprueba (R-37). Un `corregir` del PR de cierre que falla: comentario en el PR, y nadie lo
+  relanza.
 - Una comprobación `no-ejecutada`: no entra en el N.1 ni cuenta como pasada; `--aprobar` para hasta
   que Pedro la relance o la juzgue (§5.1).
 - `--aprobar` se corta entre la fusión del PR de cierre y el lanzamiento del orquestador: al
@@ -860,6 +895,27 @@ Respuestas a las preguntas y a las paradas adelantadas de `/validar-spec` (`revi
   Con la pausa puesta, ese PR se revisa y se fusiona igual (R-17 y R-18), así que la prueba vale.
   El agente de T-20 avisa a Pedro al ver arrancar esa sesión. Si aun así se pierde la ventana, T-20
   para y escala, sin improvisar cómo repetirla.
+- **3.ª validación, revisión del diff de la ronda 2 (R-28 a R-39).** Los hallazgos de esa revisión
+  no están en `revision-hito-1.md`: se aplicaron aquí y en las tareas.
+  - **El PR de cierre no tiene rondas automáticas** (R-37). Si `revision` pide cambios, la App lo
+    comenta en el propio PR, ya asignado a Pedro y retenido por `politica`. Pedro decide: un «Request
+    changes», que lanza un `corregir`, o su `aprobado-pedro` si no está de acuerdo con el revisor.
+    Sin contador de rondas ni reserva en ese PR. Si un `corregir` del PR de cierre falla, comenta en
+    el PR y Pedro lo vuelve a pedir; ni el repaso ni el orquestador relanzan correcciones del PR de
+    cierre (§5.1).
+  - **Check `neutral` en el PR de cierre** (R-37). Con `cambios`, la App crea `revision` con
+    conclusión `neutral`, que GitHub da por superado como `success` y `skipped` (guía
+    «Troubleshooting required status checks»). Solo en el PR de cierre, reconocido con
+    `closing_branch`, la función única de R-10 de la 2.ª validación; en cualquier otro PR, `cambios`
+    sigue siendo `failure`. En el PR de cierre la decisión es el `aprobado-pedro`, que `politica`
+    exige siempre ahí, y después `--aprobar` con la aprobación vigente. T-18 lo comprueba en
+    `menairos-prueba`; si no fuera así, para y escala (§2.1).
+  - **`necesita-pedro` en el issue de seguimiento solo significa un cierre fallido** (R-35, que
+    resuelve la regla anterior). El repaso sí recupera un `revisar` cortado sobre el PR de cierre,
+    con la identidad de cierre (§3.3 y §4.1).
+  - El resto se aplicó con la recomendación del agente: R-28 a R-33, R-36, R-38 y R-39, y R-34
+    reducido por la regla anterior a `revisar` con la identidad de cierre, el camino del «Request
+    changes» y la recuperación de un `revisar` cortado, con un test de cada uno.
 
 ## Validación funcional
 
