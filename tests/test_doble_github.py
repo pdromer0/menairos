@@ -5,6 +5,7 @@ T-08, T-12, T-19, T-23 y T-24. Los datos son sintéticos.
 """
 
 import re
+from typing import Any
 
 import pytest
 from doble_github import (
@@ -867,6 +868,74 @@ def test_los_checks_son_los_ultimos_de_cada_nombre_en_su_commit() -> None:
     assert (ci["status"], ci["conclusion"]) == ("in_progress", None)
     otro_commit = f"{REPO}/commits/{'c' * 40}/check-runs"
     assert _cliente(doble).get(otro_commit)["total_count"] == 1
+
+
+CHECK = {
+    "name": "revision",
+    "head_sha": SHA,
+    "conclusion": "success",
+    "external_id": "1.1.abc",
+    "output": {"title": "Revisión", "summary": "Bien."},
+}
+
+
+def test_la_app_crea_un_check_y_se_lista_con_su_app_y_su_external_id() -> None:
+    doble = FakeGitHub()
+    doble.writer = APP_BOT
+    creado = _cliente(doble).post(f"{REPO}/check-runs", CHECK)
+    assert creado["status"] == "completed" and creado["app"]["id"] == APP_ID
+    ruta = f"{REPO}/commits/{SHA}/check-runs"
+    [visto] = _cliente(doble).get(ruta, {"app_id": APP_ID})["check_runs"]
+    assert (visto["external_id"], visto["conclusion"]) == ("1.1.abc", "success")
+    assert _cliente(doble).get(ruta, {"app_id": IMPOSTOR_APP_ID})["total_count"] == 0
+
+
+def test_otra_app_con_el_mismo_login_crea_el_check_con_su_id() -> None:
+    doble = FakeGitHub()
+    doble.writer = IMPOSTOR_BOT
+    assert _cliente(doble).post(f"{REPO}/check-runs", CHECK)["app"]["id"] == (
+        IMPOSTOR_APP_ID
+    )
+
+
+def test_un_usuario_no_crea_checks() -> None:
+    with pytest.raises(GitHubError) as error:
+        _cliente(FakeGitHub()).post(f"{REPO}/check-runs", CHECK)
+    assert error.value.status == 403
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"output": {"summary": "Sin título."}},
+        {"output": {"title": "Sin resumen."}},
+        {"output": {"title": "t", "summary": "x" * 65536}},
+        {"name": ""},
+        {"head_sha": "abc"},
+        {"conclusion": "stale"},
+    ],
+    ids=["sin-title", "sin-summary", "summary-largo", "sin-nombre", "sha", "stale"],
+)
+def test_un_check_mal_formado_es_un_422(cambio: dict[str, Any]) -> None:
+    doble = FakeGitHub()
+    doble.writer = APP_BOT
+    with pytest.raises(GitHubError) as error:
+        _cliente(doble).post(f"{REPO}/check-runs", CHECK | cambio)
+    assert error.value.status == 422
+
+
+def test_filter_all_da_todos_y_latest_el_ultimo_por_nombre_y_app() -> None:
+    doble = FakeGitHub()
+    doble.add_check("revision", "failure", sha=SHA, app={"id": APP_ID})
+    doble.add_check("revision", "success", sha=SHA, app={"id": APP_ID})
+    doble.add_check("revision", "success", sha=SHA, app={"id": IMPOSTOR_APP_ID})
+    ruta = f"{REPO}/commits/{SHA}/check-runs"
+    todos = _cliente(doble).get(ruta, {"check_name": "revision", "filter": "all"})
+    assert todos["total_count"] == 3
+    ultimos = _cliente(doble).get(ruta, {"check_name": "revision"})["check_runs"]
+    assert sorted(c["conclusion"] for c in ultimos) == ["success", "success"]
+    with pytest.raises(GitHubError):
+        _cliente(doble).get(ruta, {"filter": "otro"})
 
 
 def test_los_checks_y_los_estados_van_por_paginas_con_el_total() -> None:
