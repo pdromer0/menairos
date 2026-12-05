@@ -57,7 +57,7 @@
 - **R-20** · `docs/specs/hito-1.tareas.yaml` § T-20 — La tarea exige que Pedro instale la App y ponga el secreto antes del verde de `--comprobar`, mientras el criterio de salida de `hitos.md` solo admite las intervenciones 👁 enumeradas en la demo. Un agente puede completar T-20 y aun así incumplir el criterio de salida.
   **Cambio:** Recomiendo contabilizar las dos operaciones manuales dentro de la demo y exigir que el agente verifique su efecto con `--comprobar`. **Estado:** descartado: ya está en R-21 de la 2.ª validación («Decisiones de Pedro») y en el criterio 2 de T-20
 - **R-27** · `docs/specs/hito-1.tareas.yaml` § T-19 — R-01 de la ronda 1 queda resuelto de forma contradictoria: un criterio nuevo exige aprobación vigente solo si el ruleset exige `politica`, pero el criterio inmediatamente posterior exige esa aprobación antes de todo `PUT`, sin excepción. §5.2 contiene la misma oposición entre «Cierre de un repo en modo manual» y «Aprobación vigente y SHA». Una implementación literal puede seguir bloqueando el cierre manual de Menairos.
-  **Cambio:** Recomiendo que tanto la comprobación inicial como la inmediatamente anterior al `PUT` exijan aprobación vigente únicamente cuando el ruleset exija `politica`; hacer explícita esa condición en ambos criterios y comprobar el cierre manual sin esa etiqueta. **Estado:** abierto
+  **Cambio:** Recomiendo que tanto la comprobación inicial como la inmediatamente anterior al `PUT` exijan aprobación vigente únicamente cuando el ruleset exija `politica`; hacer explícita esa condición en ambos criterios y comprobar el cierre manual sin esa etiqueta. **Estado:** resuelto
 
 ## Predicción de paradas
 

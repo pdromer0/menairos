@@ -676,11 +676,12 @@ T-19, temas 10.2 y 10.3.
   un repo en manual, como Menairos en el H1, no hay `cerrar` en Actions: el PR de cierre lo prepara
   `/cerrar-hito` en local, como en el H0 (`hito-0.md` 6.3). Así se cierra el H1 y se publica la
   v3.1.0 (§6).
-- **Aprobación vigente y SHA** (decisión de Pedro, 2.ª validación, R-08): justo antes del `PUT`,
-  `--aprobar` hace lo mismo que el job de fusión (§2.3): vuelve a leer los eventos del PR y exige una
-  aprobación vigente para la cabeza, con la función de `politica` de T-09, aunque el check siga
-  verde. Fusiona con `sha` = la cabeza comprobada; con un 409 (la cabeza cambió), para sin escribir
-  nada.
+- **Aprobación vigente y SHA** (decisión de Pedro, 2.ª validación, R-08): si el ruleset exige
+  `politica` (3.ª validación, R-01 y R-27), justo antes del `PUT` `--aprobar` hace lo mismo que el
+  job de fusión (§2.3): vuelve a leer los eventos del PR y exige una aprobación vigente para la
+  cabeza, con la función de `politica` de T-09, aunque el check siga verde. Sin `politica` en el
+  ruleset, como en el cierre manual, no la exige. En los dos casos fusiona con `sha` = la cabeza
+  comprobada; con un 409 (la cabeza cambió), para sin escribir nada.
 - `--aprobar` crea el mini-hito N.1: un issue por comprobación funcional fallida, con la propia
   comprobación como criterio de aceptación (y las instrucciones de la demo), en modo automático.
   Las que Pedro marca «al siguiente hito» no entran.
