@@ -231,13 +231,14 @@ tareas:
     area: orquestador
     critica: true
     motivo_critica: "Fusiona PRs por la red de seguridad y relanza sesiones"
-    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#15-publicador", "hito-1.md#decisiones-de-pedro"]
+    especificacion: ["hito-1.md#33-workflow-repaso", "hito-1.md#34-casos-límite", "hito-1.md#23-ruleset-fusión-automática-y-rondas", "hito-1.md#43-reintento-con-un-escalón-de-modelo", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#15-publicador", "hito-1.md#51-workflow-cerrar", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "Relanza una vez una sesión fallida o colgada con la política de intentos de T-16 y escala al segundo fallo (test)"
       - "Relanza un en-curso sin ejecución viva, salvo que la tarea tenga un PR abierto o necesita-pedro, y entonces no relanza implementar; tests de un PR esperando la revisión, de uno retenido esperando la aprobación de Pedro y de un escalado sin respuesta"
       - "Con un PR abierto, relanza revisar si falta revision en su cabeza sin una ejecución viva de revisar, y corregir si hay cambios pedidos sin una corrección viva ni publicada para esa cabeza y ronda, con la política de T-16 y sin un intento nuevo de implementar; tests de una revisión cortada, de una corrección cortada y de su segundo fallo, que escala"
       - "Relanza cualquier corrección reservada para la cabeza actual que murió sin publicar, por cambios pedidos o por un conflicto con revision aprobada, como otro intento de la misma ronda; y, tras quitar MENAIROS_PAUSA, la que se debe por una respuesta de Pedro con el PR abierto que la pausa dejó sin lanzar, una sola vez. Tests: una corrección cortada por cada motivo y la respuesta durante la pausa, que se retoma una sola vez (2.ª validación, R-23 y R-24)"
       - "Con hueco de paralelismo, nada en curso y tareas elegibles, lanza la siguiente como el orquestador: cubre un hito recién publicado y una pausa quitada sin lanzamiento manual (tests)"
+      - "Con todas las tareas publicadas del hito cerradas, sin la rama de closing_branch ni el PR de cierre y sin una ejecución viva de cerrar, relanza cerrar (el workflow reutilizable de T-18) con la política de T-16: una vez, y al segundo fallo escala en el issue de seguimiento (necesita-pedro y el comentario de §4.1); con esa etiqueta no lo relanza, y al quitarla Pedro lo intenta una vez más. Tests con un doble de cerrar: el relanzamiento, uno por cada condición que lo impide (rama, PR o ejecución viva), el segundo fallo que escala y la etiqueta puesta (3.ª validación, R-24)"
       - "Con MENAIROS_PAUSA puesta el repaso no lanza, no recupera ni lanza la red de seguridad de la fusión, salvo el recordatorio; al quitarla, lo hace en el primer repaso (3.ª validación, R-17 y R-18; tests)"
       - "El workflow del job no ejecuta nada del repo (core.hooksPath vacío, sin pasos que llamen a scripts del proyecto) y pide el token de la App solo con los permisos de §1.5 (2.ª validación, R-15 y R-16; test del workflow)"
       - "A las 24 h de un necesita-pedro sin respuesta escribe un solo recordatorio que menciona a Pedro, y no lo repite (test)"
@@ -301,11 +302,12 @@ tareas:
   - id: T-18
     titulo: "Workflow cerrar"
     rama: feat/h1-cerrar
-    depende_de: [T-10, T-12, T-15]
+    depende_de: [T-13, T-15]
     area: cierre
     especificacion: ["hito-1.md#51-workflow-cerrar", "hito-1.md#14-contrato-salidajson", "hito-1.md#17-workflows-finos-y-versión", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "cerrar se lanza al cerrarse el issue de la última tarea publicada del hito, aunque siga abierto el issue de seguimiento, en un grupo de concurrencia por hito, y no hace nada si ya existe la rama o el PR de cierre; tests con el issue de seguimiento abierto y de dos cierres simultáneos, que dan una sola sesión (3.ª validación, R-02)"
+      - "cerrar se lanza al cerrarse el issue de la última tarea publicada del hito, aunque siga abierto el issue de seguimiento, o lo relanza el repaso (§5.1), en un grupo de concurrencia por hito, y no hace nada si ya existe la rama o el PR de cierre; tests con el issue de seguimiento abierto y de dos cierres simultáneos, que dan una sola sesión (3.ª validación, R-02)"
+      - "cerrar relanzado por el repaso entra en el mismo grupo de concurrencia por hito y no hace nada si ya existe la rama o el PR de cierre; se prueba la recuperación real con el repaso de T-13 de un cierre cortado antes de publicar su rama o su PR, sin un segundo PR de cierre (3.ª validación, R-24; tests)"
       - "Al cerrarse el issue de la última tarea, cerrar lanza una sesión con modelos.informe que ejecuta las ✅ de la validación funcional del hito que cierra y escribe el informe con las métricas de consumo y los disparos; en la demo son las del mini-hito sintético, no los tests/demo/test_h1_* (§5.1)"
       - "El publicador abre el PR de cierre, y la fusión automática no lo fusiona (test)"
       - "El workflow cerrar pasa al publicador como entradas el issue de seguimiento del hito y la tarea fija de cierre de T-04 (3.ª validación, R-03; test)"
@@ -321,7 +323,7 @@ tareas:
   - id: T-19
     titulo: "--aprobar: N.1 automático y ajustes propuestos"
     rama: feat/h1-aprobar
-    depende_de: [T-11, T-18]
+    depende_de: [T-18]
     area: cierre
     critica: true
     motivo_critica: "Aplica ajustes de menairos.toml que pueden retirar la aprobación de Pedro en las críticas"
@@ -348,7 +350,7 @@ tareas:
   - id: T-20
     titulo: "Demo y cierre del H1"
     rama: feat/h1-demo
-    depende_de: [T-01, T-02, T-13, T-17, T-19]
+    depende_de: [T-01, T-02, T-17, T-19]
     area: demo
     especificacion: ["hito-1.md#6-demo-y-cierre-del-h1", "hito-1.md#validación-funcional", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:

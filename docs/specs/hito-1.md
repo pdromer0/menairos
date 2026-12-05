@@ -487,6 +487,9 @@ T-13, cada `guardarrailes.repaso_horas` (3 h).
 
   Usa la política de T-16: relanza una vez y escala al segundo fallo. Con `necesita-pedro` no
   recupera nada.
+- **Cierre fallido** (3.ª validación, R-24): con todas las tareas publicadas del hito cerradas, sin
+  rama ni PR de cierre y sin una ejecución viva de `cerrar`, relanza `cerrar` con la política de
+  T-16 y, al segundo fallo, escala en el issue de seguimiento (§5.1).
 - Si hay hueco de `paralelismo`, nada en curso y tareas que se pueden elegir, llama a `menairos
   siguiente` y lanza como el orquestador: cubre el arranque o la reanudación que nadie lanzó a mano
   (R-01).
@@ -613,6 +616,14 @@ T-18, tema 10.1.
 - **Disparo** (3.ª validación, R-02): se lanza al cerrarse el issue de la última tarea publicada del
   hito; el issue de seguimiento (§3.2) no cuenta. Va en un grupo de concurrencia por hito y, si ya
   existe la rama o el PR de cierre, no hace nada: dos cierres a la vez dan una sola sesión.
+- **Cierre fallido sin rama ni PR** (3.ª validación, R-24): el repaso (§3.3) relanza `cerrar` (el
+  mismo workflow reutilizable, como el job de fusión) cuando todas las tareas publicadas del hito
+  están cerradas, no existe la rama de `closing_branch` ni el PR de cierre y no hay una ejecución
+  viva de `cerrar`. Usa la política de T-16: lo relanza una vez y, al segundo fallo, escala en el
+  issue de seguimiento (`necesita-pedro` y el comentario de §4.1). Con esa etiqueta no lo relanza;
+  cuando Pedro la quita, vuelve a intentarlo una vez. Los intentos se cuentan en el issue de
+  seguimiento, donde van el comentario de fallo y las métricas de `cerrar` (§1.4). El grupo de
+  concurrencia por hito y la comprobación de la rama o el PR evitan un cierre doble.
 - Lanza una sesión (`modelos.informe`, Sonnet) que
   ejecuta las comprobaciones ✅ de la validación funcional **del hito que cierra** y escribe el
   informe con `menairos informe`, con las métricas de consumo y los disparos de los guardarraíles.
@@ -716,6 +727,9 @@ T-19, temas 10.2 y 10.3.
 ### 5.3 Casos límite
 
 - Ninguna comprobación falla: no hay N.1.
+- La sesión `cerrar` falla antes de publicar su rama o su PR: el repaso la relanza una vez y, al
+  segundo fallo, escala en el issue de seguimiento (§5.1, 3.ª validación, R-24). Con
+  `MENAIROS_PAUSA` puesta, espera a que se quite, como las demás recuperaciones (§3.4).
 - Una comprobación `no-ejecutada`: no entra en el N.1 ni cuenta como pasada; `--aprobar` para hasta
   que Pedro la relance o la juzgue (§5.1).
 - `--aprobar` se corta entre la fusión del PR de cierre y el lanzamiento del orquestador: al
