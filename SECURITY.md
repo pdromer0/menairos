@@ -8,5 +8,5 @@ No abras un issue público. Usa el informe privado de vulnerabilidades de GitHub
 
 ## Versiones con soporte
 
-Menairos está en desarrollo. Hasta la primera versión publicada (`v3.0.0`), solo se atiende la
-rama `main`; después, solo la última versión publicada.
+Solo se atiende la última versión publicada (las versiones, en `docs/versiones.md`) y la rama
+`main`.

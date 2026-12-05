@@ -1,8 +1,8 @@
 # Menairos — hitos
 
-> **Estado:** v1 (2026-11-25), estructura aceptada por Pedro.
-> La hoja de ruta. Solo el hito 0 se detalla en `specs/hito-0.md`; los demás se especifican al
-> cerrar el anterior (punto 8 del diseño del método, ADR 0003).
+> **Estado:** v1 (2026-11-25), estructura aceptada por Pedro; el H1, especificado el 2026-12-05.
+> La hoja de ruta. Cada hito se detalla en `specs/hito-N.md` al cerrar el anterior (punto 8 del
+> diseño del método, ADR 0003): el H0 en `specs/hito-0.md` y el H1 en `specs/hito-1.md`.
 
 ## Vista general
 
@@ -47,17 +47,22 @@ H0.3 y H0.4 se pueden hacer en cualquier orden una vez cerrados H0.1 y H0.2.
 
 ### Verificaciones del hito 0
 
-Las de `abiertas.md`, que se resuelven aquí y alimentan el diseño del H1:
+Las de `abiertas.md`, que alimentan el diseño del H1, con su resultado (anexo de `specs/hito-0.md`
+y `specs/hito-1-notas.md`):
 
-- que `/implementar` funciona de punta a punta en una sesión en la nube de Claude Code;
+- que `/implementar` funciona de punta a punta en una sesión en la nube de Claude Code (T-27);
 - que el plugin llega a los proyectos (verificado en T-04: en local, por el `.claude/settings.json`
   del proyecto; en la nube, instalado por el script de entorno) y a `claude-code-action`
-  (pendiente);
-- que el token OAuth de Max sirve para sesiones largas en `claude-code-action`;
-- que la revisión de Codex se puede convertir en check;
-- que la etiqueta y la Release se pueden crear con el token de una App;
-- que `claude-code-action` expone el consumo de cada sesión;
-- la lista de destinos de red permitidos para el job del agente.
+  (verificado en T-26: con `plugin_marketplaces` y `plugins`);
+- que el token OAuth de Max sirve para sesiones largas en `claude-code-action` (T-26: 24,1 minutos;
+  más de 24 minutos lo verifica T-06 del H1);
+- que la revisión de Codex se puede convertir en check (T-26: viable, pero su señal es una frase;
+  aplazado, «Más adelante»);
+- que la etiqueta y la Release se pueden crear con el token de una App (T-26: basta
+  `contents: write`);
+- que `claude-code-action` expone el consumo de cada sesión (T-26: en el `execution_file`);
+- la lista de destinos de red permitidos para el job del agente (T-26 la observó; en el H1 la
+  barrera es el *sandbox* de Claude Code y `harden-runner` queda descartado).
 
 Las que necesitan Actions o la App se prueban con un workflow mínimo en el repo de prueba, sin
 construir todavía el modo automático.
