@@ -27,3 +27,4 @@ Un agente que actúa sobre repos públicos puede recibir instrucciones de cualqu
 ## Consecuencias
 
 - Queda por evaluar en el hito 0 una lista de destinos de red permitidos para el job del agente.
+- Actualización (2026-12-05, T-01 del H1): T-26 observó la lista de destinos de red del job del agente, que no era exhaustiva. `harden-runner` queda descartado: la barrera es el *sandbox* de Claude Code, que impone Menairos con `--settings`, con la red de Bash sin dominios y el borrado de credenciales. Ver `diseno.md`, «Entornos», y «Cambios sobre el diseño» de `specs/hito-1.md`.

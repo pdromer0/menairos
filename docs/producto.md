@@ -1,6 +1,7 @@
 # Menairos — producto
 
-> **Estado:** v2 (2026-11-25), revisado por Pedro. Aceptados: el reparto de los casos de uso por
+> **Estado:** v2 (2026-11-25), revisado por Pedro; CU-07, CU-09, las restricciones y §8 al día con
+> la especificación del H1 (T-01, 2026-12-05). Aceptados: el reparto de los casos de uso por
 > hito, los criterios de éxito del hito 0, la convención de idiomas y los entornos de ejecución
 > (sesiones en la nube de Claude Code incluidas).
 > El qué y el porqué. El cómo va en `diseno.md`. Las decisiones de fondo están en `decisiones/`
@@ -47,9 +48,9 @@ Hoy, con el método v2:
 | CU-04 | Preparar el entorno de un proyecto nuevo (`/preparar-entorno`) | Agente + Pedro (pasos manuales) | Repo, plantilla del stack, CI, ruleset y entornos (local, nube de Claude Code y Actions) listos; `--comprobar` en verde | H0 |
 | CU-05 | Implementar una tarea en modo manual (`/implementar`) | Agente + Pedro (puertas) | PR con plan aprobado, N1–N3, anexo y fichero de decisiones. Por defecto, en una **sesión en la nube de Claude Code**, que Pedro lanza y sigue desde la web o el móvil; en local, si la tarea necesita el portátil | H0 |
 | CU-06 | Implementar una tarea en modo didáctico | Agente + Pedro | Lo mismo que CU-05 (también en la nube por defecto), con conceptos explicados antes y sección de conceptos en el PR | H0 |
-| CU-07 | Construir un hito en modo automático (`/implementar --auto`) | Orquestador + agentes | Tareas implementadas, revisadas y fusionadas sin intervención salvo escalados; las sesiones corren en GitHub Actions | H1 |
+| CU-07 | Construir un hito en modo automático (Pedro lanza el orquestador con `workflow_dispatch`, o lo arranca el repaso) | Orquestador + agentes | Tareas implementadas, revisadas y fusionadas sin intervención salvo escalados; las sesiones corren en GitHub Actions | H1 |
 | CU-08 | Responder a un escalado (`necesita-pedro`) | Pedro | Decisión registrada como «decidido por Pedro» y tarea relanzada | H1 |
-| CU-09 | Pausar y reanudar el modo automático (`MENAIROS_PAUSA`) | Pedro | El orquestador se detiene y retoma donde estaba | H1 |
+| CU-09 | Pausar y reanudar el modo automático (`MENAIROS_PAUSA`) | Pedro | El orquestador y el repaso dejan de lanzar tareas y lo empezado termina; al quitarla y lanzar el orquestador, retoma donde estaba. No es un freno de emergencia: para eso, Pedro desactiva los workflows o suspende la App | H1 |
 | CU-10 | Cerrar un hito (`/cerrar-hito`, y `--aprobar` tras la revisión) | Agente + Pedro | Informe del hito, correcciones encauzadas, ADRs, etiqueta y Release | H0 (básico) / H1 (completo) |
 | CU-11 | Crear la plantilla de un stack nuevo (`/preparar-entorno --plantilla-nueva`) | Agente + Pedro | Plantilla que cumple el contrato, con comprobaciones deliberadas, propuesta al repo de Menairos | Posterior |
 | CU-12 | Actualizar Menairos en un proyecto (`/actualizar-menairos`) | Agente + Pedro | PR con las migraciones de la versión nueva | Posterior |
@@ -105,8 +106,8 @@ con Codex a través de `AGENTS.md`.
   requieren GitHub Pro).
 - **Entorno:** Windows con WSL2 en local; sesiones en la nube de Claude Code; GitHub Actions.
 - **Compatibilidad con la nube:** nada de GraphQL (el proxy de la nube daba 403 con el método
-  v2); las operaciones que la nube no permita (etiquetas y Releases, por verificar) tienen su
-  alternativa.
+  v2); las operaciones que la nube no permita tienen su alternativa. Etiquetas y Releases: con el
+  token de la App salen (T-26); con la sesión de la nube de Claude no se ha probado.
 - **Nada personal en los repos:** datos sintéticos; configuración real y secretos, fuera.
 - **Idiomas:** documentación, especificaciones y commits en español; código en inglés (como en el
   método v2).
@@ -124,8 +125,10 @@ con Codex a través de `AGENTS.md`.
   calidad que una tarea del método v2 (plan de 8 apartados, N1–N3, anexo), **en una sesión en la
   nube de Claude Code** y también en local.
 
-**Del hito 1 y del piloto (Menairos en modo automático):** los criterios del piloto
-(`hitos.md`, «Después: el piloto»): hito completado en automático, ≤ 3 escalados justificados,
-sin bloqueantes funcionales o corregidos en el N.1, ≥ 80 % de decisiones marcadas aceptadas,
-tiempo de Pedro medido y comparado con un hito manual del método v2, dentro de la cuota de Max, y
-pocas falsas alarmas de los guardarraíles.
+**Del hito 1:** se acepta con su demo funcional y sus criterios de salida (`hitos.md`, «Hito 1»).
+
+**Del piloto (Menairos en modo automático):** los criterios del piloto se miden en el piloto, no en
+el H1 (`hitos.md`, «Después: el piloto»): hito completado en automático, ≤ 3 escalados
+justificados, sin bloqueantes funcionales o corregidos en el N.1, ≥ 80 % de decisiones marcadas
+aceptadas, tiempo de Pedro medido y comparado con un hito manual del método v2, dentro de la cuota
+de Max, y pocas falsas alarmas de los guardarraíles.

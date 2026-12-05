@@ -1,22 +1,13 @@
 # Menairos — preguntas abiertas y supuestos
 
 > **Estado:** v1 (2026-11-25); añadida la licencia al preparar T-01; puesta al día con T-26 en el
-> parche 3.0.1.
+> parche 3.0.1 y con la especificación del H1 en su T-01 (2026-12-05).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
 > a un ADR.
 
 ## Verificaciones del hito 0
-
-### ¿Comprueba `is_trusted` el id de la App `menairos-agente`?
-
-**Justificación:** `menairos contexto` (T-19) reconoce a la App por su login,
-`menairos-agente[bot]`, y su tipo, `Bot`, y **el filtro debe comprobar también el id de la App**
-(`performed_via_github_app` o el id del usuario bot; decisión de Pedro, T-19). T-26 vio un
-comentario real de la App (anexo): su usuario es `menairos-agente[bot]`, 362780672, tipo `Bot`, y
-`performed_via_github_app.id` es la App, 5980951. Faltan el código y su test, que van en una tarea
-aparte (decisión de Pedro, T-26), aún sin crear: se decide cuál antes de **T-28**.
 
 ### ¿Cabe una N3 en el tiempo máximo de Codex, y qué hace el script con un `proyecto.repo` entre comillas?
 
@@ -50,15 +41,6 @@ hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
 
 ## Actions y Codex (lo que dejó T-26 para el H1)
 
-### ¿Qué se hace con los destinos de red que falten antes de pasar `harden-runner` a `block`?
-
-**Justificación:** T-26 dejó la lista observada del job del agente (`diseno.md` 2.4), y no es
-exhaustiva: el monitor de `harden-runner` avisó de huecos en las tres ejecuciones (6, 7 y 7), los
-nombres del runner llevan región y número, y hubo una IP sin nombre. `harden-runner` viene en `block`
-por defecto (leído): antes de bloquear hay que decidir si lo que falte se permite por patrón o se
-sigue en `audit`. Tampoco se probó qué pasa si se bloquea la telemetría de Claude Code
-(`http-intake.logs.us5.datadoghq.com`). Se decide en el **H1**, con el orquestador funcionando.
-
 ### ¿Puede exigirse Codex como check obligatorio?
 
 **Justificación:** T-26 vio a Codex como check (`failure` con un hallazgo, `success` con «Didn't find
@@ -66,8 +48,9 @@ any major issues»), pero la señal limpia es una frase y no un contrato: si cam
 en rojo; mientras revisa, queda en `failure` (para uno obligatorio, mejor pendiente); no se probó
 como obligatorio en el ruleset ni que atienda un `@codex review` escrito por la App; y `codex-review`
 sale como de GitHub Actions, de modo que cualquier workflow con `checks: write` podría crear uno con
-ese nombre (crearlo con la App permitiría exigir su origen). Se decide en el **H1**, al montar
-`revisar`; si no sirve, Claude es el revisor bloqueante y Codex, la segunda opinión.
+ese nombre (crearlo con la App permitiría exigir su origen). **Aplazado** (tema 1 de
+`specs/hito-1-preparacion.md`): en el H1, Claude es el revisor bloqueante, y Codex como check se
+decide con el disparador de `hitos.md`, «Más adelante» («Codex como revisor bloqueante»).
 
 ### ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto?
 
@@ -84,9 +67,9 @@ escritura, como el del H1, es lo primero a resolver. Se cierra en el **H1**.
 ### ¿Qué licencia lleva Menairos?
 
 **Justificación:** el repo es público desde T-01, pero sin licencia nadie puede reutilizar ni
-adaptar el plugin. Pedro lo decide antes de publicar `v3.0.0` (T-28); opciones valoradas: MIT y
-Apache-2.0, con el aviso de copyright a nombre de `pdromer0` (nada personal). El fichero `LICENSE`
-entra por PR, como cualquier otro cambio.
+adaptar el plugin. `v3.0.0` y `v3.0.1` salieron sin ella: Pedro lo decide antes de publicar
+`v3.1.0` (cierre del H1); opciones valoradas: MIT y Apache-2.0, con el aviso de copyright a nombre
+de `pdromer0` (nada personal). El fichero `LICENSE` entra por PR, como cualquier otro cambio.
 
 ### ¿Sirven los plugins de la cuenta de claude.ai para distribuir Menairos?
 

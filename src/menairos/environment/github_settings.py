@@ -512,8 +512,8 @@ def app_step(repo: str) -> Step:
                 "https://github.com/settings/installations: está instalada en "
                 f"{owner}. Sin permisos, en la prueba real de T-14 (cuenta personal) "
                 "GitHub no dejó elegir repos y solo ofreció instalarla en la cuenta, "
-                f"con lectura de recursos públicos: la elección de {repo} aparecerá "
-                "cuando la App tenga permisos (T-26)",
+                f"con lectura de recursos públicos: la elección de {repo} aparece "
+                "cuando la App tiene permisos, como en T-26",
             ]
         },
         verifiable=False,

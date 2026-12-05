@@ -1,6 +1,6 @@
 # ADR 0012 — Cierre de hito con informe y `--aprobar`
 
-- **Estado:** Aceptada
+- **Estado:** Sustituida por 0028
 - **Fecha:** 2026-11-24
 - **Tipo:** proceso
 - **Decidido por:** Pedro

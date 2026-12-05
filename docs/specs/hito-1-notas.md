@@ -82,7 +82,7 @@ o si es una consecuencia de lo anterior.
 
 ## Líneas que quedan desfasadas
 
-No se han tocado (decisión de Pedro, T-26):
+No se han tocado (decisión de Pedro, T-26). Corregidas en T-01 del H1 (#74):
 
 - `docs/diseno.md` 2.1, «GitHub Actions (`claude-code-action`): pendiente de verificar en T-26», y §8,
   los riesgos del plugin en Actions y del token OAuth.
