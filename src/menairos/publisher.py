@@ -1,0 +1,469 @@
+"""``menairos publicar``: what a model session produced, written to GitHub (1.5).
+
+The session has no write token: it leaves its branch (``rama.bundle``) and
+``salida.json`` in a folder, and this order, with the App's token, checks them
+against **the workflow's inputs** and publishes them. Nothing of the files is
+trusted beyond what is checked here.
+
+1. **Inputs** (exit code 2 and nothing written if they do not hold): their
+   formats, and the issue carries the mark of ``spec publicar`` for that task
+   and milestone, by a trusted author. This first part of T-05 publishes the
+   sessions of a task, ``implementar`` and ``corregir``.
+2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
+   and ``intento`` equal to the inputs. Missing, unreadable, invalid or from
+   another run: a fixed failure comment, and exit code 1.
+3. **What goes up** (the table of 1.5). ``pr-listo`` of ``implementar``: a bundle
+   with one ref, the task's branch, whose tip has the expected ``main`` (in the
+   history of ``origin/main``) and at least one commit of its own; if the branch
+   is already on GitHub, only with that same tip (a repetition). ``pr-listo`` of
+   ``corregir``: an open pull request of the branch, and the bundle is a fast
+   forward of the head the session started from (``--cabeza``), with at least one
+   commit; GitHub's branch is still that head, or already the new one. ``fallo``,
+   ``escalado`` and ``plan-rechazado``: no code, bundle or not. Whatever does not
+   fit, or a push GitHub refuses, is a failed attempt: the failure comment only.
+4. **Writes, in this order**, each one skipped if it is done already: the push
+   (never forced), the pull request (created or updated), the comments with
+   their mark (:mod:`menairos.app_comments`) and, last, the labels:
+   ``necesita-pedro`` with ``escalado``, and ``en-curso`` taken off with
+   ``pr-listo`` and ``escalado``.
+
+It never merges: its client has no ``allow_merge``. What it prints holds no text
+of the model, nor any value of the file: a line that starts with ``::`` is an
+order to the runner.
+"""
+
+import re
+import tempfile
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from menairos import app_comments as ac
+from menairos import labels
+from menairos.environment import core
+from menairos.github import GitHub, GitHubError
+from menairos.publisher_git import GitFailure, Workspace
+from menairos.schemas import load_text
+from menairos.session_output import (
+    SIZE_MAX,
+    UnreadableOutput,
+    check_output,
+    read_output,
+)
+from menairos.spec_validation import SPECS_DIR, UsageError
+from menairos.synchronization import is_branch_name
+from menairos.task_context import is_trusted
+from menairos.task_issues import find_markers, normalize_body
+
+OUTPUT_FILE = "salida.json"
+BUNDLE_FILE = "rama.bundle"
+ROLES = ("implementar", "corregir")
+"""The roles this part publishes; ``revisar`` and ``cerrar`` come in the second."""
+NEEDS_PEDRO = "necesita-pedro"
+WRITE_INTERVAL = 1.0
+
+DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
+
+_REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
+_SHA = re.compile(r"[0-9a-f]{40}")
+_TASK = re.compile(r"T-(?:[0-9]{2}|[1-9][0-9]{2})")
+_IDENTITY = (
+    ("issue", "issue"),
+    ("tarea", "task"),
+    ("papel", "role"),
+    ("intento", "attempt"),
+)
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """The workflow's inputs: the reference for everything in the artifact."""
+
+    repo: str
+    issue: int
+    task: str
+    role: str
+    attempt: int
+    milestone: int
+    main: str
+    run: int
+    artifact: Path
+    head: str | None = None
+
+    def check(self) -> None:
+        """Raise :class:`UsageError` if an input is not well formed."""
+        problems: list[str] = []
+        if not _REPO.fullmatch(self.repo):
+            problems.append(f"--repo «{self.repo}» no es dueño/repo")
+        for name, value, low in (
+            ("--issue", self.issue, 1),
+            ("--intento", self.attempt, 1),
+            ("--hito", self.milestone, 0),
+            ("--ejecucion", self.run, 1),
+        ):
+            if value < low:
+                problems.append(f"{name} tiene que ser {low} o más")
+        if not _TASK.fullmatch(self.task):
+            problems.append(f"--tarea «{self.task}» no es el id de una tarea (T-05)")
+        if self.role not in ROLES:
+            problems.append(
+                f"--papel «{self.role}»: esta versión solo publica "
+                f"{' y '.join(ROLES)} (revisar y cerrar llegan en la 2.ª parte de T-05)"
+            )
+        if not _SHA.fullmatch(self.main):
+            problems.append("--main tiene que ser un commit (40 cifras hexadecimales)")
+        if self.role == "corregir" and (
+            self.head is None or not _SHA.fullmatch(self.head)
+        ):
+            problems.append(
+                "--cabeza (la cabeza del PR de la que partió) es obligatoria"
+            )
+        if self.role != "corregir" and self.head is not None:
+            problems.append("--cabeza solo va con --papel corregir")
+        if problems:
+            raise UsageError("; ".join(problems))
+
+    @property
+    def run_url(self) -> str:
+        return f"https://github.com/{self.repo}/actions/runs/{self.run}"
+
+
+@dataclass
+class Publication:
+    """What ``publicar`` did: its exit code, the reason of a failure and its steps.
+
+    No message holds a text of the model or a value of ``salida.json``.
+    """
+
+    code: int = 0
+    reason: str | None = None
+    branch: str | None = None
+    steps: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
+
+    def step(self, name: str, state: str, message: str) -> None:
+        self.steps.append({"paso": name, "estado": state, "mensaje": message})
+
+
+class _Rejected(Exception):
+    """The artifact does not fit: the attempt failed for ``reason``."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def publish(
+    inputs: Inputs,
+    *,
+    client: GitHub | None = None,
+    system: core.System | None = None,
+    now: Callable[[], datetime] | None = None,
+) -> Publication:
+    """Publish the artifact of a session; see the module.
+
+    Raises :class:`UsageError` (exit code 2) if the inputs do not hold,
+    :class:`GitHubError` or :class:`GitFailure` if GitHub or git fail.
+    """
+    inputs.check()
+    publisher = _Publisher(
+        inputs,
+        client or GitHub(write_interval=WRITE_INTERVAL),
+        system or core.default_system(),
+        now or _utc_now,
+    )
+    publisher.run()
+    return publisher.out
+
+
+class _Publisher:
+    def __init__(
+        self,
+        inputs: Inputs,
+        client: GitHub,
+        system: core.System,
+        now: Callable[[], datetime],
+    ) -> None:
+        self.inputs = inputs
+        self.client = client
+        self.system = system
+        self.now = now
+        self.out = Publication()
+        self.owner = inputs.repo.split("/")[0]
+        self.issue_path = f"repos/{inputs.repo}/issues/{inputs.issue}"
+        self.digest = ac.output_digest(b"")
+
+    def run(self) -> None:
+        self._check_issue()
+        try:
+            output = self._read_output()
+            if output["resultado"] == "pr-listo":
+                with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
+                    self._push(output, Path(tmp))
+        except _Rejected as rejected:
+            self._failure(rejected.reason)
+            return
+        if output["resultado"] == "pr-listo":
+            self._pull(output["pr"])
+        self._comments(output)
+        self._labels(output["resultado"])
+
+    # ── 1: the inputs ───────────────────────────────────────────────────
+
+    def _check_issue(self) -> None:
+        issue = self.client.get(self.issue_path)
+        if not isinstance(issue, dict) or issue.get("pull_request"):  # pyright: ignore[reportUnknownMemberType]
+            raise UsageError(f"#{self.inputs.issue} no es un issue")
+        markers = []
+        if is_trusted(issue.get("user"), self.owner):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+            markers = find_markers(normalize_body(issue.get("body")))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        own = [(m.task, m.milestone) for m in markers]
+        if own != [(self.inputs.task, self.inputs.milestone)]:
+            raise UsageError(
+                f"#{self.inputs.issue} no lleva la marca de {self.inputs.task} "
+                f"del hito {self.inputs.milestone} de un autor de confianza"
+            )
+        self.out.step(
+            "issue", DONE, f"#{self.inputs.issue} es la tarea {self.inputs.task}"
+        )
+
+    # ── 2: salida.json ──────────────────────────────────────────────────
+
+    def _read_output(self) -> dict[str, Any]:
+        path = self.inputs.artifact / OUTPUT_FILE
+        if not path.is_file():
+            raise _Rejected("sin-salida")
+        try:
+            with path.open("rb") as file:
+                self.digest = ac.output_digest(file.read(SIZE_MAX + 1))
+        except OSError:
+            raise _Rejected("salida-ilegible") from None
+        try:
+            document, issues = read_output(path)
+            if not issues:
+                issues = check_output(document)
+        except UnreadableOutput:
+            raise _Rejected("salida-ilegible") from None
+        if issues:
+            raise _Rejected("salida-invalida")
+        if any(
+            document[key] != getattr(self.inputs, attribute)
+            for key, attribute in _IDENTITY
+        ):
+            raise _Rejected("otra-ejecucion")
+        self.out.step("salida", DONE, f"válida, resultado «{document['resultado']}»")
+        return document
+
+    # ── 3 and 4.1: the branch ───────────────────────────────────────────
+
+    def _push(self, output: Mapping[str, Any], tmp: Path) -> None:
+        del output
+        bundle = self.inputs.artifact / BUNDLE_FILE
+        if not bundle.is_file():
+            raise _Rejected("sin-bundle")
+        work = Workspace(tmp / "repo", self.inputs.repo, self.system)
+        main = self.inputs.main
+        tip_of_main = work.fetch_main()
+        if work.commit(main) is None or not work.contains(tip_of_main, main):
+            raise _Rejected("base-ajena")
+        branch = self._branch(work)
+        heads = work.bundle_heads(bundle)
+        if heads is None or len(heads) != 1:
+            raise _Rejected("bundle-invalido")
+        ref = heads[0][1]
+        if ref != f"refs/heads/{branch}":
+            raise _Rejected("rama-ajena")
+        remote = work.fetch_branch(branch)
+        tip = work.take_bundle(bundle, ref)
+        if tip is None:
+            raise _Rejected("bundle-invalido")
+        if self.inputs.role == "implementar":
+            if not work.contains(tip, main):
+                raise _Rejected("base-ajena")
+            if tip == main:
+                raise _Rejected("sin-commits")
+            if remote is not None and remote != tip:
+                raise _Rejected("rama-existente")
+        else:
+            start = self.inputs.head or ""
+            if tip == start:
+                raise _Rejected("sin-commits")
+            if not self._open_pulls(branch):
+                raise _Rejected("sin-pr")
+            if not work.contains(tip, start) or remote not in (start, tip):
+                raise _Rejected("no-avance-rapido")
+        if remote == tip:
+            self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {tip[:7]}")
+            return
+        pushed = work.push(branch)
+        if pushed.refused is not None:
+            raise _Rejected("push-rechazado")
+        self.out.step("rama", DONE, f"{tip[:7]} subido a «{branch}»")
+
+    def _branch(self, work: Workspace) -> str:
+        """The task's branch, from the tasks file of the expected ``main``."""
+        path = f"{SPECS_DIR}/hito-{self.inputs.milestone}.tareas.yaml"
+        text = work.show(self.inputs.main, path)
+        if text is None:
+            raise UsageError(f"el commit de --main no tiene {path}")
+        try:
+            spec = load_text(text, ".yaml")
+        except Exception as error:  # a broken file in main: not the session's
+            raise UsageError(f"{path} no se puede leer en --main: {error}") from None
+        tasks: Any = spec.get("tareas") if isinstance(spec, dict) else None  # pyright: ignore[reportUnknownMemberType]
+        found = [
+            task.get("rama")  # pyright: ignore[reportUnknownMemberType]
+            for task in (tasks if isinstance(tasks, list) else [])  # pyright: ignore[reportUnknownVariableType]
+            if isinstance(task, dict) and task.get("id") == self.inputs.task  # pyright: ignore[reportUnknownMemberType]
+        ]
+        if (
+            len(found) != 1
+            or not isinstance(found[0], str)
+            or not is_branch_name(found[0])
+        ):
+            raise UsageError(f"{self.inputs.task} no tiene una rama válida en {path}")
+        self.out.branch = found[0]
+        return found[0]
+
+    # ── 4.2: the pull request ───────────────────────────────────────────
+
+    def _open_pulls(self, branch: str) -> list[dict[str, Any]]:
+        listed = self.client.get_all(
+            f"repos/{self.inputs.repo}/pulls",
+            {"head": f"{self.owner}:{branch}", "state": "open"},
+        )
+        return [
+            pull
+            for pull in listed
+            if isinstance(pull, dict)
+            and _dig(pull, "head", "ref") == branch
+            and str(_dig(pull, "head", "repo", "full_name")).lower()
+            == self.inputs.repo.lower()
+        ]
+
+    def _pull(self, pr: Mapping[str, Any]) -> None:
+        branch = self.out.branch or ""
+        title: str = pr["titulo"]
+        found = self._open_pulls(branch)
+        if not found:
+            opened = self.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+            body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
+            payload = {"title": title, "head": branch, "base": "main", "body": body}
+            try:
+                created = self.client.post(f"repos/{self.inputs.repo}/pulls", payload)
+            except GitHubError as error:
+                found = self._open_pulls(branch) if error.status == 422 else []
+                if not found:
+                    raise
+            else:
+                number = _dig(created, "number")
+                self.out.step("pr", DONE, f"PR #{number} abierto")
+                return
+        [pull] = found[:1]
+        opened = ac.opened_value(pull.get("body")) or str(pull.get("created_at"))
+        body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
+        number = pull["number"]
+        if pull.get("title") == title and pull.get("body") == body:
+            self.out.step("pr", UNCHANGED, f"PR #{number} ya estaba al día")
+            return
+        self.client.patch(
+            f"repos/{self.inputs.repo}/pulls/{number}", {"title": title, "body": body}
+        )
+        self.out.step("pr", DONE, f"PR #{number} actualizado")
+
+    # ── 4.3: the comments ───────────────────────────────────────────────
+
+    def _mark(self, kind: str) -> ac.Mark:
+        i = self.inputs
+        return ac.Mark(kind, i.milestone, i.task, i.role, i.attempt, i.run, self.digest)
+
+    def _published(self) -> set[ac.Mark]:
+        """The marks of the App's comments already in the issue."""
+        comments = self.client.get_all(f"{self.issue_path}/comments")
+        found: set[ac.Mark] = set()
+        for comment in comments:
+            if not isinstance(comment, dict) or not self._by_app(comment.get("user")):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+                continue
+            mark = ac.read_mark(comment.get("body"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+            if mark is not None:
+                found.add(mark)
+        return found
+
+    def _by_app(self, user: Any) -> bool:
+        return is_trusted(user, self.owner) and _dig(user, "type") == "Bot"
+
+    def _post(self, published: set[ac.Mark], mark: ac.Mark, body: str) -> None:
+        if mark in published:
+            self.out.step(f"comentario {mark.kind}", UNCHANGED, "ya estaba publicado")
+            return
+        self.client.post(f"{self.issue_path}/comments", {"body": body})
+        published.add(mark)
+        self.out.step(
+            f"comentario {mark.kind}", DONE, f"publicado en #{self.inputs.issue}"
+        )
+
+    def _comments(self, output: Mapping[str, Any]) -> None:
+        published = self._published()
+        mark = self._mark("sesion")
+        session = ac.session_comment(mark, output)
+        if session is not None:
+            self._post(published, mark, session)
+        if output["resultado"] == "escalado":
+            mark = self._mark("escalado")
+            self._post(published, mark, ac.escalation_comment(mark, output["escalado"]))
+        mark = self._mark("metricas")
+        self._post(published, mark, ac.metrics_comment(mark, output["metricas"]))
+
+    def _failure(self, reason: str) -> None:
+        self.out.code, self.out.reason = 1, reason
+        mark = self._mark("fallo")
+        body = ac.failure_comment(mark, self.inputs.issue, self.inputs.run_url, reason)
+        self._post(self._published(), mark, body)
+
+    # ── 4.4: the labels ─────────────────────────────────────────────────
+
+    def _labels(self, result: str) -> None:
+        issue = self.client.get(self.issue_path)
+        names = {str(_dig(label, "name")) for label in _dig(issue, "labels") or []}
+        if result == "escalado":
+            if NEEDS_PEDRO in names:
+                self.out.step("etiquetas", UNCHANGED, f"ya lleva «{NEEDS_PEDRO}»")
+            else:
+                self.client.post(f"{self.issue_path}/labels", {"labels": [NEEDS_PEDRO]})
+                self.out.step("etiquetas", DONE, f"«{NEEDS_PEDRO}» puesta")
+        if result not in ("pr-listo", "escalado"):
+            self.out.step("etiquetas", UNCHANGED, f"«{labels.IN_PROGRESS}» se queda")
+            return
+        if labels.IN_PROGRESS not in names:
+            self.out.step("etiquetas", UNCHANGED, f"no lleva «{labels.IN_PROGRESS}»")
+            return
+        try:
+            self.client.delete(f"{self.issue_path}/labels/{labels.IN_PROGRESS}")
+        except GitHubError as error:
+            if error.status != 404:
+                raise
+        self.out.step("etiquetas", DONE, f"«{labels.IN_PROGRESS}» quitada")
+
+
+def _utc_now() -> datetime:
+    """The clock of «PR abierto» (the tests replace it)."""
+    return datetime.now(UTC)
+
+
+def _dig(value: Any, *keys: str) -> Any:
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return value  # pyright: ignore[reportUnknownVariableType]
+
+
+__all__ = [
+    "BUNDLE_FILE",
+    "OUTPUT_FILE",
+    "GitFailure",
+    "Inputs",
+    "Publication",
+    "publish",
+]

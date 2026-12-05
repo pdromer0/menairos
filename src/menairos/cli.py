@@ -27,6 +27,7 @@ from menairos import (
     spec_secrets,
     spec_state,
 )
+from menairos.app_comments import REASONS
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
@@ -34,9 +35,11 @@ from menairos.decision_validation import (
     validate_decisions,
 )
 from menairos.environment import core
+from menairos.github import ForbiddenRequest, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
+from menairos.publisher import GitFailure, Inputs, publish
 from menairos.schemas import Issue
 from menairos.session_output import UnreadableOutput, check_output, read_output
 from menairos.spec_publication import Item, Publication, publish_spec
@@ -153,6 +156,15 @@ def _positive_number(text: str, noun: str) -> int:
 def _issue_number(text: str) -> int:
     """``N``: the number of an issue."""
     return _positive_number(text, "un issue")
+
+
+def _run_id(text: str) -> int:
+    """``--ejecucion``: the ``run_id`` of a workflow run."""
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", text):
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es el número de una ejecución"
+        )
+    return int(text)
 
 
 def _pull_number(text: str) -> int:
@@ -495,6 +507,64 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
+    publicar_salida: _Parser = commands.add_parser(
+        "publicar",
+        help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
+        description=(
+            "Publica el artefacto de una sesión del modelo (hito-1.md 1.5): lo valida "
+            "contra las entradas del workflow y, según el papel y el resultado, sube "
+            "la rama sin forzar, abre o actualiza el PR y publica los comentarios con "
+            "su marca y las etiquetas. Nunca fusiona. Con una salida que falta, no es "
+            "válida o no encaja, solo publica un comentario de fallo con texto fijo. "
+            "Sale con 0 si ha publicado, 1 si el intento ha fallado y 2 si no ha "
+            "podido (entradas, git o GitHub). Lo lanza el workflow, con el token de "
+            "la App; esta versión publica implementar y corregir."
+        ),
+    )
+    entradas = publicar_salida.add_argument_group("entradas del workflow")
+    entradas.add_argument("--repo", required=True, metavar="DUEÑO/REPO")
+    entradas.add_argument(
+        "--issue", required=True, type=_issue_number, metavar="N", help="el issue"
+    )
+    entradas.add_argument("--tarea", required=True, type=_task_id, metavar="T-xx")
+    entradas.add_argument(
+        "--papel", required=True, choices=("implementar", "corregir"), metavar="PAPEL"
+    )
+    entradas.add_argument(
+        "--intento",
+        required=True,
+        type=lambda text: _positive_number(text, "un intento"),
+        metavar="N",
+    )
+    entradas.add_argument("--hito", required=True, type=_milestone, metavar="N")
+    entradas.add_argument(
+        "--main", required=True, metavar="SHA", help="el commit de main esperado"
+    )
+    entradas.add_argument(
+        "--cabeza",
+        metavar="SHA",
+        help="con corregir, la cabeza del PR de la que partió la sesión",
+    )
+    entradas.add_argument(
+        "--ejecucion",
+        required=True,
+        type=_run_id,
+        metavar="ID",
+        help="el run_id de la ejecución",
+    )
+    entradas.add_argument(
+        "--artefacto",
+        required=True,
+        type=Path,
+        metavar="CARPETA",
+        help="la carpeta con salida.json y rama.bundle",
+    )
+    publicar_salida.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, codigo, motivo, rama y pasos",
+    )
+    publicar_salida.set_defaults(run=_publicar)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -1029,6 +1099,49 @@ def _print_output(path: Path, session: bool, issues: list[Issue], out: TextIO) -
             print(f"       {issue.message}", file=out)
     errors = _count(len(issues), "error", "errores", "ningún error")
     print(f"\nResultado: {errors}.", file=out)
+
+
+# ── publicar ────────────────────────────────────────────────────────────────
+
+
+def _publicar(args: argparse.Namespace) -> int:
+    inputs = Inputs(
+        repo=args.repo,
+        issue=args.issue,
+        task=args.tarea,
+        role=args.papel,
+        attempt=args.intento,
+        milestone=args.hito,
+        main=args.main,
+        run=args.ejecucion,
+        artifact=args.artefacto,
+        head=args.cabeza,
+    )
+    try:
+        result = publish(inputs)
+    except UsageError as error:
+        print(f"menairos publicar: error: {error}", file=sys.stderr)
+        return 2
+    except (GitHubError, ForbiddenRequest, GitFailure) as error:
+        print(f"menairos publicar: error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        report = {
+            "ok": result.code == 0,
+            "codigo": result.code,
+            "motivo": result.reason,
+            "rama": result.branch,
+            "pasos": result.steps,
+        }
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"menairos publicar · {args.repo} · #{args.issue}")
+        print()
+        for step in result.steps:
+            print(f"  {step['paso']:<22}{step['estado']:<12}{step['mensaje']}")
+        if result.reason is not None:
+            print(f"\nIntento fallido: {result.reason} ({REASONS[result.reason]}).")
+    return result.code
 
 
 # ── spec publicar ───────────────────────────────────────────────────────────
