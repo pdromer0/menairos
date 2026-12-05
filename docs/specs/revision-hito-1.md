@@ -5,7 +5,7 @@
 ## Bloqueantes
 
 - **R-01** · `docs/specs/hito-1.md` § 5.2 `--aprobar`, N.1 y ajustes — La orden exige un PR de cierre con los checks del modo automático, pero el H1 de Menairos se construye en manual y §6 solo instala y comprueba ese entorno en el repo de la demo. T-20 necesita cerrar el H1 para publicar v3.1.0 y carece de un recorrido definido en el propio repo de Menairos.
-  **Cambio:** Especificar cuándo `--aprobar` usa el cierre manual heredado y cuándo exige el PR de Actions. Añadir a T-20 una comprobación del camino elegido para publicar v3.1.0. **Estado:** abierto
+  **Cambio:** Especificar cuándo `--aprobar` usa el cierre manual heredado y cuándo exige el PR de Actions. Añadir a T-20 una comprobación del camino elegido para publicar v3.1.0. **Estado:** resuelto
 - **R-02** · `docs/specs/hito-1.md` § 5.1 Workflow `cerrar` — El disparador es el cierre del «último issue del hito», pero §3.2 crea un issue de seguimiento por hito y ninguna tarea define si este cuenta o cuándo se cierra. Dos eventos de cierre también pueden observar a la vez que ya no quedan tareas, sin una regla que reserve un único cierre.
   **Cambio:** Definir el disparador sobre las tareas publicadas del hito, reservar un solo cierre por hito y probar tanto el issue de seguimiento abierto como dos eventos de cierre simultáneos. **Estado:** abierto
 - **R-03** · `docs/specs/hito-1.md` § 1.4 Contrato `salida.json` — `cerrar` usa el mismo contrato con `tarea` e `issue`, aunque §5.1 lo dispara un evento del hito y no identifica una tarea de cierre. El publicador necesita comparar esos campos con sus entradas y, si falta el artefacto, saber en qué issue dejar el fallo. Las métricas también necesitan un destino.

@@ -317,6 +317,7 @@ tareas:
     criterios_aceptacion:
       - "/cerrar-hito N --aprobar lo ejecuta solo Pedro: ningún workflow lo lanza (un test recorre los workflows de Menairos y lo comprueba)"
       - "--aprobar fusiona el PR de cierre por REST con la credencial de Pedro solo si los checks obligatorios del ruleset (ci, revision, politica y CodeQL) están en verde para su cabeza, sin bypass; con alguno que no lo esté, para sin escribir nada (R-36, tests)"
+      - "--aprobar exige los checks que exige el ruleset del repo, y la aprobación vigente solo si exige politica: en un repo en manual cuyo ruleset no exige politica (como Menairos en el H1) sigue el camino del H0, con el PR de cierre que prepara /cerrar-hito en local (3.ª validación, R-01; test con el doble)"
       - "Justo antes del PUT, --aprobar vuelve a leer los eventos del PR y exige una aprobación vigente para la cabeza con la función de politica de T-09, y fusiona con sha = la cabeza comprobada; un 409 lo para sin escribir nada. Tests de la aprobación retirada con el check aún verde y del cambio de cabeza entre la comprobación y la fusión"
       - "Se prueba en menairos-prueba la fusión real del PR de cierre con --aprobar, siguiendo el recorrido de T-18 desde el PR que abre cerrar, y que el orquestador lo reconoce por su rama de cierre con closing_branch (anexo; test del orquestador; 2.ª validación, R-28)"
       - "Con alguna comprobación no-ejecutada en el informe, --aprobar para sin escribir nada hasta que Pedro la relance o la juzgue (test)"

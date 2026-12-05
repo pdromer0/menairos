@@ -629,6 +629,11 @@ T-19, temas 10.2 y 10.3.
   `aprobado-pedro`. `--aprobar` lo fusiona por REST con la credencial de Pedro, después de comprobar
   que los checks obligatorios están en verde para su cabeza; con alguno que no lo esté, para sin
   escribir nada.
+- **Cierre de un repo en modo manual** (3.ª validación, R-01): `--aprobar` exige los checks que
+  exige el ruleset del repo, y la aprobación vigente de §2.2 solo si el ruleset exige `politica`. En
+  un repo en manual, como Menairos en el H1, no hay `cerrar` en Actions: el PR de cierre lo prepara
+  `/cerrar-hito` en local, como en el H0 (`hito-0.md` 6.3). Así se cierra el H1 y se publica la
+  v3.1.0 (§6).
 - **Aprobación vigente y SHA** (decisión de Pedro, 2.ª validación, R-08): justo antes del `PUT`,
   `--aprobar` hace lo mismo que el job de fusión (§2.3): vuelve a leer los eventos del PR y exige una
   aprobación vigente para la cabeza, con la función de `politica` de T-09, aunque el check siga
