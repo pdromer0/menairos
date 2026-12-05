@@ -42,7 +42,7 @@ SCHEMA_NAMES: tuple[SchemaName, ...] = get_args(SchemaName.__value__)
 
 _SCHEMA_DIR = files("menairos") / "esquemas"
 _LOCAL_REF = "#/$defs/"
-_SHOWN_MAX = 200
+SHOWN_MAX = 200
 """Longest value shown in a message: a long text is cut, not repeated."""
 _NOT_BLANK = r"[^\s\uFEFF]"
 _TYPE_NAMES = {
@@ -302,8 +302,8 @@ def _show(value: object) -> str:
         text = json.dumps(value, ensure_ascii=False, default=str)
     except ValueError:  # a YAML alias that contains itself
         return "un valor que se contiene a sí mismo"
-    if len(text) > _SHOWN_MAX:
-        return f"{text[:_SHOWN_MAX]}… ({len(text)} caracteres)"
+    if len(text) > SHOWN_MAX:
+        return f"{text[:SHOWN_MAX]}… ({len(text)} caracteres)"
     return text
 
 

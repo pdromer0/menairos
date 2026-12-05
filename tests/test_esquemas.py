@@ -226,7 +226,7 @@ def _es_objeto(esquema: dict[str, Any]) -> bool:
 
 
 def _subesquemas(esquema: Any) -> Iterator[dict[str, Any]]:
-    """Los subesquemas que describen datos: properties, items, $defs y if/then/else."""
+    """Los subesquemas: properties, items, $defs, if/then/else y not."""
     if not isinstance(esquema, dict):
         return
     yield esquema
@@ -234,16 +234,17 @@ def _subesquemas(esquema: Any) -> Iterator[dict[str, Any]]:
         yield from _subesquemas(hijo)
     for hijo in esquema.get("$defs", {}).values():
         yield from _subesquemas(hijo)
-    for clave in ("items", "if", "then", "else"):
+    for clave in ("items", "if", "then", "else", "not"):
         yield from _subesquemas(esquema.get(clave))
 
 
 # Las palabras clave que siguen el recorrido estricto y apply_defaults (properties,
 # items y $ref) y las que solo comprueba jsonschema. Una nueva (anyOf, oneOf,
 # prefixItems, patternProperties…) obliga a revisar antes esos dos recorridos.
-# maxLength, maxItems y not (T-04) son de hoja: no tienen subesquemas que recorrer
-# (not solo se usa como {"not": {}}, «esta clave no va aquí»). La medida en bytes
-# de maxLength sí la hace _strict.
+# maxLength y maxItems (T-04) son de hoja; la medida en bytes de maxLength la hace
+# _strict. not (T-04) solo aparece dentro de if/then, que _strict y _fill no
+# recorren, y su subesquema solo restringe (const, enum o pattern): _subesquemas
+# entra en él para que esta lista lo vigile también.
 PALABRAS_CLAVE = {
     "$schema",
     "$id",

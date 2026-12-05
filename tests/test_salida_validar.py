@@ -7,6 +7,7 @@ Los datos son sintéticos.
 
 import copy
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ import pytest
 
 from menairos.cli import main
 from menairos.schemas import load_schema
-from menairos.session_output import SIZE_MAX
+from menairos.session_output import _REFUSED_BY_ROLE, SIZE_MAX
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 METRICAS = {
@@ -166,13 +167,80 @@ def test_el_json_da_ok_fichero_sesion_y_errores(
     }
 
 
-def test_una_clave_de_otra_variante_dice_el_papel_y_el_resultado(
+@pytest.mark.parametrize(
+    ("documento", "mensaje"),
+    [
+        # Claves que el papel rechaza con cualquier resultado: solo el papel.
+        (
+            VALIDOS["revisar-revisado"] | {"plan": "x"},
+            "«plan» no va con papel «revisar»",
+        ),
+        (
+            VALIDOS["cerrar-pr-listo"] | {"plan": "x"},
+            "«plan» no va con papel «cerrar»",
+        ),
+        # Claves que dependen del resultado: el papel y el resultado.
+        (
+            VALIDOS["implementar-pr-listo"] | {"motivo": "x"},
+            "«motivo» no va con papel «implementar» y resultado «pr-listo»",
+        ),
+        # Un resultado que el papel no admite con ninguna tarea: sin la tarea.
+        (
+            _salida(papel="corregir", resultado="revisado"),
+            "el resultado «revisado» no va con papel «corregir»\n",
+        ),
+        # Uno que solo rechaza la tarea de cierre: la dice.
+        (
+            _salida(
+                papel="corregir",
+                tarea="cierre",
+                resultado="escalado",
+                motivo="x",
+                escalado=ESCALADO,
+            ),
+            "el resultado «escalado» no va con papel «corregir» y la tarea de cierre",
+        ),
+    ],
+    ids=["revisar-plan", "cerrar-plan", "motivo", "revisado", "cierre-escalado"],
+)
+def test_una_clave_o_un_valor_de_otra_variante_dicen_por_que(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    documento: dict[str, Any],
+    mensaje: str,
+) -> None:
+    assert _valida(_escribe(tmp_path, documento)) == 1
+    salida = capsys.readouterr().out
+    assert mensaje in salida
+    if mensaje.endswith("»"):
+        assert f"{mensaje} y" not in salida
+
+
+def test_las_claves_que_rechaza_cada_papel_son_las_del_esquema() -> None:
+    """_REFUSED_BY_ROLE (para los mensajes) sale del esquema, no de memoria."""
+    esquema = load_schema("salida")
+    ramas = {
+        "revisar": esquema["then"],
+        "cerrar": esquema["else"]["then"],
+        "implementar": esquema["$defs"]["implementar_o_corregir"],
+        "corregir": esquema["$defs"]["implementar_o_corregir"],
+    }
+    del ramas["implementar"]["properties"]["resultado"]
+    for papel, rama in ramas.items():
+        rechazadas = {
+            clave for clave, sub in rama["properties"].items() if sub == {"not": {}}
+        }
+        assert _REFUSED_BY_ROLE[papel] == rechazadas, papel
+
+
+def test_un_valor_largo_en_un_mensaje_se_recorta(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    ruta = _escribe(tmp_path, VALIDOS["revisar-revisado"] | {"plan": "x"})
-    assert _valida(ruta) == 1
+    documento = _salida(resultado="x" * 5000, revision=REVISION)
+    assert _valida(_escribe(tmp_path, documento), "--json") == 1
     salida = capsys.readouterr().out
-    assert "«plan» no va con papel «revisar» y resultado «revisado»" in salida
+    assert "(5002 caracteres)" in salida  # el valor, con sus comillas, recortado
+    assert len(salida) < 2000
 
 
 # ── Longitudes ──────────────────────────────────────────────────────────────
@@ -344,8 +412,24 @@ def test_un_fichero_que_no_existe_o_una_carpeta_salen_con_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert _valida(tmp_path / "no-esta.json") == 2
+    assert "no-esta.json» no existe" in capsys.readouterr().err
     assert _valida(tmp_path) == 2
-    assert "no existe o no es un fichero" in capsys.readouterr().err
+    assert "es una carpeta, no un fichero" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root lee cualquier fichero")
+def test_un_fichero_sin_permiso_de_lectura_da_el_motivo_real(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ruta = _escribe(tmp_path, VALIDOS["implementar-pr-listo"])
+    ruta.chmod(0)
+    try:
+        assert _valida(ruta) == 2
+    finally:
+        ruta.chmod(0o600)
+    err = capsys.readouterr().err
+    assert "no se puede abrir" in err
+    assert "no existe" not in err
 
 
 def test_un_anidamiento_que_se_lee_pero_no_se_valida_sale_con_2(

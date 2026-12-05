@@ -490,7 +490,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="el fichero del modelo: rechaza metricas y revision.sha",
     )
     validar_salida.options.add_argument(
-        "--json", action="store_true", help="salida en JSON: ok, fichero y errores"
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
     informe: _Parser = commands.add_parser(

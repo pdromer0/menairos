@@ -25,7 +25,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from menairos.schemas import Issue, format_path, validate
+from menairos.schemas import SHOWN_MAX, Issue, format_path, validate
 
 CLOSING_TASK = "cierre"
 """The fixed ``tarea`` of the milestone-closing sessions (R-03, R-25)."""
@@ -53,14 +53,17 @@ def read_output(path: Path) -> tuple[Any, list[Issue]]:
     the file unreadable. A file over :data:`SIZE_MAX` is not parsed: it breaks
     the contract, so it comes back as an issue and no document.
     """
+    if path.is_dir():
+        raise UnreadableOutput(f"«{path}» es una carpeta, no un fichero")
     try:
-        if not path.is_file():
-            raise UnreadableOutput(f"«{path}» no existe o no es un fichero")
-        size = path.stat().st_size
-        if size > SIZE_MAX:
-            message = f"ocupa {size} bytes; el máximo es {SIZE_MAX} (1 MiB)"
+        with path.open("rb") as file:
+            data = file.read(SIZE_MAX + 1)  # one read: the size cannot change
+        if len(data) > SIZE_MAX:
+            message = f"ocupa más de {SIZE_MAX} bytes (1 MiB), el máximo"
             return None, [Issue("", "tamano", message)]
-        text = path.read_bytes().decode("utf-8-sig")
+        text = data.decode("utf-8-sig")
+    except FileNotFoundError:
+        raise UnreadableOutput(f"«{path}» no existe") from None
     except OSError as error:
         raise UnreadableOutput(
             f"no se puede abrir «{path}»: {error.strerror}"
@@ -167,19 +170,33 @@ def _explain(issue: Issue, document: Any) -> Issue:
         case "resultado":
             result = _show(document.get("resultado"))
             message = f"el resultado {result} no va con papel {role}"
-            if document.get("papel") == "corregir":
-                message += f" y tarea {_show(document.get('tarea'))}"
+            if document.get("tarea") == CLOSING_TASK:
+                message += f" y la tarea de cierre ({_show(CLOSING_TASK)})"
         case "tarea":
             message = f"la tarea {_show(document.get('tarea'))} no va con papel {role}"
         case path:
             key = path.rpartition(".")[2]
-            result = _show(document.get("resultado"))
-            message = f"«{key}» no va con papel {role} y resultado {result}"
+            message = f"«{key}» no va con papel {role}"
+            if key not in _REFUSED_BY_ROLE.get(document.get("papel"), ()):
+                message += f" y resultado {_show(document.get('resultado'))}"
     return Issue(issue.path, issue.keyword, message)
 
 
+_REFUSED_BY_ROLE: dict[object, frozenset[str]] = {
+    "implementar": frozenset({"revision"}),
+    "corregir": frozenset({"revision"}),
+    "revisar": frozenset({"plan", "revision_plan", "pr", "escalado"}),
+    "cerrar": frozenset({"plan", "revision_plan", "revision", "escalado"}),
+}
+"""Keys a role refuses whatever the result (hito-1.md 1.4); a test checks them."""
+
+
 def _show(value: object) -> str:
-    return f"«{value}»" if isinstance(value, str) else "(sin valor)"
+    if not isinstance(value, str):
+        return "(sin valor)"
+    if len(value) > SHOWN_MAX:
+        return f"«{value[:SHOWN_MAX]}…» ({len(value)} caracteres)"
+    return f"«{value}»"
 
 
 def _workflow_fields(document: Any) -> list[Issue]:
