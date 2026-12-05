@@ -5,7 +5,7 @@
 - **Tipo:** stack
 - **Decidido por:** Pedro
 - **Reversibilidad:** difícil de revertir
-- **Origen:** `diseno.md` 5
+- **Origen:** `diseno.md`, «Stack»
 
 ## Contexto
 

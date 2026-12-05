@@ -901,7 +901,7 @@ class _Publisher:
 
 
 def _always_ours(name: str) -> bool:
-    """Labels only ``spec publicar`` puts (diseno.md 3.4): never a ``modo:*``."""
+    """Labels only ``spec publicar`` puts (diseno.md labels): never a ``modo:*``."""
     return name in (catalog.TASK, catalog.CRITICAL) or name.startswith(
         catalog.AREA_PREFIX
     )

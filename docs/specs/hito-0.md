@@ -185,12 +185,12 @@ punto del diseño del método con su ADR, y el tipo y la reversibilidad de cada 
 | 0012 | Cierre de hito con informe y `--aprobar` | Punto 16 |
 | 0013 | Modelos por papel y guardarraíles por falta de progreso | Punto 17 |
 | 0014 | Seguridad en repos públicos | Punto 18 |
-| 0015 | Plugin para el criterio, CLI determinista para lo demás | `diseno.md` 2.1–2.2 |
-| 0016 | GitHub siempre por REST con `gh api` | `diseno.md` 2.2 |
-| 0017 | Workflows reutilizables fijados por SHA | `diseno.md` 2.4 |
-| 0018 | Esquemas JSON como contrato versionado | `diseno.md` 2.5 |
-| 0019 | Estado de los módulos en `menairos.toml` | `diseno.md` 3.1 |
-| 0020 | Stack de Menairos: Python 3.14 con uv (tipo `stack`) | `diseno.md` 5 |
+| 0015 | Plugin para el criterio, CLI determinista para lo demás | `diseno.md`, «Plugin de Claude Code» y «CLI determinista `menairos`» |
+| 0016 | GitHub siempre por REST con `gh api` | `diseno.md`, «CLI determinista `menairos`» |
+| 0017 | Workflows reutilizables fijados por SHA | `diseno.md`, «Workflows reutilizables» |
+| 0018 | Esquemas JSON como contrato versionado | `diseno.md`, «Esquemas» |
+| 0019 | Estado de los módulos en `menairos.toml` | `diseno.md`, «`menairos.toml` (ejemplo)» |
+| 0020 | Stack de Menairos: Python 3.14 con uv (tipo `stack`) | `diseno.md`, «Stack» |
 
 ### 1.6 Verificación temprana del plugin (V-plugin)
 
@@ -234,8 +234,8 @@ Pruebas, que hace Pedro:
 
 **Regla de decisión:** si C carga, el plan A para la nube es el plugin con un script de entorno,
 que generará la capa nube de `menairos entorno` (T-12); si no, se aplica el plan B de
-`diseno.md` 2.1 para la nube, como decisión de Pedro. El resultado va al anexo, a `abiertas.md` y
-a `diseno.md` 2.1.
+`diseno.md` («Entornos») para la nube, como decisión de Pedro. El resultado va al anexo, a
+`abiertas.md` y a `diseno.md`, «Entornos».
 
 La comprobación en `claude-code-action` se deja para H0.5, cuando haya un workflow mínimo.
 
@@ -261,7 +261,7 @@ un proyecto anterior: «un hook en verde no dice qué revisó»).
 - Los documentos están en `docs/` y los 20 ADRs en `docs/decisiones/`.
 - Las cinco comprobaciones deliberadas de 1.7 se hicieron y están anotadas en el anexo.
 - Las pruebas A, B, C y D de 1.6 tienen resultado, anotado en el anexo y en `abiertas.md`, y la
-  decisión sobre la nube en `diseno.md` 2.1.
+  decisión sobre la nube en `diseno.md`, «Entornos».
 
 ---
 
@@ -305,10 +305,10 @@ una regla después no rompe ningún fichero y endurecerla sí):
 | `stack.plantillas` | lista de textos | Sí | — | Al menos una, sin repetir; debe incluir `base` |
 | `modo.defecto` | `manual` \| `didactico` \| `automatico` | No | `manual` | |
 | `modo.resumen_aprendizaje` | booleano | No | `true` | |
-| `entornos.*` | ver `diseno.md` 3.1 | No | `nube`, `nube`, `actions` | |
-| `modelos.*` | ver `diseno.md` 3.1 | No | Los de `diseno.md` 3.1 | Un modelo (`opus` \| `sonnet` \| `haiku`) o `{modelo, esfuerzo}`, con `modelo` obligatorio y `esfuerzo` `low` \| `medium` \| `high` \| `xhigh` \| `max` (por defecto, `high`, también si solo hay un modelo). `plan` e `implementacion` son `{normal, critica}`: `critica` vale para las tareas críticas y las delicadas (decisión de Pedro, T-22) |
-| `revisores.*` | ver `diseno.md` 3.1 | No | Los del punto 17 | `codex` \| `claude` |
-| `autonomia.*`, `escalado.*`, `guardarrailes.*` | ver `diseno.md` 3.1 | No | Los de `diseno.md` 3.1 | Enteros ≥ 1; porcentajes 1–100; `rutas_protegidas` sin repetir; `ventana_horaria` vacía o `HH:MM-HH:MM` |
+| `entornos.*` | ver `diseno.md`, «`menairos.toml` (ejemplo)» | No | `nube`, `nube`, `actions` | |
+| `modelos.*` | ver `diseno.md`, «`menairos.toml` (ejemplo)» | No | Los del ejemplo de `diseno.md` | Un modelo (`opus` \| `sonnet` \| `haiku`) o `{modelo, esfuerzo}`, con `modelo` obligatorio y `esfuerzo` `low` \| `medium` \| `high` \| `xhigh` \| `max` (por defecto, `high`, también si solo hay un modelo). `plan` e `implementacion` son `{normal, critica}`: `critica` vale para las tareas críticas y las delicadas (decisión de Pedro, T-22) |
+| `revisores.*` | ver `diseno.md`, «`menairos.toml` (ejemplo)» | No | Los del punto 17 | `codex` \| `claude` |
+| `autonomia.*`, `escalado.*`, `guardarrailes.*` | ver `diseno.md`, «`menairos.toml` (ejemplo)» | No | Los del ejemplo de `diseno.md` | Enteros ≥ 1; porcentajes 1–100; `rutas_protegidas` sin repetir; `ventana_horaria` vacía o `HH:MM-HH:MM` |
 | `modulos.*` | `inactivo` \| `piloto` \| `activo` \| `retirado` | No | `inactivo`, salvo `revisor_plan`: `activo` (5.7) | |
 
 Coherencias que el esquema no puede expresar y comprueba la CLI:
@@ -489,7 +489,7 @@ menairos spec publicar [--hito N] [--seco] [--json] [--raiz RUTA]
 
 Lo que hace, en este orden:
 
-1. **Etiquetas** de `diseno.md` 3.4 y una `area:*` por cada área del YAML
+1. **Etiquetas** de `diseno.md` («Etiquetas de GitHub») y una `area:*` por cada área del YAML
    (`src/menairos/labels.py`): crea las que falten, comparando los nombres sin mayúsculas; no toca
    las que existen.
 2. **Milestone**, con el `titulo` del YAML, que ya empieza por «Hito N — »:
@@ -1998,7 +1998,7 @@ Todas de Pedro, 2026-11-25.
 
 - **Decisión de Pedro (2026-11-26):** opción 1, plugin más script de entorno en la nube; el plan B,
   probado, queda como respaldo; los plugins de la cuenta de claude.ai, como alternativa sin probar.
-  Resultado reflejado en `diseno.md` 2.1 y 8, `hitos.md`, el ADR 0002 y `abiertas.md`.
+  Resultado reflejado en `diseno.md` («Entornos» y «Riesgos»), `hitos.md`, el ADR 0002 y `abiertas.md`.
 
 **Decisiones del diff**
 
@@ -2082,7 +2082,7 @@ segunda, con las respuestas de Pedro y sus ajustes A1–A4, revisados en el chat
 - El registro de decisiones empieza: `docs/specs/hito-0/decisiones/T-05.yaml`, con 20 decisiones
   (17 de Pedro y 3 del agente) y validado por un test.
 - Cambios de especificación: §1.3, §2.2 y §2.5 de este documento; la cabecera y el criterio 1 de
-  T-05 en `hito-0.tareas.yaml`; `diseno.md` §3.3 (la marca no se escribe); un punto nuevo en
+  T-05 en `hito-0.tareas.yaml`; `diseno.md`, «Fichero de decisiones de una tarea» (la marca no se escribe); un punto nuevo en
   `abiertas.md` (dónde viven las plantillas, para T-09); y la sección «Contratos» de
   `lecciones.md`.
 
@@ -2142,7 +2142,7 @@ Del agente, durante la implementación (con `decidido_por: agente`):
 - El `\S` de Python no cuenta U+FEFF como espacio, y ECMA-262 sí: «no vacío» usa `[^\s\uFEFF]`.
 - `[a-z0-9._-]+` dejaba pasar ramas que git rechaza (`a..b`, `.x`, `x.`, `x.lock`, comprobado
   con `git check-ref-format --branch`).
-- `diseno.md` §3.3 contaba «marcada» entre los campos del fichero de decisiones; la tabla de 2.2 se
+- `diseno.md` («Fichero de decisiones de una tarea») contaba «marcada» entre los campos del fichero de decisiones; la tabla de 2.2 se
   había quedado atrás en `area`, `modelos`/`revisores`, `modulos` y `especificacion`. Corregido.
 
 **Versiones incorrectas**
@@ -2157,7 +2157,7 @@ Las 17 del plan, cada una aplicada sin commit, con los tests lanzados y deshecha
 | Patrón de id sin anclas | 4, entre ellos `id-cuatro-digitos` |
 | `texto_no_vacio` con `minLength: 1` | 4, entre ellos `nombre-solo-espacios` |
 | `aviso_presupuesto_pct` con `exclusiveMaximum: 100` | 3, entre ellos `pct-100` |
-| `revisor_plan` por defecto `inactivo` | 1: defaults = diseño §3.1 |
+| `revisor_plan` por defecto `inactivo` | 1: defaults = ejemplo de `menairos.toml` del diseño |
 | `apply_defaults` con `default is not None` | 1: los defaults de una tarea (`modo: null`) |
 | `apply_defaults` sin `deepcopy` | 1: las listas no se comparten |
 | La comprobación de enteros sin seguir `$ref` | 4, entre ellos `paralelismo-uno-punto-cero` |
@@ -2618,7 +2618,7 @@ YAML.*
   - las etiquetas de la vez anterior, deducidas de la huella.
 
   T-19 lo puede reutilizar para el `desfase`.
-- `src/menairos/labels.py`: el catálogo de `diseno.md` 3.4, con el color y la descripción de cada
+- `src/menairos/labels.py`: el catálogo de `diseno.md` («Etiquetas de GitHub»), con el color y la descripción de cada
   etiqueta, y los límites de GitHub. T-12 lo reutilizará.
 - `src/menairos/github.py`:
   - `GitHub(write_interval=…)`, la pausa entre escrituras;
@@ -2995,7 +2995,7 @@ contra. Pedro aprobó P1–P5 con la recomendación.*
   las reglas de 3.2.
 - `.github/ISSUE_TEMPLATE/tarea.md` tiene ahora las secciones del cuerpo de `spec publicar`. El
   cuerpo generado, `task_issues.py` y las huellas no cambian.
-- `hito-0.md` 1.3, 3.2 y 3.3 y `diseno.md` 2.3 dicen dónde viven las plantillas. Se cierran dos
+- `hito-0.md` 1.3, 3.2 y 3.3 y `diseno.md` («Plantillas») dicen dónde viven las plantillas. Se cierran dos
   puntos de `abiertas.md`.
 
 **Decisiones del diff** (registro: `hito-0/decisiones/T-09.yaml`, de T-09-D1 a D8)
@@ -3078,7 +3078,7 @@ y añadió la prueba de faltas de la N3 de Menairos.*
 - Scripts del contrato: `n1.sh` reparte las rutas de tests por propiedad, `n2.sh` sella con la
   huella del árbol (índice temporal y `git write-tree`) y `n3.sh` ejecuta las partes de cada
   plantilla. Menairos los usa ya.
-- E13 en `spec validar`. §3.3 reescrita; 1.3, 2.3, 2.5 y 5.5, `diseno.md` 2.3, 5 y 6,
+- E13 en `spec validar`. §3.3 reescrita; 1.3, 2.3, 2.5 y 5.5, `diseno.md` («Plantillas», «Stack» y «Calidad»),
   `AGENTS.md` y un punto nuevo en `abiertas.md`.
 
 **Decisiones del diff** (registro: `hito-0/decisiones/T-10.yaml`, de T-10-D1 a D13)
@@ -3236,7 +3236,7 @@ alternativa y, durante la prueba real, P14 y P15.*
 - **Capa nube** (`cloud`) y `scripts/entorno-nube.sh`, que entra en la composición.
 - **`--comprobar`:** cliente de solo lectura, barrera para git y el disco, y pasos no verificables.
 - El test de equivalencia compara en los dos sentidos con los ajustes reales de Menairos, leídos
-  una vez y guardados sin metadatos. Cambian 3.3 a 3.5, `diseno.md` 2.1, `abiertas.md` y lecciones.
+  una vez y guardados sin metadatos. Cambian 3.3 a 3.5, `diseno.md` («Entornos»), `abiertas.md` y lecciones.
 
 **Decisiones del diff** (registro: `hito-0/decisiones/T-12.yaml`, de T-12-D1 a D21)
 
@@ -4568,7 +4568,7 @@ plan con P1–P4 (2026-12-03T10:27:34Z).*
 - **Versión 3.0.0 (D1):** en `pyproject.toml` (y `uv.lock`) y en `plugin.json`; el test que exigía que
   `plugin.json` no la llevara exige ahora que sea la del paquete, y el marketplace sigue sin ninguna
   (P1). Desde aquí el plugin solo se actualiza en los proyectos cuando sube esa versión: lo dice
-  `diseno.md` 2.1, no `abiertas.md`, porque no es una pregunta abierta (P2).
+  `diseno.md` («Plugin de Claude Code»), no `abiertas.md`, porque no es una pregunta abierta (P2).
 - **Skill `hola` retirada (D2):** el paso «Claude Code» de la capa nube pide mirar que
   `claude plugin list` muestra `menairos@menairos` habilitado (lo que vio la prueba C de T-04). Las
   menciones históricas (1.6, 6.5, este anexo, `hito-1-notas.md`) se quedan (P3).

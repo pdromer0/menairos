@@ -25,12 +25,12 @@ propuso el chat al redactarlos y la revisó Pedro en el PR.
 | [0012](0012-cierre-de-hito-con-informe-y-aprobar.md) | Cierre de hito con informe y `--aprobar` | 16 | proceso | reversible |
 | [0013](0013-modelos-por-papel-y-guardarrailes.md) | Modelos por papel y guardarraíles por falta de progreso | 17 | proceso | reversible |
 | [0014](0014-seguridad-en-repos-publicos.md) | Seguridad en repos públicos | 18 | seguridad | reversible |
-| [0015](0015-plugin-para-el-criterio-cli-determinista.md) | Plugin para el criterio, CLI determinista para lo demás | `diseno.md` 2.1–2.2 | arquitectura | difícil de revertir |
-| [0016](0016-github-por-rest-con-gh-api.md) | GitHub siempre por REST con `gh api` | `diseno.md` 2.2 | arquitectura | reversible |
-| [0017](0017-workflows-reutilizables-fijados-por-sha.md) | Workflows reutilizables fijados por SHA | `diseno.md` 2.4 | arquitectura | reversible |
-| [0018](0018-esquemas-json-como-contrato.md) | Esquemas JSON como contrato versionado | `diseno.md` 2.5 | arquitectura | difícil de revertir |
-| [0019](0019-estado-de-los-modulos-en-menairos-toml.md) | Estado de los módulos en `menairos.toml` | `diseno.md` 3.1 | arquitectura | reversible |
-| [0020](0020-stack-python-3-14-con-uv.md) | Stack de Menairos: Python 3.14 con uv | `diseno.md` 5 | stack | difícil de revertir |
+| [0015](0015-plugin-para-el-criterio-cli-determinista.md) | Plugin para el criterio, CLI determinista para lo demás | `diseno.md`, «Plugin de Claude Code» y «CLI determinista `menairos`» | arquitectura | difícil de revertir |
+| [0016](0016-github-por-rest-con-gh-api.md) | GitHub siempre por REST con `gh api` | `diseno.md`, «CLI determinista `menairos`» | arquitectura | reversible |
+| [0017](0017-workflows-reutilizables-fijados-por-sha.md) | Workflows reutilizables fijados por SHA | `diseno.md`, «Workflows reutilizables» | arquitectura | reversible |
+| [0018](0018-esquemas-json-como-contrato.md) | Esquemas JSON como contrato versionado | `diseno.md`, «Esquemas» | arquitectura | difícil de revertir |
+| [0019](0019-estado-de-los-modulos-en-menairos-toml.md) | Estado de los módulos en `menairos.toml` | `diseno.md`, «`menairos.toml` (ejemplo)» | arquitectura | reversible |
+| [0020](0020-stack-python-3-14-con-uv.md) | Stack de Menairos: Python 3.14 con uv | `diseno.md`, «Stack» | stack | difícil de revertir |
 | [0021](0021-la-marca-oculta-lleva-una-huella-de-tres-partes.md) | La marca oculta lleva una huella de tres partes… | T-08-D1, cierre del hito 0 | arquitectura | difícil de revertir |
 | [0022](0022-no-comprobado-bloquea-lo-publico-igual-que-con-hallazgos.md) | `no_comprobado` bloquea lo público igual que `con_hallazgos` (fase 6 y \`entorno… | T-16-D22, cierre del hito 0 | arquitectura | reversible |
 | [0023](0023-un-solo-filtro-pasan-el-dueno-de-proyecto-repo-type-user-y.md) | Un solo filtro: pasan el dueño de proyecto.repo (type User) y… | T-19-D1, cierre del hito 0 | arquitectura | reversible |

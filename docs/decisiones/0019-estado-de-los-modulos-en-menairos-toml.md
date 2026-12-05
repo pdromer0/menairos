@@ -5,7 +5,7 @@
 - **Tipo:** arquitectura
 - **Decidido por:** Pedro
 - **Reversibilidad:** reversible
-- **Origen:** `diseno.md` 3.1
+- **Origen:** `diseno.md`, «`menairos.toml` (ejemplo)»
 
 ## Contexto
 

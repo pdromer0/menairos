@@ -5,7 +5,7 @@
 - **Tipo:** arquitectura
 - **Decidido por:** Pedro
 - **Reversibilidad:** reversible
-- **Origen:** `diseno.md` 2.2
+- **Origen:** `diseno.md`, «CLI determinista `menairos`»
 
 ## Contexto
 

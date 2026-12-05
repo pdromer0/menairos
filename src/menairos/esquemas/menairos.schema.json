@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/pdromer0/menairos/main/src/menairos/esquemas/menairos.schema.json",
   "title": "Configuración de Menairos de un proyecto",
-  "description": "Formato de menairos.toml (hito-0.md 2.2 y diseno.md 3.1). Una clave desconocida es un error. Las tablas y claves que faltan toman su valor por defecto. La CLI comprueba además que un entero no se escriba como decimal (1.0) y que un campo con patrón no acabe en salto de línea.",
+  "description": "Formato de menairos.toml (hito-0.md 2.2 y el ejemplo de diseno.md, «Datos»). Una clave desconocida es un error. Las tablas y claves que faltan toman su valor por defecto. La CLI comprueba además que un entero no se escriba como decimal (1.0) y que un campo con patrón no acabe en salto de línea.",
   "type": "object",
   "additionalProperties": false,
   "required": ["menairos", "proyecto", "stack"],

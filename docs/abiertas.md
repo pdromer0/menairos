@@ -52,7 +52,7 @@ hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
 
 ### ¿Qué se hace con los destinos de red que falten antes de pasar `harden-runner` a `block`?
 
-**Justificación:** T-26 dejó la lista observada del job del agente (`diseno.md` 2.4), y no es
+**Justificación:** T-26 dejó la lista observada del job del agente (`diseno.md`, «Entornos»), y no es
 exhaustiva: el monitor de `harden-runner` avisó de huecos en las tres ejecuciones (6, 7 y 7), los
 nombres del runner llevan región y número, y hubo una IP sin nombre. `harden-runner` viene en `block`
 por defecto (leído): antes de bloquear hay que decidir si lo que falte se permite por patrón o se

@@ -1,4 +1,4 @@
-"""The GitHub labels of the method (``diseno.md`` 3.4).
+"""The GitHub labels of the method (``diseno.md``, «Etiquetas de GitHub»).
 
 ``spec publicar`` creates them in the repository, and so does the github layer
 of ``menairos entorno`` (but the ``area:*`` ones). A label that already
@@ -48,7 +48,7 @@ BASE_LABELS: tuple[Label, ...] = (
         "aprobado-pedro", "0e8a16", "Aprobada por Pedro: desbloquea el check politica"
     ),
 )
-"""The labels of ``diseno.md`` 3.4, in the order they are created."""
+"""The labels of ``diseno.md`` («Etiquetas de GitHub»), in creation order."""
 
 
 def area_label(area: str) -> Label:
