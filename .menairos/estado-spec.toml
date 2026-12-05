@@ -1,6 +1,6 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
-fase_actual = 9
+fase_actual = 8
 hito_actual = 1
 
 [fase.1]
@@ -32,5 +32,6 @@ estado = "cerrada"
 resumen = "H1 Modo automático: 6 tramos (base, revisión y fusión, orquestador, escalado, cierre y N.1, demo), 9 pasos de demo en repo nuevo, v3.1.0"
 
 [fase.8]
-estado = "cerrada"
-resumen = "Hito 1 en 20 tareas (T-01 a T-20), 11 críticas; fusión automática por REST; 2.ª validación resuelta en dos rondas (R-01 a R-37, R-25 y R-29 descartadas); demo de 10 pasos"
+estado = "pendiente"
+resumen_previo = "Hito 1 en 20 tareas (T-01 a T-20), 11 críticas; fusión automática por REST; 2.ª validación resuelta en dos rondas (R-01 a R-37, R-25 y R-29 descartadas); demo de 10 pasos"
+motivo = "bloqueantes R-24 y R-25 de la ronda 2"
