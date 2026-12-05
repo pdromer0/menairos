@@ -183,6 +183,7 @@ tareas:
       - "La reserva distingue la ronda del intento: bloquea otra corrección mientras la reservada está viva o publicada, y si murió sin publicar admite otro intento de la misma ronda, sin gastar ronda; test de dos disparos simultáneos sobre una reserva muerta: un solo intento nuevo (2.ª validación, R-22)"
       - "Su workflow fino entra en el generador de menairos entorno y --comprobar lo compara (test)"
       - "El job de fusión actualiza una rama desfasada por REST («Update a pull request branch», parámetros verificados); sin cambio en el diff propio, la App vuelve a crear revision en el commit nuevo con el veredicto conservado y politica se recalcula sobre la cabeza nueva (tests)"
+      - "Con una actualización de rama sin cambio en el diff propio, revisar no lanza sesión y el veredicto conservado es la única fuente de revision, con la misma comparación del diff propio; tests de los dos órdenes de llegada, la actualización antes y después del evento de revisar (3.ª validación, R-08)"
       - "Si GitHub rechaza la actualización por un conflicto, una sesión corregir incorpora main y lo resuelve con un avance rápido sobre la cabeza del PR, que cuenta como ronda y lleva revisión nueva, o escala si no puede; tests del rechazo de la actualización y de los dos desenlaces"
 
   # ── H1.3 Orquestador y estado ──────────────────────────────────────────────

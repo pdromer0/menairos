@@ -284,7 +284,8 @@ T-07, tema 3.
 
 T-08.
 
-- `revisar` se lanza con cada PR de la App abierto o actualizado. Su sesión lleva el token de solo
+- `revisar` se lanza con cada PR de la App abierto o actualizado, salvo con una actualización de rama
+  que no cambia el diff propio (§2.3, 3.ª validación, R-08). Su sesión lleva el token de solo
   lectura, la misma barrera que §1.6 y el subagente `revisor-pr` con contexto limpio. **El diff es
   texto no fiable:** el revisor lo lee como datos.
 - Escribe su veredicto (`aprobado` o `cambios`) y las decisiones del fichero de la tarea que marca,
@@ -367,6 +368,9 @@ T-10.
   `main`, sin conflictos), la App vuelve a crear `revision` en el commit nuevo con el veredicto
   conservado; `politica` se recalcula sobre la cabeza nueva, y `ci` se repite. La comparación del
   diff propio la fija y la prueba la tarea.
+  - **Una sola fuente del veredicto** (3.ª validación, R-08): con esa cabeza, `revisar` no lanza
+    ninguna sesión, y el veredicto conservado es el único. `revisar` hace la misma comparación del
+    diff propio por su cuenta, así que da igual qué llegue antes, la actualización o su evento.
 - **Rama con conflicto** (decisión de Pedro, R-04): si GitHub rechaza la actualización por un
   conflicto, el job de fusión lanza una sesión `corregir` que incorpora `main` en la rama y lo
   resuelve. Su commit es un avance rápido sobre la cabeza del PR, cuenta como una ronda de
