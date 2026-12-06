@@ -1438,6 +1438,88 @@ positivo: escribir `.git/config` con `Write` (V4). Decididos: `uv run *` (D16) y
   *sandbox*.
 - **Sin probar:** dos sesiones a la vez (disparador de «Paralelismo 2» en `hitos.md`).
 
+### T-06 — Sesión de implementar en Actions (2.ª parte, Closes #79)
+
+*Hecha el 2026-12-06.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (1 bloqueante: Bash podía escribir lo que los hooks ejecutan fuera del *sandbox*) y
+lo aprobó Pedro con P0 a P12. Commits probados: `ec2463f` (E1) y `3869459` (E2b), con
+`job.workflow_sha` en el log.
+
+**Qué se hizo**
+
+- `menairos salida completar`, `sesion bundle` y `sesion topes`; `safe_read.py` lee sin enlaces
+  ni FIFO lo que la sesión pudo plantar.
+- `automatico.md`, con el revisor en primer plano y el contexto preparado.
+- `sesion.yml` deja el artefacto; `preparar.yml`, y el fino (`tests/data/fino-implementar.yml`)
+  llama por `@SHA` a los tres reutilizables.
+- La N2 no sella un verde si falla su huella. Lo que corre fuera del *sandbox* es de root.
+- En `menairos-prueba`: el hito 2 sintético (issue #19), el fino y el arnés (PR #18 y #20).
+
+**Lo averiguado (nota 2)**
+
+- **Los ficheros extraños son de Claude Code.** El *sandbox* tapa con `/dev/null` los 9 *dotfiles*,
+  `.vscode` e `.idea`. El borrado de credenciales crea vacíos `package.json`, `bunfig.toml`, los
+  de bloqueo, `.npmrc`, `.yarnrc*`, `.gitmodules`, 8 `.env` y `node_modules/.bin`, y los oculta en
+  `.git/info/exclude`.
+- **La N2:** bash ignora `set -e` en la condición de un `if`. Un `git add -A` fallido sellaba la
+  huella del índice; luego, «sin cambios» con la N1 en rojo.
+- **`ruff format`** reescribe `src/` y `tests/` desde Bash. `scripts/`, `.github/`, `.claude/` y
+  `.git/config` son de solo lectura (con `Edit` y `Write`, sí).
+- **El revisor:** la acción deja de leer en el primer `result`; la variable de primer plano lo
+  resuelve. No hay `Glob` ni `Grep`.
+
+**Ejecuciones en `menairos-prueba`**
+
+| Id | Ejecución | Resultado |
+| --- | --- | --- |
+| V11a | 47682094112 | Bash escribe la CLI editable, `~`, `$RUNNER_TEMP`, `/tmp`, `/opt`: P0 falla, D20 |
+| V11b | 47683374321 | Lo de root: 5991 rutas, ninguna escribible; nada plantado en el `PATH` se ejecuta |
+| E1 (fallidas) | 47686999097, 47688509729, 47689088315 | `./` anidado (D34); números sin `fromJSON`; `Read` del plugin denegado (D35) |
+| V12 | 47690201452 | `Read` del plugin sí, el resto de lo de root no; el revisor vuelve |
+| **E1** | **47690540151** | Intento 2: **PR #22 del publicador** (`menairos-agente[bot]`), 418 s, 81 turnos |
+| E2 y E2b | 47691703634, 47694061850 | Tope de 1 min: los pasos de después corren y queda el comentario de fallo |
+
+En la E1, `GITHUB_TOKEN` en lectura y sin token de la App (V9). El PR trae 4 ficheros, ninguno del
+*sandbox*. Hubo 13 denegaciones de `dontAsk`, sin detalle en el log.
+
+**Decisiones del diff**
+
+T-06-D20 a D32, D34 y D35, de Pedro (plan y escalados). T-06-D33, del agente: `contexto` sin
+`--modo automatico`, que la CLI nunca admitió.
+
+**Medidas**
+
+16 commits, unas 2 700 líneas (la mitad, tests). 102 versiones incorrectas, todas cazadas en la
+pasada final, tras la revisión. Equivalentes: el bundle con `--all` (el repositorio vacío solo tiene
+esa ref) y leer sin límite (el tamaño se rechaza igual); `cat-file` se quitó, porque `merge-base`
+ya lo cubre.
+
+**Revisión**
+
+`/code-review high`, 9 hallazgos.
+
+- **Corregidos (6):** el esfuerzo `xhigh` y `max`; una clave del modelo en el log de `completar`,
+  ahora escapada; el `execution_file` por `safe_read`; el papel solo `implementar`, con todas sus
+  entradas; el revisor en stacks sin `uv`.
+- **Ya decididos (2):** el tope del job es la suma (§1.6); `run.sh` no hace nada en Actions sin la
+  CLI de root (D20).
+- **Descartado (1):** nombres en español en `cli.py`, como los del resto del fichero.
+
+La segunda revisión, ligera, no encontró nada.
+
+**Pendiente**
+
+- **Para T-07:** el generador de finos escribe las tres llamadas por `@SHA`, con `fromJSON` en los
+  números. Repetir V4, V11 y V12 si cambia la acción o Claude Code. `publicar.yml` no escribe
+  `job.workflow_sha` en el log.
+- **Para T-08 y T-18:** `sesion.yml` solo admite `implementar`; `revisar` necesita que `completar`
+  escriba `revision.sha`.
+- **Para T-16:** reutilizar el plan de un intento anterior (D32).
+- **Sin tarea:** las denegaciones no salen en el log sin la salida completa; `uv run python` lee lo
+  de root (sin secretos); una sesión cortada deja el job en rojo por el `init`.
+- **`menairos-prueba`:** el PR #22 queda para Pedro; el #21 lleva el fino al SHA definitivo y lo
+  fusiona Pedro al final.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
