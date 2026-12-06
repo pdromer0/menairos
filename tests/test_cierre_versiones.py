@@ -288,6 +288,23 @@ def test_read_version_falla_con_lo_ilegible(ruta: str, texto: str) -> None:
         read_version(ruta, b"\xff\xfe")
 
 
+@pytest.mark.parametrize(
+    ("ruta", "texto"),
+    [
+        (PLUGIN, "[" * 100_000),
+        (PYPROJECT, "a = " + "[" * 100_000),
+        (PLUGIN, '{"version": ' + "9" * 5_000 + "}"),
+    ],
+    ids=["json-hondo", "toml-hondo", "json-entero-enorme"],
+)
+def test_read_version_no_deja_pasar_una_excepcion_de_python(
+    ruta: str, texto: str
+) -> None:
+    """Un fichero patológico es un `version-ilegible`, no una traza."""
+    with pytest.raises(VersionFileError):
+        read_version(ruta, texto.encode())
+
+
 def test_check_versions_reparte_los_ficheros() -> None:
     comprobado = check_versions(
         {

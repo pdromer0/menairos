@@ -57,7 +57,9 @@ def read_version(path: str, raw: bytes) -> str | None:
             holder = json.loads(text)
             if not isinstance(holder, dict):
                 raise VersionFileError(f"«{path}» no es un objeto JSON")
-    except (tomllib.TOMLDecodeError, json.JSONDecodeError) as error:
+    except RecursionError:
+        raise VersionFileError(f"«{path}» está anidado demasiado hondo") from None
+    except ValueError as error:  # also the TOML and JSON decoding errors
         raise VersionFileError(f"«{path}» no se puede leer: {error}") from None
     assert isinstance(holder, dict)
     fields: Mapping[str, object] = holder  # pyright: ignore[reportUnknownVariableType]
