@@ -25,6 +25,7 @@ ACCIONES = {
         "d305b0f28abc435c6c13fb5a49abec683fbfc74f",
         "v1.0.296",
     ),
+    "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
 }
 """Las acciones, con el SHA y la versión verificados con ``git ls-remote`` (T-06)."""
 RAIZ = "/usr/local/lib/menairos"
@@ -307,6 +308,8 @@ def test_lo_de_despues_no_ejecuta_nada_que_la_sesion_haya_podido_escribir() -> N
     pasos = _pasos()
     despues = pasos[pasos.index(_sesion()) + 1 :]
     for paso in despues:
+        if "uses" in paso:  # upload-artifact: una acción, sin bash ni PATH
+            continue
         assert paso["shell"] == "/usr/bin/bash --noprofile --norc -eo pipefail {0}"
         assert paso["env"]["PATH"] == "/usr/bin:/bin", paso["name"]
         assert paso["env"]["HOME"] == CASA, paso["name"]
@@ -346,6 +349,8 @@ def _opciones(capsys: pytest.CaptureFixture[str], *orden: str) -> set[str]:
     [
         ("Ajustes de la sesión (la barrera)", ("sesion", "ajustes")),
         ("Con qué arrancó la sesión", ("sesion", "init")),
+        ("salida.json final, con las métricas", ("salida", "completar")),
+        ("La rama, en un bundle", ("sesion", "bundle")),
         ("Contexto de la tarea", ("contexto",)),
     ],
 )
@@ -356,3 +361,83 @@ def test_las_opciones_que_pasa_existen(
     pasadas = set(re.findall(r"(?<![\w-])--[a-z]+", texto))
     assert pasadas
     assert pasadas <= _opciones(capsys, *orden)
+
+
+# ── El artefacto para el publicador (T-06, anexo de T-05) ───────────────────
+
+COMPLETAR = "salida.json final, con las métricas"
+BUNDLE = "La rama, en un bundle"
+CARPETA = "Carpeta del artefacto"
+SUBIDA = "El artefacto para el publicador"
+
+
+def test_las_entradas_nuevas_no_cambian_nada_por_defecto() -> None:
+    """El arnés de menairos-prueba llama a sesion.yml sin ellas."""
+    entradas = _workflow()[True]["workflow_call"]["inputs"]
+    for nombre in ("papel", "tarea", "rama", "main", "artefacto"):
+        assert entradas[nombre]["required"] is False, nombre
+        assert entradas[nombre]["default"] == "", nombre
+    assert entradas["intento"]["default"] == 0
+
+
+def test_las_entradas_de_la_sesion_van_antes_y_solo_con_papel() -> None:
+    paso = _paso("Entradas de la sesión")
+    assert paso["if"] == "inputs.papel != ''"
+    orden = _junta_lineas(paso["run"])
+    assert "> .cache/menairos/sesion/entradas.json" in orden
+    for clave in ("issue", "tarea", "papel", "intento", "rama", "main"):
+        assert f"{clave}: ${clave}" in orden, clave
+    pasos = _pasos()
+    assert pasos.index(paso) < pasos.index(_sesion())
+
+
+def test_el_artefacto_va_en_una_carpeta_nueva_fuera_del_proyecto() -> None:
+    paso = _paso(CARPETA)
+    assert paso["if"] == "always() && inputs.artefacto != ''"
+    assert 'mktemp -d "$RUNNER_TEMP/artefacto-XXXXXXXX"' in paso["run"]
+    pasos = _pasos()
+    assert pasos.index(_sesion()) < pasos.index(paso) < pasos.index(_paso(COMPLETAR))
+
+
+def test_completar_y_bundle_usan_las_entradas_y_esa_carpeta() -> None:
+    completar = _paso(COMPLETAR)
+    assert completar["env"]["CARPETA"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert completar["continue-on-error"] is True
+    assert (
+        f"{CLI} salida completar "
+        '"$GITHUB_WORKSPACE/.cache/menairos/sesion/salida.json" '
+        '--ejecucion "$fichero" --destino "$CARPETA" --raiz "$GITHUB_WORKSPACE"'
+    ) in completar["run"]
+    bundle = _paso(BUNDLE)
+    assert bundle["env"]["ENTRADA_RAMA"] == "${{ inputs.rama }}"
+    assert bundle["env"]["ENTRADA_MAIN"] == "${{ inputs.main }}"
+    assert bundle["env"]["CARPETA"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert "inputs.rama != ''" in bundle["if"]
+    assert (
+        f'{CLI} sesion bundle --proyecto "$GITHUB_WORKSPACE" --rama="$ENTRADA_RAMA" '
+        '--main="$ENTRADA_MAIN" --salida "$CARPETA/rama.bundle"'
+    ) in bundle["run"]
+    for paso in (completar, bundle):
+        assert "entradas.json" not in str(paso), paso["name"]
+        assert paso["if"].startswith("always() && steps.artefacto.outcome == 'success'")
+
+
+def test_solo_se_sube_la_carpeta_del_artefacto() -> None:
+    subida = _paso(SUBIDA)
+    assert subida["with"]["path"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert subida["with"]["name"] == "${{ inputs.artefacto }}"
+    assert subida["with"]["include-hidden-files"] is False
+    assert subida["if"] == "always() && steps.artefacto.outcome == 'success'"
+    [sola] = _de("actions/upload-artifact")
+    assert sola == subida
+    pasos = _pasos()
+    assert pasos.index(_paso(BUNDLE)) < pasos.index(subida)
+
+
+def test_el_diagnostico_no_usa_git() -> None:
+    orden = _paso("Lo que dejó la sesión en la raíz del proyecto")["run"]
+    assert "find " in orden and "git" not in orden
+
+
+def test_los_subagentes_van_en_primer_plano_tambien_en_el_job() -> None:
+    assert _job()["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"

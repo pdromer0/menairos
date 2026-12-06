@@ -17,6 +17,10 @@
 #   ajustes van en /usr/local/lib/menairos, de root, antes de la sesión; los hooks
 #   llaman a la CLI por su ruta, y los pasos de después corren con un PATH y un
 #   HOME de root y PYTHONNOUSERSITE.
+# - Tras la sesión, con un papel (implementar), el artefacto para el publicador:
+#   el salida.json final (menairos salida completar) y la rama en un bundle
+#   (menairos sesion bundle), en una carpeta nueva fuera del proyecto. Es lo
+#   único que sube (anexo de T-05).
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
 #   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
 #   menairos sesion init): sin plugin, la sesión acaba en verde igual.
@@ -75,6 +79,36 @@ on:
         required: false
         type: boolean
         default: false
+      papel:
+        description: implementar (después, corregir, revisar o cerrar); vacío, sin artefacto (el arnés)
+        required: false
+        type: string
+        default: ""
+      tarea:
+        description: La tarea (T-xx), para entradas.json
+        required: false
+        type: string
+        default: ""
+      intento:
+        description: El intento de la sesión, para entradas.json
+        required: false
+        type: number
+        default: 0
+      rama:
+        description: La rama de la tarea, que va en el bundle; vacía, sin bundle
+        required: false
+        type: string
+        default: ""
+      main:
+        description: El commit de main del que parte la sesión (el mismo que ref)
+        required: false
+        type: string
+        default: ""
+      artefacto:
+        description: El nombre del artefacto para el publicador; vacío, no se sube nada
+        required: false
+        type: string
+        default: ""
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -92,6 +126,7 @@ jobs:
       pull-requests: read
     env:
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
       MENAIROS_CLI: /usr/local/lib/menairos/repo/.venv/bin/menairos
     steps:
       - name: Commit de Menairos
@@ -114,8 +149,18 @@ jobs:
           ENTRADA_MODELO: ${{ inputs.modelo }}
           ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
           ENTRADA_REF: ${{ inputs.ref }}
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+          ENTRADA_TAREA: ${{ inputs.tarea }}
+          ENTRADA_RAMA: ${{ inputs.rama }}
+          ENTRADA_MAIN: ${{ inputs.main }}
+          ENTRADA_ARTEFACTO: ${{ inputs.artefacto }}
         run: |
           fallo=0
+          [[ "$ENTRADA_PAPEL" =~ ^(|implementar|corregir|revisar|cerrar)$ ]] || { echo "papel no válido"; fallo=1; }
+          [[ -z "$ENTRADA_TAREA" || "$ENTRADA_TAREA" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo "tarea no válida"; fallo=1; }
+          [[ -z "$ENTRADA_RAMA" || "$ENTRADA_RAMA" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; fallo=1; }
+          [[ -z "$ENTRADA_MAIN" || "$ENTRADA_MAIN" =~ ^[0-9a-f]{40}$ ]] || { echo "main no válido"; fallo=1; }
+          [[ -z "$ENTRADA_ARTEFACTO" || "$ENTRADA_ARTEFACTO" =~ ^[a-z0-9-]+$ ]] || { echo "artefacto no válido"; fallo=1; }
           [[ "$ENTRADA_SKILL" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || { echo "skill no válida"; fallo=1; }
           [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
           [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
@@ -214,6 +259,24 @@ jobs:
           # Con 1 el JSON trae los motivos y la sesión los lee; con 2 no hay JSON.
           [ "$codigo" -ne 2 ]
 
+      - name: Entradas de la sesión
+        if: inputs.papel != ''
+        env:
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_TAREA: ${{ inputs.tarea }}
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+          ENTRADA_INTENTO: ${{ inputs.intento }}
+          ENTRADA_RAMA: ${{ inputs.rama }}
+          ENTRADA_MAIN: ${{ inputs.main }}
+        run: |
+          mkdir -p .cache/menairos/sesion
+          jq -n \
+            --argjson issue "$ENTRADA_ISSUE" --arg tarea "$ENTRADA_TAREA" \
+            --arg papel "$ENTRADA_PAPEL" --argjson intento "$ENTRADA_INTENTO" \
+            --arg rama "$ENTRADA_RAMA" --arg main "$ENTRADA_MAIN" \
+            '{issue: $issue, tarea: $tarea, papel: $papel, intento: $intento, rama: $rama, main: $main}' \
+            > .cache/menairos/sesion/entradas.json
+
       - name: Sesión
         id: claude
         timeout-minutes: ${{ inputs.timeout_sesion_min }}
@@ -256,6 +319,72 @@ jobs:
           export PATH=/usr/bin:/bin
           fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
           /usr/local/lib/menairos/repo/.venv/bin/menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
+
+      # La carpeta del artefacto es nueva, con un nombre que la sesión no puede
+      # adivinar, y fuera del proyecto: solo lleva salida.json y rama.bundle.
+      - name: Carpeta del artefacto
+        id: artefacto
+        if: always() && inputs.artefacto != ''
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
+        run: |
+          export PATH=/usr/bin:/bin
+          carpeta="$(mktemp -d "$RUNNER_TEMP/artefacto-XXXXXXXX")"
+          echo "carpeta=$carpeta" >> "$GITHUB_OUTPUT"
+
+      - name: salida.json final, con las métricas
+        if: always() && steps.artefacto.outcome == 'success'
+        continue-on-error: true
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
+          PYTHONNOUSERSITE: "1"
+          EJECUCION: ${{ steps.claude.outputs.execution_file }}
+          CARPETA: ${{ steps.artefacto.outputs.carpeta }}
+        run: |
+          export PATH=/usr/bin:/bin
+          fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
+          /usr/local/lib/menairos/repo/.venv/bin/menairos salida completar "$GITHUB_WORKSPACE/.cache/menairos/sesion/salida.json" --ejecucion "$fichero" --destino "$CARPETA" --raiz "$GITHUB_WORKSPACE"
+
+      - name: La rama, en un bundle
+        if: always() && steps.artefacto.outcome == 'success' && inputs.rama != ''
+        continue-on-error: true
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
+          PYTHONNOUSERSITE: "1"
+          ENTRADA_RAMA: ${{ inputs.rama }}
+          ENTRADA_MAIN: ${{ inputs.main }}
+          CARPETA: ${{ steps.artefacto.outputs.carpeta }}
+        run: |
+          export PATH=/usr/bin:/bin
+          /usr/local/lib/menairos/repo/.venv/bin/menairos sesion bundle --proyecto "$GITHUB_WORKSPACE" --rama="$ENTRADA_RAMA" --main="$ENTRADA_MAIN" --salida "$CARPETA/rama.bundle"
+
+      # Nombres y tipos, sin git: fuera del sandbox, git leería el .gitattributes
+      # que la sesión sí puede escribir.
+      - name: Lo que dejó la sesión en la raíz del proyecto
+        if: always()
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
+        run: |
+          export PATH=/usr/bin:/bin
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -printf '%y %s %P\n' | sort -k3 | cat -v
+
+      - name: El artefacto para el publicador
+        if: always() && steps.artefacto.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artefacto }}
+          path: ${{ steps.artefacto.outputs.carpeta }}
+          if-no-files-found: ignore
+          include-hidden-files: false
+          retention-days: 7
 
       - name: Sin el plugin o la skill, el job falla
         if: always() && steps.init.outcome != 'success'
