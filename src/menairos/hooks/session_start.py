@@ -17,7 +17,8 @@ def on_session_start(ctx: Context) -> Result:
     """
     if ctx.actions:
         lines = ["Menairos · sesión en GitHub Actions (los hooks no usan git):"]
-        lines += _milestone_lines(ctx.root, "")
+        lines += _milestone_lines(ctx.root, "")[:1]
+        lines.append("- La tarea: en .cache/menairos/contexto.json")
         return _context(lines)
     branch = (git(ctx.root, "branch", "--show-current") or "").strip()
     tag = (git(ctx.root, "describe", "--tags", "--abbrev=0") or "").strip()

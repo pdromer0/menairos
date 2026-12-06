@@ -46,6 +46,9 @@ class Context:
     data: Mapping[str, Any]
     actions: bool = False
     """In GitHub Actions: nothing of the project and no ``git`` (T-06)."""
+    temp: Path | None = None
+    """In Actions, ``RUNNER_TEMP``: where the hooks keep their notes, out of the
+    project, which the session can write and fill with links."""
 
     @property
     def tool_input(self) -> Mapping[str, Any]:

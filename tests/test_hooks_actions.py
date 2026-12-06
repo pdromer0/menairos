@@ -24,6 +24,7 @@ from menairos import hooks
 from menairos.hooks import common
 
 ACTIONS = {"GITHUB_ACTIONS": "true"}
+"""El entorno de un hook en Actions; ``RUNNER_TEMP`` lo pone ``_runner_temp``."""
 FALLO = "uv run --frozen python -c 'import sys; sys.exit(1)'"
 
 
@@ -43,6 +44,15 @@ def sin_procesos(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     monkeypatch.setattr(subprocess, "run", prohibido)
     monkeypatch.setattr(subprocess, "Popen", prohibido)
     return llamadas
+
+
+@pytest.fixture(autouse=True)
+def _runner_temp(tmp_path: Path) -> Path:
+    """La carpeta temporal del runner, fuera del proyecto."""
+    carpeta = tmp_path / "runner-temp"
+    carpeta.mkdir()
+    ACTIONS["RUNNER_TEMP"] = str(carpeta)
+    return carpeta
 
 
 @pytest.fixture
@@ -91,7 +101,23 @@ def test_session_start_no_usa_git(raiz: Path, sin_procesos: list[Any]) -> None:
     contexto = json.loads(resultado.out)["hookSpecificOutput"]["additionalContext"]
     assert "GitHub Actions" in contexto
     assert "git status" not in contexto
+    assert "Tarea de esta rama" not in contexto
+    assert ".cache/menairos/contexto.json" in contexto
     assert sin_procesos == []
+
+
+def test_session_start_no_da_una_tarea_por_la_rama(raiz: Path) -> None:
+    """Sin git no hay rama: la tarea está en el contexto que deja el workflow."""
+    specs = raiz / "docs" / "specs"
+    specs.mkdir(parents=True)
+    (specs / "hito-1.tareas.yaml").write_text(
+        "hito: 1\ntareas:\n  - id: T-01\n    titulo: Algo\n    rama: main\n",
+        encoding="utf-8",
+    )
+    resultado = ejecutar("session-start", evento(raiz, "SessionStart"), ACTIONS)
+    contexto = json.loads(resultado.out)["hookSpecificOutput"]["additionalContext"]
+    assert "- Hito en curso: 1" in contexto
+    assert "Tarea de esta rama" not in contexto
 
 
 def test_el_antibucle_no_usa_git(raiz: Path, sin_procesos: list[Any]) -> None:
@@ -148,6 +174,58 @@ def test_lo_que_ignora_no_rompe_la_racha(raiz: Path, ruta: str) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text("x\n", encoding="utf-8")
     assert _intento(raiz)
+
+
+def test_reescribir_un_fichero_igual_no_rompe_la_racha(raiz: Path) -> None:
+    """Cuenta el contenido, no la hora: una orden que reescribe lo mismo no
+    cambia nada."""
+    (raiz / "a.py").write_text("x = 1\n", encoding="utf-8")
+    for _ in range(3):
+        assert not _intento(raiz)
+        os.utime(raiz / "a.py", ns=(1, 1))
+        (raiz / "a.py").write_text("x = 1\n", encoding="utf-8")
+    assert _intento(raiz)
+
+
+@pytest.mark.parametrize(
+    "artefacto", [".coverage", "pkg.egg-info/PKG-INFO", "htmlcov/i"]
+)
+def test_los_artefactos_de_los_tests_no_rompen_la_racha(
+    raiz: Path, artefacto: str
+) -> None:
+    destino = raiz / artefacto
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    for vez in range(3):
+        destino.write_text(f"{vez}\n", encoding="utf-8")
+        assert not _intento(raiz)
+    destino.write_text("otra\n", encoding="utf-8")
+    assert _intento(raiz)
+
+
+def test_las_notas_van_fuera_del_proyecto(raiz: Path, _runner_temp: Path) -> None:
+    for _ in range(4):
+        _intento(raiz)
+    assert (_runner_temp / "menairos-anti-bucle.jsonl").is_file()
+    assert not (raiz / ".cache" / "menairos" / "anti-bucle.jsonl").exists()
+
+
+def test_un_enlace_plantado_en_el_proyecto_no_se_sigue(
+    raiz: Path, tmp_path: Path
+) -> None:
+    """El hook corre fuera del sandbox: no puede escribir donde apunte un enlace."""
+    fuera = tmp_path / "ajustes.json"
+    fuera.write_text("{}\n", encoding="utf-8")
+    (raiz / ".cache" / "menairos").mkdir(parents=True)
+    (raiz / ".cache" / "menairos" / "anti-bucle.jsonl").symlink_to(fuera)
+    for _ in range(4):
+        _intento(raiz)
+    assert fuera.read_text(encoding="utf-8") == "{}\n"
+
+
+def test_sin_runner_temp_el_antibucle_no_hace_nada(raiz: Path) -> None:
+    del ACTIONS["RUNNER_TEMP"]
+    assert [_intento(raiz) for _ in range(4)] == [False, False, False, False]
+    assert not (raiz / ".cache").exists()
 
 
 def test_un_fifo_no_bloquea_el_recorrido(raiz: Path) -> None:

@@ -19,6 +19,7 @@ without git and ``session-start`` leaves git out.
 """
 
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from menairos.hooks.common import Context, Result, parse_event, project_root
 from menairos.hooks.format import on_format
@@ -43,6 +44,9 @@ def run(name: str, raw: str, env: Mapping[str, str]) -> Result:
     if root is None:
         return Result()
     try:
-        return HOOKS[name](Context(root, data, in_actions(env)))
+        actions = in_actions(env)
+        temp = env.get("RUNNER_TEMP") if actions else None
+        context = Context(root, data, actions, Path(temp) if temp else None)
+        return HOOKS[name](context)
     except Exception as error:  # a hook must not break the session
         return Result(1, err=f"menairos hook {name}: error interno: {error}\n")

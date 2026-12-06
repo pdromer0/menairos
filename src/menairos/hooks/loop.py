@@ -10,8 +10,11 @@ with ``Exit code N`` (https://code.claude.com/docs/en/hooks.md).
 
 In GitHub Actions the fingerprint does not use git, whose configuration is the
 model's there (T-06): it walks the tree in Python, without following links and
-leaving out ``.git``, caches and virtual environments, and takes each file's
-path, size and modification time.
+leaving out ``.git``, caches, virtual environments and test artefacts, and takes
+each regular file's path and content. The notes go to ``RUNNER_TEMP``, outside
+the project: the hook runs outside the sandbox, and in the project the model
+could put a link where the notes are written. Without ``RUNNER_TEMP`` the guard
+does nothing there.
 """
 
 import hashlib
@@ -37,9 +40,26 @@ FILE_LIMIT = 1 << 20
 SHOWN = 200
 """Characters of the command shown in the message."""
 SKIPPED = frozenset(
-    {".git", ".cache", ".venv", "venv", "node_modules", "__pycache__", "dist", "build"}
+    {
+        ".git",
+        ".cache",
+        ".venv",
+        "venv",
+        "node_modules",
+        "__pycache__",
+        "dist",
+        "build",
+        "htmlcov",
+        ".hypothesis",
+        ".tox",
+        ".nox",
+        ".coverage",
+    }
 )
-"""Folders the tree walk of Actions leaves out, as ``.gitignore`` usually does."""
+"""Names the tree walk of Actions leaves out, as ``.gitignore`` usually does:
+folders, and test artefacts that change on every run."""
+ACTIONS_LOG = "menairos-anti-bucle.jsonl"
+"""The notes in Actions, in ``RUNNER_TEMP``."""
 WALK_LIMIT = 50_000
 """Entries the tree walk looks at; past it, no fingerprint (the guard is off)."""
 
@@ -56,6 +76,8 @@ def on_loop(ctx: Context) -> Result:
     command = command.strip() if isinstance(command, str) else ""
     if not command or event not in EVENTS:
         return Result()
+    if ctx.actions and ctx.temp is None:
+        return Result()
     fingerprint = _tree(ctx.root) if ctx.actions else _fingerprint(ctx.root)
     if fingerprint is None:
         return Result()
@@ -63,11 +85,12 @@ def on_loop(ctx: Context) -> Result:
     if event == "PreToolUse":
         return _check(ctx, session, command, fingerprint)
     if event == "PostToolUse":
-        _note(ctx.root, session, command, 0, fingerprint)
+        _note(_log(ctx), session, command, 0, fingerprint)
     elif event == "PostToolUseFailure" and ctx.data.get("is_interrupt") is not True:
         error = ctx.text("error")
         found = _EXIT_CODE.match(error)
-        _note(ctx.root, session, command, int(found[1]) if found else -1, fingerprint)
+        code = int(found[1]) if found else -1
+        _note(_log(ctx), session, command, code, fingerprint)
     return Result()
 
 
@@ -75,7 +98,7 @@ def _check(ctx: Context, session: str, command: str, fingerprint: str) -> Result
     repetitions = _repetitions(ctx)
     mine = [
         n
-        for n in _read(ctx.root)
+        for n in _read(_log(ctx))
         if n["session"] == session and n["command"] == command
     ]
     last = mine[-repetitions:]
@@ -112,10 +135,17 @@ def _shown(command: str) -> str:
     return text if len(text) <= SHOWN else text[:SHOWN] + "…"
 
 
-def _read(root: Path) -> list[dict[str, Any]]:
+def _log(ctx: Context) -> Path:
+    """Where the notes go: ``RUNNER_TEMP`` in Actions, the project elsewhere."""
+    if ctx.actions and ctx.temp is not None:
+        return ctx.temp / ACTIONS_LOG
+    return ctx.root / LOG
+
+
+def _read(path: Path) -> list[dict[str, Any]]:
     """The notes of the log; a line that is not a well-formed note is skipped."""
     try:
-        lines = (root / LOG).read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
     notes = []
@@ -135,8 +165,7 @@ def _read(root: Path) -> list[dict[str, Any]]:
     return notes
 
 
-def _note(root: Path, session: str, command: str, code: int, tree: str) -> None:
-    path = root / LOG
+def _note(path: Path, session: str, command: str, code: int, tree: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(
         {"session": session, "command": command, "exit": code, "tree": tree},
@@ -181,16 +210,17 @@ def _fingerprint(root: Path) -> str | None:
 
 
 def _tree(root: Path) -> str | None:
-    """A hash of the tree without git: path and kind, and size and time of files.
+    """A hash of the tree without git: each path and kind, and regular files' content.
 
-    ``os.walk`` does not follow links, and nothing is opened: a FIFO or a link
-    planted by the model is only a name. ``None`` past :data:`WALK_LIMIT`.
+    ``os.walk`` does not follow links, and only regular files are opened, without
+    following links and without blocking: a FIFO or a link planted by the model
+    is only a name. ``None`` past :data:`WALK_LIMIT`.
     """
     digest = hashlib.sha256()
     seen = 0
     for folder, dirs, names in os.walk(root, onerror=None, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not _skipped(d))
-        for name in sorted([*names, *dirs]):
+        for name in sorted([*(n for n in names if not _skipped(n)), *dirs]):
             seen += 1
             if seen > WALK_LIMIT:
                 return None
@@ -200,15 +230,33 @@ def _tree(root: Path) -> str | None:
             except OSError:
                 continue
             kind = "d" if stat.S_ISDIR(info.st_mode) else "f"
-            # A folder counts by its name: its time changes with the skipped ones.
-            size, time = (info.st_size, info.st_mtime_ns) if kind == "f" else (0, 0)
             relative = os.path.relpath(path, root)
-            digest.update(f"{relative}\0{kind}\0{size}\0{time}\0".encode())
+            digest.update(f"{relative}\0{kind}\0".encode())
+            if stat.S_ISREG(info.st_mode):
+                digest.update(_regular(path) + b"\0")
     return digest.hexdigest()
 
 
+def _regular(path: str) -> bytes:
+    """Size and first bytes of a regular file, opened without following links."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        handle = os.open(path, flags)
+    except OSError:
+        return b"-"
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            return b"-"
+        size = os.fstat(handle).st_size
+        return str(size).encode() + os.read(handle, FILE_LIMIT)
+    except OSError:
+        return b"-"
+    finally:
+        os.close(handle)
+
+
 def _skipped(name: str) -> bool:
-    return name in SKIPPED or name.endswith("_cache")
+    return name in SKIPPED or name.endswith(("_cache", ".egg-info"))
 
 
 def _content(path: Path) -> bytes:
