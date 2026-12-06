@@ -228,3 +228,58 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro
+
+  - id: T-06-D25
+    decision: En el modo automático todas las decisiones de la sesión van con decidido_por agente y su por_que_no_escalo
+    motivo: Pedro no aprueba el plan de una sesión automática; lo revisa revisor-plan, que no es Pedro
+    alternativas:
+      - decidido_por pedro para lo que pasó por revisor-plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D26
+    decision: En Actions, automatico.md pasa a revisor-plan la ruta del contexto preparado (.cache/menairos/contexto.json) en vez de la orden de contexto, y revisor-plan.md lo lee con Read, busca con Read y grep por Bash (no hay Glob ni Grep) y calcula con uv run python
+    motivo: En el sandbox no hay red ni token, así que su menairos contexto fallaría y el revisor pararía; python3 no está en las reglas allow (sí uv run *), y el init de V4 no trae Glob ni Grep
+    alternativas:
+      - Dar al revisor red y token (afloja la barrera)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D29
+    decision: En el cuerpo del PR automático, «Plan aprobado» lleva la hora UTC en que el plan pasó la revisión (o se cerró, sin revisor) y «N3», la duración medida; «PR abierto» lo completa el publicador
+    motivo: El informe del hito lee esas líneas con formato (hora UTC y duración); en el modo automático no hay aprobación de Pedro
+    alternativas:
+      - Dejar «Plan aprobado» vacío (sin dato en el informe)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D30
+    decision: En Actions, Bash no puede escribir scripts/ ni .github/ (los protege el borrado de credenciales, que §1.6 exige; V11) y no se afloja. Edit y Write sí pueden cambiarlos; automatico.md solo escala si la tarea necesita escribir ahí desde Bash (formatear o generar ficheros). Las rutas protegidas ya las retiene politica
+    motivo: Quitar CLAUDE_CODE_SUBPROCESS_ENV_SCRUB aflojaría la barrera; con Edit y Write el modelo puede hacer casi todo lo que haría en local
+    alternativas:
+      - Escalar cualquier tarea que toque scripts/ o .github/
+      - Quitar el borrado de credenciales
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D31
+    decision: Al segundo rechazo de revisor-plan (un hallazgo bloqueante en la ronda 2), la sesión acaba con resultado escalado, con el plan, revision_plan de la ronda 2 y la pregunta para Pedro; no con plan-rechazado
+    motivo: §1.6 dice «al segundo rechazo, escala». plan-rechazado deja en-curso y el repaso volvería a lanzar el intento, con su cuota; escalado deja la tarea en necesita-pedro
+    alternativas:
+      - plan-rechazado, como permite el esquema
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D32
+    decision: Con intento mayor que 1, la sesión de T-06 hace el plan desde cero; reutilizar el plan aprobado de un intento anterior (comentario de la App) queda para T-16
+    motivo: La preparación lo pide para los reintentos, que son de T-16; en T-06 el plan siempre pasa la revisión
+    alternativas:
+      - Leer el plan del comentario de la App ya en T-06
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

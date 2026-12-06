@@ -42,7 +42,8 @@ gh api --method GET "repos/REPO/pulls/PR" --jq 'select((((.user.login | ascii_do
 ## Empezar o reanudar
 
 **En Actions**, si `.cache/menairos/contexto.json` existe y su `entorno.sesion` es `actions`, sigue
-`${CLAUDE_PLUGIN_ROOT}/skills/implementar/automatico.md` en vez de estos pasos (si no está, para).
+`${CLAUDE_PLUGIN_ROOT}/skills/implementar/automatico.md` en vez de estos pasos y de las fases (si no
+está, para). Ahí el modo `automatico` no para la sesión.
 
 1. `git fetch origin` y `menairos contexto N --json` (con `--modo X` si se pidió).
    - Sale con 2 (un error de uso o de configuración, sin JSON): da su error tal cual y para.

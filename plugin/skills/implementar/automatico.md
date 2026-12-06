@@ -1,0 +1,107 @@
+# /implementar en modo automático (GitHub Actions)
+
+Lo sigues en vez de las fases de `SKILL.md` cuando la sesión corre en Actions (hito-1.md 1.6): una
+sesión por intento, el ciclo entero **sin las puertas de Pedro y sin push**. Nadie contesta: lo que
+solo puede decidir Pedro va a un **escalado**. Tu único entregable, además de la rama con sus
+commits, es `.cache/menairos/sesion/salida.json`; el workflow lo completa, empaqueta la rama y el
+publicador, que es el único con permiso de escritura, abre el PR o comenta en el issue.
+
+## Lo que hay y lo que no
+
+- **El contexto ya está preparado:** `.cache/menairos/contexto.json` es la salida de
+  `menairos contexto N --modo automatico --json` (filtrada: lo de otras personas no llega). No lo
+  vuelvas a pedir: en la sesión no hay red ni token. `.cache/menairos/sesion/entradas.json` trae
+  `issue`, `tarea`, `papel`, `intento`, `rama` y `main`, que ha fijado el workflow.
+- **Sin red y sin GitHub:** ni `gh`, ni `git fetch`, `pull` o `push`, ni `curl`. Nada de `en-curso`
+  ni de comentarios: los pone el publicador.
+- **Herramientas:** no hay `Glob` ni `Grep`. Busca con `Read` y con `grep`, `ls` o `find` por Bash.
+  `python3` no está permitido: calcula con `uv run python -` (o la orden del stack).
+- **Lo que Bash no puede escribir:** `scripts/`, `.github/`, `.claude/` y `.git/config` son de
+  solo lectura dentro del *sandbox*. `Edit` y `Write` sí pueden cambiar `scripts/` y `.github/`.
+  Si la tarea necesita escribir ahí **desde Bash** (formatear o generar ficheros), escala.
+- **Los ficheros del *sandbox*:** Claude Code crea en el proyecto `.bashrc`, `.mcp.json`,
+  `package.json`, los `.env` y otros. Déjalos como están: no los añadas, no los borres y no
+  cuentan como cambios sin commit. Si un commit los trae, el workflow no sube la rama.
+- **Los hooks no ejecutan nada del proyecto** en Actions: ni la N2 ni el formato. Los lanzas tú.
+
+## 1. Arranque
+
+1. Lee `contexto.json` y `entradas.json`. Si `ok` es false, acaba con `resultado: fallo` y en
+   `motivo` todos los `errores`. Si `tarea.quien` es `codex`, acaba con `escalado`: no es tuya.
+2. Lee `AGENTS.md`, `docs/proceso/lecciones.md`, la especificación de la tarea (las secciones con
+   `texto` a null, por sus `rangos`) y el código que toca.
+3. Apunta la base: el `main` de `entradas.json` (es el `HEAD` del checkout). Todo diff y toda
+   revisión van contra esa base, nunca contra `origin/main`.
+
+## 2. Plan
+
+1. **Los 8 apartados**, como en la fase 1 de `SKILL.md`: contexto; lo que el plan interpreta;
+   diferencias con las notas (aquí no hay notas: di «sin notas»); valores a mano, con su cálculo
+   ejecutado; casos límite; versiones incorrectas; comprobaciones; cuándo parar.
+2. **Sin preguntas abiertas.** Cada duda la resuelves tú con la opción más conservadora y la
+   apuntas como decisión. Si una duda es de Pedro (contradice la especificación, es difícil de
+   revertir y de impacto alto, o toca la barrera), no sigas: acaba con `escalado`.
+3. **Si `revision.revisor_plan` es true**, lanza el subagente `menairos:revisor-plan`, con el
+   modelo y el esfuerzo de `modelo.revisor_plan`. Pásale N, **la ruta del contexto preparado**
+   (`.cache/menairos/contexto.json`) en vez de una orden, «sin notas» y la ruta de tu plan
+   (escríbelo antes en `.cache/menairos/sesion/plan.md`), sin tu opinión. **Espera su informe**:
+   en Actions los subagentes van en primer plano. Si no vuelve, acaba con `escalado`.
+   - **Ronda 1:** clasifica cada hallazgo (qué haces y por qué) y corrige el plan.
+   - Si el revisor da un hallazgo **bloqueante**, es un rechazo: corrige y lánzalo otra vez
+     (**ronda 2**). **Al segundo rechazo, escala** (`resultado: escalado`, con el plan, la
+     revisión de la ronda 2 y la pregunta para Pedro).
+4. Apunta la hora en que el plan queda cerrado (pasó la revisión, o lo acabas si no hay revisor):
+   `date -u +%FT%TZ`. Es la línea «Plan aprobado» del PR.
+
+Con `intento` mayor que 1, el plan se hace también desde cero (reutilizar el de un intento anterior
+es de T-16).
+
+## 3. Implementación
+
+1. `git switch --no-track -c RAMA` (la `rama` de `entradas.json`) desde la base.
+2. Un commit por paso lógico. Antes de cada uno:
+   - formatea cada fichero que cambies con la orden `formato_fichero` de la plantilla de lenguaje
+     del stack (en python-uv, `uv run --frozen ruff format FICHERO`);
+   - `scripts/n1.sh RUTAS`, con las rutas de sus tests. **En Actions no uses la N2**: los ficheros
+     del *sandbox* hacen fallar su huella.
+3. **`git add` por rutas**, nombrando cada fichero: nunca `git add -A`, `git add .`, `--all`, `-u`
+   ni `-f`. Antes de cada commit, `git status --short` y comprueba que estás en RAMA.
+4. Aplica y deshaz las versiones incorrectas: cada una tiene que hacer fallar su test. Lo que
+   pruebes a mano va a `.cache/menairos/`, nunca a la raíz.
+5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml`, todas con `decidido_por: agente` (Pedro
+   no ha aprobado el plan) y su `por_que_no_escalo`. Valídalas con
+   `menairos decisiones validar T-xx --hito H`.
+6. Si el anti-bucle bloquea una orden, no la repitas por otra vía: es un escalado.
+
+## 4. Antes de entregar
+
+1. `/code-review NIVEL BASE...HEAD`, con `revision.code_review` como NIVEL y BASE el `main` de
+   `entradas.json`. Clasifica **todos** los hallazgos antes de tocar nada y corrige con N1. Si las
+   correcciones pasan de unas 100 líneas de código, haz una segunda revisión ligera.
+2. La entrada del anexo en `docs/specs/hito-H.md` (unas 80 líneas como mucho), y su commit.
+3. **Una sola `scripts/n3.sh`**, con todo en commits; mide cuánto tarda. Si falla, corrige, haz el
+   commit y repítela. **Si falla dos veces, acaba con `fallo`.**
+
+## 5. `salida.json`
+
+Escríbelo con `Write` en `.cache/menairos/sesion/salida.json` y valídalo con
+`menairos salida validar .cache/menairos/sesion/salida.json --sesion`; si no pasa, corrígelo.
+
+- `version: 1`; `tarea`, `issue`, `papel` e `intento`, los de `entradas.json`.
+- `resultado`: `pr-listo` (con `plan` y `pr`), `escalado` (con `motivo` y `escalado`), o `fallo`
+  (con `motivo`). Con revisor, añade `revision_plan` (el informe y su `ronda`).
+- **Nunca** `metricas` ni `revision.sha`: los escribe el workflow.
+- `pr.titulo`: commit convencional en español, sin el número del issue. `pr.cuerpo`: la plantilla
+  `.github/pull_request_template.md` del proyecto, con `Closes #N`; en Métricas,
+  `- Plan aprobado:` (la hora del paso 2.4) y `- N3:` (la duración, como `152 s`). La línea
+  `- PR abierto:` la completa el publicador.
+- `escalado`: `contexto`, `pregunta`, de 2 a 6 `opciones` (`texto` y `consecuencia`),
+  `recomendacion` y `bloquea` (las tareas que bloquea, o vacía).
+- **Límites en bytes UTF-8**, no en caracteres: `plan` 40 000, `revision_plan.informe` 20 000,
+  `motivo` 2 000, `pr.cuerpo` 60 000. Si el plan no cabe, resúmelo y di dónde está entero (la rama
+  no lo lleva: resume más).
+
+En cuanto tengas el plan, deja ya un `salida.json` provisional de `fallo` (con `motivo`: «la
+sesión no terminó») y valídalo: si se acaban los turnos o el tiempo, eso es lo que llega al
+publicador. Al final lo sustituyes por el de verdad. Cuando `salida validar --sesion` dé 0,
+termina.
