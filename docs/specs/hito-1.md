@@ -1294,6 +1294,69 @@ anteriores a la rama, que quedan pendientes.
   `app_step` dice a cada dueño que cree «su» App `menairos-agente`, pero el nombre es único en
   GitHub. El cuerpo de un PR de la App llega al modelo sin marca.
 
+### T-02 — Arreglos de código heredados
+
+*Hecha el 2026-12-06.* En local, con Claude Code (Sonnet `high`), en modo manual; plan aprobado por
+Pedro con P1 a P3 y sus tres notas, sin `revisor-plan` (tarea no crítica).
+
+**Qué se hizo**
+
+- `deny` de `git push --prune` y `--mirror` en `.claude/settings.json` y en la plantilla `base`, con
+  un test en los dos.
+- `spec siguiente` da `"preparacion"`: los `docs/specs/hito-N+1-<nombre>.md` que existan, ordenados
+  (ni enlaces ni carpetas), también al repetir; `/crear-spec --siguiente` los lee sin que Pedro lo diga.
+- `cierre --aprobar` compara la etiqueta (`v` + versión del informe) con `pyproject.toml`,
+  `plugin/.claude-plugin/plugin.json` y `.claude-plugin/plugin.json`, solo los que haya en el commit
+  del cierre (módulo nuevo `closing_versions.py`). Distinta: para con `version-distinta`; ilegible, con
+  `version-ilegible`; sin versión (pyproject dinámico, `plugin.json` anterior a la 3.0.0): se salta y
+  el paso lo dice. Un enlace o una carpeta con ese nombre paran con `fichero-de-version`.
+- El `$id` de los cinco esquemas apunta a `v<versión>` y `test_versiones.py` lo vigila; el manual y
+  `diseno.md` dicen que al subir de versión cambia junto con los otros tres sitios (nota 3).
+- `abiertas.md`: el sandbox de Codex sigue abierta con plazo «primera validación del piloto»; el CI que
+  valida la especificación, con «al especificar el piloto» y la justificación al día; los plugins de
+  claude.ai pasan a «Más adelante» de `hitos.md`. Dos lecciones nuevas (notas 1 y 2).
+
+**P17 ya estaba hecho.** `TRANSIENT_ERRORS` lo trae desde la v3.0.1 (#70, PR #71) y
+`test_un_get_con_un_error_de_red_pasajero_se_reintenta[tls]` lo prueba con el doble; `entorno
+--comprobar` lee por ese cliente. La fila de §12 de esta especificación lo daba por pendiente: no se
+edita (T-02-D5).
+
+**Decisiones del diff**
+
+T-02-D1 a T-02-D10, del plan (`decidido_por: pedro`; D3, marcada por impacto alto: qué ficheros y qué
+hace con uno ilegible). T-02-D11 a D13, del agente: leer del commit con `ls-tree`, el módulo nuevo y el
+texto del paso.
+
+**Medidas**
+
+- 8 commits; 25 ficheros, +873 −32 líneas antes del anexo, de ellas +214 −14 en `src/` y +494 en
+  `tests/`. 37 tests nuevos, casi todos parametrizados.
+- Sobre el repo: `spec siguiente` con N+1 = 1 listaría `hito-1-notas.md` y `hito-1-preparacion.md`.
+
+**Versiones incorrectas**
+
+23, todas cazadas (script que restaura desde memoria, sin bytecode): las cuatro reglas quitadas y una
+con el patrón al principio; `spec siguiente` sin lista, sin guion, con N en vez de N+1, en orden
+inverso y sin listar al repetir; `cierre` sin `pyproject.toml`, sin `plugin.json`, que falla si falta
+uno, sin la `v`, leyendo del disco, que solo avisa, que lee un enlace, que ignora una versión que no
+es texto y sin el `plugin.json` de la raíz; tres `$id` (en `main`, otra versión, sin `v`); y la 20,
+P17: quitar el texto de TLS de `TRANSIENT_ERRORS` hace fallar `test_github.py`.
+
+**Revisión**
+
+`/code-review medium`: 4 hallazgos. Corregidos: un JSON o TOML muy anidado o con un entero enorme
+salía como traza (ahora `version-ilegible`, con test) y la frase de `/cerrar-hito` sobre la versión.
+Descartados: `3.1.0rc1` frente a `v3.1.0-rc.1` (la comparación exacta es el diseño) y que los
+patrones `*--prune*` y `*--mirror*` casen con un nombre de rama que los lleve o no cubran los borrados
+(es el patrón de `--force`, y `--delete`, `-d` y `:rama` ya tienen su regla).
+
+**Pendiente**
+
+- **Para el cierre del H1:** `docs/versiones.md` de la v3.1.0 tiene que decir que los proyectos ya
+  generados no reciben solos los `deny` nuevos ni `siguiente.md`: `entorno --comprobar` los lista y
+  `entorno repo` nunca sobrescribe. Y que la v3.1.0 sube sus versiones juntas, con el `$id` (nota 3).
+- **Resuelve el pendiente de T-01** (T-01-D5): las tres preguntas de `abiertas.md` con plazos pasados.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

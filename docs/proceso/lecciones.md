@@ -165,6 +165,11 @@ tareas a las que afecta.
   (`Accept: application/sarif+json`). Tampoco ve el estado que se arrastra entre líneas: marcó la
   expresión de comentarios del inventario, que no daba ningún E14 falso. *Origen:* T-16
   (`fix/codeql-t16`).
+- **CodeQL toma por secreto una variable cuyo nombre contiene `secret`, `trusted` o
+  `confidential`** (salvo detrás de `is_`), y lo que se le asigna llega a un `print` como un
+  «clear-text logging» aunque sea un número de PR. Se nombra por lo que guarda (`allowed`,
+  `author_allowed`), sin descartar la alerta en GitHub. *Origen:* T-05 (T-05-D30, decisión de
+  Pedro, 2026-12-05/06). *Afecta a:* todo código que guarde quién es de confianza.
 - **La comprobación y la fusión van encadenadas con `&&`**: con `;` o en órdenes sueltas, la fusión
   se hace aunque la comprobación falle. *Origen:* T-16 (sus alertas de CodeQL llegaron a `main`).
 - **Un test sobre el propio repo de Menairos no puede suponer que el método nunca se usará en
@@ -305,6 +310,10 @@ tareas a las que afecta.
 
 ## Plugins y Claude Code
 
+- **Mientras se desarrolla con la versión fija, `claude plugin update` no refresca el plugin**: se
+  desinstala y se instala (`claude plugin uninstall menairos@menairos && claude plugin install
+  menairos@menairos --scope user`). *Origen:* desarrollo del H1 (decisión de Pedro, 2026-12-05/06).
+  *Afecta a:* las pruebas reales con el plugin y a quien desarrolla Menairos.
 - **Durante una prueba real no se toca la copia de la que salen el plugin y la CLI**: la skill sale de
   `--plugin-dir`, y `uv run --project` ejecuta en cada orden el código que haya en ese momento. Lo
   que se vea se apunta fuera del repo y se corrige al acabar. *Origen:* T-25 (prueba real).

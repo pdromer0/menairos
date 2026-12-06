@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/main/src/menairos/esquemas/plantilla.schema.json",
+  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/v3.0.1/src/menairos/esquemas/plantilla.schema.json",
   "title": "Manifiesto de una plantilla de stack",
   "description": "Formato de plantilla.toml (hito-0.md 3.3). Una clave desconocida es un error. Las claves opcionales toman su valor por defecto. Una plantilla base declara las órdenes n1, n2 y n3 del proyecto; una de lenguaje, lo que es suyo ([propiedad]) y sus órdenes formato, formato_fichero, lint, tipos y tests_area. La CLI comprueba lo que el esquema no expresa (menairos.stacks).",
   "type": "object",

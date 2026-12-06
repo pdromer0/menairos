@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/main/src/menairos/esquemas/salida.schema.json",
+  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/v3.0.1/src/menairos/esquemas/salida.schema.json",
   "title": "Salida de una sesión del modelo para el publicador",
   "description": "Formato de salida.json (hito-1.md 1.4): lo que una sesión sin token de escritura entrega al publicador, con el bundle de su rama. Una clave desconocida es un error; la rama no va en el fichero. Describe el fichero final: revision.sha y metricas los escribe el workflow después de la sesión, nunca el modelo, y `menairos salida validar --sesion` rechaza el fichero del modelo que los traiga. Las variantes por papel y por resultado van en los if/then. Las longitudes salen del cuerpo de un comentario o de un PR de GitHub (65 536) y del summary de un check (65 535); la CLI las mide además en bytes UTF-8. La CLI comprueba también que las decisiones marcadas sean de la tarea.",
   "type": "object",

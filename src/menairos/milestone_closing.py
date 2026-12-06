@@ -6,7 +6,9 @@ It follows ``hito-0.md`` 6.3. :func:`close_milestone` reads and checks
 see :mod:`menairos.closing_git`. Then, in this order:
 
 1. ``pr``, ``informe`` and ``version``: the closing pull request, the report
-   Pedro marked (:mod:`menairos.closing_report`) and the tag to create;
+   Pedro marked (:mod:`menairos.closing_report`) and the tag to create, which has
+   to be ``v`` + the version of the project's version files
+   (:mod:`menairos.closing_versions`);
 2. ``veredictos``: ``revision`` in the decision files;
 3. ``correcciones``: an issue for each ``corregir``;
 4. ``mini-hito``: the milestone «Hito N.1 — Corrección» and an issue per failure;
@@ -62,6 +64,7 @@ from menairos.closing_issues import (
     marked_issues,
 )
 from menairos.closing_report import TO_ADR, TO_FIX, ClosingReport, read_report
+from menairos.closing_versions import VERSION_FILES, VersionFileError, check_versions
 from menairos.environment import core
 from menairos.environment.core import System
 from menairos.environment.github_layer import Remote, origin_user_problem, read_origin
@@ -740,7 +743,40 @@ class _Runner:
                 return found, False
             page += 1
 
+    def _check_version_files(self) -> str:
+        """Stop if a version file of the project says another version than the tag.
+
+        It reads the files of the commit being closed, and only those that exist.
+        Returns what to add to the message of the step.
+        """
+        files = {
+            path: raw
+            for path in VERSION_FILES
+            if (raw := content(self.snapshot / path)) is not None
+        }
+        try:
+            check = check_versions(files, self.tag)
+        except VersionFileError as error:
+            raise self._stop(
+                "version-ilegible", f"en el commit del cierre, {error}"
+            ) from error
+        if check.different:
+            shown_files = ", ".join(
+                f"«{path}» dice {found}" for path, found in check.different
+            )
+            raise self._stop(
+                "version-distinta",
+                f"la etiqueta {self.tag} no es v + la versión del proyecto: "
+                f"{shown_files}. Sube la versión en el commit del cierre o cambia la "
+                "del informe",
+            )
+        notes = [f"igual en {', '.join(check.same)}"] if check.same else []
+        if check.skipped:
+            notes.append(f"sin versión que comparar en {', '.join(check.skipped)}")
+        return f" ({'; '.join(notes)})" if notes else ""
+
     def _check_version(self) -> None:
+        note = self._check_version_files()
         existing = self._tag_commit()
         if existing is not None and not self.merged:
             raise self._stop(
@@ -774,7 +810,7 @@ class _Runner:
             raise self._stop(
                 "release-previa", f"la Release {self.tag} existe sin su etiqueta"
             )
-        self._step("version", OK, f"la versión es {self.tag}")
+        self._step("version", OK, f"la versión es {self.tag}{note}")
 
     def _exists(self, path: str) -> Any:
         """The answer of a ``GET``, or ``None`` if it is a 404."""

@@ -31,8 +31,10 @@ reabra o queden «a revisar».
 ## Qué lees
 
 `docs/hitos.md`, el informe `docs/specs/hito-N/informe.md` (decisiones, desviaciones y pendientes;
-los `corregir` y los fallos ya vienen en el JSON) y `docs/abiertas.md`; para la fase en curso,
-`docs/producto.md`, `docs/diseno.md` y `docs/specs/hito-N+1.md` (no el `hito-1.md`), con los `resumen`
+los `corregir` y los fallos ya vienen en el JSON) y `docs/abiertas.md`. También **los ficheros de
+`preparacion` del JSON** (`docs/specs/hito-N+1-*.md`: lo que se escribió del hito antes de
+especificarlo), sin que Pedro tenga que decirlo; si la lista está vacía, no hay ninguno. Para la
+fase en curso, `docs/producto.md`, `docs/diseno.md` y `docs/specs/hito-N+1.md` (no el `hito-1.md`), con los `resumen`
 de las fases cerradas. Si `git status` muestra cambios sin commit, son de una fase cortada: léelos y
 pregunta si los da por buenos. Un documento largo se lo das a un subagente de solo lectura. **Las lecciones del método no entran en este hito**: van a Menairos.
 

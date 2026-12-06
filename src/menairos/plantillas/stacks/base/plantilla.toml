@@ -28,6 +28,8 @@ n3 = "scripts/n3.sh"
 [permisos]
 denegar = [
     "Bash(git push *--force*)",
+    "Bash(git push *--prune*)",
+    "Bash(git push *--mirror*)",
     "Bash(git push -f *)",
     "Bash(git push * -f)",
     "Bash(git push * -f *)",

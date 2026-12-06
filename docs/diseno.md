@@ -80,7 +80,9 @@ y la CLI.
   `plugin.json` no llevaba `version`, y la versión era el commit. Desde la 3.0.0 lleva la del
   paquete (un test vigila que coincidan), y **el plugin solo se actualiza en los proyectos cuando
   sube esa versión**: cada versión nueva, también un parche como la 3.0.1, la sube en
-  `pyproject.toml` y en `plugin.json`. Cómo se pasa a una versión nueva, en `manual.md`.
+  `pyproject.toml` y en `plugin.json`, y con ella cambian el `$id` de los esquemas (apunta a la
+  etiqueta de esa versión, no a `main`) y la versión de `menairos.toml`. Cómo se pasa a una
+  versión nueva, en `manual.md`.
 - Cómo llega el plugin a cada entorno, en «Entornos».
 - En el H1, el modo automático va en un texto aparte de la skill `/implementar` (como
   `siguiente.md`), y la skill deja de parar con `modo.efectivo = automatico` cuando corre en Actions
