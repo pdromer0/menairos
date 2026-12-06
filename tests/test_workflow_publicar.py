@@ -118,7 +118,7 @@ def test_uv_va_sin_cache_y_la_cli_con_su_lock() -> None:
     [uv] = _de("astral-sh/setup-uv")
     assert uv["with"] == {"version": "0.13.10", "enable-cache": False}
     ordenes = [p["run"].strip() for p in _pasos() if "run" in p]
-    assert ordenes[0] == INSTALACION
+    assert ordenes[1] == INSTALACION  # tras «Commit de Menairos»
 
 
 def test_sin_artefacto_el_publicador_corre_igual() -> None:
@@ -143,13 +143,23 @@ def test_el_token_se_pide_al_final_solo_con_los_permisos_de_la_seccion_1_5() -> 
     assert texto.count("secrets.MENAIROS_APP_PRIVATE_KEY") == 1
 
 
+VERSION = "La versión de Menairos (job.workflow_sha)"
+
+
 def test_el_token_solo_llega_al_paso_de_publicar() -> None:
+    """El de la App, solo en publicar; antes, solo el github.token de lectura del
+    job, y solo en el paso de versión, que lee menairos.toml por la API (T-07)."""
     *antes, publicar = _pasos()
     assert publicar["env"]["GH_TOKEN"] == "${{ steps.token.outputs.token }}"
     assert "if" not in publicar and "continue-on-error" not in publicar
     for paso in antes:
-        assert "GH_TOKEN" not in str(paso) and "GITHUB_TOKEN" not in str(paso)
-        assert "steps.token" not in str(paso)
+        assert "GITHUB_TOKEN" not in str(paso) and "steps.token" not in str(paso)
+        if paso.get("name") == VERSION:
+            assert paso["env"]["GH_TOKEN"] == "${{ github.token }}"
+        else:
+            assert "GH_TOKEN" not in str(paso) and "github.token" not in str(paso)
+    assert [p.get("name") for p in antes].count(VERSION) == 1
+    assert _job()["permissions"] == {"contents": "read"}
 
 
 def test_ningun_run_interpola_expresiones_ni_lanza_nada_del_proyecto() -> None:

@@ -244,6 +244,30 @@ jobs:
           "$MENAIROS_CLI" --version
           echo "/usr/local/lib/menairos/repo/.venv/bin" >> "$GITHUB_PATH"
 
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07). Antes de nada del proyecto, y con el token solo aquí.
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$MENAIROS_CLI" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
       - name: Dependencias del proyecto (antes de la sesión, que no tiene red)
         env:
           UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
@@ -290,6 +314,8 @@ jobs:
             '{issue: $issue, tarea: $tarea, papel: $papel, intento: $intento, rama: $rama, main: $main}' \
             > .cache/menairos/sesion/entradas.json
 
+      # La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts): si
+      # cambia su SHA, repite V4, V11 y V12 (anexo de T-06).
       - name: Sesión
         id: claude
         timeout-minutes: ${{ inputs.timeout_sesion_min }}

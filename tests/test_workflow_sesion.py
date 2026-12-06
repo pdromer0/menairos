@@ -30,6 +30,10 @@ ACCIONES = {
     "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
 }
 """Las acciones, con el SHA y la versión verificados con ``git ls-remote`` (T-06)."""
+REPETIR = (
+    "si cambia claude-code-action, cambia también Claude Code (la acción lo fija: "
+    "2.1.337 en v1.0.296): repite V4, V11 y V12 antes de subirla (anexo de T-06)"
+)
 RAIZ = "/usr/local/lib/menairos"
 """Lo que corre fuera del sandbox, de root (T-06-D20)."""
 CLI = f"{RAIZ}/repo/.venv/bin/menairos"
@@ -106,12 +110,17 @@ def test_la_clave_de_la_app_no_entra_en_el_job() -> None:
     assert "secrets." not in texto.replace("secrets.CLAUDE_CODE_OAUTH_TOKEN", "")
 
 
-def test_el_token_solo_llega_a_la_sesion_y_al_contexto() -> None:
+VERSION = "La versión de Menairos (job.workflow_sha)"
+
+
+def test_el_token_solo_llega_a_la_sesion_al_contexto_y_a_la_version() -> None:
     sesion = _sesion()
     assert sesion["with"]["github_token"] == "${{ github.token }}"
     assert _paso("Contexto de la tarea")["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert _paso(VERSION)["env"]["GH_TOKEN"] == "${{ github.token }}"
     for paso in _pasos():
-        if paso.get("name") in (sesion["name"], "Contexto de la tarea"):
+        if paso.get("name") in (sesion["name"], "Contexto de la tarea", VERSION):
+            assert "secrets." not in str(paso) or paso["name"] == sesion["name"]
             continue
         texto = str(paso)
         assert "github.token" not in texto and "GH_TOKEN" not in texto, paso
@@ -132,7 +141,10 @@ def test_cada_accion_va_fijada_por_su_sha_con_su_version() -> None:
     for uso, resto in usadas:
         accion, _, sha = uso.partition("@")
         assert accion in ACCIONES, accion
-        assert (sha, resto.strip()) == (ACCIONES[accion][0], f"# {ACCIONES[accion][1]}")
+        assert (sha, resto.strip()) == (
+            ACCIONES[accion][0],
+            f"# {ACCIONES[accion][1]}",
+        ), REPETIR if accion == "anthropics/claude-code-action" else accion
 
 
 def test_ningun_checkout_deja_credenciales() -> None:
