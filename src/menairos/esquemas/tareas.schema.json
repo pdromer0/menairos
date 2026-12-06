@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/main/src/menairos/esquemas/tareas.schema.json",
+  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/v3.0.1/src/menairos/esquemas/tareas.schema.json",
   "title": "Tareas de un hito de Menairos",
   "description": "Formato de docs/specs/hito-N.tareas.yaml (hito-0.md 2.2). Una clave desconocida es un error. La CLI comprueba además que un entero no se escriba como decimal (1.0) y que un campo con patrón no acabe en salto de línea.",
   "type": "object",

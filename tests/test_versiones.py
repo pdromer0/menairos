@@ -3,6 +3,10 @@
 import re
 from pathlib import Path
 
+import pytest
+
+from menairos.schemas import SCHEMA_NAMES, SchemaName, load_schema
+
 RAIZ = Path(__file__).resolve().parents[1]
 VERSIONES = RAIZ / "docs" / "versiones.md"
 RELEASE_3_0_0 = "https://github.com/pdromer0/menairos/releases/tag/v3.0.0"
@@ -86,3 +90,23 @@ def test_el_manual_describe_la_version_del_paquete() -> None:
 def test_el_lock_lleva_la_version_del_paquete() -> None:
     lock = (RAIZ / "uv.lock").read_text(encoding="utf-8")
     assert f'name = "menairos"\nversion = "{_version_del_paquete()}"' in lock
+
+
+@pytest.mark.parametrize("esquema", SCHEMA_NAMES)
+def test_el_id_de_cada_esquema_apunta_a_la_etiqueta_de_la_version(
+    esquema: SchemaName,
+) -> None:
+    """Con el `$id` ligado a la versión, al subirla cambian juntos `pyproject.toml`,
+    `plugin.json`, `menairos.toml` y el `$id` de los esquemas (T-02 del H1)."""
+    esperado = (
+        "https://raw.githubusercontent.com/pdromer0/menairos/"
+        f"v{_version_del_paquete()}/src/menairos/esquemas/{esquema}.schema.json"
+    )
+    assert load_schema(esquema)["$id"] == esperado
+
+
+def test_el_manual_y_el_diseno_dicen_que_el_id_sube_con_la_version() -> None:
+    manual = (RAIZ / "docs" / "manual.md").read_text(encoding="utf-8")
+    diseno = (RAIZ / "docs" / "diseno.md").read_text(encoding="utf-8")
+    for texto in (manual, diseno):
+        assert "`$id` de los esquemas" in texto

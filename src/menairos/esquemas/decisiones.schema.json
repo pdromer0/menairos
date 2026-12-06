@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/main/src/menairos/esquemas/decisiones.schema.json",
+  "$id": "https://raw.githubusercontent.com/pdromer0/menairos/v3.0.1/src/menairos/esquemas/decisiones.schema.json",
   "title": "Registro de decisiones de una tarea",
   "description": "Formato de docs/specs/hito-N/decisiones/T-xx.yaml (hito-0.md 2.2 y 5.4, punto 9). Una clave desconocida es un error. La marca no se escribe: una decisión está marcada si es difícil de revertir o de impacto alto. La CLI comprueba además que cada id sea de la tarea del fichero y no se repita, y que una decisión difícil y de impacto alto no la haya tomado el agente.",
   "type": "object",
