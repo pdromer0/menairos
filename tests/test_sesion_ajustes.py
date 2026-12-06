@@ -158,12 +158,29 @@ def test_ni_websearch_ni_tocar_claude(proyecto: Path) -> None:
     assert "Write(./.claude/**)" in denegadas
 
 
+def test_lo_que_las_plantillas_deniegan_o_preguntan_se_deniega(
+    proyecto: Path,
+) -> None:
+    """Sin nadie que conteste, preguntar es denegar; y el deny gana al allow."""
+    denegadas = _ajustes(proyecto)["permissions"]["deny"]
+    for regla in (
+        "Bash(git commit *--no-verify*)",
+        "Bash(git push *--force*)",
+        "Bash(gh pr merge *)",
+        "Bash(*menairos cierre *--aprobar*)",
+    ):
+        assert regla in denegadas, regla
+    base = stacks.load("base")
+    assert set(base.deny) | set(base.ask) <= set(denegadas)
+
+
 def test_git_no_se_deniega_en_las_reglas(proyecto: Path) -> None:
     """V1 de T-06: un deny en .git/ se suma al sandbox y deja .git en solo
     lectura; bubblewrap no arranca y git commit no puede escribir (decisión de
     Pedro). El sandbox ya protege .git/config y .git/hooks."""
     permisos = _ajustes(proyecto)["permissions"]
-    assert not [r for r in permisos["deny"] + permisos["allow"] if ".git" in r]
+    reglas = permisos["deny"] + permisos["allow"]
+    assert not [r for r in reglas if "./.git" in r or "(.git" in r]
 
 
 def test_webfetch_a_los_dominios_de_las_plantillas_y_pypi(proyecto: Path) -> None:

@@ -16,11 +16,14 @@ The barrier (topic 5 of the preparation, decided by Pedro):
   classified. ``allow`` holds the orders of the stack's contract, local ``git``,
   ``menairos``, edits inside the project and ``WebFetch`` to the documentation
   domains of the templates and ``pypi.org``. ``WebSearch`` is denied, and so are
-  edits of ``.claude/``. ``.git/`` is not denied: the sandbox merges the paths of
-  the permission rules, and a deny there left ``.git`` read-only for Bash, so
-  bubblewrap could not start and ``git commit`` could not work (V1 of T-06,
-  decision of Pedro). The sandbox protects ``.git/config`` and ``.git/hooks`` on
-  its own.
+  edits of ``.claude/`` and what the templates deny or ask in the manual mode
+  (``--no-verify``, pushes and merges, ``menairos cierre --aprobar``): with
+  nobody to answer, an ask is a deny. ``.git/`` is not denied: the sandbox
+  merges the paths of the permission rules, and a deny there left ``.git``
+  read-only for Bash, so bubblewrap could not start and ``git commit`` could not
+  work (V1 of T-06, decision of Pedro). The sandbox protects ``.git/config`` and
+  ``.git/hooks`` on its own, and Claude Code denies edits of ``.git/`` as
+  sensitive files (V4).
 """
 
 import re
@@ -53,7 +56,10 @@ LOCAL_GIT = (
     "merge-base",
 )
 """The ``git`` orders of a session: local only. ``config``, ``-c``, ``push``,
-``fetch``, ``pull``, ``remote`` and ``clone`` are not here."""
+``fetch``, ``pull``, ``remote`` and ``clone`` are not here. This says what the
+cycle needs, not a wall: ``uv run *`` runs any program, ``git`` included. The
+wall is the sandbox (no network, ``.git/config`` read-only), as topic 5 decided
+(T-06-D16)."""
 
 DENIED_CREDENTIALS = ("GITHUB_TOKEN", "GH_TOKEN")
 """Kept out of Bash on purpose: the scrub leaves GitHub's tokens (topic 5)."""
@@ -92,14 +98,13 @@ def build(stack: Sequence[Template], root: Path) -> dict[str, Any]:
                     *(f"WebFetch(domain:{domain})" for domain in domains),
                 ]
             ),
-            "deny": [
-                "WebSearch",
-                *(
-                    f"{tool}({path})"
-                    for path in PROTECTED
-                    for tool in ("Edit", "Write")
-                ),
-            ],
+            "deny": _unique(
+                [
+                    "WebSearch",
+                    *(f"{t}({path})" for path in PROTECTED for t in ("Edit", "Write")),
+                    *(rule for t in stack for rule in (*t.deny, *t.ask)),
+                ]
+            ),
         },
         "sandbox": {
             "enabled": True,
