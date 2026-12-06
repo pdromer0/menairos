@@ -27,6 +27,7 @@ from doble_github import (
 
 from menairos import __version__
 from menairos.github import Response
+from menairos.spec_new import semver
 from menairos.stacks import MARKETPLACE_REPO
 
 AJUSTES_REALES: dict[str, Any] = json.loads(
@@ -136,8 +137,10 @@ class FakeSettingsGitHub(FakeGitHub):
         self._old: dict[str, Response] = {}
         self.menairos = self.add_repo(MARKETPLACE_REPO)
         """Menairos, con la etiqueta de esta CLI y sus reutilizables (capa actions)."""
-        self.menairos.add_tag(f"v{__version__}", MENAIROS_SHA)
+        self.menairos.add_tag(f"v{semver(__version__)}", MENAIROS_SHA)
         self.menairos.add_commit(MENAIROS_SHA, MENAIROS_SHA)
+        self.menairos.add_commit("main", MENAIROS_SHA)
+        self.menairos.heads = {"main": MENAIROS_SHA}.get
         self.menairos.add_folder(MENAIROS_SHA, ".github/workflows", list(REUTILIZABLES))
 
     @staticmethod

@@ -28,7 +28,7 @@ from menairos.schemas import load_schema
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "preparar.yml"
 SHA_FINO = "b5" * 20
-FINO_TEXTO = actions.render(actions.FINOS[0], "3.1.0-dev", SHA_FINO)
+FINO_TEXTO = actions.render(actions.THIN_WORKFLOWS[0], "3.1.0-dev", SHA_FINO)
 """El fino de implementar, como lo genera menairos entorno."""
 REUTILIZABLE = re.compile(
     rf"pdromer0/menairos/\.github/workflows/(\w+)\.yml@{SHA_FINO}"

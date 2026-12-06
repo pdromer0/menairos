@@ -20,6 +20,7 @@ from doble_sistema import FakeSystem
 
 from menairos import __version__
 from menairos.environment import Report, Step, run_environment
+from menairos.spec_new import semver
 
 _GIT = ("config", "HEAD", "packed-refs", "refs")
 
@@ -29,7 +30,7 @@ def menairos_toml(
     *,
     nombre: str = "demo-proyecto",
     extra: str = "",
-    version: str = __version__,
+    version: str = semver(__version__),
     repo: str | None = None,
     visibilidad: str = "publico",
 ) -> str:
@@ -48,7 +49,7 @@ def proyecto(
     *,
     plantillas: Sequence[str] = ("base", "python-uv"),
     extra: str = "",
-    version: str = __version__,
+    version: str = semver(__version__),
     repo: str | None = None,
     visibilidad: str = "publico",
 ) -> Path:

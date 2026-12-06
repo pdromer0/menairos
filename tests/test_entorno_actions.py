@@ -17,7 +17,7 @@ from ayuda_entorno import foto, proyecto
 from doble_github import FakeGitHub
 from doble_sistema import FakeSystem
 
-from menairos import __version__, stacks
+from menairos import stacks
 from menairos.cli import main
 from menairos.environment import UsageError, actions, run_environment
 from menairos.environment.core import Layer
@@ -34,13 +34,21 @@ VIEJO = "0a" * 20
 FINO = ".github/workflows/implementar.yml"
 REUTILIZABLES = ["ci.yml", "preparar.yml", "sesion.yml", "publicar.yml"]
 DEV = "3.1.0-dev"
+PUBLICADA = "3.4.5"
+"""La versión publicada de los casos con etiqueta, que es también la de la CLI."""
+
+
+@pytest.fixture(autouse=True)
+def _cli_publicada(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La CLI es la PUBLICADA, sea cual sea la de pyproject.toml (también -dev)."""
+    monkeypatch.setattr(actions, "CLI_VERSION", PUBLICADA)
 
 
 @pytest.fixture
 def menairos(doble_github: FakeGitHub) -> FakeGitHub:
     """El doble con Menairos: la etiqueta de esta CLI, main y una rama."""
     repo = doble_github.add_repo(MENAIROS)
-    repo.add_tag(f"v{__version__}", ETIQUETA)
+    repo.add_tag(f"v{PUBLICADA}", ETIQUETA)
     repo.heads = {"main": CABEZA}.get
     repo.add_commit(ETIQUETA, ETIQUETA)
     repo.add_commit("main", CABEZA)
@@ -79,7 +87,7 @@ def _escrituras(doble: FakeGitHub) -> list[Any]:
 def test_publicada_escribe_el_fino_con_el_sha_de_su_etiqueta(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     paso = _unico(_capa(raiz))
     assert (paso.state, paso.detail) == ("hecho", FINO)
     assert paso.warnings == [f"{FINO} aún no está en un commit"]
@@ -87,9 +95,9 @@ def test_publicada_escribe_el_fino_con_el_sha_de_su_etiqueta(
     assert texto.startswith(actions.MARK)
     assert actions.pinned_commits(texto) == {ETIQUETA}
     assert texto.count(f"@{ETIQUETA}") == 3 and "@SHA" not in texto
-    assert texto == actions.render(actions.FINOS[0], __version__, ETIQUETA)
+    assert texto == actions.render(actions.THIN_WORKFLOWS[0], PUBLICADA, ETIQUETA)
     rutas = [c.path for c in menairos.calls]
-    assert f"repos/{MENAIROS}/git/ref/tags/v{__version__}" in rutas
+    assert f"repos/{MENAIROS}/git/ref/tags/v{PUBLICADA}" in rutas
     assert not any("heads/main" in r or "compare" in r for r in rutas)
     assert _escrituras(menairos) == []
     antes = foto(raiz)
@@ -101,7 +109,7 @@ def test_publicada_escribe_el_fino_con_el_sha_de_su_etiqueta(
 def test_comprobar_no_escribe_y_da_la_orden(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     antes = foto(raiz)
     paso = _unico(_capa(raiz, comprobar=True))
     assert (paso.state, paso.order) == ("manual", "menairos entorno actions")
@@ -127,10 +135,10 @@ def test_con_otra_version_que_la_cli_no_escribe_ni_llama_a_github(
 def test_sin_la_etiqueta_es_un_error(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
-    del menairos.other_repos[0].tags[f"v{__version__}"]
-    paso = _unico(_capa(proyecto(doble_sistema)))
+    del menairos.other_repos[0].tags[f"v{PUBLICADA}"]
+    paso = _unico(_capa(proyecto(doble_sistema, version=PUBLICADA)))
     assert paso.state == "error"
-    assert f"la etiqueta v{__version__} no existe en {MENAIROS}" in paso.detail
+    assert f"la etiqueta v{PUBLICADA} no existe en {MENAIROS}" in paso.detail
 
 
 def test_sin_los_reutilizables_en_ese_commit_no_se_escribe(
@@ -138,7 +146,7 @@ def test_sin_los_reutilizables_en_ese_commit_no_se_escribe(
 ) -> None:
     """Como v3.0.1, que solo tiene ci.yml: el fino no tendría a quién llamar."""
     menairos.other_repos[0].add_folder(ETIQUETA, ".github/workflows", ["ci.yml"])
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     paso = _unico(_capa(raiz))
     assert paso.state == "manual"
     assert "no tiene preparar.yml, sesion.yml, publicar.yml" in paso.detail
@@ -149,15 +157,15 @@ def test_un_fallo_de_github_es_un_error(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     menairos.fail(403, times=None)
-    paso = _unico(_capa(proyecto(doble_sistema)))
+    paso = _unico(_capa(proyecto(doble_sistema, version=PUBLICADA)))
     assert paso.state == "error" and "no se pudo leer de GitHub" in paso.detail
 
 
 def test_un_sha_raro_de_la_api_es_un_error(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
-    menairos.other_repos[0].add_tag(f"v{__version__}", "corto")
-    paso = _unico(_capa(proyecto(doble_sistema)))
+    menairos.other_repos[0].add_tag(f"v{PUBLICADA}", "corto")
+    paso = _unico(_capa(proyecto(doble_sistema, version=PUBLICADA)))
     assert paso.state == "error" and "no dio un SHA de commit" in paso.detail
 
 
@@ -269,7 +277,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """Como el escrito a mano de menairos-prueba: se borra a mano (P2)."""
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     (raiz / FINO).parent.mkdir(parents=True)
     (raiz / FINO).write_text("name: implementar\n", encoding="utf-8")
     antes = foto(raiz)
@@ -280,12 +288,23 @@ def test_un_fino_sin_la_marca_no_se_toca(
     assert foto(raiz) == antes
 
 
+def test_con_un_conflicto_no_avisa_de_un_commit_que_no_se_fija(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV)
+    (raiz / FINO).parent.mkdir(parents=True)
+    (raiz / FINO).write_text("name: implementar\n", encoding="utf-8")
+    paso = _unico(_capa(raiz, ref="feat/h1-workflows-finos"))
+    assert paso.state == "manual"
+    assert paso.warnings == []
+
+
 def test_la_marca_solo_vale_en_la_primera_linea(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     (raiz / FINO).parent.mkdir(parents=True)
-    mio = f"# mío\n{actions.render(actions.FINOS[0], '3.0.0', VIEJO)}"
+    mio = f"# mío\n{actions.render(actions.THIN_WORKFLOWS[0], '3.0.0', VIEJO)}"
     (raiz / FINO).write_text(mio, encoding="utf-8")
     paso = _unico(_capa(raiz))
     assert paso.state == "manual" and "sin la marca" in paso.detail
@@ -296,9 +315,9 @@ def test_un_fino_con_la_marca_y_otro_sha_se_regenera(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """Cambiar de versión es regenerarlo."""
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     (raiz / FINO).parent.mkdir(parents=True)
-    viejo = actions.render(actions.FINOS[0], "3.0.0", VIEJO)
+    viejo = actions.render(actions.THIN_WORKFLOWS[0], "3.0.0", VIEJO)
     (raiz / FINO).write_text(viejo, encoding="utf-8")
     comprobado = _unico(_capa(raiz, comprobar=True))
     assert comprobado.state == "manual"
@@ -312,7 +331,7 @@ def test_un_fino_con_la_marca_y_otro_sha_se_regenera(
 def test_un_enlace_en_el_camino_no_se_sigue(
     doble_sistema: FakeSystem, menairos: FakeGitHub, tmp_path: Path
 ) -> None:
-    raiz = proyecto(doble_sistema)
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
     fuera = tmp_path / "fuera"
     fuera.mkdir()
     (raiz / ".github").symlink_to(fuera)
@@ -328,7 +347,7 @@ def test_ref_con_una_version_publicada_no_vale(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     with pytest.raises(UsageError, match="solo vale con una versión sin etiqueta"):
-        _capa(proyecto(doble_sistema), ref="main")
+        _capa(proyecto(doble_sistema, version=PUBLICADA), ref="main")
     assert menairos.calls == []
 
 
@@ -354,7 +373,7 @@ def test_la_cli_sale_con_2_con_una_ref_que_no_vale(
     menairos: FakeGitHub,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    raiz = str(proyecto(doble_sistema))
+    raiz = str(proyecto(doble_sistema, version=PUBLICADA))
     assert main(["entorno", "actions", "--ref", "main", "--raiz", raiz]) == 2
     assert "--ref solo vale" in capsys.readouterr().err
     assert main(["entorno", "comprobaciones", "--ref", "main", "--raiz", raiz]) == 2
@@ -382,16 +401,18 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
 
 
 def test_el_registro_tiene_un_fino_por_nombre_y_ruta() -> None:
-    nombres = [f.name for f in actions.FINOS]
-    rutas = [f.path for f in actions.FINOS]
+    nombres = [f.name for f in actions.THIN_WORKFLOWS]
+    rutas = [f.path for f in actions.THIN_WORKFLOWS]
     assert len(set(nombres)) == len(nombres) and len(set(rutas)) == len(rutas)
     assert all(r.startswith(".github/workflows/") for r in rutas)
-    assert all((actions.TEMPLATES / f.template).is_file() for f in actions.FINOS)
+    assert all(
+        (actions.TEMPLATES / f.template).is_file() for f in actions.THIN_WORKFLOWS
+    )
 
 
-@pytest.mark.parametrize("fino", actions.FINOS, ids=lambda f: f.name)
+@pytest.mark.parametrize("fino", actions.THIN_WORKFLOWS, ids=lambda w: w.name)
 def test_la_plantilla_llama_a_cada_reutilizable_de_menairos_por_su_sha(
-    fino: actions.Fino,
+    fino: actions.ThinWorkflow,
 ) -> None:
     texto = actions.render(fino, DEV, RAMA)
     usos = re.findall(r"^\s*uses:\s*(\S+)\s*$", texto, flags=re.MULTILINE)
@@ -404,21 +425,42 @@ def test_la_plantilla_con_un_placeholder_de_mas_no_se_usa(tmp_path: Path) -> Non
     (tmp_path / "x.plantilla").write_text(
         "uses: a@SHA\nuses: b@SHA\n", encoding="utf-8"
     )
-    fino = actions.Fino("x", ".github/workflows/x.yml", "x.plantilla", ("a.yml",))
+    fino = actions.ThinWorkflow(
+        "x", ".github/workflows/x.yml", "x.plantilla", ("a.yml",)
+    )
     with pytest.raises(ValueError, match="una vez por llamada"):
         actions.render(fino, DEV, RAMA, tmp_path)  # pyright: ignore[reportArgumentType]
 
 
 def test_solo_lo_lanza_el_dueno() -> None:
     """El fino de menairos-prueba lo hacía con 'pdromer0' escrito a mano (P5)."""
-    jobs = yaml.safe_load(actions.render(actions.FINOS[0], DEV, RAMA))["jobs"]
+    jobs = yaml.safe_load(actions.render(actions.THIN_WORKFLOWS[0], DEV, RAMA))["jobs"]
     assert jobs["preparar"]["if"] == "github.actor == github.repository_owner"
     assert jobs["sesion"]["needs"] == "preparar"
     assert "needs.preparar.result == 'success'" in jobs["publicar"]["if"]
 
 
 def test_la_cabecera_cabe_en_80_columnas() -> None:
-    texto = actions.render(actions.FINOS[0], "3.10.10-dev.1", RAMA)
+    texto = actions.render(actions.THIN_WORKFLOWS[0], "3.10.10-dev.1", RAMA)
     cabecera = texto.split("\n\n", 1)[0].splitlines()
     assert cabecera[0].startswith(actions.MARK)
     assert all(len(linea) <= 80 for linea in cabecera), cabecera
+
+
+@pytest.mark.parametrize(
+    ("pep440", "semver"),
+    [("3.1.0.dev0", "3.1.0-dev"), ("3.0.1", "3.0.1"), ("3.10.2.dev7", "3.10.2-dev")],
+)
+def test_la_version_de_la_cli_se_escribe_como_en_menairos_toml(
+    pep440: str, semver: str
+) -> None:
+    assert actions._semver(pep440) == semver  # pyright: ignore[reportPrivateUsage]
+
+
+def test_una_cli_dev_no_genera_para_una_version_publicada(
+    doble_sistema: FakeSystem, menairos: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(actions, "CLI_VERSION", f"{PUBLICADA}-dev")
+    paso = _unico(_capa(proyecto(doble_sistema, version=PUBLICADA)))
+    assert paso.state == "manual" and f"esta CLI es la {PUBLICADA}-dev" in paso.detail
+    assert menairos.calls == []
