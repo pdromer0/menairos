@@ -120,6 +120,28 @@ def salida(
     return base | cambios
 
 
+def salida_revision(
+    sha: str, veredicto: str = "aprobado", **cambios: Any
+) -> dict[str, Any]:
+    """Un ``salida.json`` válido de ``revisar`` con ``revisado`` en ``sha``."""
+    base: dict[str, Any] = {
+        "version": 1,
+        "tarea": "T-05",
+        "issue": ISSUE,
+        "papel": "revisar",
+        "intento": 1,
+        "resultado": "revisado",
+        "revision": {
+            "veredicto": veredicto,
+            "informe": "El diff cumple los criterios.",
+            "decisiones": ["T-05-D19"],
+            "sha": sha,
+        },
+        "metricas": METRICAS,
+    }
+    return base | cambios
+
+
 class SistemaPublicador:
     """``System`` con git de verdad y ``origin`` en una carpeta."""
 

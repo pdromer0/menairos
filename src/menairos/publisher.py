@@ -7,8 +7,10 @@ trusted beyond what is checked here.
 
 1. **Inputs** (exit code 2 and nothing written if they do not hold): their
    formats, and the issue carries the mark of ``spec publicar`` for that task
-   and milestone, by a trusted author. This first part of T-05 publishes the
-   sessions of a task, ``implementar`` and ``corregir``.
+   and milestone, by a trusted author. With the closing identity (``--tarea
+   cierre``: ``cerrar``, or ``revisar`` and ``corregir`` of the closing pull
+   request), the issue is the milestone's tracking issue, by a trusted author
+   and with no task's mark, and the branch is ``closing_branch`` (R-03, R-25).
 2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
    and ``intento`` equal to the inputs. Missing, unreadable, invalid or from
    another run: a fixed failure comment, and exit code 1.
@@ -19,11 +21,18 @@ trusted beyond what is checked here.
    ``corregir``: an open pull request of the branch, and the bundle is a fast
    forward of the head the session started from (``--cabeza``), with at least one
    commit; GitHub's branch is still that head, or already the new one. ``fallo``,
-   ``escalado`` and ``plan-rechazado``: no code, bundle or not. Whatever does not
-   fit, or a push GitHub refuses, is a failed attempt: the failure comment only.
+   ``escalado`` and ``plan-rechazado``: no code, bundle or not. ``revisado`` of
+   ``revisar``: no bundle at all; the review comment goes in the pull request
+   and the check ``revision`` at the reviewed ``sha``, only if the pull
+   request's head is still that ``sha`` (if not, or with no open pull request,
+   only the metrics). Only a pull
+   request by a trusted author (the owner or the App) is the branch's: one by
+   anybody else on the branch is ``pr-ajeno``. Whatever does not fit, or a push
+   GitHub refuses, is a failed attempt: the failure comment only.
 4. **Writes, in this order**, each one skipped if it is done already: the push
-   (never forced), the pull request (created or updated), the comments with
-   their mark (:mod:`menairos.app_comments`) and, last, the labels:
+   (never forced), the pull request (created or updated), or the review comment
+   and the check; the comments with their mark (:mod:`menairos.app_comments`),
+   each thread with its own; and, last, the labels:
    ``necesita-pedro`` with ``escalado``, and ``en-curso`` taken off with
    ``pr-listo`` and ``escalado``.
 
@@ -44,10 +53,13 @@ from typing import Any
 from menairos import app_comments as ac
 from menairos import labels
 from menairos.environment import core
+from menairos.environment.github_settings import APP_ID
 from menairos.github import GitHub, GitHubError
+from menairos.milestone_closing import closing_branch
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import load_text
 from menairos.session_output import (
+    CLOSING_TASK,
     SIZE_MAX,
     UnreadableOutput,
     check_output,
@@ -60,8 +72,10 @@ from menairos.task_issues import find_markers, normalize_body
 
 OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
-ROLES = ("implementar", "corregir")
-"""The roles this part publishes; ``revisar`` and ``cerrar`` come in the second."""
+ROLES = ("implementar", "corregir", "revisar", "cerrar")
+"""The roles of a session."""
+REVIEW_CHECK = "revision"
+"""The check of ``revisar``, which the ruleset requires from the App."""
 NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
@@ -69,6 +83,8 @@ DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
 
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
+_EXTERNAL = re.compile(r"([1-9][0-9]*)\.([1-9][0-9]*)\.[0-9a-f]{16}")
+"""``external_id`` of the App's check: run, attempt and digest of the file."""
 _TASK = re.compile(r"T-(?:[0-9]{2}|[1-9][0-9]{2})")
 _IDENTITY = (
     ("issue", "issue"),
@@ -106,13 +122,17 @@ class Inputs:
         ):
             if value < low:
                 problems.append(f"{name} tiene que ser {low} o más")
-        if not _TASK.fullmatch(self.task):
-            problems.append(f"--tarea «{self.task}» no es el id de una tarea (T-05)")
-        if self.role not in ROLES:
+        if not _TASK.fullmatch(self.task) and self.task != CLOSING_TASK:
             problems.append(
-                f"--papel «{self.role}»: esta versión solo publica "
-                f"{' y '.join(ROLES)} (revisar y cerrar llegan en la 2.ª parte de T-05)"
+                f"--tarea «{self.task}» no es el id de una tarea (T-05) ni "
+                f"«{CLOSING_TASK}»"
             )
+        elif self.role == "cerrar" and self.task != CLOSING_TASK:
+            problems.append(f"--papel cerrar va con --tarea {CLOSING_TASK}")
+        elif self.role == "implementar" and self.task == CLOSING_TASK:
+            problems.append(f"--tarea {CLOSING_TASK} no va con --papel implementar")
+        if self.role not in ROLES:
+            problems.append(f"--papel «{self.role}» no es {', '.join(ROLES)}")
         if not _SHA.fullmatch(self.main):
             problems.append("--main tiene que ser un commit (40 cifras hexadecimales)")
         if self.role == "corregir" and self.head is None:
@@ -127,6 +147,11 @@ class Inputs:
             problems.append("--cabeza solo va con --papel corregir")
         if problems:
             raise UsageError("; ".join(problems))
+
+    @property
+    def closing(self) -> bool:
+        """Whether the inputs carry the closing identity (``--tarea cierre``)."""
+        return self.task == CLOSING_TASK
 
     @property
     def run_url(self) -> str:
@@ -201,6 +226,8 @@ class _Publisher:
         self.owner = inputs.repo.split("/")[0]
         self.issue_path = f"repos/{inputs.repo}/issues/{inputs.issue}"
         self.digest = ac.output_digest(b"")
+        self._threads: dict[int, set[ac.Mark]] = {}
+        self._pushed = False
 
     def run(self) -> None:
         self._check_issue()
@@ -209,12 +236,17 @@ class _Publisher:
             if output["resultado"] == "pr-listo":
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._push(output, Path(tmp))
+                self._pull(output["pr"])
+            elif output["resultado"] == "revisado":
+                with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
+                    self._review(output["revision"], Path(tmp))
         except _Rejected as rejected:
             self._failure(rejected.reason)
+            self._closing_notice(rejected.reason)
             return
-        if output["resultado"] == "pr-listo":
-            self._pull(output["pr"])
         self._comments(output)
+        if output["resultado"] == "fallo":
+            self._closing_notice(None)
         self._labels(output["resultado"])
 
     # ── 1: the inputs ───────────────────────────────────────────────────
@@ -223,9 +255,24 @@ class _Publisher:
         issue = self.client.get(self.issue_path)
         if not isinstance(issue, dict) or issue.get("pull_request"):  # pyright: ignore[reportUnknownMemberType]
             raise UsageError(f"#{self.inputs.issue} no es un issue")
+        author_allowed = is_trusted(issue, self.owner)
         markers = []
-        if is_trusted(issue, self.owner):
+        if author_allowed:
             markers = find_markers(normalize_body(issue.get("body")))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        if self.inputs.closing:
+            if not author_allowed or markers:
+                raise UsageError(
+                    f"#{self.inputs.issue} no es un issue de seguimiento: con "
+                    f"--tarea {CLOSING_TASK} tiene que ser de un autor de confianza y "
+                    "sin la marca de ninguna tarea"
+                )
+            self.out.step(
+                "issue",
+                DONE,
+                f"#{self.inputs.issue} es el seguimiento del hito "
+                f"{self.inputs.milestone}",
+            )
+            return
         own = [(m.task, m.milestone) for m in markers]
         if own != [(self.inputs.task, self.inputs.milestone)]:
             raise UsageError(
@@ -270,11 +317,8 @@ class _Publisher:
         bundle = self.inputs.artifact / BUNDLE_FILE
         if not bundle.is_file():
             raise _Rejected("sin-bundle")
-        work = Workspace(tmp / "repo", self.inputs.repo, self.system)
+        work = self._workspace(tmp)
         main = self.inputs.main
-        tip_of_main = work.fetch_main()
-        if work.commit(main) is None or not work.contains(tip_of_main, main):
-            raise _Rejected("base-ajena")
         branch = self._branch(work)
         heads = work.bundle_heads(bundle)
         if heads is None or len(heads) != 1:
@@ -286,31 +330,51 @@ class _Publisher:
         tip = work.take_bundle(bundle, ref)
         if tip is None:
             raise _Rejected("bundle-invalido")
-        if self.inputs.role == "implementar":
+        allowed, foreign = self._branch_pulls(branch)
+        if self.inputs.role in ("implementar", "cerrar"):
             if not work.contains(tip, main):
                 raise _Rejected("base-ajena")
             if tip == main:
                 raise _Rejected("sin-commits")
             if remote is not None and remote != tip:
                 raise _Rejected("rama-existente")
+            if foreign and not allowed:
+                raise _Rejected("pr-ajeno")
         else:
             start = self.inputs.head or ""
             if tip == start:
                 raise _Rejected("sin-commits")
-            if not self._open_pulls(branch):
-                raise _Rejected("sin-pr")
+            if not allowed:
+                raise _Rejected("pr-ajeno" if foreign else "sin-pr")
             if not work.contains(tip, start) or remote not in (start, tip):
                 raise _Rejected("no-avance-rapido")
         if remote == tip:
+            self._pushed = True
             self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {tip[:7]}")
             return
         pushed = work.push(branch)
         if pushed.refused is not None:
             raise _Rejected("push-rechazado")
+        self._pushed = True
         self.out.step("rama", DONE, f"{tip[:7]} subido a «{branch}»")
 
+    def _workspace(self, tmp: Path) -> Workspace:
+        """An empty repository with ``main``, which has the expected ``main``."""
+        work = Workspace(tmp / "repo", self.inputs.repo, self.system)
+        main = self.inputs.main
+        tip_of_main = work.fetch_main()
+        if work.commit(main) is None or not work.contains(tip_of_main, main):
+            raise _Rejected("base-ajena")
+        return work
+
     def _branch(self, work: Workspace) -> str:
-        """The task's branch, from the tasks file of the expected ``main``."""
+        """The task's branch, from the tasks file of the expected ``main``.
+
+        With the closing identity, the milestone's closing branch.
+        """
+        if self.inputs.closing:
+            self.out.branch = closing_branch(self.inputs.milestone)
+            return self.out.branch
         path = f"{SPECS_DIR}/hito-{self.inputs.milestone}.tareas.yaml"
         text = work.show(self.inputs.main, path)
         if text is None:
@@ -336,12 +400,19 @@ class _Publisher:
 
     # ── 4.2: the pull request ───────────────────────────────────────────
 
-    def _open_pulls(self, branch: str) -> list[dict[str, Any]]:
+    def _branch_pulls(
+        self, branch: str
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The open pull requests of ``branch``: by a trusted author, and the rest.
+
+        Anybody may open a pull request from a branch of the repository; only
+        one by the owner or the App (:func:`is_trusted`) is the task's.
+        """
         listed = self.client.get_all(
             f"repos/{self.inputs.repo}/pulls",
             {"head": f"{self.owner}:{branch}", "state": "open"},
         )
-        return [
+        own = [
             pull
             for pull in listed
             if isinstance(pull, dict)
@@ -349,6 +420,13 @@ class _Publisher:
             and str(_dig(pull, "head", "repo", "full_name")).lower()
             == self.inputs.repo.lower()
         ]
+        # Not named «trusted»: CodeQL takes that name for a secret (T-05-D30).
+        allowed = [pull for pull in own if is_trusted(pull, self.owner)]
+        return allowed, [pull for pull in own if pull not in allowed]
+
+    def _open_pulls(self, branch: str) -> list[dict[str, Any]]:
+        """The open pull requests of ``branch`` by a trusted author."""
+        return self._branch_pulls(branch)[0]
 
     def _pull(self, pr: Mapping[str, Any]) -> None:
         branch = self.out.branch or ""
@@ -366,7 +444,11 @@ class _Publisher:
             try:
                 created = self.client.post(f"repos/{self.inputs.repo}/pulls", payload)
             except GitHubError as error:
-                found = self._open_pulls(branch) if error.status == 422 else []
+                if error.status != 422:
+                    raise
+                found, foreign = self._branch_pulls(branch)
+                if not found and foreign:
+                    raise _Rejected("pr-ajeno") from None
                 if not found:
                     raise
             else:
@@ -391,9 +473,17 @@ class _Publisher:
         i = self.inputs
         return ac.Mark(kind, i.milestone, i.task, i.role, i.attempt, i.run, self.digest)
 
-    def _published(self) -> set[ac.Mark]:
-        """The marks of the App's comments already in the issue."""
-        comments = self.client.get_all(f"{self.issue_path}/comments")
+    def _published(self, number: int) -> set[ac.Mark]:
+        """The marks of the App's comments already in issue or pull ``number``.
+
+        Each thread has its own: the same mark may go to the issue and to the
+        pull request.
+        """
+        if number in self._threads:
+            return self._threads[number]
+        comments = self.client.get_all(
+            f"repos/{self.inputs.repo}/issues/{number}/comments"
+        )
         found: set[ac.Mark] = set()
         for comment in comments:
             if not is_app(comment):
@@ -401,35 +491,169 @@ class _Publisher:
             mark = ac.read_mark(comment.get("body"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
             if mark is not None:
                 found.add(mark)
+        self._threads[number] = found
         return found
 
-    def _post(self, published: set[ac.Mark], mark: ac.Mark, body: str) -> None:
+    def _post(self, mark: ac.Mark, body: str, number: int | None = None) -> None:
+        """Comment ``body`` in issue or pull ``number`` (the inputs' issue)."""
+        number = self.inputs.issue if number is None else number
+        published = self._published(number)
         if mark in published:
             self.out.step(f"comentario {mark.kind}", UNCHANGED, "ya estaba publicado")
             return
-        self.client.post(f"{self.issue_path}/comments", {"body": body})
-        published.add(mark)
-        self.out.step(
-            f"comentario {mark.kind}", DONE, f"publicado en #{self.inputs.issue}"
+        self.client.post(
+            f"repos/{self.inputs.repo}/issues/{number}/comments", {"body": body}
         )
+        published.add(mark)
+        self.out.step(f"comentario {mark.kind}", DONE, f"publicado en #{number}")
 
     def _comments(self, output: Mapping[str, Any]) -> None:
-        published = self._published()
         mark = self._mark("sesion")
         session = ac.session_comment(mark, output)
         if session is not None:
-            self._post(published, mark, session)
+            self._post(mark, session)
         if output["resultado"] == "escalado":
             mark = self._mark("escalado")
-            self._post(published, mark, ac.escalation_comment(mark, output["escalado"]))
+            self._post(mark, ac.escalation_comment(mark, output["escalado"]))
         mark = self._mark("metricas")
-        self._post(published, mark, ac.metrics_comment(mark, output["metricas"]))
+        self._post(mark, ac.metrics_comment(mark, output["metricas"]))
 
     def _failure(self, reason: str) -> None:
         self.out.code, self.out.reason = 1, reason
         mark = self._mark("fallo")
-        body = ac.failure_comment(mark, self.inputs.issue, self.inputs.run_url, reason)
-        self._post(self._published(), mark, body)
+        body = ac.failure_comment(
+            mark, self.inputs.issue, self.inputs.run_url, reason, pushed=self._pushed
+        )
+        self._post(mark, body)
+
+    def _closing_notice(self, reason: str | None) -> None:
+        """A failed correction of the closing pull request, also told there (§5.1).
+
+        Its comments go to the tracking issue (criterion 11); the pull request,
+        assigned to Pedro, gets a fixed notice, if it is open.
+        """
+        if self.inputs.role != "corregir" or not self.inputs.closing:
+            return
+        found = self._open_pulls(closing_branch(self.inputs.milestone))
+        if not found:
+            return
+        mark = self._mark("fallo")
+        body = ac.closing_failure_notice(
+            mark, self.inputs.issue, self.inputs.run_url, reason
+        )
+        self._post(mark, body, found[0]["number"])
+
+    # ── 3 and 4: the review ─────────────────────────────────────────────
+
+    def _review(self, review: Mapping[str, Any], tmp: Path) -> None:
+        """The review comment in the pull request and the check, at ``sha``.
+
+        Only if the pull request's head is still the reviewed ``sha``: the new
+        head has its own review (R-26). Without an open pull request by a
+        trusted author there is nothing to review either. In both cases only the
+        metrics are published.
+        """
+        if (self.inputs.artifact / BUNDLE_FILE).is_file():
+            raise _Rejected("bundle-en-revision")
+        branch = self._branch(self._workspace(tmp))
+        found = self._open_pulls(branch)
+        sha: str = review["sha"]
+        if not found:
+            self.out.step(
+                "revision", UNCHANGED, f"«{branch}» no tiene un PR abierto: sin check"
+            )
+            return
+        number = found[0]["number"]
+        head = _dig(found[0], "head", "sha")
+        if head != sha:
+            self.out.step(
+                "revision",
+                UNCHANGED,
+                f"la cabeza de #{number} ya no es {sha[:7]}: sin check ni comentario",
+            )
+            return
+        closing = branch == closing_branch(self.inputs.milestone)
+        mark = self._mark("revision")
+        self._post(mark, ac.review_comment(mark, review, closing), number)
+        self._check(sha, review["veredicto"], closing)
+
+    def _check(self, sha: str, verdict: str, closing: bool) -> None:
+        """The App's check ``revision`` at ``sha``, once per run, attempt and file.
+
+        Not over a later verdict: if the App already has one at ``sha`` from a
+        later run, or a later attempt of this run, repeating an old publisher
+        does not create its own (it would become the latest).
+        """
+        if verdict == "aprobado":
+            conclusion = "success"
+        else:
+            conclusion = "neutral" if closing else "failure"
+        external = f"{self.inputs.run}.{self.inputs.attempt}.{self.digest}"
+        order = (self.inputs.run, self.inputs.attempt)
+        mine = later = False
+        for check in self._check_runs(sha):
+            if _dig(check, "app", "id") != APP_ID:
+                continue
+            value = check.get("external_id")
+            mine = mine or value == external
+            found = _EXTERNAL.fullmatch(value) if isinstance(value, str) else None
+            later = later or (
+                found is not None and (int(found[1]), int(found[2])) > order
+            )
+        if mine:
+            self.out.step("check", UNCHANGED, f"«{REVIEW_CHECK}» ya está en {sha[:7]}")
+            return
+        if later:
+            self.out.step(
+                "check",
+                UNCHANGED,
+                f"ya hay un veredicto posterior en {sha[:7]}: no se crea otro",
+            )
+            return
+        summary = (
+            f"Veredicto de la revisión: `{verdict}` (intento {self.inputs.attempt}), "
+            f"en `{sha}`. El informe está en el comentario de revisión del PR. "
+            f"Ejecución: {self.inputs.run_url}"
+        )
+        self.client.post(
+            f"repos/{self.inputs.repo}/check-runs",
+            {
+                "name": REVIEW_CHECK,
+                "head_sha": sha,
+                "conclusion": conclusion,
+                "external_id": external,
+                "details_url": self.inputs.run_url,
+                "output": {"title": f"Revisión: {verdict}", "summary": summary},
+            },
+        )
+        self.out.step("check", DONE, f"«{REVIEW_CHECK}» {conclusion} en {sha[:7]}")
+
+    def _check_runs(self, sha: str) -> list[dict[str, Any]]:
+        """Every run of the App's ``revision`` at ``sha``, page by page.
+
+        The answer is an object with ``total_count``, not a list.
+        """
+        found: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            answer = self.client.get(
+                f"repos/{self.inputs.repo}/commits/{sha}/check-runs",
+                {
+                    "check_name": REVIEW_CHECK,
+                    "app_id": APP_ID,
+                    "filter": "all",
+                    "per_page": 100,
+                    "page": page,
+                },
+            )
+            runs = _dig(answer, "check_runs")
+            if not isinstance(runs, list) or not runs:
+                return found
+            found.extend(run for run in runs if isinstance(run, dict))  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            total = _dig(answer, "total_count")
+            if not isinstance(total, int) or len(found) >= total:
+                return found
+            page += 1
 
     # ── 4.4: the labels ─────────────────────────────────────────────────
 

@@ -289,6 +289,17 @@ IMPOSTOR_BOT: dict[str, Any] = {
 NOW = "2026-12-05T10:00:00Z"
 """``created_at`` of what the double creates through a ``POST``."""
 PULL_TITLE_MAX = 256
+CHECK_SUMMARY_MAX = 65535
+CHECK_CONCLUSIONS = (
+    "action_required",
+    "cancelled",
+    "failure",
+    "neutral",
+    "success",
+    "skipped",
+    "timed_out",
+)
+"""The conclusions a check run can be created with (``stale`` is GitHub's only)."""
 
 
 OWNER: Any = object()
@@ -354,6 +365,12 @@ class FakeGitHub:
     App), at ``now``. Issues and comments carry ``performed_via_github_app``, as on
     GitHub (T-26): the App's for ``APP_BOT``, another App's for ``IMPOSTOR_BOT``
     (the App's login with another id) and ``None`` for anybody else (T-03).
+
+    Checks (T-05, from GitHub's documentation): ``POST check-runs`` creates one
+    for the App of ``writer``, with ``external_id``, ``details_url`` and
+    ``output``; ``GET commits/{sha}/check-runs`` takes ``check_name``,
+    ``app_id`` and ``filter`` (``latest``, by name and App, or ``all``), and each
+    run carries ``app`` and ``external_id``.
 
     Past ``limit`` calls it raises ``RunawayLoop``, and keeps raising it: the
     count only grows.
@@ -590,14 +607,22 @@ class FakeGitHub:
         conclusion: str | None = "success",
         *,
         sha: str = "*",
+        app: dict[str, Any] | None = None,
+        external_id: str | None = None,
     ) -> dict[str, Any]:
-        """Add a check run; without ``conclusion`` it is still running."""
+        """Add a check run; without ``conclusion`` it is still running.
+
+        ``app`` is the App that created it (``None`` by default: the tests that
+        do not look at it).
+        """
         check: dict[str, Any] = {
             "id": next(self._ids),
             "name": name,
             "status": "completed" if conclusion else "in_progress",
             "conclusion": conclusion,
             "head_sha": sha,
+            "app": copy.deepcopy(app),
+            "external_id": external_id,
         }
         self.check_runs.append(check)
         return check
@@ -805,6 +830,7 @@ class FakeGitHub:
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
+            ("check-runs", {"POST": self._create_check}),
             ("commits/([0-9a-f]{40})/status", {"GET": self._status}),
             ("tags", {"GET": self._list_tags}),
             ("git/ref/tags/([^/]+)", {"GET": self._get_tag_ref}),
@@ -1198,18 +1224,91 @@ class FakeGitHub:
         return Response(200, {}, {"behind_by": self.behind_by, "ahead_by": 1})
 
     def _list_checks(self, call: Call, sha: str) -> Response:
-        """The latest run of each name (``filter=latest`` is GitHub's default)."""
-        self._only(call, "check_name")
+        """The runs of a commit: the latest of each name and App, or ``filter=all``.
+
+        ``filter=latest`` is GitHub's default; ``check_name`` and ``app_id``
+        narrow the list.
+        """
+        self._only(call, "check_name", "app_id", "filter")
         wanted = call.query.get("check_name")
-        latest = {
-            check["name"]: check
+        app_id = call.query.get("app_id")
+        which = call.query.get("filter", "latest")
+        if which not in ("latest", "all"):
+            raise _Reply(422)
+        found = [
+            check
             for check in self.check_runs
-            if check["head_sha"] in ("*", sha) and wanted in (None, check["name"])
-        }
-        runs = list(latest.values())
+            if check["head_sha"] in ("*", sha)
+            and wanted in (None, check["name"])
+            and app_id in (None, str((check.get("app") or {}).get("id")))
+        ]
+        if which == "all":
+            runs = found
+        else:
+            latest = {
+                (check["name"], (check.get("app") or {}).get("id")): check
+                for check in found
+            }
+            runs = list(latest.values())
         page = self._page(call, runs)
         data = {"total_count": len(runs), "check_runs": page.data}
         return Response(200, page.headers, data)
+
+    def _create_check(self, call: Call) -> Response:
+        """``POST check-runs``: only an App creates them (GitHub's documentation).
+
+        ``name``, ``head_sha`` and, in ``output``, ``title`` and ``summary`` are
+        required, as documented; ``summary`` over 65535 characters is a 422. A
+        ``conclusion`` makes it ``completed``. The 403 for a writer that is not
+        an App's bot is an assumption: the documentation only gives the 201.
+        """
+        self._only(call)
+        body = self._body(
+            call,
+            "name",
+            "head_sha",
+            "status",
+            "conclusion",
+            "external_id",
+            "details_url",
+            "output",
+            "completed_at",
+            "started_at",
+        )
+        app = _performed_via(self._writer())
+        if app is None:
+            raise _Reply(403)
+        for field_name in ("name", "head_sha"):
+            if not isinstance(body.get(field_name), str) or not body[field_name]:
+                raise _invalid("CheckRun", field_name, "missing_field")
+        if not re.fullmatch(r"[0-9a-f]{40}", body["head_sha"]):
+            raise _invalid("CheckRun", "head_sha")
+        output = body.get("output")
+        if output is not None:
+            if not isinstance(output, dict) or set(output) - {
+                "title",
+                "summary",
+                "text",
+            }:  # pyright: ignore[reportUnknownArgumentType]
+                raise UnsupportedRoute(f"El doble no modela ese output: {output!r}")
+            for field_name in ("title", "summary"):
+                if not isinstance(output.get(field_name), str):  # pyright: ignore[reportUnknownMemberType]
+                    raise _invalid("CheckRun", f"output.{field_name}", "missing_field")
+            if _too_long(output.get("summary"), CHECK_SUMMARY_MAX):  # pyright: ignore[reportUnknownMemberType]
+                raise _invalid("CheckRun", "output.summary")
+        conclusion = body.get("conclusion")
+        if conclusion is not None and conclusion not in CHECK_CONCLUSIONS:
+            raise _invalid("CheckRun", "conclusion")
+        check = self.add_check(
+            body["name"],
+            conclusion,
+            sha=body["head_sha"],
+            app=app,
+            external_id=body.get("external_id"),
+        )
+        check["output"] = copy.deepcopy(output)
+        check["details_url"] = body.get("details_url")
+        return self._created(check)
 
     def _status(self, call: Call, sha: str) -> Response:
         self._only(call)

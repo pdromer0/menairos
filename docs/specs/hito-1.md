@@ -1156,8 +1156,6 @@ abierto y que `corregir` nunca abra un PR.
 
 **Pendiente**
 
-- **2.ª parte:** `revisar` (check `revision`, `neutral` en el PR de cierre y comentario en el PR,
-  T-05-D6), `cerrar` con la identidad de cierre, y el workflow `publicar.yml` con su test.
 - **Para T-03:** la marca es la de `app_comments.read_mark`; los ids de la App en `is_trusted` los
   usará también la idempotencia del publicador.
 - **Para T-06:**
@@ -1172,6 +1170,73 @@ abierto y que `corregir` nunca abra un PR.
 - **Para T-12:** la marca del issue de seguimiento, para exigirla con la tarea `cierre`.
 - **Para T-14, T-15 y T-16:** el escalado ya está completo; las métricas son básicas; `texts()`
   devuelve los textos partidos, y `salida.json` no dice si el plan de un `fallo` llegó a aprobarse.
+
+**2.ª parte (Closes #78)**
+
+*Hecha el 2026-12-05.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (17 hallazgos: 11 aplicados, 4 pasaron a preguntas y 2 cifras corregidas) y lo aprobó
+Pedro; P1 a P6 van con la recomendación del plan.
+
+**Qué se hizo**
+
+- `revisar`: con la cabeza del PR igual a `revision.sha`, el comentario de revisión en el PR (tipo
+  `revision`, ya en `KINDS`) y el check `revision` en ese `sha`: `success`, `failure` o `neutral` con
+  `cambios` en el PR de cierre. Con otra cabeza, o sin PR abierto de confianza, solo las métricas.
+- La identidad de cierre (`--tarea cierre`, el issue de seguimiento y `closing_branch`): `cerrar`
+  abre el PR de cierre, y `revisar` y `corregir` actúan sobre él. Si una corrección del cierre no
+  publica, también deja un aviso fijo en el PR (§5.1).
+- `.github/workflows/publicar.yml`, reutilizable, y su test; `_open_pulls` con `is_trusted` y el
+  motivo `pr-ajeno`; y el doble crea y lista los checks de la App.
+
+**Decisiones del diff**
+
+T-05-D19 a T-05-D26, del plan: P1 es D23, P2 es D24, P3 es D19, P4 es D25 y P6 es D26; P5 es la
+forma de este anexo. T-05-D27 a T-05-D30, del agente: los permisos y las entradas del workflow, dos
+hallazgos de `/code-review` y la alerta de CodeQL.
+
+**Medidas**
+
+- El peor comentario de revisión del esquema ocupa 63 626 bytes y cabe sin aviso (lo mide un test).
+- Acciones, con `git ls-remote` (etiquetas ligeras) y su `action.yml` leído en cada SHA:
+  `checkout` v7.0.1, `setup-uv` v10.4.2, `download-artifact` v8.0.2 y `create-github-app-token`
+  v3.4.0.
+- `uv sync --locked --no-dev --no-config` probado en un clon: la CLI responde y no instala
+  `pytest`.
+- 71 tests en los tres ficheros nuevos; 342 en los del publicador, la marca y el doble, en unos 16 s.
+  10 commits; unas 370 líneas de `src/`.
+
+**Versiones incorrectas**
+
+38, todas cazadas por su test, repetidas tras la revisión. Son 15 de la revisión (cabeza, hilo,
+conclusión, `app_id`, `external_id`, `title`, marcas, veredicto posterior), 7 del cierre, 3 del PR de
+confianza y del texto del fallo, y 11 del workflow. «El check en la cabeza actual» es equivalente a
+«el check con la cabeza cambiada»: con la guarda, las dos coinciden.
+
+**Revisión**
+
+`/code-review high`, 4 hallazgos:
+
+- **Corregidos:** un publicador viejo que se repite podía tapar un veredicto posterior en el mismo
+  `sha` (T-05-D28), y el comentario de `pr-ajeno` tras el push decía que no se había subido nada
+  (T-05-D29).
+- **Ya decididos:** el `sha` revisado viene de `salida.json`, porque lo escribe el workflow (§1.4,
+  T-04); y el «veredicto» del criterio 4 es la revisión del plan (T-05-D8).
+- **CodeQL:** 2 alertas de `py/clear-text-logging-sensitive-data` por el nombre `trusted` (solo
+  llegaba el número del PR); se renombra la variable (T-05-D30).
+
+**Pendiente**
+
+- **Para T-06:**
+  - la primera ejecución real de `publicar.yml` (`job.workflow_sha`, `uv sync` en el runner, la
+    descarga sin artefacto y el token);
+  - el job que lo llama lleva `if: always()` y pasa `app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID
+    }}`, el secreto `MENAIROS_APP_PRIVATE_KEY` y el nombre del artefacto.
+- **Para T-08:**
+  - `menairos informe` lee la línea «Decisiones marcadas:» del comentario de revisión (T-05-D21);
+  - valorar pasar también el `sha` revisado como entrada del workflow (hallazgo de la revisión).
+- **Para T-10:** si recrea `revision` con el veredicto conservado, que su `external_id` no tenga la
+  forma `ejecucion.intento.huella`, o que respete el orden de T-05-D28.
+- **Para T-18:** `cerrar` llama al publicador con `--tarea cierre` y el issue de seguimiento.
 
 ### T-03 — is_trusted con el id de la App
 
