@@ -4,10 +4,29 @@
 # Si la CLI no está instalada, no hace nada y sale con 0, para no bloquear nunca; solo
 # `session-start` avisa, una vez por proyecto, con la orden de instalación.
 # Nunca sale con 2 (el código que bloquea). Sin jq: lo único que escribe es un JSON fijo.
+#
+# En GitHub Actions (T-06-D20) los hooks corren fuera del sandbox, y la sesión puede escribir
+# en $HOME y en $RUNNER_TEMP: no se busca nada en el PATH. La CLI es la que instala de root el
+# workflow sesion.yml, por su ruta; el PATH, solo carpetas de root, y sin el site-packages del
+# usuario. Sin esa CLI, no hace nada.
 nombre="${1:-}"
 
-if command -v menairos >/dev/null 2>&1; then
-    menairos hook "$nombre"
+cli=""
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    export PATH=/usr/bin:/bin
+    export PYTHONNOUSERSITE=1
+    if [ -x /usr/local/lib/menairos/repo/.venv/bin/menairos ]; then
+        cli=/usr/local/lib/menairos/repo/.venv/bin/menairos
+    else
+        cat >/dev/null 2>&1 || true
+        exit 0
+    fi
+elif command -v menairos >/dev/null 2>&1; then
+    cli=menairos
+fi
+
+if [ -n "$cli" ]; then
+    "$cli" hook "$nombre"
     codigo=$?
     # Una CLI antigua sin `hook` sale con 2 (argparse), que en Stop y PreToolUse bloquearía:
     # los hooks de Menairos bloquean con su JSON y salen con 0, nunca con 2.

@@ -82,6 +82,9 @@ def test_stop_no_ejecuta_la_n2_y_lo_dice(raiz: Path, sin_procesos: list[Any]) ->
     mensaje = json.loads(resultado.out)
     assert "decision" not in mensaje
     assert "no ejecuta la N2" in mensaje["systemMessage"]
+    # En Actions la N2 no sirve (T-06-D21): el ciclo usa la N1 con rutas.
+    assert "scripts/n1.sh RUTAS" in mensaje["systemMessage"]
+    assert "scripts/n2.sh" not in mensaje["systemMessage"]
     assert sin_procesos == []
 
 
@@ -92,7 +95,9 @@ def test_format_no_formatea_y_lo_dice(raiz: Path, sin_procesos: list[Any]) -> No
     )
     resultado = ejecutar("format", crudo, ACTIONS)
     assert resultado.code == 0
-    assert "no formatea" in json.loads(resultado.out)["systemMessage"]
+    aviso = json.loads(resultado.out)["systemMessage"]
+    assert "no formatea" in aviso
+    assert "formato_fichero" in aviso and "N2" not in aviso
     assert sin_procesos == []
 
 

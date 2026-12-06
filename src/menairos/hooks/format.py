@@ -10,7 +10,8 @@ FORMAT_TIMEOUT = 60
 """Seconds the formatter has."""
 IN_ACTIONS = (
     "Menairos: en GitHub Actions el hook no formatea (correría fuera del "
-    "sandbox); el formato lo comprueba la N2."
+    "sandbox); formatea tú el fichero con la orden formato_fichero del stack, y la "
+    "N1 lo comprueba."
 )
 
 

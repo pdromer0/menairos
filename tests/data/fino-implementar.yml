@@ -1,0 +1,85 @@
+# La forma del workflow fino de implementar de un proyecto (T-06-D11): llama por
+# @SHA a los tres reutilizables de Menairos, porque un ./ anidado buscaría el
+# workflow en el proyecto. SHA es el commit de Menairos (--ref; lo escribe T-07).
+# test_workflow_preparar.py comprueba esta forma, y la ejecución real usa la de
+# menairos-prueba, escrita a mano con el mismo cableado. Los números van con
+# fromJSON: workflow_dispatch los pasa como texto a un reutilizable que los
+# declara number (la 2.ª E1 acabó con «Unexpected value '19'»).
+
+name: implementar
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: El issue de la tarea
+        required: true
+        type: number
+      intento:
+        description: El intento, desde 1
+        required: true
+        type: number
+      tope_sesion_min:
+        description: Para pruebas, un tope menor para el paso de la sesión; 0, el de guardarrailes
+        required: false
+        type: number
+        default: 0
+
+permissions: {}
+
+jobs:
+  preparar:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/preparar.yml@SHA
+    with:
+      issue: ${{ fromJSON(inputs.issue) }}
+      intento: ${{ fromJSON(inputs.intento) }}
+      tope_sesion_min: ${{ fromJSON(inputs.tope_sesion_min) }}
+
+  sesion:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:implementar ${{ inputs.issue }}
+      skill: implementar
+      issue: ${{ fromJSON(inputs.issue) }}
+      ref: ${{ needs.preparar.outputs.main }}
+      modelo: ${{ needs.preparar.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
+      papel: implementar
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      intento: ${{ fromJSON(inputs.intento) }}
+      rama: ${{ needs.preparar.outputs.rama }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [preparar, sesion]
+    if: always() && needs.preparar.result == 'success'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(inputs.issue) }}
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      papel: implementar
+      intento: ${{ fromJSON(inputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

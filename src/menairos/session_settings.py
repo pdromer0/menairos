@@ -27,7 +27,7 @@ The barrier (topic 5 of the preparation, decided by Pedro):
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -61,10 +61,23 @@ cycle needs, not a wall: ``uv run *`` runs any program, ``git`` included. The
 wall is the sandbox (no network, ``.git/config`` read-only), as topic 5 decided
 (T-06-D16)."""
 
+SESSION_MARGIN_MIN = 15
+"""Minutes of the job left after the session's step, to prepare and to close."""
+
 DENIED_CREDENTIALS = ("GITHUB_TOKEN", "GH_TOKEN")
 """Kept out of Bash on purpose: the scrub leaves GitHub's tokens (topic 5)."""
 
-TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)")
+ROOT_INSTALL = "/usr/local/lib/menairos"
+"""What runs outside the sandbox, owned by root (T-06-D20): the CLI, its Python,
+the plugin's marketplace (``repo``) and these settings. sesion.yml installs it."""
+
+PLUGIN_READ = f"Read(/{ROOT_INSTALL}/repo/plugin/**)"
+"""The plugin's files, where Claude Code loads it from (the local marketplace):
+``automatico.md``, the skills and the agents (T-06-D35). Only the plugin: the
+rest of the folder (the CLI's code, its venv, the settings) stays denied. The
+leading ``//`` makes the path absolute in a permission rule."""
+
+TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)", PLUGIN_READ)
 """What the cycle needs besides Bash and the edits: the plugin's skills and
 files, and the ``revisor-plan`` subagent."""
 
@@ -117,6 +130,9 @@ def build(stack: Sequence[Template], root: Path) -> dict[str, Any]:
         },
         "env": {
             "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+            # Subagents in the foreground: claude-code-action stops reading at
+            # the first result, so a background revisor-plan was lost (V4).
+            "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
             "BASH_DEFAULT_TIMEOUT_MS": str(CLOUD_TIMEOUT_MS),
             "BASH_MAX_TIMEOUT_MS": str(CLOUD_TIMEOUT_MS),
             "UV_CACHE_DIR": str(root.resolve() / ".cache" / "uv"),
@@ -154,3 +170,25 @@ def inside(path: Path, root: Path) -> bool:
     """Whether ``path`` is ``root`` or inside it, after resolving links."""
     resolved, base = path.resolve(), root.resolve()
     return resolved == base or base in resolved.parents
+
+
+def limits(config: Mapping[str, Any]) -> dict[str, int]:
+    """The limits of an ``implementar`` session (hito-1.md 1.6, topic 4).
+
+    One session does the plan and the implementation, so the job gets the sum
+    of both ``timeout_min`` and ``max_turnos`` of ``guardarrailes``; the
+    session's step, :data:`SESSION_MARGIN_MIN` less (at least one minute), so
+    that the steps after it run. ``config`` has its defaults applied.
+    """
+    guardrails = config["guardarrailes"]
+    minutes = (
+        guardrails["timeout_min"]["plan"] + guardrails["timeout_min"]["implementacion"]
+    )
+    turns = (
+        guardrails["max_turnos"]["plan"] + guardrails["max_turnos"]["implementacion"]
+    )
+    return {
+        "timeout_min": minutes,
+        "timeout_sesion_min": max(1, minutes - SESSION_MARGIN_MIN),
+        "max_turnos": turns,
+    }

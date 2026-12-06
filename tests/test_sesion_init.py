@@ -8,6 +8,7 @@ forma de los mensajes del SDK que leyó T-26 (``plugins`` con ``name`` y
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -142,3 +143,16 @@ def test_un_fichero_que_no_existe_sale_con_2(
 @pytest.mark.parametrize("skill", ["", "Implementar", "menairos:implementar", "a b"])
 def test_una_skill_con_otro_nombre_sale_con_2(tmp_path: Path, skill: str) -> None:
     assert _ejecuta(_fichero(tmp_path, [_init()]), skill) == 2
+
+
+@pytest.mark.parametrize("forma", ["enlace", "fifo"])
+def test_un_execution_file_plantado_sale_con_2(tmp_path: Path, forma: str) -> None:
+    """$RUNNER_TEMP se puede escribir desde la sesión: sin enlaces ni FIFO."""
+    ruta = tmp_path / "claude-execution-output.json"
+    if forma == "enlace":
+        otro = tmp_path / "otro.json"
+        otro.write_text(json.dumps([_init()]), encoding="utf-8")
+        ruta.symlink_to(otro)
+    else:
+        os.mkfifo(ruta)
+    assert _ejecuta(ruta) == 2

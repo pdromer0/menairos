@@ -58,16 +58,22 @@ def read_output(path: Path) -> tuple[Any, list[Issue]]:
     try:
         with path.open("rb") as file:
             data = file.read(SIZE_MAX + 1)  # one read: the size cannot change
-        if len(data) > SIZE_MAX:
-            message = f"ocupa más de {SIZE_MAX} bytes (1 MiB), el máximo"
-            return None, [Issue("", "tamano", message)]
-        text = data.decode("utf-8-sig")
     except FileNotFoundError:
         raise UnreadableOutput(f"«{path}» no existe") from None
     except OSError as error:
         raise UnreadableOutput(
             f"no se puede abrir «{path}»: {error.strerror}"
         ) from None
+    return parse_output(data)
+
+
+def parse_output(data: bytes) -> tuple[Any, list[Issue]]:
+    """:func:`read_output` on bytes already read (at most :data:`SIZE_MAX` + 1)."""
+    if len(data) > SIZE_MAX:
+        message = f"ocupa más de {SIZE_MAX} bytes (1 MiB), el máximo"
+        return None, [Issue("", "tamano", message)]
+    try:
+        text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise UnreadableOutput("no se puede leer: no está en UTF-8") from None
     try:

@@ -472,7 +472,27 @@ reutilizable es `sesion.yml`:
   (T-06-D10);
 - en Actions, ningún hook del plugin ejecuta código del proyecto ni `git`, porque los hooks corren
   fuera del *sandbox* (T-06-D9);
+- **lo que corre fuera del *sandbox* es de root** (T-06-D20). Con el borrado de credenciales, Bash
+  puede escribir en `$HOME`, `$RUNNER_TEMP`, `/tmp` y `/opt`. Por eso la CLI (sin modo editable),
+  su Python, la marketplace del plugin y los ajustes van en `/usr/local/lib/menairos`, de root.
+  Los hooks llaman a la CLI por su ruta, y los pasos de después de la sesión corren con `PATH` y
+  `HOME` de root y sin el `site-packages` del usuario;
+- desde Bash no se pueden escribir `scripts/`, `.github/`, `.claude/` ni `.git/config` (con
+  `Edit` y `Write` sí, salvo `.claude/`). Claude Code crea en el proyecto los ficheros que protege:
+  los *dotfiles* del *sandbox* y, por el borrado, `package.json`, los ficheros de bloqueo y los
+  `.env`. Por eso el ciclo hace `git add` por rutas, usa la N1 con rutas y no la N2 (T-06-D21), y
+  el paso del bundle rechaza la rama que los traiga (T-06-D22);
+- los subagentes van en primer plano (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`): la acción deja de
+  leer en el primer `result` (T-06-D24);
 - `allowed_bots: menairos-agente[bot]` siempre; la telemetría no se apaga.
+
+**Una sesión por intento** (T-06): el workflow fino del proyecto llama por `@SHA` a tres
+reutilizables de Menairos, porque un `./` anidado buscaría el workflow en el proyecto (T-06-D34).
+`preparar.yml`, sin modelo, fija el `main` del que parte la sesión, la tarea y los topes.
+`sesion.yml` sigue `automatico.md`, sin puertas ni push, y deja un artefacto con `salida.json`
+(completado por `menairos salida completar`) y `rama.bundle` (`menairos sesion bundle`).
+`publicar.yml` lo publica aunque la sesión falle. Una tarea que necesite escribir `scripts/` o
+`.github/` desde Bash escala (T-06-D30).
 
 **Lo que verificó T-26 del H0** (`claude-code-action` v1.0.291 en un repo de prueba; el detalle, en
 el anexo de `hito-0.md` y en `specs/hito-1-notas.md`):

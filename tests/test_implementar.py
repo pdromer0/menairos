@@ -445,3 +445,92 @@ def test_el_repo_y_la_plantilla_tienen_el_mismo_ciclo() -> None:
 def test_la_plantilla_del_pr_tiene_las_tres_lineas_de_metricas(ruta: Path) -> None:
     metricas = ruta.read_text(encoding="utf-8").split("## Métricas\n", 1)[1]
     assert [x for x in metricas.splitlines() if x.startswith("- ")] == METRICAS
+
+
+# ── El modo automático en Actions (T-06) ────────────────────────────────────
+
+AUTOMATICO = PLUGIN / "skills" / "implementar" / "automatico.md"
+
+
+def _automatico() -> str:
+    return AUTOMATICO.read_text(encoding="utf-8")
+
+
+def test_la_skill_manda_a_automatico_en_actions() -> None:
+    texto = _en_una_linea(SKILL.read_text(encoding="utf-8"))
+    assert "`${CLAUDE_PLUGIN_ROOT}/skills/implementar/automatico.md`" in texto
+    assert "`entorno.sesion` es `actions`" in texto
+
+
+def test_las_ordenes_de_menairos_de_automatico_existen() -> None:
+    ejemplos = {"N": "1", "H": "0", "T-xx": "T-01"}
+    ordenes = _ordenes(_automatico())
+    assert "menairos salida validar .cache/menairos/sesion/salida.json --sesion" in (
+        ordenes
+    )
+    for orden in ordenes:
+        palabras = [ejemplos.get(p, p) for p in shlex.split(orden)[1:]]
+        build_parser().parse_args(palabras)
+
+
+def test_automatico_no_publica_ni_lee_github() -> None:
+    """Sin push, sin gh, sin en-curso: lo escribe todo el publicador (1.5 y 1.6)."""
+    for codigo in _codigo(_automatico()):
+        # Los nombres sueltos (`gh`, `git fetch`) solo salen en la prohibición.
+        ejecutables = ("gh ", "git push ", "git fetch ", "curl ")
+        assert not codigo.startswith(ejecutables), codigo
+        assert "labels" not in codigo, codigo
+    texto = _en_una_linea(_automatico())
+    assert "ni `gh`, ni `git fetch`, `pull` o `push`, ni `curl`" in texto
+    assert "Nada de `en-curso`" in texto
+
+
+def test_automatico_hace_git_add_por_rutas() -> None:
+    texto = _en_una_linea(_automatico())
+    assert "**`git add` por rutas**" in texto
+    for todo in ("`git add -A`", "`git add .`", "`--all`", "`-u`", "`-f`"):
+        assert todo in texto, todo
+
+
+def test_automatico_usa_la_n1_y_no_la_n2() -> None:
+    """La N2 no puede calcular su huella con los ficheros del sandbox (T-06-D21)."""
+    codigo = _codigo(_automatico())
+    assert "scripts/n1.sh RUTAS" in codigo
+    assert "scripts/n3.sh" in codigo
+    assert not any("n2.sh" in c for c in codigo)
+    assert "**En Actions no uses la N2**" in _automatico()
+
+
+def test_automatico_pasa_al_revisor_el_contexto_preparado_y_lo_espera() -> None:
+    texto = _en_una_linea(_automatico())
+    assert "`menairos:revisor-plan`" in texto
+    assert (
+        "**la ruta del contexto preparado** (`.cache/menairos/contexto.json`)" in texto
+    )
+    assert "**Espera su informe**" in texto
+    assert "**Al segundo rechazo, escala** (`resultado: escalado`" in texto
+    assert "plan-rechazado" not in texto
+
+
+def test_automatico_no_escribe_lo_que_escribe_el_workflow() -> None:
+    texto = _en_una_linea(_automatico())
+    assert "**Nunca** `metricas` ni `revision.sha`" in texto
+    assert "`decidido_por: agente`" in texto
+    for limite in ("`plan` 40 000", "`revision_plan.informe` 20 000", "`motivo` 2 000"):
+        assert limite in texto, limite
+
+
+def test_automatico_sabe_lo_que_falta_en_actions() -> None:
+    texto = _en_una_linea(_automatico())
+    assert "no hay `Glob` ni `Grep`" in texto
+    assert "`uv run python -`" in texto
+    assert "**desde Bash**" in texto  # scripts/ y .github/ (T-06-D30)
+
+
+def test_el_revisor_en_actions_lee_el_contexto_preparado() -> None:
+    cuerpo = _partes(AGENTE)[1]
+    seccion = cuerpo.split("## En GitHub Actions", 1)[1].split("\n## ", 1)[0]
+    texto = _en_una_linea(seccion)
+    assert "(`.cache/menairos/contexto.json`)" in texto
+    assert "recalcula con `uv run python - <<'PY'`" in texto
+    assert "no hay `Glob` ni `Grep`" in texto

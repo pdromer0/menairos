@@ -18,6 +18,8 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    session_bundle,
+    session_complete,
     session_init,
     session_settings,
     spec_new,
@@ -524,6 +526,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
+    completar: _Parser = salida_commands.add_parser(
+        "completar",
+        help="escribe el salida.json final de una sesión, con sus métricas",
+        description=(
+            "Lo lanza el workflow después de la sesión, fuera del sandbox. Comprueba "
+            "el salida.json que dejó el modelo (como validar --sesion), le añade "
+            "metricas, del mensaje result del execution_file, y escribe el fichero "
+            "final en la carpeta del artefacto, fuera del proyecto. Abre el fichero "
+            "del modelo sin seguir enlaces y no escribe nada de su contenido en la "
+            "salida. Sale con 0 si lo escribe, 1 con los motivos si no es válido (y "
+            "no escribe nada) y 2 si no se puede leer o escribir."
+        ),
+    )
+    completar.add_argument_group("argumentos").add_argument(
+        "fichero", type=Path, metavar="FICHERO", help="el salida.json del modelo"
+    )
+    completar.options.add_argument(
+        "--ejecucion",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el execution_file de claude-code-action",
+    )
+    completar.options.add_argument(
+        "--destino",
+        type=Path,
+        required=True,
+        metavar="CARPETA",
+        help="la carpeta del artefacto, fuera del proyecto",
+    )
+    _root_option(completar)
+    completar.set_defaults(run=_salida_completar)
     sesion = commands.add_parser(
         "sesion",
         help="la sesión del modelo en GitHub Actions",
@@ -554,6 +588,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
+    topes: _Parser = sesion_commands.add_parser(
+        "topes",
+        help="los topes de la sesión de implementar, de menairos.toml",
+        description=(
+            "Da en JSON los topes de una sesión de implementar, de guardarrailes: "
+            "timeout_min (plan + implementacion), timeout_sesion_min (15 minutos "
+            "menos, como poco 1) y max_turnos (plan + implementacion). Solo lee "
+            "menairos.toml. Sale con 0, o con 2 si no lo puede leer."
+        ),
+    )
+    _root_option(topes)
+    topes.set_defaults(run=_sesion_topes)
     init: _Parser = sesion_commands.add_parser(
         "init",
         help="comprueba con qué arrancó la sesión (su execution_file)",
@@ -580,6 +626,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, plugins, skills, modo y errores",
     )
     init.set_defaults(run=_sesion_init)
+    paquete: _Parser = sesion_commands.add_parser(
+        "bundle",
+        help="empaqueta la rama de la sesión para el publicador",
+        description=(
+            "Lo lanza el workflow después de la sesión, fuera del sandbox. Trae la "
+            "rama del proyecto a un repositorio vacío, con git aislado (sin "
+            "configuración del sistema ni global, sin hooks ni fsmonitor, sin "
+            "tokens), y escribe un git bundle con esa sola ref. Rechaza una rama "
+            "que no parte de main o cuyos commits traen lo que Claude Code crea en "
+            "el proyecto (los ficheros del sandbox, package.json, los .env…), salvo "
+            "lo que ya está en main. Sale con 0 si escribe el bundle o no hay rama, "
+            "1 con los motivos si la rechaza y 2 si no puede hacerlo."
+        ),
+    )
+    paquete.options.add_argument(
+        "--proyecto", type=Path, required=True, metavar="RUTA", help="el checkout"
+    )
+    paquete.options.add_argument(
+        "--rama", required=True, metavar="RAMA", help="la rama de la tarea"
+    )
+    paquete.options.add_argument(
+        "--main",
+        required=True,
+        metavar="SHA",
+        help="el commit de main del que partió la sesión",
+    )
+    paquete.options.add_argument(
+        "--salida", type=Path, required=True, metavar="FICHERO", help="el bundle"
+    )
+    paquete.set_defaults(run=_sesion_bundle)
     publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
@@ -1169,6 +1245,42 @@ def _salida_validar(args: argparse.Namespace) -> int:
     return 1 if issues else 0
 
 
+SHOWN_PATH = 120
+"""Characters of a path of salida.json shown by ``salida completar``."""
+
+
+def _salida_completar(args: argparse.Namespace) -> int:
+    destination: Path = args.destino
+    if session_settings.inside(destination, args.raiz):
+        print(
+            f"menairos salida completar: error: «{destination}» está dentro del "
+            "proyecto: el fichero final va fuera, donde la sesión no llega",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        done = session_complete.complete(args.fichero, args.ejecucion, destination)
+    except session_complete.CompletionError as error:
+        print(f"menairos salida completar: error: {error}", file=sys.stderr)
+        return 2
+    for note in done.notes:
+        print(f"  {note}")
+    if done.written is None:
+        # Only the schema's paths and codes: the values are the model's, and
+        # this output is a public log. A path can carry a key the model chose
+        # (an unknown one), so it goes escaped (no line breaks, so no workflow
+        # command) and cut.
+        print(f"salida.json de la sesión no válido ({len(done.issues)} errores):")
+        for issue in done.issues:
+            path = session_bundle.shown(issue.path or "(raíz)")[:SHOWN_PATH]
+            print(f"  {path}  {issue.keyword}")
+        print("No se escribe nada: el publicador dejará el comentario de fallo.")
+        return 1
+    metrics = "con métricas" if done.metrics else "metricas: null"
+    print(f"salida.json final en {done.written} ({metrics})")
+    return 0
+
+
 def _output_issue(issue: Issue) -> dict[str, str]:
     return {"codigo": issue.keyword, "ruta": issue.path, "mensaje": issue.message}
 
@@ -1215,6 +1327,38 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
         print(f"menairos sesion ajustes: error: {detail}", file=sys.stderr)
         return 2
     print(f"Ajustes de la sesión en {target}")
+    return 0
+
+
+def _sesion_bundle(args: argparse.Namespace) -> int:
+    try:
+        done = session_bundle.bundle(args.proyecto, args.rama, args.main, args.salida)
+    except session_bundle.BundleError as error:
+        print(f"menairos sesion bundle: error: {error}", file=sys.stderr)
+        return 2
+    if not done.branch_found:
+        print(f"Sin la rama «{args.rama}» en el proyecto: no hay bundle.")
+        return 0
+    if done.written is None:
+        print(f"Rama «{args.rama}» rechazada: no se sube.")
+        for path in done.refused[: session_bundle.SHOWN]:
+            print(f"  {session_bundle.shown(path)}")
+        if len(done.refused) > session_bundle.SHOWN:
+            print(f"  … y {len(done.refused) - session_bundle.SHOWN} más")
+        return 1
+    print(f"Bundle de «{args.rama}» en {done.written}")
+    return 0
+
+
+def _sesion_topes(args: argparse.Namespace) -> int:
+    try:
+        config = apply_defaults(
+            "menairos", load_required(args.raiz, CONFIG_FILE, "menairos")
+        )
+    except UsageError as error:
+        print(f"menairos sesion topes: error: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(session_settings.limits(config)))
     return 0
 
 

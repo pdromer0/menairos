@@ -9,13 +9,15 @@ las ejecuciones reales son las verificaciones de T-06 en menairos-prueba.
 
 import re
 import shlex
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from menairos import cli
+from menairos import cli, session_settings
 
 WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "sesion.yml"
 ACCIONES = {
@@ -25,9 +27,15 @@ ACCIONES = {
         "d305b0f28abc435c6c13fb5a49abec683fbfc74f",
         "v1.0.296",
     ),
+    "actions/upload-artifact": ("cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"),
 }
 """Las acciones, con el SHA y la versión verificados con ``git ls-remote`` (T-06)."""
-AJUSTES = "$RUNNER_TEMP/menairos-ajustes.json"
+RAIZ = "/usr/local/lib/menairos"
+"""Lo que corre fuera del sandbox, de root (T-06-D20)."""
+CLI = f"{RAIZ}/repo/.venv/bin/menairos"
+AJUSTES = f"{RAIZ}/ajustes.json"
+CASA = f"{RAIZ}/casa"
+RUN_SH = Path(__file__).parents[1] / "plugin" / "hooks" / "run.sh"
 
 
 def _workflow() -> dict[Any, Any]:
@@ -144,23 +152,61 @@ def test_el_commit_de_menairos_va_al_log_lo_primero() -> None:
     assert "$GITHUB_STEP_SUMMARY" in primero["run"]
 
 
+ROOT = "Menairos de root, fuera de lo que la sesión puede escribir"
+
+
 def test_menairos_sale_del_commit_del_workflow_y_queda_fuera_del_proyecto() -> None:
     [_, menairos] = _de("actions/checkout")
     assert menairos["with"]["repository"] == "${{ job.workflow_repository }}"
     assert menairos["with"]["ref"] == "${{ job.workflow_sha }}"
     carpeta = menairos["with"]["path"]
-    movido = _paso("Menairos fuera del proyecto")["run"]
-    assert movido == f'mv "$GITHUB_WORKSPACE/{carpeta}" "$RUNNER_TEMP/menairos"'
-    cli_paso = _paso("CLI de Menairos, con su uv.lock")["run"]
-    assert (
-        '--directory "$RUNNER_TEMP/menairos" --locked --no-dev --no-config' in cli_paso
-    )
-    assert '"$RUNNER_TEMP/menairos/.venv/bin" >> "$GITHUB_PATH"' in cli_paso
+    orden = _junta_lineas(_paso(ROOT)["run"])
+    assert f'mv "$GITHUB_WORKSPACE/{carpeta}" {RAIZ}/repo' in orden
+
+
+def _junta_lineas(texto: str) -> str:
+    return re.sub(r"\\\n\s*", "", texto)
+
+
+def test_menairos_es_de_root_y_no_esta_donde_la_sesion_escribe() -> None:
+    """Decisión de Pedro (T-06-D20): V11 vio que Bash escribe en $RUNNER_TEMP y ~."""
+    orden = _junta_lineas(_paso(ROOT)["run"])
+    assert f"uv sync --directory {RAIZ}/repo --locked --no-dev" in orden
+    for opcion in ("--no-config", "--no-editable", "--managed-python"):
+        assert opcion in orden, opcion
+    assert f"UV_PYTHON_INSTALL_DIR={RAIZ}/python" in orden
+    assert f"mkdir {CASA}" in orden
+    assert f"sudo chown -R root:root {RAIZ}" in orden
+    assert f"sudo chmod -R go-w {RAIZ}" in orden
+    assert orden.index("chown") > orden.index("uv sync") > orden.index("mv ")
+    assert f'echo "{RAIZ}/repo/.venv/bin" >> "$GITHUB_PATH"' in orden
+    assert _job()["env"]["MENAIROS_CLI"] == CLI
+    texto = WORKFLOW.read_text(encoding="utf-8")
+    assert "$RUNNER_TEMP/menairos/" not in texto
+    assert "runner.temp }}/menairos" not in texto
+    pasos = _pasos()
+    assert pasos.index(_paso(ROOT)) < pasos.index(_sesion())
+
+
+def test_ningun_paso_busca_la_cli_en_el_path() -> None:
+    for paso in _pasos():
+        orden = paso.get("run", "")
+        assert not re.search(r"(^|[\s;(])menairos ", orden), paso["name"]
+
+
+def test_los_hooks_llaman_a_la_misma_cli_por_su_ruta() -> None:
+    texto = RUN_SH.read_text(encoding="utf-8")
+    assert f"cli={CLI}" in texto
+    assert "export PATH=/usr/bin:/bin" in texto
+    assert "export PYTHONNOUSERSITE=1" in texto
 
 
 def test_el_plugin_llega_por_ruta_local_desde_ese_commit() -> None:
     con = _sesion()["with"]
-    assert con["plugin_marketplaces"] == "${{ runner.temp }}/menairos"
+    assert con["plugin_marketplaces"] == f"{RAIZ}/repo"
+    # La regla que deja leer el plugin apunta a esa misma carpeta (T-06-D35).
+    assert RAIZ == session_settings.ROOT_INSTALL
+    assert session_settings.PLUGIN_READ == f"Read(/{RAIZ}/repo/plugin/**)"
     assert con["plugins"] == "menairos@menairos"
     assert con["allowed_bots"] == "menairos-agente[bot]"
 
@@ -170,16 +216,18 @@ def test_el_plugin_llega_por_ruta_local_desde_ese_commit() -> None:
 
 def test_los_ajustes_los_genera_la_cli_fuera_del_proyecto() -> None:
     orden = _paso("Ajustes de la sesión (la barrera)")["run"]
-    assert orden == (
-        f'menairos sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "{AJUSTES}"'
-    )
+    temporal = "$RUNNER_TEMP/menairos-ajustes.json"
+    assert (
+        f'"$MENAIROS_CLI" sesion ajustes --raiz "$GITHUB_WORKSPACE" '
+        f'--salida "{temporal}"'
+    ) in orden
+    assert f'sudo install -o root -g root -m 644 "{temporal}" {AJUSTES}' in orden
+    assert orden.strip().endswith(f'rm "{temporal}"')
 
 
 def test_la_sesion_usa_esos_ajustes_y_no_lee_los_del_proyecto() -> None:
     argumentos = _argumentos()
-    assert argumentos[argumentos.index("--settings") + 1] == _junta(
-        "${{ runner.temp }}/menairos-ajustes.json"
-    )
+    assert argumentos[argumentos.index("--settings") + 1] == AJUSTES
     assert argumentos[argumentos.index("--setting-sources") + 1] == "user"
     assert argumentos.count("--setting-sources") == 1
     assert argumentos[argumentos.index("--permission-mode") + 1] == "dontAsk"
@@ -240,7 +288,10 @@ def test_las_dependencias_van_antes_con_la_cache_en_el_proyecto() -> None:
 def test_el_contexto_se_prepara_antes_de_la_sesion() -> None:
     paso = _paso("Contexto de la tarea")
     orden = paso["run"]
-    assert "menairos contexto" in orden and "--modo automatico --json" in orden
+    assert '"$MENAIROS_CLI" contexto "$ENTRADA_ISSUE" --json >' in orden
+    # El modo sale de la etiqueta, la tarea o modo.defecto: --modo solo admite
+    # los de la orden /implementar (manual y didactico; T-06-D33).
+    assert "--modo" not in orden
     assert "> .cache/menairos/contexto.json" in orden
     # Con 1 la sesión lee los motivos; con 2 (sin JSON) el paso falla.
     assert orden.strip().endswith('[ "$codigo" -ne 2 ]')
@@ -260,10 +311,27 @@ def test_lo_de_despues_corre_siempre_y_sin_tokens() -> None:
         assert "token" not in str(paso.get("env", {})).lower(), paso
 
 
+def test_lo_de_despues_no_ejecuta_nada_que_la_sesion_haya_podido_escribir() -> None:
+    """Decisión de Pedro (T-06-D20): bash por su ruta, PATH y HOME de root."""
+    pasos = _pasos()
+    despues = pasos[pasos.index(_sesion()) + 1 :]
+    for paso in despues:
+        if "uses" in paso:  # upload-artifact: una acción, sin bash ni PATH
+            continue
+        assert paso["shell"] == "/usr/bin/bash --noprofile --norc -eo pipefail {0}"
+        assert paso["env"]["PATH"] == "/usr/bin:/bin", paso["name"]
+        assert paso["env"]["HOME"] == CASA, paso["name"]
+        orden = paso["run"]
+        if "menairos" in orden:
+            assert orden.startswith("export PATH=/usr/bin:/bin\n"), paso["name"]
+            assert paso["env"]["PYTHONNOUSERSITE"] == "1", paso["name"]
+            assert re.findall(r"\S*menairos(?= )", orden) == [CLI], paso["name"]
+
+
 def test_sin_el_plugin_o_la_skill_el_job_falla() -> None:
     init = _paso("Con qué arrancó la sesión")
     assert init["continue-on-error"] is True
-    assert 'menairos sesion init "$fichero" --skill "$ENTRADA_SKILL"' in init["run"]
+    assert f'{CLI} sesion init "$fichero" --skill "$ENTRADA_SKILL"' in init["run"]
     ultimo = _pasos()[-1]
     assert ultimo["if"] == "always() && steps.init.outcome != 'success'"
     assert ultimo["run"].strip().endswith("exit 1")
@@ -289,6 +357,8 @@ def _opciones(capsys: pytest.CaptureFixture[str], *orden: str) -> set[str]:
     [
         ("Ajustes de la sesión (la barrera)", ("sesion", "ajustes")),
         ("Con qué arrancó la sesión", ("sesion", "init")),
+        ("salida.json final, con las métricas", ("salida", "completar")),
+        ("La rama, en un bundle", ("sesion", "bundle")),
         ("Contexto de la tarea", ("contexto",)),
     ],
 )
@@ -299,3 +369,140 @@ def test_las_opciones_que_pasa_existen(
     pasadas = set(re.findall(r"(?<![\w-])--[a-z]+", texto))
     assert pasadas
     assert pasadas <= _opciones(capsys, *orden)
+
+
+# ── El artefacto para el publicador (T-06, anexo de T-05) ───────────────────
+
+COMPLETAR = "salida.json final, con las métricas"
+BUNDLE = "La rama, en un bundle"
+CARPETA = "Carpeta del artefacto"
+SUBIDA = "El artefacto para el publicador"
+
+
+def test_las_entradas_nuevas_no_cambian_nada_por_defecto() -> None:
+    """El arnés de menairos-prueba llama a sesion.yml sin ellas."""
+    entradas = _workflow()[True]["workflow_call"]["inputs"]
+    for nombre in ("papel", "tarea", "rama", "main", "artefacto"):
+        assert entradas[nombre]["required"] is False, nombre
+        assert entradas[nombre]["default"] == "", nombre
+    assert entradas["intento"]["default"] == 0
+
+
+def test_las_entradas_de_la_sesion_van_antes_y_solo_con_papel() -> None:
+    paso = _paso("Entradas de la sesión")
+    assert paso["if"] == "inputs.papel != ''"
+    orden = _junta_lineas(paso["run"])
+    assert "> .cache/menairos/sesion/entradas.json" in orden
+    for clave in ("issue", "tarea", "papel", "intento", "rama", "main"):
+        assert f"{clave}: ${clave}" in orden, clave
+    pasos = _pasos()
+    assert pasos.index(paso) < pasos.index(_sesion())
+
+
+def test_el_artefacto_va_en_una_carpeta_nueva_fuera_del_proyecto() -> None:
+    paso = _paso(CARPETA)
+    assert paso["if"] == "always() && inputs.artefacto != ''"
+    assert 'mktemp -d "$RUNNER_TEMP/artefacto-XXXXXXXX"' in paso["run"]
+    pasos = _pasos()
+    assert pasos.index(_sesion()) < pasos.index(paso) < pasos.index(_paso(COMPLETAR))
+
+
+def test_completar_y_bundle_usan_las_entradas_y_esa_carpeta() -> None:
+    completar = _paso(COMPLETAR)
+    assert completar["env"]["CARPETA"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert completar["continue-on-error"] is True
+    assert (
+        f"{CLI} salida completar "
+        '"$GITHUB_WORKSPACE/.cache/menairos/sesion/salida.json" '
+        '--ejecucion "$fichero" --destino "$CARPETA" --raiz "$GITHUB_WORKSPACE"'
+    ) in completar["run"]
+    bundle = _paso(BUNDLE)
+    assert bundle["env"]["ENTRADA_RAMA"] == "${{ inputs.rama }}"
+    assert bundle["env"]["ENTRADA_MAIN"] == "${{ inputs.main }}"
+    assert bundle["env"]["CARPETA"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert "inputs.rama != ''" in bundle["if"]
+    assert (
+        f'{CLI} sesion bundle --proyecto "$GITHUB_WORKSPACE" --rama="$ENTRADA_RAMA" '
+        '--main="$ENTRADA_MAIN" --salida "$CARPETA/rama.bundle"'
+    ) in bundle["run"]
+    for paso in (completar, bundle):
+        assert "entradas.json" not in str(paso), paso["name"]
+        assert paso["if"].startswith("always() && steps.artefacto.outcome == 'success'")
+
+
+def test_solo_se_sube_la_carpeta_del_artefacto() -> None:
+    subida = _paso(SUBIDA)
+    assert subida["with"]["path"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert subida["with"]["name"] == "${{ inputs.artefacto }}"
+    assert subida["with"]["include-hidden-files"] is False
+    assert subida["if"] == "always() && steps.artefacto.outcome == 'success'"
+    [sola] = _de("actions/upload-artifact")
+    assert sola == subida
+    pasos = _pasos()
+    assert pasos.index(_paso(BUNDLE)) < pasos.index(subida)
+
+
+def test_el_diagnostico_no_usa_git() -> None:
+    orden = _paso("Lo que dejó la sesión en la raíz del proyecto")["run"]
+    assert "find " in orden and "git" not in orden
+
+
+def test_los_subagentes_van_en_primer_plano_tambien_en_el_job() -> None:
+    assert _job()["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+
+
+def _entradas_validas(**cambios: str) -> dict[str, str]:
+    entorno = {
+        "ENTRADA_SKILL": "implementar",
+        "ENTRADA_MODELO": "opus",
+        "ENTRADA_ESFUERZO": "high",
+        "ENTRADA_REF": "0123456789abcdef0123456789abcdef01234567",
+        "ENTRADA_PAPEL": "implementar",
+        "ENTRADA_TAREA": "T-01",
+        "ENTRADA_INTENTO": "1",
+        "ENTRADA_ISSUE": "19",
+        "ENTRADA_RAMA": "feat/h2-saludo",
+        "ENTRADA_MAIN": "0123456789abcdef0123456789abcdef01234567",
+        "ENTRADA_ARTEFACTO": "sesion-1-1",
+    }
+    return entorno | cambios
+
+
+@pytest.mark.parametrize(
+    ("esfuerzo", "codigo"),
+    [("low", 0), ("medium", 0), ("high", 0), ("xhigh", 1), ("max", 1), ("", 1)],
+)
+def test_ninguna_sesion_pasa_de_high(esfuerzo: str, codigo: int) -> None:
+    """§1, tema 9: el esfuerzo máximo es high. preparar rebaja xhigh y max, y la
+    sesión no acepta otro (T-06-D36). Se ejecuta el paso con bash."""
+    orden = _paso("Entradas")["run"]
+    bash = shutil.which("bash") or "/bin/bash"
+    hecho = subprocess.run(
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", orden],
+        env={
+            "PATH": f"{Path(bash).parent}:/usr/bin:/bin",
+            **_entradas_validas(ENTRADA_ESFUERZO=esfuerzo),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert hecho.returncode == codigo, hecho.stdout
+    assert ("esfuerzo no válido" in hecho.stdout) == bool(codigo)
+
+
+def test_con_papel_hacen_falta_todas_sus_entradas() -> None:
+    """Solo implementar por ahora (revisar necesita revision.sha, T-08), y con
+    papel, la tarea, el intento, la rama, main, el artefacto y el issue."""
+    orden = _paso("Entradas")["run"]
+    assert '"$ENTRADA_PAPEL" =~ ^(|implementar)$' in orden
+    bloque = orden[orden.index('if [ -n "$ENTRADA_PAPEL" ]') :]
+    for mensaje in (
+        "falta la tarea",
+        "falta el intento",
+        "falta la rama",
+        "falta main",
+        "falta el artefacto",
+        "falta el issue",
+    ):
+        assert mensaje in bloque, mensaje

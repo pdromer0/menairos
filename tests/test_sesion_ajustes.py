@@ -123,8 +123,18 @@ def test_dontask_con_lo_que_pide_el_ciclo(proyecto: Path) -> None:
         "Skill",
         "Agent",
         "Read(~/.claude/plugins/**)",
+        "Read(//usr/local/lib/menairos/repo/plugin/**)",
     ):
         assert regla in permitidas, regla
+
+
+def test_de_lo_que_es_de_root_solo_se_lee_el_plugin(proyecto: Path) -> None:
+    """Claude Code carga el plugin de la marketplace local, que es de root (D20):
+    sin esta regla, dontAsk denegaba leer automatico.md (1.ª E1 de T-06). El resto
+    de /usr/local/lib/menairos (la CLI, su venv y los ajustes) no se abre."""
+    permitidas = _ajustes(proyecto)["permissions"]["allow"]
+    absolutas = [r for r in permitidas if r.startswith(("Read(//", "Read(/"))]
+    assert absolutas == ["Read(//usr/local/lib/menairos/repo/plugin/**)"]
 
 
 @pytest.mark.parametrize(
@@ -268,3 +278,56 @@ def test_una_carpeta_que_no_existe_sale_con_2(
     argv = ["sesion", "ajustes", "--raiz", str(proyecto), "--salida", str(destino)]
     assert cli.main(argv) == 2
     assert "no se puede escribir" in capsys.readouterr().err
+
+
+def test_los_subagentes_corren_en_primer_plano(proyecto: Path) -> None:
+    """claude-code-action deja de leer en el primer result: un revisor-plan en
+    segundo plano se perdía (V4 de T-06; T-06-D24)."""
+    assert _ajustes(proyecto)["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+
+
+# ── sesion topes ────────────────────────────────────────────────────────────
+
+
+def _topes(raiz: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, int]:
+    assert cli.main(["sesion", "topes", "--raiz", str(raiz)]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_los_topes_por_defecto(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Plan e implementación en una sesión: 20 + 90 min, 25 + 100 turnos, y el
+    paso de la sesión 15 min menos."""
+    assert _topes(proyecto, capsys) == {
+        "timeout_min": 110,
+        "timeout_sesion_min": 95,
+        "max_turnos": 125,
+    }
+
+
+def test_los_topes_salen_de_guardarrailes(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (proyecto / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(
+            "\n[guardarrailes.timeout_min]\nplan = 30\nimplementacion = 60\n"
+            "\n[guardarrailes.max_turnos]\nplan = 10\nimplementacion = 40\n"
+        )
+    assert _topes(proyecto, capsys) == {
+        "timeout_min": 90,
+        "timeout_sesion_min": 75,
+        "max_turnos": 50,
+    }
+
+
+def test_el_paso_de_la_sesion_tiene_al_menos_un_minuto(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (proyecto / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write("\n[guardarrailes.timeout_min]\nplan = 1\nimplementacion = 1\n")
+    assert _topes(proyecto, capsys)["timeout_sesion_min"] == 1
+
+
+def test_topes_sin_menairos_toml_sale_con_2(tmp_path: Path) -> None:
+    assert cli.main(["sesion", "topes", "--raiz", str(tmp_path)]) == 2
