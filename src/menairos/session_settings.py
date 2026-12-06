@@ -67,7 +67,17 @@ SESSION_MARGIN_MIN = 15
 DENIED_CREDENTIALS = ("GITHUB_TOKEN", "GH_TOKEN")
 """Kept out of Bash on purpose: the scrub leaves GitHub's tokens (topic 5)."""
 
-TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)")
+ROOT_INSTALL = "/usr/local/lib/menairos"
+"""What runs outside the sandbox, owned by root (T-06-D20): the CLI, its Python,
+the plugin's marketplace (``repo``) and these settings. sesion.yml installs it."""
+
+PLUGIN_READ = f"Read(/{ROOT_INSTALL}/repo/plugin/**)"
+"""The plugin's files, where Claude Code loads it from (the local marketplace):
+``automatico.md``, the skills and the agents (T-06-D35). Only the plugin: the
+rest of the folder (the CLI's code, its venv, the settings) stays denied. The
+leading ``//`` makes the path absolute in a permission rule."""
+
+TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)", PLUGIN_READ)
 """What the cycle needs besides Bash and the edits: the plugin's skills and
 files, and the ``revisor-plan`` subagent."""
 

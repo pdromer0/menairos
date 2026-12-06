@@ -123,8 +123,18 @@ def test_dontask_con_lo_que_pide_el_ciclo(proyecto: Path) -> None:
         "Skill",
         "Agent",
         "Read(~/.claude/plugins/**)",
+        "Read(//usr/local/lib/menairos/repo/plugin/**)",
     ):
         assert regla in permitidas, regla
+
+
+def test_de_lo_que_es_de_root_solo_se_lee_el_plugin(proyecto: Path) -> None:
+    """Claude Code carga el plugin de la marketplace local, que es de root (D20):
+    sin esta regla, dontAsk denegaba leer automatico.md (1.ª E1 de T-06). El resto
+    de /usr/local/lib/menairos (la CLI, su venv y los ajustes) no se abre."""
+    permitidas = _ajustes(proyecto)["permissions"]["allow"]
+    absolutas = [r for r in permitidas if r.startswith(("Read(//", "Read(/"))]
+    assert absolutas == ["Read(//usr/local/lib/menairos/repo/plugin/**)"]
 
 
 @pytest.mark.parametrize(

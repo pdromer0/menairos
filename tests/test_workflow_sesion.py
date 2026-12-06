@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
-from menairos import cli
+from menairos import cli, session_settings
 
 WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "sesion.yml"
 ACCIONES = {
@@ -202,6 +202,9 @@ def test_los_hooks_llaman_a_la_misma_cli_por_su_ruta() -> None:
 def test_el_plugin_llega_por_ruta_local_desde_ese_commit() -> None:
     con = _sesion()["with"]
     assert con["plugin_marketplaces"] == f"{RAIZ}/repo"
+    # La regla que deja leer el plugin apunta a esa misma carpeta (T-06-D35).
+    assert RAIZ == session_settings.ROOT_INSTALL
+    assert session_settings.PLUGIN_READ == f"Read(/{RAIZ}/repo/plugin/**)"
     assert con["plugins"] == "menairos@menairos"
     assert con["allowed_bots"] == "menairos-agente[bot]"
 

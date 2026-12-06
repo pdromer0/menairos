@@ -322,3 +322,13 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro
+
+  - id: T-06-D35
+    decision: Las reglas allow de la sesión suman Read(//usr/local/lib/menairos/repo/plugin/**), solo la carpeta del plugin (la marketplace local, de root); el resto de /usr/local/lib/menairos (la CLI, su venv y los ajustes) sigue sin regla de lectura
+    motivo: Con D20, Claude Code carga el plugin desde /usr/local/lib/menairos/repo/plugin, y la única regla de lectura era la de ~/.claude/plugins; dontAsk denegó leer automatico.md y la sesión paró sin hacer nada (E1, ejecuciones 47689088315 y 47689605168). Es la regla que ya había para la caché del plugin, con la ruta nueva, y no da nada que la sesión pueda cambiar
+    alternativas:
+      - Read de todo /usr/local/lib/menairos (no hace falta)
+      - Que el workflow copie automatico.md al proyecto (la sesión podría cambiar la copia)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
