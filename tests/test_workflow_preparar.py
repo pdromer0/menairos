@@ -9,8 +9,10 @@ comprueba sobre el YAML, sin lanzarlo: la ejecución real es la E1 de T-06.
 """
 
 import json
+import os
 import re
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ import yaml
 
 from menairos import cli
 from menairos.cli import build_parser
+from menairos.schemas import load_schema
 
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "preparar.yml"
@@ -297,6 +300,28 @@ def test_toda_entrada_numerica_de_un_reutilizable_va_con_fromjson() -> None:
     assert vistas == 3 + 5 + 3  # preparar; sesion (issue, intento y 3 topes); publicar
 
 
+JQ = shutil.which("jq")
+BASH = shutil.which("bash") or "/bin/bash"
+CAMINO = os.pathsep.join(
+    dict.fromkeys(
+        [
+            str(Path(JQ or "/usr/bin/jq").parent),
+            str(Path(BASH).parent),
+            "/usr/bin",
+            "/bin",
+        ]
+    )
+)
+"""Las carpetas de jq y bash de esta máquina: en Actions están en /usr/bin."""
+ESFUERZOS = next(
+    v["properties"]["esfuerzo"]["enum"]
+    for v in load_schema("menairos")["$defs"].values()
+    if "esfuerzo" in v.get("properties", {})
+)
+"""Los esfuerzos que admite menairos.toml: preparar no rechaza ninguno."""
+HASTA_HIGH = ("low", "medium", "high")
+
+
 def _contexto(tmp_path: Path, esfuerzo: str) -> tuple[int, dict[str, str], str]:
     """Ejecuta con bash el paso de contexto de preparar, con un menairos falso."""
     datos = {
@@ -315,10 +340,18 @@ def _contexto(tmp_path: Path, esfuerzo: str) -> tuple[int, dict[str, str], str]:
     temporal = tmp_path / "temp"
     temporal.mkdir()
     hecho = subprocess.run(
-        ["bash", "-e", "-c", _paso("La tarea (menairos contexto)")["run"]],
+        [
+            BASH,
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _paso("La tarea (menairos contexto)")["run"],
+        ],
         cwd=tmp_path,
         env={
-            "PATH": "/usr/bin:/bin",
+            "PATH": CAMINO,
             "GITHUB_WORKSPACE": str(tmp_path),
             "GITHUB_OUTPUT": str(salida),
             "GITHUB_STEP_SUMMARY": str(resumen),
@@ -339,7 +372,11 @@ def _contexto(tmp_path: Path, esfuerzo: str) -> tuple[int, dict[str, str], str]:
     return hecho.returncode, salidas, hecho.stdout + texto
 
 
-@pytest.mark.parametrize("esfuerzo", ["low", "medium", "high"])
+requiere_jq = pytest.mark.skipif(JQ is None, reason="sin jq en esta máquina")
+
+
+@requiere_jq
+@pytest.mark.parametrize("esfuerzo", [e for e in ESFUERZOS if e in HASTA_HIGH])
 def test_preparar_deja_los_esfuerzos_hasta_high(tmp_path: Path, esfuerzo: str) -> None:
     codigo, salidas, texto = _contexto(tmp_path, esfuerzo)
     assert codigo == 0, texto
@@ -347,7 +384,8 @@ def test_preparar_deja_los_esfuerzos_hasta_high(tmp_path: Path, esfuerzo: str) -
     assert "Aviso" not in texto
 
 
-@pytest.mark.parametrize("esfuerzo", ["xhigh", "max"])
+@requiere_jq
+@pytest.mark.parametrize("esfuerzo", [e for e in ESFUERZOS if e not in HASTA_HIGH])
 def test_preparar_rebaja_a_high_y_lo_dice(tmp_path: Path, esfuerzo: str) -> None:
     """§1, tema 9: ninguna sesión pasa de high (T-06-D36)."""
     codigo, salidas, texto = _contexto(tmp_path, esfuerzo)
@@ -360,5 +398,13 @@ def test_preparar_rebaja_a_high_y_lo_dice(tmp_path: Path, esfuerzo: str) -> None
     assert f"Aviso: el esfuerzo {esfuerzo}" in texto
 
 
+def test_los_esfuerzos_del_esquema_son_los_que_preparar_conoce() -> None:
+    """Si el enum cambia, preparar no puede rechazar uno válido sin comentar."""
+    orden = _paso("La tarea (menairos contexto)")["run"]
+    assert f'"$esfuerzo" =~ ^({"|".join(ESFUERZOS)})$' in orden
+    assert set(HASTA_HIGH) < set(ESFUERZOS)
+
+
+@requiere_jq
 def test_preparar_rechaza_un_esfuerzo_que_no_existe(tmp_path: Path) -> None:
     assert _contexto(tmp_path, "altisimo")[0] == 1

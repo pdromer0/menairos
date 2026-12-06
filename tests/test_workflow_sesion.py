@@ -9,6 +9,7 @@ las ejecuciones reales son las verificaciones de T-06 en menairos-prueba.
 
 import re
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -475,9 +476,13 @@ def test_ninguna_sesion_pasa_de_high(esfuerzo: str, codigo: int) -> None:
     """§1, tema 9: el esfuerzo máximo es high. preparar rebaja xhigh y max, y la
     sesión no acepta otro (T-06-D36). Se ejecuta el paso con bash."""
     orden = _paso("Entradas")["run"]
+    bash = shutil.which("bash") or "/bin/bash"
     hecho = subprocess.run(
-        ["bash", "-e", "-c", orden],
-        env={"PATH": "/usr/bin:/bin", **_entradas_validas(ENTRADA_ESFUERZO=esfuerzo)},
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", orden],
+        env={
+            "PATH": f"{Path(bash).parent}:/usr/bin:/bin",
+            **_entradas_validas(ENTRADA_ESFUERZO=esfuerzo),
+        },
         capture_output=True,
         text=True,
         timeout=30,

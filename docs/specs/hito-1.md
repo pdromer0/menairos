@@ -1447,13 +1447,12 @@ lo aprobó Pedro con P0 a P12. Commits probados: `ec2463f` (E1) y `3869459` (E2b
 
 **Qué se hizo**
 
-- `menairos salida completar`, `sesion bundle` y `sesion topes`; `safe_read.py` lee sin enlaces
-  ni FIFO lo que la sesión pudo plantar.
-- `automatico.md`, con el revisor en primer plano y el contexto preparado.
+- `menairos salida completar`, `sesion bundle` y `sesion topes`; `safe_read.py` (sin enlaces ni
+  FIFO); `automatico.md`, con el revisor en primer plano y el contexto preparado.
 - `sesion.yml` deja el artefacto; `preparar.yml`, y el fino (`tests/data/fino-implementar.yml`)
   llama por `@SHA` a los tres reutilizables.
-- La N2 no sella un verde si falla su huella. Lo que corre fuera del *sandbox* es de root.
-- En `menairos-prueba`: el hito 2 sintético (issue #19), el fino y el arnés (PR #18 y #20).
+- La N2 no sella un verde si falla su huella; lo de fuera del *sandbox*, de root. En
+  `menairos-prueba`, el hito 2 sintético (issue #19), el fino y el arnés (PR #18 y #20).
 
 **Lo averiguado (nota 2)**
 
@@ -1480,7 +1479,7 @@ lo aprobó Pedro con P0 a P12. Commits probados: `ec2463f` (E1) y `3869459` (E2b
 | E2 y E2b | 47691703634, 47694061850 | Tope de 1 min: los pasos de después corren y queda el comentario de fallo |
 
 En la E1, `GITHUB_TOKEN` en lectura y sin token de la App (V9); el PR trae 4 ficheros, ninguno del
-*sandbox*. En la E2, sin `execution_file`, el job de la sesión queda en rojo por el `init`.
+*sandbox*.
 
 **Decisiones del diff**
 
@@ -1514,10 +1513,13 @@ ya lo cubre.
 - **Para T-08 y T-18:** `sesion.yml` solo admite `implementar`; `revisar` necesita que `completar`
   escriba `revision.sha`.
 - **Para T-16:** reutilizar el plan de un intento anterior (D32).
+- **Para T-16:** `contexto` rebaja a `high` y avisa; `preparar` ya lo hace en Actions (D36), y su
+  comprobación sobra cuando lo haga `contexto` (que no avisen dos veces).
 - **Para T-11:** `preparar` (o el orquestador) no lanza una tarea cuyo modo efectivo no sea
   automático; hoy la lanza igual (D33).
-- **Sin tarea:** las denegaciones no salen en el log sin la salida completa; `uv run python` lee lo
-  de root (sin secretos).
+- **Sin tarea:** las 13 denegaciones de `dontAsk` de la E1 no salen en el log sin la salida
+  completa; `uv run python` lee lo de root (sin secretos); una sesión cortada no deja
+  `execution_file`, y el job de la sesión queda en rojo por el `init`.
 - **`menairos-prueba`:** el PR #22 queda para Pedro; el #21 lleva el fino al SHA definitivo y lo
   fusiona Pedro al final.
 
