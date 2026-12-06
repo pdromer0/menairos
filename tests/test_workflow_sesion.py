@@ -9,6 +9,7 @@ las ejecuciones reales son las verificaciones de T-06 en menairos-prueba.
 
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -449,18 +450,40 @@ def test_los_subagentes_van_en_primer_plano_tambien_en_el_job() -> None:
     assert _job()["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
 
 
-def test_el_esfuerzo_admite_los_del_esquema() -> None:
-    """modelo.esfuerzo admite también xhigh y max (revisión de T-06)."""
-    from menairos.schemas import load_schema
+def _entradas_validas(**cambios: str) -> dict[str, str]:
+    entorno = {
+        "ENTRADA_SKILL": "implementar",
+        "ENTRADA_MODELO": "opus",
+        "ENTRADA_ESFUERZO": "high",
+        "ENTRADA_REF": "0123456789abcdef0123456789abcdef01234567",
+        "ENTRADA_PAPEL": "implementar",
+        "ENTRADA_TAREA": "T-01",
+        "ENTRADA_INTENTO": "1",
+        "ENTRADA_ISSUE": "19",
+        "ENTRADA_RAMA": "feat/h2-saludo",
+        "ENTRADA_MAIN": "0123456789abcdef0123456789abcdef01234567",
+        "ENTRADA_ARTEFACTO": "sesion-1-1",
+    }
+    return entorno | cambios
 
-    enum = load_schema("menairos")["$defs"]
-    valores = next(
-        v["properties"]["esfuerzo"]["enum"]
-        for v in enum.values()
-        if "esfuerzo" in v.get("properties", {})
-    )
+
+@pytest.mark.parametrize(
+    ("esfuerzo", "codigo"),
+    [("low", 0), ("medium", 0), ("high", 0), ("xhigh", 1), ("max", 1), ("", 1)],
+)
+def test_ninguna_sesion_pasa_de_high(esfuerzo: str, codigo: int) -> None:
+    """§1, tema 9: el esfuerzo máximo es high. preparar rebaja xhigh y max, y la
+    sesión no acepta otro (T-06-D36). Se ejecuta el paso con bash."""
     orden = _paso("Entradas")["run"]
-    assert f'"$ENTRADA_ESFUERZO" =~ ^({"|".join(valores)})$' in orden
+    hecho = subprocess.run(
+        ["bash", "-e", "-c", orden],
+        env={"PATH": "/usr/bin:/bin", **_entradas_validas(ENTRADA_ESFUERZO=esfuerzo)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert hecho.returncode == codigo, hecho.stdout
+    assert ("esfuerzo no válido" in hecho.stdout) == bool(codigo)
 
 
 def test_con_papel_hacen_falta_todas_sus_entradas() -> None:

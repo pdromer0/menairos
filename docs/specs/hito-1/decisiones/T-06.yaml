@@ -332,3 +332,13 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+
+  - id: T-06-D36
+    decision: preparar rebaja a high el esfuerzo de modelo.implementacion que pase de high (xhigh o max) y lo dice en el log y en el resumen del job; sesion.yml solo acepta low, medium y high. Sustituye la corrección de la revisión, que aceptaba xhigh y max en los dos workflows
+    motivo: La especificación (§1, tema 9) dice que ninguna sesión va con xhigh ni max; el esquema aún los admite hasta la próxima versión mayor, y diseno.md y abiertas.md dicen que se rebajan a high con un aviso. El hallazgo de /code-review (preparar fallaba sin comentar con max) se resuelve rebajando, no aceptando
+    alternativas:
+      - Aceptar xhigh y max en la sesión (contradice el tema 9)
+      - Que preparar falle con xhigh o max (la tarea no se haría ni se comentaría)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

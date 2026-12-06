@@ -55,7 +55,7 @@ on:
         type: string
         default: sonnet
       esfuerzo:
-        description: El esfuerzo (low, medium, high, xhigh o max)
+        description: El esfuerzo (low, medium o high; ninguna sesión pasa de high)
         required: false
         type: string
         default: high
@@ -176,7 +176,7 @@ jobs:
           [[ -z "$ENTRADA_ARTEFACTO" || "$ENTRADA_ARTEFACTO" =~ ^[a-z0-9-]+$ ]] || { echo "artefacto no válido"; fallo=1; }
           [[ "$ENTRADA_SKILL" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || { echo "skill no válida"; fallo=1; }
           [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
-          [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high|xhigh|max)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
+          [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
           [[ -z "$ENTRADA_REF" || "$ENTRADA_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "ref no válida"; fallo=1; }
           exit "$fallo"
 

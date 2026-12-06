@@ -8,8 +8,10 @@ fino lo genera T-07; ``tests/data/fino-implementar.yml`` es su forma. Se
 comprueba sobre el YAML, sin lanzarlo: la ejecución real es la E1 de T-06.
 """
 
+import json
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -295,6 +297,68 @@ def test_toda_entrada_numerica_de_un_reutilizable_va_con_fromjson() -> None:
     assert vistas == 3 + 5 + 3  # preparar; sesion (issue, intento y 3 topes); publicar
 
 
-def test_preparar_admite_los_esfuerzos_del_esquema() -> None:
-    orden = _paso("La tarea (menairos contexto)")["run"]
-    assert '"$esfuerzo" =~ ^(low|medium|high|xhigh|max)$' in orden
+def _contexto(tmp_path: Path, esfuerzo: str) -> tuple[int, dict[str, str], str]:
+    """Ejecuta con bash el paso de contexto de preparar, con un menairos falso."""
+    datos = {
+        "ok": True,
+        "errores": [],
+        "tarea": {"id": "T-01", "hito": 2, "rama": "feat/h2-saludo"},
+        "modelo": {"implementacion": {"modelo": "opus", "esfuerzo": esfuerzo}},
+    }
+    cli = tmp_path / "menairos" / ".venv" / "bin" / "menairos"
+    cli.parent.mkdir(parents=True)
+    cli.write_text(
+        f"#!/bin/sh\ncat <<'FIN'\n{json.dumps(datos)}\nFIN\n", encoding="utf-8"
+    )
+    cli.chmod(0o755)
+    salida, resumen = tmp_path / "salida", tmp_path / "resumen"
+    temporal = tmp_path / "temp"
+    temporal.mkdir()
+    hecho = subprocess.run(
+        ["bash", "-e", "-c", _paso("La tarea (menairos contexto)")["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "GITHUB_WORKSPACE": str(tmp_path),
+            "GITHUB_OUTPUT": str(salida),
+            "GITHUB_STEP_SUMMARY": str(resumen),
+            "RUNNER_TEMP": str(temporal),
+            "ENTRADA_ISSUE": "19",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    salidas = dict(
+        linea.split("=", 1)
+        for linea in (
+            salida.read_text(encoding="utf-8").splitlines() if salida.exists() else []
+        )
+    )
+    texto = resumen.read_text(encoding="utf-8") if resumen.exists() else ""
+    return hecho.returncode, salidas, hecho.stdout + texto
+
+
+@pytest.mark.parametrize("esfuerzo", ["low", "medium", "high"])
+def test_preparar_deja_los_esfuerzos_hasta_high(tmp_path: Path, esfuerzo: str) -> None:
+    codigo, salidas, texto = _contexto(tmp_path, esfuerzo)
+    assert codigo == 0, texto
+    assert salidas["esfuerzo"] == esfuerzo
+    assert "Aviso" not in texto
+
+
+@pytest.mark.parametrize("esfuerzo", ["xhigh", "max"])
+def test_preparar_rebaja_a_high_y_lo_dice(tmp_path: Path, esfuerzo: str) -> None:
+    """§1, tema 9: ninguna sesión pasa de high (T-06-D36)."""
+    codigo, salidas, texto = _contexto(tmp_path, esfuerzo)
+    assert codigo == 0, texto
+    assert salidas["esfuerzo"] == "high"
+    resumen = (tmp_path / "resumen").read_text(encoding="utf-8")
+    assert (
+        f"el esfuerzo {esfuerzo} de modelo.implementacion se rebaja a high" in resumen
+    )
+    assert f"Aviso: el esfuerzo {esfuerzo}" in texto
+
+
+def test_preparar_rechaza_un_esfuerzo_que_no_existe(tmp_path: Path) -> None:
+    assert _contexto(tmp_path, "altisimo")[0] == 1

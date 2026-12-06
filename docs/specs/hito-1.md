@@ -1479,13 +1479,13 @@ lo aprobó Pedro con P0 a P12. Commits probados: `ec2463f` (E1) y `3869459` (E2b
 | **E1** | **47690540151** | Intento 2: **PR #22 del publicador** (`menairos-agente[bot]`), 418 s, 81 turnos |
 | E2 y E2b | 47691703634, 47694061850 | Tope de 1 min: los pasos de después corren y queda el comentario de fallo |
 
-En la E1, `GITHUB_TOKEN` en lectura y sin token de la App (V9). El PR trae 4 ficheros, ninguno del
-*sandbox*. Hubo 13 denegaciones de `dontAsk`, sin detalle en el log.
+En la E1, `GITHUB_TOKEN` en lectura y sin token de la App (V9); el PR trae 4 ficheros, ninguno del
+*sandbox*. En la E2, sin `execution_file`, el job de la sesión queda en rojo por el `init`.
 
 **Decisiones del diff**
 
-T-06-D20 a D32, D34 y D35, de Pedro (plan y escalados). T-06-D33, del agente: `contexto` sin
-`--modo automatico`, que la CLI nunca admitió.
+T-06-D20 a D32 y D34 a D36, de Pedro (plan, escalados y revisión). T-06-D33, del agente:
+`contexto` sin `--modo automatico`, que la CLI nunca admitió.
 
 **Medidas**
 
@@ -1498,14 +1498,13 @@ ya lo cubre.
 
 `/code-review high`, 9 hallazgos.
 
-- **Corregidos (6):** el esfuerzo `xhigh` y `max`; una clave del modelo en el log de `completar`,
+- **Corregidos (6):** el esfuerzo `xhigh` y `max`, que `preparar` rebaja a `high` con un aviso
+  (D36; la sesión solo acepta hasta `high`); una clave del modelo en el log de `completar`,
   ahora escapada; el `execution_file` por `safe_read`; el papel solo `implementar`, con todas sus
   entradas; el revisor en stacks sin `uv`.
 - **Ya decididos (2):** el tope del job es la suma (§1.6); `run.sh` no hace nada en Actions sin la
-  CLI de root (D20).
-- **Descartado (1):** nombres en español en `cli.py`, como los del resto del fichero.
-
-La segunda revisión, ligera, no encontró nada.
+  CLI de root (D20). **Descartado (1):** nombres en español en `cli.py`, como el resto del fichero.
+  La segunda revisión, ligera, no encontró nada.
 
 **Pendiente**
 
@@ -1515,8 +1514,10 @@ La segunda revisión, ligera, no encontró nada.
 - **Para T-08 y T-18:** `sesion.yml` solo admite `implementar`; `revisar` necesita que `completar`
   escriba `revision.sha`.
 - **Para T-16:** reutilizar el plan de un intento anterior (D32).
+- **Para T-11:** `preparar` (o el orquestador) no lanza una tarea cuyo modo efectivo no sea
+  automático; hoy la lanza igual (D33).
 - **Sin tarea:** las denegaciones no salen en el log sin la salida completa; `uv run python` lee lo
-  de root (sin secretos); una sesión cortada deja el job en rojo por el `init`.
+  de root (sin secretos).
 - **`menairos-prueba`:** el PR #22 queda para Pedro; el #21 lleva el fino al SHA definitivo y lo
   fusiona Pedro al final.
 
