@@ -1191,8 +1191,8 @@ Pedro; P1 a P6 van con la recomendación del plan.
 **Decisiones del diff**
 
 T-05-D19 a T-05-D26, del plan: P1 es D23, P2 es D24, P3 es D19, P4 es D25 y P6 es D26; P5 es la
-forma de este anexo. T-05-D27 a T-05-D29, del agente: los permisos y las entradas del workflow, y
-dos hallazgos de `/code-review`.
+forma de este anexo. T-05-D27 a T-05-D30, del agente: los permisos y las entradas del workflow, dos
+hallazgos de `/code-review` y la alerta de CodeQL.
 
 **Medidas**
 
@@ -1221,6 +1221,8 @@ confianza y del texto del fallo, y 11 del workflow. «El check en la cabeza actu
   (T-05-D29).
 - **Ya decididos:** el `sha` revisado viene de `salida.json`, porque lo escribe el workflow (§1.4,
   T-04); y el «veredicto» del criterio 4 es la revisión del plan (T-05-D8).
+- **CodeQL:** 2 alertas de `py/clear-text-logging-sensitive-data` por el nombre `trusted` (solo
+  llegaba el número del PR); se renombra la variable (T-05-D30).
 
 **Pendiente**
 
