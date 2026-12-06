@@ -1,0 +1,231 @@
+# La sesión de implementar de una tarea (hito-1.md 1.6, T-06): un intento, de
+# principio a fin. Lo llama el workflow fino de cada proyecto (lo genera T-07;
+# en menairos-prueba, escrito a mano) y, después, el orquestador.
+#
+# - preparar, sin modelo: el commit de main del que parte la sesión (--main del
+#   publicador), la tarea, el hito, la rama y el modelo (menairos contexto) y
+#   los topes (menairos sesion topes). Con contexto en rojo y una tarea, no hay
+#   sesión y el publicador deja el comentario de fallo; sin tarea, no se sabe a
+#   quién publicar y el job falla.
+# - sesion: sesion.yml, sin token de escritura, con ese main como ref; deja el
+#   artefacto (salida.json y rama.bundle).
+# - publicar: publicar.yml, siempre que preparar haya ido bien, aunque la sesión
+#   falle o agote su tope (§1.8); es el único que escribe en GitHub.
+# `test_workflow_implementar.py` lo comprueba.
+
+name: implementar
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: El issue de la tarea
+        required: true
+        type: number
+      intento:
+        description: El intento, desde 1
+        required: true
+        type: number
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+      tope_sesion_min:
+        description: Para pruebas, un tope menor para el paso de la sesión; 0, el de guardarrailes
+        required: false
+        type: number
+        default: 0
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  preparar:
+    name: preparar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      seguir: ${{ steps.contexto.outputs.seguir }}
+      main: ${{ steps.main.outputs.main }}
+      tarea: ${{ steps.contexto.outputs.tarea }}
+      hito: ${{ steps.contexto.outputs.hito }}
+      rama: ${{ steps.contexto.outputs.rama }}
+      modelo: ${{ steps.contexto.outputs.modelo }}
+      esfuerzo: ${{ steps.contexto.outputs.esfuerzo }}
+      timeout_min: ${{ steps.topes.outputs.timeout_min }}
+      timeout_sesion_min: ${{ steps.topes.outputs.timeout_sesion_min }}
+      max_turnos: ${{ steps.topes.outputs.max_turnos }}
+      artefacto: ${{ steps.main.outputs.artefacto }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_INTENTO: ${{ inputs.intento }}
+          ENTRADA_TOPE: ${{ inputs.tope_sesion_min }}
+        run: |
+          fallo=0
+          [[ "$ENTRADA_ISSUE" =~ ^[1-9][0-9]*$ ]] || { echo "issue no válido"; fallo=1; }
+          [[ "$ENTRADA_INTENTO" =~ ^[1-9][0-9]*$ ]] || { echo "intento no válido"; fallo=1; }
+          [[ "$ENTRADA_TOPE" =~ ^[0-9]+$ ]] || { echo "tope no válido"; fallo=1; }
+          exit "$fallo"
+
+      # La rama por defecto, no github.sha: con workflow_dispatch desde otra
+      # rama (las pruebas de menairos-prueba), github.sha sería esa rama.
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: El main del que parte la sesión
+        id: main
+        run: |
+          main="$(git -C proyecto rev-parse HEAD)"
+          [[ "$main" =~ ^[0-9a-f]{40}$ ]]
+          echo "main: $main"
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          echo "artefacto=sesion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: La tarea (menairos contexto)
+        id: contexto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+        run: |
+          menairos="$GITHUB_WORKSPACE/menairos/.venv/bin/menairos"
+          set +e
+          "$menairos" contexto "$ENTRADA_ISSUE" --modo automatico --json --raiz proyecto > "$RUNNER_TEMP/contexto.json"
+          codigo=$?
+          set -e
+          echo "menairos contexto salió con $codigo"
+          # Con 2 no hay JSON; sin tarea no se sabe a quién publicar: preparar falla.
+          [ "$codigo" -ne 2 ]
+          datos="$RUNNER_TEMP/contexto.json"
+          tarea="$(jq -r '.tarea.id // empty' "$datos")"
+          hito="$(jq -r '.tarea.hito // empty' "$datos")"
+          rama="$(jq -r '.tarea.rama // empty' "$datos")"
+          modelo="$(jq -r '.modelo.implementacion.modelo // empty' "$datos")"
+          esfuerzo="$(jq -r '.modelo.implementacion.esfuerzo // empty' "$datos")"
+          [[ "$tarea" =~ ^T-[0-9]{2,3}$ ]] || { echo "sin tarea en el contexto"; exit 1; }
+          [[ "$hito" =~ ^[0-9]+$ ]] || { echo "sin hito"; exit 1; }
+          [[ "$rama" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; exit 1; }
+          [[ "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; exit 1; }
+          [[ "$esfuerzo" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; exit 1; }
+          if [ "$(jq -r '.ok' "$datos")" = true ]; then seguir=true; else seguir=false; fi
+          echo "tarea $tarea (hito $hito), rama $rama, $modelo/$esfuerzo; sesión: $seguir"
+          if [ "$seguir" = false ]; then
+            jq -r '.errores[] | "  \(.codigo): \(.mensaje)"' "$datos"
+          fi
+          {
+            echo "seguir=$seguir"
+            echo "tarea=$tarea"
+            echo "hito=$hito"
+            echo "rama=$rama"
+            echo "modelo=$modelo"
+            echo "esfuerzo=$esfuerzo"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Los topes (menairos sesion topes)
+        id: topes
+        env:
+          ENTRADA_TOPE: ${{ inputs.tope_sesion_min }}
+        run: |
+          topes="$("$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion topes --raiz proyecto)"
+          timeout_min="$(jq -r '.timeout_min' <<< "$topes")"
+          timeout_sesion_min="$(jq -r '.timeout_sesion_min' <<< "$topes")"
+          max_turnos="$(jq -r '.max_turnos' <<< "$topes")"
+          # Solo para bajarlo (la E2 de T-06): nunca sube el de guardarrailes.
+          if [ "$ENTRADA_TOPE" -gt 0 ] && [ "$ENTRADA_TOPE" -lt "$timeout_sesion_min" ]; then
+            timeout_sesion_min="$ENTRADA_TOPE"
+          fi
+          echo "job $timeout_min min, sesión $timeout_sesion_min min, $max_turnos turnos"
+          {
+            echo "timeout_min=$timeout_min"
+            echo "timeout_sesion_min=$timeout_sesion_min"
+            echo "max_turnos=$max_turnos"
+          } >> "$GITHUB_OUTPUT"
+
+  sesion:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: ./.github/workflows/sesion.yml
+    with:
+      prompt: /menairos:implementar ${{ inputs.issue }} --modo automatico
+      skill: implementar
+      issue: ${{ inputs.issue }}
+      ref: ${{ needs.preparar.outputs.main }}
+      modelo: ${{ needs.preparar.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
+      papel: implementar
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      intento: ${{ inputs.intento }}
+      rama: ${{ needs.preparar.outputs.rama }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [preparar, sesion]
+    if: always() && needs.preparar.result == 'success'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publicar.yml
+    with:
+      issue: ${{ inputs.issue }}
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      papel: implementar
+      intento: ${{ inputs.intento }}
+      hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+      app-client-id: ${{ inputs.app-client-id }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

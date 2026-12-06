@@ -283,3 +283,21 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro
+
+  - id: T-06-D23
+    decision: implementar.yml y el fino de menairos-prueba llevan la entrada tope_sesion_min (0 por defecto), que solo puede bajar el tope del paso de la sesión, nunca subirlo; la usa la E2 (sesión cortada)
+    motivo: Es la única forma de probar en real una sesión cortada sin salida.json; bajar el tope no afloja nada
+    alternativas:
+      - E2 sin modelo, con un issue cuyo contexto sale en rojo (no prueba una sesión cortada)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D27
+    decision: En implementar.yml, preparar lee menairos contexto. Con ok false y una tarea, no lanza la sesión y el publicador deja el comentario de fallo sin gastar cuota. Con código 2 o sin tarea, preparar falla y no hay publicador, que exige tarea e hito
+    motivo: Una sesión con el contexto en rojo solo escribiría un fallo; sin tarea, publicar.yml no tiene a quién publicar (2.8 del revisor del plan)
+    alternativas:
+      - Lanzar la sesión y que escriba ella el fallo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
