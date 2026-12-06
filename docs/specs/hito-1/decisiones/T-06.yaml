@@ -198,3 +198,13 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+
+  - id: T-06-D21
+    decision: La N2 comprueba a mano que su huella se pudo calcular (git add -A || exit 1), en la plantilla base y en scripts/n2.sh. En Actions, el ciclo automático usa la N1 con las rutas que cambió y la N3, nunca la N2, y los avisos de los hooks stop y format lo dicen
+    motivo: huella() se llama desde la condición de un if, donde bash ignora set -e. Un git add -A que fallaba (V4, con .bash_profile del sandbox) daba la huella del índice copiado; la N2 sellaba ese verde y después decía «sin cambios» con la N1 en rojo (reproducido). En Actions, los ficheros que monta el sandbox hacen fallar siempre ese git add, así que la N2 no sirve ahí. Cambia «la N2 por Bash» de T-06-D9
+    alternativas:
+      - Que la huella ignore los ficheros del sandbox (otra lista que mantener en la plantilla)
+      - Dejar la N2 como está y no usarla en Actions
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

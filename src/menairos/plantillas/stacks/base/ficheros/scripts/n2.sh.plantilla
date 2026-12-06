@@ -10,7 +10,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 sello=".cache/menairos/n2.sello"
 
 # Huella del árbol: el árbol de git de un índice temporal con todo lo que no está ignorado.
-# El índice temporal solo existe dentro de la subshell: la N1 no lo hereda.
+# El índice temporal solo existe dentro de la subshell: la N1 no lo hereda. Cada fallo se
+# comprueba a mano: la función se llama desde la condición de un if, y ahí bash ignora set -e
+# (sin eso, un git add que falla daba una huella falsa y la N2 sellaba un verde).
 huella() {
     (
         set -e
@@ -21,13 +23,13 @@ huella() {
             cp "$indice" "${temporal}/index"
         fi
         export GIT_INDEX_FILE="${temporal}/index"
-        git add -A
+        git add -A || exit 1
         git write-tree
     )
 }
 
 if ! actual="$(huella)"; then
-    echo "N2 · no se puede calcular la huella del árbol: hace falta un repo git"
+    echo "N2 · no se puede calcular la huella del árbol: hace falta un repo git y que git add -A pueda leer todos los ficheros"
     exit 1
 fi
 if [ -f "$sello" ] && [ "$(cat "$sello")" = "$actual" ]; then

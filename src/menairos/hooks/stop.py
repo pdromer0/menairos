@@ -10,7 +10,8 @@ N2_TIMEOUT = 600
 TAIL_LINES = 40
 IN_ACTIONS = (
     "Menairos: en GitHub Actions el hook no ejecuta la N2 (correría fuera del "
-    "sandbox); lánzala tú con scripts/n2.sh antes de acabar."
+    "sandbox), y la N2 no sirve ahí (los ficheros del sandbox rompen su huella): "
+    "lanza tú la N1 con las rutas que cambiaste (scripts/n1.sh RUTAS) antes de acabar."
 )
 
 

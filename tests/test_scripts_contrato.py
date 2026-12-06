@@ -7,6 +7,7 @@ casos de reparto son los mismos que los de Contract.split (test diferencial).
 """
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -291,6 +292,43 @@ def test_n2_en_un_repo_sin_commits(proyecto: Path) -> None:
     git(proyecto, "init", "-q", "-b", "main")
     _n2_en_verde_y_sellado(proyecto)
     assert git(proyecto, "status", "--porcelain").startswith("??")
+
+
+def _git_que_falla_al_anadir(tmp_path: Path) -> str:
+    """Un PATH cerrado con un ``git`` que falla en ``add`` y deja pasar lo demás."""
+    real = shutil.which("git")
+    assert real is not None
+    carpeta = tmp_path / "bin-git"
+    carpeta.mkdir()
+    falso = carpeta / "git"
+    falso.write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = add ] && { echo "error: no se puede leer" >&2; exit 128; }\n'
+        f'exec "{real}" "$@"\n',
+        encoding="utf-8",
+    )
+    falso.chmod(0o755)
+    return f"{carpeta}{os.pathsep}{os.environ['PATH']}"
+
+
+def test_n2_no_sella_si_no_puede_calcular_la_huella(repo: Path, tmp_path: Path) -> None:
+    """Un ``git add -A`` que falla (V4 de T-06: un fichero del sandbox) es un rojo.
+
+    La huella se calcula en la condición de un ``if``, donde bash ignora ``set -e``:
+    sin la comprobación a mano, la N2 sellaba la huella del índice y luego decía
+    «sin cambios» con la N1 en rojo.
+    """
+    camino = _git_que_falla_al_anadir(tmp_path)
+    rojo = _ejecutar(repo, "n2.sh", PATH=camino)
+    assert rojo.returncode == 1
+    assert "no se puede calcular la huella del árbol" in rojo.stdout
+    assert _argumentos(repo, "juguete.n1") is None
+    assert not (repo / ".cache" / "menairos" / "n2.sello").exists()
+    _n2_en_verde_y_sellado(repo)
+    (repo / "nuevo.jug").write_text("bien\n", encoding="utf-8")
+    otra = _ejecutar(repo, "n2.sh", PATH=camino)
+    assert otra.returncode == 1
+    assert "sin cambios" not in otra.stdout
 
 
 def test_n2_fuera_de_git_es_un_error(proyecto: Path) -> None:
