@@ -1,0 +1,189 @@
+# Registro de decisiones de T-06 (sesión de implementar en Actions). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado o lo que Pedro decidió al escalar va con decidido_por: pedro; lo que
+# el agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-06
+decisiones:
+  - id: T-06-D1
+    decision: T-06 va en dos PR en la rama feat/h1-sesion-actions. El 1.º («Parte 1 de #79», sin Closes) trae la barrera y las verificaciones de §1.6 (criterios 1, 3, 4, 6, 7, 9 y la parte sin escritura del 5); el 2.º (Closes #79), el ciclo completo, implementar.yml, salida completar y la ejecución real hasta el PR del publicador (criterios 2, 5 en real y 8)
+    motivo: Nueve commits de código, unas diez ejecuciones reales y dos PR en menairos-prueba no caben con holgura en una sesión (nota 4 de Pedro)
+    alternativas:
+      - Un solo PR
+      - Dos PR en ramas distintas (las métricas solo verían el de la rama de la tarea)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D2
+    decision: La sesión es un workflow reutilizable propio, sesion.yml, con las entradas prompt y skill. implementar.yml lo llama con el prompt fijo, lo reutilizarán revisar (T-08) y cerrar (T-18), y el arnés de menairos-prueba lo llama con los prompts de las verificaciones
+    motivo: Así las verificaciones prueban la misma barrera que usará implementar, sin copiarla; un prompt libre no da privilegios porque solo lo fija un workflow del propio proyecto. Con tareas reales no se pueden provocar el anti-bucle, el tope del paso ni la sesión larga
+    alternativas:
+      - Verificar solo con tareas reales
+      - Un arnés que copia el job de la sesión en menairos-prueba
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D3
+    decision: La sesión arranca con --settings, un fichero que genera menairos sesion ajustes fuera del proyecto, y --setting-sources user; el .claude/settings.json y el .claude/settings.local.json del proyecto no se leen en Actions, y siguen igual para los modos manual y didáctico
+    motivo: Las listas de los ajustes (permissions.allow, los dominios) se combinan entre ámbitos, así que --settings solo no basta para que el proyecto no afloje la barrera (documentación de Claude Code)
+    alternativas:
+      - Solo --settings (el proyecto podría añadir reglas allow)
+      - --restricted (no cargaría el plugin instalado en el ámbito de usuario)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D4
+    decision: BASH_DEFAULT_TIMEOUT_MS y BASH_MAX_TIMEOUT_MS valen 900 000 (CLOUD_TIMEOUT_MS de stacks.py), sin campo nuevo en menairos.toml
+    motivo: Es el timeout-minutes 15 del job ci de la plantilla, el tiempo que ya se le da a la N3; un campo nuevo, si en el piloto no basta
+    alternativas:
+      - Un campo nuevo con el tiempo de la N3 del proyecto
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D5
+    decision: dominios_documentacion es un campo de primer nivel del manifiesto, con [] por defecto; python-uv declara docs.python.org y docs.astral.sh, y los ajustes añaden siempre pypi.org (§1.6)
+    motivo: Son la documentación de Python y la de uv y ruff; pypi.org lo pide la especificación para cualquier stack
+    alternativas:
+      - Declarar pypi.org en python-uv
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D6
+    decision: menairos-prueba pasa a la versión 3.1.0-dev (R-34)
+    motivo: Es la versión que se prueba; 3.0.0-dev también es -dev, pero apuntaba a la anterior
+    alternativas:
+      - Dejar 3.0.0-dev
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D7
+    decision: Excepción acotada a la nota 5 (P8). Solo se arreglan sin parar los fallos claramente ajenos a la barrera (un apt, una ruta mal puesta); lo que toque el sandbox, los permisos, los tokens o los hooks para y escala
+    motivo: Que un fallo de infraestructura no pare la tarea, sin que el agente rediseñe la barrera
+    alternativas:
+      - Que todo fallo pare
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D8
+    decision: Las verificaciones V1 a V10 usan sonnet; el modelo de contexto (modelo.implementacion) solo va en las ejecuciones reales
+    motivo: La barrera no depende del modelo y así se ahorra cuota
+    alternativas:
+      - El modelo de la tarea en todas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D9
+    decision: En GitHub Actions (GITHUB_ACTIONS=true) ningún hook del plugin ejecuta código del proyecto ni git. stop y format no ejecutan nada y lo dicen; el anti-bucle mira el árbol con Python, sin seguir enlaces ni abrir ficheros y sin .git, cachés ni entornos; session-start no usa git; common.git no lanza git en Actions. El modelo ejecuta la N2 y el formato por Bash, dentro del sandbox (P0, a)
+    motivo: Los hooks corren fuera del sandbox, con red y sudo, y desde Bash el modelo puede escribir scripts/, .git/config y .gitattributes (fsmonitor, filtros, diff externo, textconv, include); una lista de protecciones de git se queda corta. Cambia el «Stop con la N2» de §1.6 dentro de Actions
+    alternativas:
+      - Proteger el git de los hooks con core.fsmonitor=false, core.hooksPath=/dev/null, --no-ext-diff y --no-textconv
+      - Parar la tarea y reabrir el tema 5
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D10
+    decision: La sesión usa el GITHUB_TOKEN del job en lectura (contents, issues y pull-requests en read), sin id-token; la clave privada de la App no entra en ese job (P0, b)
+    motivo: Para emitir el token de lectura de la App, su clave privada estaría en el mismo job que unos hooks que corren fuera del sandbox, y con ella se emiten tokens de escritura. Cambia el «token de la App, de solo lectura» de §1.6
+    alternativas:
+      - El token de la App en lectura, con la clave en el job
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D11
+    decision: Si el ./ anidado de un workflow reutilizable no resuelve a Menairos, el workflow fino llama él mismo a sesion.yml@SHA y a publicar.yml@SHA, sin parar (P3; se comprueba en la 2.ª parte)
+    motivo: Es lo que generaría T-07 y no toca la barrera
+    alternativas:
+      - Parar y preguntar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-06-D12
+    decision: Un paso de sesion.yml, antes de la sesión y sin nada del proyecto, carga el perfil de AppArmor de la documentación del sandbox solo para /usr/bin/bwrap (systemctl reload apparmor, o apparmor_parser -r si falla). Nunca el sysctl kernel.apparmor_restrict_unprivileged_userns=0 (P9)
+    motivo: En ubuntu-24.04 AppArmor no deja a bubblewrap crear user namespaces y la sesión no arrancaba (V1, ejecución 47646368200). El sysctl quitaría la restricción a todos los procesos del runner, también a los del sandbox
+    alternativas:
+      - El sysctl, como hace claude-code-action con allowed_non_write_users
+      - Parar la tarea
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D13
+    decision: Los ajustes de la sesión no deniegan Edit ni Write en ./.git/**; .claude/ sigue denegado
+    motivo: Las rutas de las reglas de permisos se combinan con el sandbox, y el deny dejaba .git entero en solo lectura para Bash; bubblewrap no podía crear el punto de montaje de .git/config.lock y ninguna orden arrancaba (V1, ejecución 47646822656), y git commit no habría funcionado. El sandbox ya protege .git/config y .git/hooks por su cuenta, y V4 mostró que Write en .git/ se deniega como «sensitive file»
+    alternativas:
+      - Mantener el deny y buscar otra forma de montar .git
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D14
+    decision: menairos sesion init acepta permissionMode default o dontAsk y rechaza acceptEdits, auto, bypassPermissions, plan y cualquier otro. El workflow sigue pasando --permission-mode dontAsk y defaultMode dontAsk. V4 es la prueba y se repite si cambia la versión de la acción (T-07)
+    motivo: claude-code-action pasa --permission-mode dontAsk a la CLI como argumento extra, pero el init informa default. V4 (ejecución 47648079571) demuestra que lo que no está en allow se deniega sin preguntar; en una sesión sin nadie que conteste, default y dontAsk acaban igual
+    alternativas:
+      - Pasar el modo por la entrada settings de la acción
+      - Aceptar default sin la prueba
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D15
+    decision: Para la 2.ª parte, automatico.md hace git add por rutas, nunca de todo, y el paso del bundle falla con una rama cuyos commits traigan los ficheros que crea el sandbox (.bash_profile, .bashrc, .gitconfig, .idea, .mcp.json, .profile, .ripgreprc, .vscode, .zprofile y .zshrc) o node_modules, package.json, bunfig.toml y ficheros de bloqueo que no sean del proyecto; antes de la E1 se averigua de dónde salen node_modules, package.json y bunfig.toml
+    motivo: El sandbox crea esos ficheros en el proyecto para protegerlos, y un git add de todo falla con ellos (V4; la N2 dio ese error y quedó en verde)
+    alternativas:
+      - Ignorarlos en el .gitignore del proyecto
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-06-D16
+    decision: Las reglas allow de los ajustes son las órdenes de la plantilla base (n1 a n3, con y sin argumentos), las reglas permitir de las plantillas de lenguaje (en python-uv, uv run y uv sync), git local por subórdenes, menairos, Edit y Write dentro del proyecto, Skill, Agent, Read de ~/.claude/plugins/** y WebFetch por dominio. Las reglas permitir de base no entran
+    motivo: §1.6 pide las órdenes del contrato de la plantilla, git local y menairos; las de lenguaje (uv run …) son como el ciclo lanza sus herramientas, y las de base son los git push del modo manual. Skill, Agent y la lectura del plugin las necesita el ciclo (revisor-plan, /code-review, automatico.md)
+    alternativas:
+      - Derivar reglas de las órdenes de lenguaje una a una (uv run --frozen ruff …), que dejaría fuera uv run python y uv run pytest con otras opciones
+      - No dar ninguna regla permitir de plantilla, como decía el plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: El plan decía «no entra permitir de las plantillas» pensando en los git push de base, que siguen fuera; uv run ya era la orden del contrato que nombra §1.6, y V4 comprobó qué se permite y qué no
+    agente: claude-opus-5-5
+
+  - id: T-06-D17
+    decision: La sesión también lleva --strict-mcp-config, y la identidad de sus commits va por bot_id y bot_name de la acción (menairos-agente[bot], 362780672)
+    motivo: claude-code-action escribe enableAllProjectMcpServers en los ajustes de usuario; --strict-mcp-config hace que el .mcp.json del proyecto no se cargue (lo prueba V8). La acción configuraba git como claude[bot] y pisaba el paso propio de identidad (V1)
+    alternativas:
+      - Confiar en --setting-sources user para el .mcp.json
+      - Un paso propio de git config
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: --strict-mcp-config solo restringe; la identidad es la del bot que ya fija la especificación y no toca la barrera (P8)
+    agente: claude-opus-5-5
+
+  - id: T-06-D18
+    decision: El arnés de menairos-prueba saca como proyecto la rama desde la que se lanza (github.ref_name), salvo V8, que saca chore/t06-aflojar; cada SHA nuevo de T-06 va en una rama chore/t06-sha-<7 cifras> sin PR
+    motivo: workflow_dispatch exige el fichero en main, pero así una verificación nueva (V2b) se prueba sin otro PR en menairos-prueba; la sesión de implementar real (2.ª parte) sigue partiendo del main
+    alternativas:
+      - Un PR en menairos-prueba por cada prueba nueva
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia de dónde lee el arnés los pasos de las pruebas; ninguna ejecución real de implementar usa el arnés
+    agente: claude-opus-5-5
+
+  - id: T-06-D19
+    decision: Se mantienen las reglas WebFetch de dominio, y la red de Bash queda en esos dominios (pypi.org, docs.python.org y docs.astral.sh) y no en ninguno, como decía §1.6
+    motivo: El sandbox combina con su red los dominios de las reglas de permisos. V2b (ejecución 47652040119) muestra que Bash llega a los tres y no a example.com, github.com ni files.pythonhosted.org («403 user denied»); WebSearch ni está en la sesión. Son dominios de solo lectura que la sesión ya puede leer con WebFetch
+    alternativas:
+      - Quitar las reglas WebFetch de dominio y dejar WebFetch denegado
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

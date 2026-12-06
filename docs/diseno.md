@@ -450,18 +450,28 @@ instala la CLI desde esa copia y pasa la carpeta a `claude-code-action` como `pl
 job falla si el `init` del `execution_file` no trae el plugin y la skill pedida: T-26 vio que, sin
 el plugin, la sesión acaba en verde.
 
-**La barrera (decisión de Pedro, tema 5):** el *sandbox* de Claude Code, impuesto por Menairos con
-`--settings` (el repo del proyecto no puede aflojarlo). `harden-runner` **queda descartado**:
-publica su informe en un log público, la lista de destinos no era exhaustiva y tendría que permitir
-`github.com`. La configuración que pasa el workflow:
+**La barrera (decisión de Pedro, tema 5; T-06):** el *sandbox* de Claude Code, impuesto por Menairos
+con `--settings` (un fichero que escribe `menairos sesion ajustes` fuera del proyecto) y
+`--setting-sources user`, para que el `.claude/settings.json` del proyecto no se lea: las listas de
+ajustes se combinan entre ámbitos. `harden-runner` **queda descartado**: publica su informe en un log
+público, la lista de destinos no era exhaustiva y tendría que permitir `github.com`. El workflow
+reutilizable es `sesion.yml`:
 
-- `sandbox.enabled`, `failIfUnavailable: true` y `allowUnsandboxedCommands: false`;
-- la red de Bash sin dominios (las dependencias se instalan antes, en un paso previo; PyPI solo si
-  la N3 lo pide);
+- `sandbox.enabled`, `failIfUnavailable: true`, `allowUnsandboxedCommands: false` y
+  `autoAllowBashIfSandboxed: false`; en ubuntu-24.04, un perfil de AppArmor solo para
+  `/usr/bin/bwrap`, nunca el `sysctl` (T-06-D12);
+- la red de Bash llega solo a los dominios de las reglas `WebFetch` (`pypi.org` y los de
+  documentación de las plantillas), porque el *sandbox* combina con su red los dominios de las
+  reglas de permisos (T-06-D19); las dependencias se instalan antes, en un paso previo;
 - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` y `sandbox.credentials` negando `GITHUB_TOKEN` y `GH_TOKEN`;
-- modo `dontAsk` con `allow` para las órdenes del contrato de la plantilla, `git` local y `menairos`;
-- `WebFetch` solo a los dominios de documentación de la plantilla del stack (más `pypi.org`) y
-  `WebSearch` denegado; `bubblewrap` y `socat` instalados en el runner;
+- modo `dontAsk` con `allow` para las órdenes del contrato de la plantilla, `git` local, `menairos`
+  y las ediciones dentro del proyecto (nunca en `.claude/`); la acción informa el modo `default`, que
+  sin nadie que conteste deniega igual (T-06-D14);
+- `WebFetch` solo a esos dominios y `WebSearch` denegado; `--strict-mcp-config`;
+- la sesión usa el `GITHUB_TOKEN` del job en lectura: la clave de la App no entra en el job
+  (T-06-D10);
+- en Actions, ningún hook del plugin ejecuta código del proyecto ni `git`, porque los hooks corren
+  fuera del *sandbox* (T-06-D9);
 - `allowed_bots: menairos-agente[bot]` siempre; la telemetría no se apaga.
 
 **Lo que verificó T-26 del H0** (`claude-code-action` v1.0.291 en un repo de prueba; el detalle, en
@@ -479,9 +489,11 @@ el anexo de `hito-0.md` y en `specs/hito-1-notas.md`):
 - **Codex como check:** viable (`failure` con un hallazgo, `success` con «Didn't find any major
   issues»), pero la señal limpia es una frase y no un contrato. Aplazado (tema 1 de la preparación):
   `abiertas.md` y `hitos.md`, «Más adelante».
-- **Pendiente de verificar en T-06:** los hooks y `CLAUDE_CODE_REMOTE` dentro de Actions, una sesión
-  de más de 24 minutos, que la N3 y `git` funcionan en el *sandbox*, que el borrado quita
-  `CLAUDE_CODE_OAUTH_TOKEN` y qué rechaza `dontAsk`. Si una falla, T-06 para y escala.
+- **Verificado en T-06** (`claude-code-action` v1.0.296, Claude Code 2.1.337; anexo de
+  `specs/hito-1.md`): los hooks en Actions sin git, sin `CLAUDE_CODE_REMOTE` (no existe allí); una
+  sesión de 28 minutos; la N3 y `git` dentro del *sandbox*; que el borrado quita
+  `CLAUDE_CODE_OAUTH_TOKEN`; qué rechaza `dontAsk`; que el proyecto no afloja la barrera, y que sin
+  plugin el job falla.
 
 ## Coste
 
@@ -497,9 +509,9 @@ el anexo de `hito-0.md` y en `specs/hito-1-notas.md`):
 | Riesgo | Mitigación |
 | --- | --- |
 | El plugin no llega a la nube o a Actions | En la nube lo instala el script de entorno (verificado en T-04); en Actions, por ruta local desde el commit del workflow, comprobando el `init` porque sin él la sesión acaba en verde (verificado en T-26; «Entornos»); plan B probado como respaldo |
-| El token OAuth de Max no sirve para sesiones largas en Actions | Verificado en T-26: una sesión de 24,1 min sin cortes. Más de 24 minutos lo verifica T-06; una cuota agotada a mitad de sesión es un fallo de infraestructura que el repaso relanza. Si fallara, el modo automático corre en tareas programadas de Claude Code o en local |
+| El token OAuth de Max no sirve para sesiones largas en Actions | Verificado: 24,1 min en T-26 y 28 min en T-06, sin cortes; una cuota agotada a mitad de sesión es un fallo de infraestructura que el repaso relanza. Si fallara, el modo automático corre en tareas programadas de Claude Code o en local |
 | Una sesión secuestrada escribe en GitHub | La sesión nunca tiene token de escritura: lo que produce solo lo escribe el publicador, que valida rama y `salida.json`; `politica` comprueba que `aprobado-pedro` lo puso Pedro |
-| El agente saca datos por la red o con un token | *Sandbox* impuesto con `--settings`, red de Bash sin dominios y borrado de credenciales (por verificar en T-06); `harden-runner` descartado |
+| El agente saca datos por la red o con un token | *Sandbox* impuesto con `--settings`, red de Bash limitada a `pypi.org` y los dominios de documentación, borrado de credenciales y sesión sin token de escritura, verificados en T-06; `harden-runner` descartado |
 | La revisión de Codex no se puede convertir en check | Viable (T-26), pero su señal es una frase: Claude es el revisor bloqueante; Codex como check o como segunda opinión, aplazado con su disparador |
 | Las funciones en vista previa cambian (tareas programadas, Agent Teams) | No son la opción por defecto; quedan como alternativas configurables |
 | El método crece demasiado antes de tiempo | El sistema de módulos: cada pieza entra con su disparador |

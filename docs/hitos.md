@@ -55,7 +55,7 @@ y `specs/hito-1-notas.md`):
   del proyecto; en la nube, instalado por el script de entorno) y a `claude-code-action`
   (verificado en T-26: con `plugin_marketplaces` y `plugins`);
 - que el token OAuth de Max sirve para sesiones largas en `claude-code-action` (T-26: 24,1 minutos;
-  más de 24 minutos lo verifica T-06 del H1);
+  T-06 del H1: 28 minutos);
 - que la revisión de Codex se puede convertir en check (T-26: viable, pero su señal es una frase;
   aplazado, «Más adelante»);
 - que la etiqueta y la Release se pueden crear con el token de una App (T-26: basta
@@ -171,7 +171,7 @@ Cada pieza entra con su disparador, como un módulo:
 | `/actualizar-menairos` (CU-12) | Existe una segunda versión de Menairos que migrar en un proyecto |
 | Codex como revisor bloqueante | La verificación del H0 lo permite y la cuota de Claude lo pide |
 | Tareas programadas de Claude Code como alternativa a Actions | Salen de la vista previa |
-| Paralelismo 2 | El piloto cumple sus criterios de éxito |
+| Paralelismo 2 (antes, comprobar dos sesiones a la vez en Actions: T-26 y T-06 no lo probaron) | El piloto cumple sus criterios de éxito |
 | Codex como segunda opinión automática en las críticas (en el piloto pasan por Pedro, que puede pedir `@codex review`) | Tras el piloto, si la cuota de Claude lo pide |
 | Resumen de aprendizaje | Tras el piloto, si Pedro echa en falta saber qué hizo el agente |
 | Campo `corrige:` en el YAML de tareas | En el piloto molesta cerrar a mano los issues de Backlog |

@@ -1,8 +1,8 @@
 # Menairos — preguntas abiertas y supuestos
 
 > **Estado:** v1 (2026-11-25); añadida la licencia al preparar T-01; puesta al día con T-26 en el
-> parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05) y con los plazos pasados en
-> su T-02 (2026-12-06).
+> parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05), con los plazos pasados en
+> su T-02 y con el plugin en Actions cerrado en su T-06 (2026-12-06).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -15,8 +15,8 @@
 **Justificación:** en **Codex no se encontró en la documentación cómo ampliar el tiempo máximo** de
 los comandos: hay que ver si cabe una N3, y eso no se ve desde una sesión de Claude. El script
 tampoco reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
-sesión. Además, `menairos contexto` ve la nube de Codex y las de Actions como sesión local
-(`CLAUDE_CODE_REMOTE` solo está en la de Claude): lo de Actions se mira en el H1. Lo de Claude Code
+sesión. Además, `menairos contexto` ve la nube de Codex como sesión local (`CLAUDE_CODE_REMOTE` solo
+está en la de Claude); Actions ya la reconoce por `GITHUB_ACTIONS` (T-06). Lo de Claude Code
 está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con la primera tarea con
 Codex en la nube.
 
@@ -52,16 +52,6 @@ sale como de GitHub Actions, de modo que cualquier workflow con `checks: write` 
 ese nombre (crearlo con la App permitiría exigir su origen). **Aplazado** (tema 1 de
 `specs/hito-1-preparacion.md`): en el H1, Claude es el revisor bloqueante, y Codex como check se
 decide con el disparador de `hitos.md`, «Más adelante» («Codex como revisor bloqueante»).
-
-### ¿Cómo llega el plugin a Actions de forma fiable y con qué token en el remoto?
-
-**Justificación:** en Actions funciona con `plugin_marketplaces` y `plugins` (T-26), pero la entrada
-del marketplace no admite una referencia, así que la versión sale de la rama por defecto y no se fija
-a `v<versión>` como en local y en la nube; y una sesión sin el plugin acaba en verde, por lo que el
-orquestador tiene que mirar el `init` del `execution_file`. Sin probar: los hooks y `CLAUDE_CODE_REMOTE`
-dentro de Actions, y sesiones de más de 24 minutos o dos a la vez. Además, según el código de la acción
-(leído, no probado), el token se queda en los argumentos de `git` y en `.git/config`: con un token de
-escritura, como el del H1, es lo primero a resolver. Se cierra en el **H1**.
 
 ## Repo de Menairos
 
