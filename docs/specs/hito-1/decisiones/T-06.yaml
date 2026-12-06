@@ -187,3 +187,14 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+
+  - id: T-06-D20
+    decision: Lo que corre fuera del sandbox es de root. La CLI de Menairos (sin modo editable), su venv con un Python propio de uv, la marketplace del plugin y los ajustes se instalan antes de la sesión en /usr/local/lib/menairos (sudo chown -R root:root, chmod go-w), no en $RUNNER_TEMP. run.sh, en Actions, llama a la CLI por su ruta, con PATH=/usr/bin:/bin y PYTHONNOUSERSITE=1. Los pasos posteriores a la sesión corren con /usr/bin/bash sin perfiles, PATH=/usr/bin:/bin, la CLI por su ruta, un HOME de root vacío (/usr/local/lib/menairos/casa) y PYTHONNOUSERSITE=1
+    motivo: Con el borrado de credenciales, Bash puede escribir en $HOME, $RUNNER_TEMP, /tmp y /opt (V11, ejecución 47682094112). Allí estaban el código de la CLI (editable) y su pyvenv.cfg, que los hooks y los pasos de después ejecutan fuera del sandbox, con red y sudo. En $RUNNER_TEMP, aunque fuera de root, el modelo podría renombrar la carpeta y poner otra; un menairos o un git plantados en una carpeta escribible del PATH, o la configuración de ~, se ejecutarían fuera
+    alternativas:
+      - disableAllHooks en Actions (pierde el anti-bucle y SessionStart, y no cubre los pasos de después)
+      - Un sandbox.filesystem.denyWrite propio en los ajustes, sin verificar que la versión lo admita
+      - Instalar en $RUNNER_TEMP con chown de root (se puede renombrar la carpeta)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

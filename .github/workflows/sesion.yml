@@ -11,6 +11,12 @@
 #   user, el .claude/settings.json del proyecto no se lee.
 # - Un solo commit de Menairos (tema 3): la CLI y el plugin salen del commit de
 #   este workflow (job.workflow_sha), que se escribe en el log.
+# - Lo que corre fuera del sandbox es de root (decisión de Pedro, T-06-D20): desde
+#   Bash, la sesión puede escribir en $HOME, $RUNNER_TEMP, /tmp y /opt (V11). Por
+#   eso la CLI (sin modo editable), su Python, la marketplace del plugin y los
+#   ajustes van en /usr/local/lib/menairos, de root, antes de la sesión; los hooks
+#   llaman a la CLI por su ruta, y los pasos de después corren con un PATH y un
+#   HOME de root y PYTHONNOUSERSITE.
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
 #   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
 #   menairos sesion init): sin plugin, la sesión acaba en verde igual.
@@ -86,6 +92,7 @@ jobs:
       pull-requests: read
     env:
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+      MENAIROS_CLI: /usr/local/lib/menairos/repo/.venv/bin/menairos
     steps:
       - name: Commit de Menairos
         env:
@@ -130,9 +137,6 @@ jobs:
           path: .menairos-sesion
           persist-credentials: false
 
-      - name: Menairos fuera del proyecto
-        run: mv "$GITHUB_WORKSPACE/.menairos-sesion" "$RUNNER_TEMP/menairos"
-
       - name: bubblewrap y socat (el sandbox de Linux)
         run: |
           sudo apt-get update -qq
@@ -162,10 +166,25 @@ jobs:
           version: "0.13.10"
           enable-cache: false
 
-      - name: CLI de Menairos, con su uv.lock
+      # Fuera de lo que la sesión puede escribir: ni $RUNNER_TEMP ni $HOME, donde
+      # podría cambiar el código o renombrar la carpeta (T-06-D20). La CLI va sin
+      # modo editable, con un Python propio de uv dentro de la carpeta, y la casa
+      # vacía es el HOME de los pasos de después.
+      - name: Menairos de root, fuera de lo que la sesión puede escribir
         run: |
-          uv sync --directory "$RUNNER_TEMP/menairos" --locked --no-dev --no-config
-          echo "$RUNNER_TEMP/menairos/.venv/bin" >> "$GITHUB_PATH"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" -m 755 /usr/local/lib/menairos
+          mv "$GITHUB_WORKSPACE/.menairos-sesion" /usr/local/lib/menairos/repo
+          UV_PYTHON_INSTALL_DIR=/usr/local/lib/menairos/python \
+          UV_CACHE_DIR="$RUNNER_TEMP/uv-menairos" \
+            uv sync --directory /usr/local/lib/menairos/repo --locked --no-dev \
+              --no-config --no-editable --managed-python
+          rm -rf "$RUNNER_TEMP/uv-menairos"
+          mkdir /usr/local/lib/menairos/casa
+          sudo chown -R root:root /usr/local/lib/menairos
+          sudo chmod -R go-w /usr/local/lib/menairos
+          test "$(stat -c %U "$MENAIROS_CLI")" = root
+          "$MENAIROS_CLI" --version
+          echo "/usr/local/lib/menairos/repo/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Dependencias del proyecto (antes de la sesión, que no tiene red)
         env:
@@ -176,7 +195,10 @@ jobs:
           fi
 
       - name: Ajustes de la sesión (la barrera)
-        run: menairos sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
+        run: |
+          "$MENAIROS_CLI" sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
+          sudo install -o root -g root -m 644 "$RUNNER_TEMP/menairos-ajustes.json" /usr/local/lib/menairos/ajustes.json
+          rm "$RUNNER_TEMP/menairos-ajustes.json"
 
       - name: Contexto de la tarea
         if: inputs.issue != 0
@@ -186,7 +208,7 @@ jobs:
         run: |
           mkdir -p .cache/menairos
           set +e
-          menairos contexto "$ENTRADA_ISSUE" --modo automatico --json > .cache/menairos/contexto.json
+          "$MENAIROS_CLI" contexto "$ENTRADA_ISSUE" --modo automatico --json > .cache/menairos/contexto.json
           codigo=$?
           echo "menairos contexto salió con $codigo"
           # Con 1 el JSON trae los motivos y la sesión los lee; con 2 no hay JSON.
@@ -203,11 +225,11 @@ jobs:
           bot_id: "362780672"
           bot_name: menairos-agente[bot]
           prompt: ${{ inputs.prompt }}
-          plugin_marketplaces: ${{ runner.temp }}/menairos
+          plugin_marketplaces: /usr/local/lib/menairos/repo
           plugins: menairos@menairos
           show_full_output: ${{ inputs.ver_todo }}
           claude_args: >-
-            --settings ${{ runner.temp }}/menairos-ajustes.json
+            --settings /usr/local/lib/menairos/ajustes.json
             --setting-sources user
             --permission-mode dontAsk
             --strict-mcp-config
@@ -215,19 +237,32 @@ jobs:
             --model ${{ inputs.modelo }}
             --effort ${{ inputs.esfuerzo }}
 
+      # Lo que corre después de empezar la sesión no ejecuta nada que ella haya
+      # podido escribir (T-06-D20): bash por su ruta y sin perfiles, PATH con solo
+      # carpetas de root, la CLI por su ruta, un HOME de root vacío y sin el
+      # site-packages del usuario.
       - name: Con qué arrancó la sesión
         id: init
         if: always()
         continue-on-error: true
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
+          PYTHONNOUSERSITE: "1"
           EJECUCION: ${{ steps.claude.outputs.execution_file }}
           ENTRADA_SKILL: ${{ inputs.skill }}
         run: |
+          export PATH=/usr/bin:/bin
           fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
-          menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
+          /usr/local/lib/menairos/repo/.venv/bin/menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
 
       - name: Sin el plugin o la skill, el job falla
         if: always() && steps.init.outcome != 'success'
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
         run: |
           echo "La sesión no arrancó, o no lo hizo con el plugin de Menairos, la skill pedida y un modo que no pregunta (ver los pasos de arriba)."
           exit 1

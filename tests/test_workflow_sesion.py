@@ -27,7 +27,12 @@ ACCIONES = {
     ),
 }
 """Las acciones, con el SHA y la versión verificados con ``git ls-remote`` (T-06)."""
-AJUSTES = "$RUNNER_TEMP/menairos-ajustes.json"
+RAIZ = "/usr/local/lib/menairos"
+"""Lo que corre fuera del sandbox, de root (T-06-D20)."""
+CLI = f"{RAIZ}/repo/.venv/bin/menairos"
+AJUSTES = f"{RAIZ}/ajustes.json"
+CASA = f"{RAIZ}/casa"
+RUN_SH = Path(__file__).parents[1] / "plugin" / "hooks" / "run.sh"
 
 
 def _workflow() -> dict[Any, Any]:
@@ -144,23 +149,58 @@ def test_el_commit_de_menairos_va_al_log_lo_primero() -> None:
     assert "$GITHUB_STEP_SUMMARY" in primero["run"]
 
 
+ROOT = "Menairos de root, fuera de lo que la sesión puede escribir"
+
+
 def test_menairos_sale_del_commit_del_workflow_y_queda_fuera_del_proyecto() -> None:
     [_, menairos] = _de("actions/checkout")
     assert menairos["with"]["repository"] == "${{ job.workflow_repository }}"
     assert menairos["with"]["ref"] == "${{ job.workflow_sha }}"
     carpeta = menairos["with"]["path"]
-    movido = _paso("Menairos fuera del proyecto")["run"]
-    assert movido == f'mv "$GITHUB_WORKSPACE/{carpeta}" "$RUNNER_TEMP/menairos"'
-    cli_paso = _paso("CLI de Menairos, con su uv.lock")["run"]
-    assert (
-        '--directory "$RUNNER_TEMP/menairos" --locked --no-dev --no-config' in cli_paso
-    )
-    assert '"$RUNNER_TEMP/menairos/.venv/bin" >> "$GITHUB_PATH"' in cli_paso
+    orden = _junta_lineas(_paso(ROOT)["run"])
+    assert f'mv "$GITHUB_WORKSPACE/{carpeta}" {RAIZ}/repo' in orden
+
+
+def _junta_lineas(texto: str) -> str:
+    return re.sub(r"\\\n\s*", "", texto)
+
+
+def test_menairos_es_de_root_y_no_esta_donde_la_sesion_escribe() -> None:
+    """Decisión de Pedro (T-06-D20): V11 vio que Bash escribe en $RUNNER_TEMP y ~."""
+    orden = _junta_lineas(_paso(ROOT)["run"])
+    assert f"uv sync --directory {RAIZ}/repo --locked --no-dev" in orden
+    for opcion in ("--no-config", "--no-editable", "--managed-python"):
+        assert opcion in orden, opcion
+    assert f"UV_PYTHON_INSTALL_DIR={RAIZ}/python" in orden
+    assert f"mkdir {CASA}" in orden
+    assert f"sudo chown -R root:root {RAIZ}" in orden
+    assert f"sudo chmod -R go-w {RAIZ}" in orden
+    assert orden.index("chown") > orden.index("uv sync") > orden.index("mv ")
+    assert f'echo "{RAIZ}/repo/.venv/bin" >> "$GITHUB_PATH"' in orden
+    assert _job()["env"]["MENAIROS_CLI"] == CLI
+    texto = WORKFLOW.read_text(encoding="utf-8")
+    assert "$RUNNER_TEMP/menairos/" not in texto
+    assert "runner.temp }}/menairos" not in texto
+    pasos = _pasos()
+    assert pasos.index(_paso(ROOT)) < pasos.index(_sesion())
+
+
+def test_ningun_paso_busca_la_cli_en_el_path() -> None:
+    for paso in _pasos():
+        orden = paso.get("run", "")
+        assert not re.search(r"(^|[\s;(])menairos ", orden), paso["name"]
+
+
+def test_los_hooks_llaman_a_la_misma_cli_por_su_ruta() -> None:
+    texto = RUN_SH.read_text(encoding="utf-8")
+    assert f"cli={CLI}" in texto
+    assert "export PATH=/usr/bin:/bin" in texto
+    assert "export PYTHONNOUSERSITE=1" in texto
 
 
 def test_el_plugin_llega_por_ruta_local_desde_ese_commit() -> None:
     con = _sesion()["with"]
-    assert con["plugin_marketplaces"] == "${{ runner.temp }}/menairos"
+    assert con["plugin_marketplaces"] == f"{RAIZ}/repo"
     assert con["plugins"] == "menairos@menairos"
     assert con["allowed_bots"] == "menairos-agente[bot]"
 
@@ -170,16 +210,18 @@ def test_el_plugin_llega_por_ruta_local_desde_ese_commit() -> None:
 
 def test_los_ajustes_los_genera_la_cli_fuera_del_proyecto() -> None:
     orden = _paso("Ajustes de la sesión (la barrera)")["run"]
-    assert orden == (
-        f'menairos sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "{AJUSTES}"'
-    )
+    temporal = "$RUNNER_TEMP/menairos-ajustes.json"
+    assert (
+        f'"$MENAIROS_CLI" sesion ajustes --raiz "$GITHUB_WORKSPACE" '
+        f'--salida "{temporal}"'
+    ) in orden
+    assert f'sudo install -o root -g root -m 644 "{temporal}" {AJUSTES}' in orden
+    assert orden.strip().endswith(f'rm "{temporal}"')
 
 
 def test_la_sesion_usa_esos_ajustes_y_no_lee_los_del_proyecto() -> None:
     argumentos = _argumentos()
-    assert argumentos[argumentos.index("--settings") + 1] == _junta(
-        "${{ runner.temp }}/menairos-ajustes.json"
-    )
+    assert argumentos[argumentos.index("--settings") + 1] == AJUSTES
     assert argumentos[argumentos.index("--setting-sources") + 1] == "user"
     assert argumentos.count("--setting-sources") == 1
     assert argumentos[argumentos.index("--permission-mode") + 1] == "dontAsk"
@@ -240,7 +282,7 @@ def test_las_dependencias_van_antes_con_la_cache_en_el_proyecto() -> None:
 def test_el_contexto_se_prepara_antes_de_la_sesion() -> None:
     paso = _paso("Contexto de la tarea")
     orden = paso["run"]
-    assert "menairos contexto" in orden and "--modo automatico --json" in orden
+    assert '"$MENAIROS_CLI" contexto' in orden and "--modo automatico --json" in orden
     assert "> .cache/menairos/contexto.json" in orden
     # Con 1 la sesión lee los motivos; con 2 (sin JSON) el paso falla.
     assert orden.strip().endswith('[ "$codigo" -ne 2 ]')
@@ -260,10 +302,25 @@ def test_lo_de_despues_corre_siempre_y_sin_tokens() -> None:
         assert "token" not in str(paso.get("env", {})).lower(), paso
 
 
+def test_lo_de_despues_no_ejecuta_nada_que_la_sesion_haya_podido_escribir() -> None:
+    """Decisión de Pedro (T-06-D20): bash por su ruta, PATH y HOME de root."""
+    pasos = _pasos()
+    despues = pasos[pasos.index(_sesion()) + 1 :]
+    for paso in despues:
+        assert paso["shell"] == "/usr/bin/bash --noprofile --norc -eo pipefail {0}"
+        assert paso["env"]["PATH"] == "/usr/bin:/bin", paso["name"]
+        assert paso["env"]["HOME"] == CASA, paso["name"]
+        orden = paso["run"]
+        if "menairos" in orden:
+            assert orden.startswith("export PATH=/usr/bin:/bin\n"), paso["name"]
+            assert paso["env"]["PYTHONNOUSERSITE"] == "1", paso["name"]
+            assert re.findall(r"\S*menairos(?= )", orden) == [CLI], paso["name"]
+
+
 def test_sin_el_plugin_o_la_skill_el_job_falla() -> None:
     init = _paso("Con qué arrancó la sesión")
     assert init["continue-on-error"] is True
-    assert 'menairos sesion init "$fichero" --skill "$ENTRADA_SKILL"' in init["run"]
+    assert f'{CLI} sesion init "$fichero" --skill "$ENTRADA_SKILL"' in init["run"]
     ultimo = _pasos()[-1]
     assert ultimo["if"] == "always() && steps.init.outcome != 'success'"
     assert ultimo["run"].strip().endswith("exit 1")

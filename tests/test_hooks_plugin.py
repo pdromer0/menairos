@@ -165,3 +165,31 @@ def test_una_cli_antigua_sin_hook_no_bloquea(tmp_path: Path) -> None:
     raiz = proyecto(tmp_path / "p")
     hecho = _run(tmp_path, "stop", raiz, con_cli=True, SALIDA_CLI="2")
     assert hecho.returncode == 1
+
+
+# ── run.sh en GitHub Actions (T-06-D20) ──────────────────────────────────────
+
+CLI_DE_ROOT = Path("/usr/local/lib/menairos/repo/.venv/bin/menairos")
+
+
+@pytest.mark.skipif(CLI_DE_ROOT.exists(), reason="la CLI de root está en esta máquina")
+@pytest.mark.parametrize("nombre", hooks.NAMES)
+def test_en_actions_no_ejecuta_un_menairos_del_path(
+    tmp_path: Path, nombre: str
+) -> None:
+    """La sesión puede escribir en carpetas de fuera: solo vale la CLI de root."""
+    raiz = proyecto(tmp_path / "p")
+    hecho = _run(tmp_path, nombre, raiz, con_cli=True, GITHUB_ACTIONS="true")
+    assert (hecho.returncode, hecho.stdout, hecho.stderr) == (0, "", "")
+    assert not (tmp_path / "bin" / "args").exists()
+    assert not (raiz / ".cache").exists()
+
+
+def test_en_actions_el_path_es_de_root_y_sin_site_del_usuario() -> None:
+    texto = RUN.read_text(encoding="utf-8")
+    actions = texto[texto.index('if [ "${GITHUB_ACTIONS:-}" = "true" ]') :]
+    actions = actions[: actions.index("elif command -v menairos")]
+    assert "export PATH=/usr/bin:/bin" in actions
+    assert "export PYTHONNOUSERSITE=1" in actions
+    assert f"cli={CLI_DE_ROOT}" in actions
+    assert "command -v" not in actions
