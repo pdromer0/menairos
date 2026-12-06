@@ -112,7 +112,7 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos informe N` | Informe del hito: métricas, decisiones marcadas, validación funcional, disparadores | `/cerrar-hito`, `cerrar` |
 | `menairos cierre N --aprobar` | Los pasos deterministas del cierre (issues, ADRs, `menairos.toml`, etiqueta, Release y, en el H1, el N.1) | `/cerrar-hito --aprobar`, siempre lanzado por Pedro |
 | `menairos consumo …` | Registra y agrega el consumo; el presupuesto se cuenta en sesiones y el tope diario se comprueba antes de cada sesión, sin escribir nunca `MENAIROS_PAUSA` | Workflows, hooks |
-| `menairos entorno [--comprobar]` | Las cuatro capas de `/preparar-entorno`; en el H1, también los workflows finos con el SHA de la etiqueta (T-07) | `/preparar-entorno` |
+| `menairos entorno [--comprobar] [--ref]` | Las cinco capas de `/preparar-entorno`: local, repo, github, nube y, desde el H1, `actions`, con los workflows finos fijados al SHA de la etiqueta (con `-dev`, al de `--ref` o la cabeza de `main`; T-07) | `/preparar-entorno` |
 | `menairos migrar` | Migraciones entre versiones | `/actualizar-menairos` |
 
 - **GitHub siempre por REST, a través de `gh api`** **[aceptada]**: reutiliza la autenticación
@@ -147,12 +147,17 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
 ### Workflows reutilizables **[aceptada]**
 
 Los workflows viven en el repo de Menairos como *reusable workflows*; el proyecto solo tiene
-ficheros finos que los llaman, fijados por SHA (punto 18, ADR 0030). `menairos entorno` genera esos
-ficheros con el SHA de la etiqueta `v<versión>` de `menairos.toml`; cambiar de versión es
-regenerarlos (T-07). **Un solo commit de Menairos para todo:** el workflow clona Menairos en
-`job.workflow_sha`, instala la CLI desde esa copia, pasa la carpeta como marketplace local y
-comprueba que ese SHA es el de la etiqueta de la versión; si no, falla (con una versión `-dev`,
-acepta cualquier SHA y avisa).
+ficheros finos que los llaman, fijados por SHA (punto 18, ADR 0030). `menairos entorno actions`
+genera esos ficheros con el SHA de la etiqueta `v<versión>` de `menairos.toml`, resuelto por la API;
+cambiar de versión es regenerarlos (T-07). Con una versión `-dev`, el SHA de `--ref` o de la cabeza
+de `main`, con un aviso. Regenera solo un fichero con su marca en la primera línea; uno sin ella es
+un conflicto. **Un solo commit de Menairos para todo:** el workflow clona Menairos en
+`job.workflow_sha`, instala la CLI desde esa copia, pasa la carpeta como marketplace local y, antes
+de nada del proyecto, comprueba con `menairos sesion version` que ese SHA es el de la etiqueta de la
+versión; si no, falla (con una versión `-dev`, acepta cualquier SHA y avisa). La comprobación va en
+los tres reutilizables (`preparar`, `sesion` y `publicar`) y detecta un fino desfasado; no defiende
+de un SHA malicioso, porque el código que comprueba es el de ese SHA: eso lo hacen el generador y la
+revisión del PR del fino.
 
 | Workflow | Disparo | Qué hace | Credenciales |
 | --- | --- | --- | --- |
@@ -198,7 +203,7 @@ acepta cualquier SHA y avisa).
 | --- | --- | --- |
 | `/crear-spec` | La conversación por fases, las opciones de stack y coste, la redacción | Plantillas, guardado por fases, comprobación de formato al cerrar cada fase |
 | `/validar-spec` | Capa 2 (revisor con contexto limpio) y aplicar lo que Pedro acepte | Capa 1, encargo e informe, aprobación, publicación |
-| `/preparar-entorno` | Solo lo que se sale de la plantilla | Las cuatro capas y `--comprobar` |
+| `/preparar-entorno` | Solo lo que se sale de la plantilla | Las cinco capas y `--comprobar` |
 | `/implementar` | Plan, implementación, revisión propia, PR (en Actions, sin PR: `salida.json`) | Contexto, modo, modelo y esfuerzo, N1–N3, validación del fichero de decisiones |
 | `/sincronizar` | Nada: enseña el resultado | Comprobar la fusión, actualizar `main`, borrar la rama, quitar `en-curso`, la siguiente tarea |
 | `/cerrar-hito` | La redacción del informe (en Actions, la sesión de `cerrar`) | Métricas, agregación, propuestas de ajuste, cierre con `--aprobar` |
