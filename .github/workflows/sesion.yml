@@ -12,7 +12,8 @@
 # - Un solo commit de Menairos (tema 3): la CLI y el plugin salen del commit de
 #   este workflow (job.workflow_sha), que se escribe en el log.
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
-#   dontAsk (menairos sesion init): sin plugin, la sesión acaba en verde igual.
+#   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
+#   menairos sesion init): sin plugin, la sesión acaba en verde igual.
 # `test_workflow_sesion.py` lo comprueba.
 
 name: sesion
@@ -225,5 +226,5 @@ jobs:
       - name: Sin el plugin o la skill, el job falla
         if: always() && steps.init.outcome != 'success'
         run: |
-          echo "La sesión no arrancó con el plugin de Menairos, la skill pedida y dontAsk."
+          echo "La sesión no arrancó con el plugin de Menairos, la skill pedida y un modo que no pregunta."
           exit 1

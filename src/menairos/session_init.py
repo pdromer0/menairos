@@ -13,7 +13,12 @@ from pathlib import Path
 from typing import Any
 
 PLUGIN_NAME = "menairos"
-PERMISSION_MODE = "dontAsk"
+PERMISSION_MODES = ("default", "dontAsk")
+"""The modes a session may report. The workflow asks for ``dontAsk``, but
+claude-code-action hands it to the CLI and the SDK reports ``default``; with
+nobody to answer, both deny what ``allow`` does not list (V4 of T-06, decision
+of Pedro). ``acceptEdits``, ``auto``, ``bypassPermissions``, ``plan`` and any
+other mode fail."""
 SKILL_NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 SIZE_MAX = 64 * 1024 * 1024
 """An execution file is far smaller; past this, it is not read."""
@@ -100,9 +105,9 @@ def problems(init: Init | None, skill: str) -> list[str]:
     wanted = f"{PLUGIN_NAME}:{skill}"
     if wanted not in init.skills:
         found.append(f"la sesión arrancó sin la skill «{wanted}»")
-    if init.permission_mode != PERMISSION_MODE:
+    if init.permission_mode not in PERMISSION_MODES:
         found.append(
             f"la sesión arrancó en el modo «{init.permission_mode}», no en "
-            f"«{PERMISSION_MODE}»"
+            "«dontAsk» ni en «default»"
         )
     return found

@@ -560,7 +560,8 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Lee el mensaje init del execution_file de claude-code-action y comprueba "
             "que la sesión arrancó con el plugin de Menairos, la skill pedida y el "
-            "modo dontAsk: sin el plugin, la sesión acaba en verde igual. Sale con 0 "
+            "modo dontAsk o default (la acción informa default): sin el plugin, la "
+            "sesión acaba en verde igual. Sale con 0 "
             "si todo está, 1 con los motivos si falta algo y 2 si no se puede leer."
         ),
     )

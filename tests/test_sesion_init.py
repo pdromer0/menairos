@@ -53,6 +53,12 @@ def test_con_el_plugin_la_skill_y_dontask_sale_con_0(
     assert "la sesión arrancó bien" in salida
 
 
+def test_default_tambien_vale(tmp_path: Path) -> None:
+    """La acción pasa dontAsk a la CLI y el SDK informa default; sin nadie que
+    conteste, los dos deniegan lo que no está en allow (V4, decisión de Pedro)."""
+    assert _ejecuta(_fichero(tmp_path, [_init(permissionMode="default")])) == 0
+
+
 def test_la_skill_tambien_vale_como_slash_command(tmp_path: Path) -> None:
     mensaje = _init(skills=[], slash_commands=["menairos:implementar"])
     assert _ejecuta(_fichero(tmp_path, [mensaje])) == 0
@@ -68,8 +74,11 @@ def test_la_skill_tambien_vale_como_slash_command(tmp_path: Path) -> None:
         ({"skills": ["menairos:sincronizar"]}, "sin la skill «menairos:implementar»"),
         ({"skills": ["otro:implementar"]}, "sin la skill «menairos:implementar»"),
         ({"skills": ["implementar"]}, "sin la skill «menairos:implementar»"),
-        ({"permissionMode": "default"}, "en el modo «default»"),
+        ({"permissionMode": "acceptEdits"}, "en el modo «acceptEdits»"),
+        ({"permissionMode": "auto"}, "en el modo «auto»"),
         ({"permissionMode": "bypassPermissions"}, "en el modo «bypassPermissions»"),
+        ({"permissionMode": "plan"}, "en el modo «plan»"),
+        ({"permissionMode": "DontAsk"}, "en el modo «DontAsk»"),
         ({"permissionMode": None}, "en el modo «None»"),
     ],
 )
