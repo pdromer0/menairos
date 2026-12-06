@@ -22,6 +22,7 @@ import tarfile
 from collections.abc import Mapping
 from pathlib import Path
 
+from menairos.closing_versions import VERSION_FILES
 from menairos.environment.core import Result, System
 from menairos.environment.github_layer import redact
 from menairos.github import GIT_CREDENTIAL
@@ -30,13 +31,15 @@ from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError
 MAIN = "main"
 ORIGIN_MAIN = f"refs/remotes/origin/{MAIN}"
 SNAPSHOT = (CONFIG_FILE, SPECS_DIR, "docs/decisiones")
-"""What the closing reads of the commit."""
+"""What the closing reads of the commit, besides the version files that exist
+(:data:`menairos.closing_versions.VERSION_FILES`)."""
 TIMEOUT = 120
 SLOW_TIMEOUT = 900
 """For the network and the hooks: gitleaks may take minutes to compile (T-02)."""
 PUSH = ("push", "--no-follow-tags", "--recurse-submodules=no", "origin")
 
 _FILE_MODE = "100644"
+_REGULAR_MODES = frozenset({"100644", "100755"})
 _SHOWN = 5
 
 
@@ -126,10 +129,36 @@ class Checkout:
         """Write what the closing reads of ``commit`` in ``folder``, as checked out."""
         archive = folder.with_suffix(".tar")
         self._ok(
-            "archive", "--format=tar", f"--output={archive}", commit, "--", *SNAPSHOT
+            "archive",
+            "--format=tar",
+            f"--output={archive}",
+            commit,
+            "--",
+            *SNAPSHOT,
+            *self._version_files(commit),
         )
         with tarfile.open(archive) as tar:
             tar.extractall(folder, filter="data")
+
+    def _version_files(self, commit: str) -> list[str]:
+        """The version files of the project that exist in ``commit``.
+
+        ``git archive`` fails for a path that is not there, so they are looked up
+        first. A link or a folder with such a name is not read: it stops the closing.
+        """
+        out = self._ok("ls-tree", "-z", commit, "--", *VERSION_FILES)
+        found: list[str] = []
+        for entry in out.split("\0"):
+            if not entry:
+                continue
+            meta, _, path = entry.partition("\t")
+            if meta.split()[0] not in _REGULAR_MODES or path not in VERSION_FILES:
+                raise GitProblem(
+                    "fichero-de-version",
+                    f"«{path}» no es un fichero normal en el commit del cierre",
+                )
+            found.append(path)
+        return found
 
     # ── Comparing ───────────────────────────────────────────────────────
 

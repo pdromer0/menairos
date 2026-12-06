@@ -64,7 +64,8 @@ Argumentos: $ARGUMENTS
       `gh api --method POST "repos/REPO/pulls" -f 'title=chore: cierre del hito N' -f "head=RAMA" -f base=main -F "body=@FICHERO" --jq .html_url`
 4. Da el enlace y di qué marca Pedro, en su editor o en esa rama en GitHub:
    - la versión: `Versión: X.Y.Z` (la orden no cambia la del paquete: si hay que subirla, va en
-     este PR);
+     este PR; con `v` delante es la etiqueta, y `--aprobar` para si no coincide con la de
+     `pyproject.toml` o `plugin.json`, los que el proyecto tenga);
    - cada `Veredicto:`, con `aceptada`, `corregir` o `elevar-a-adr`;
    - cada 👁, con `[x]` (con un matiz, `nota: …` detrás), o con `[!]` y `fallo: …`; también las ✅
      que fallan, con `[!]`;
