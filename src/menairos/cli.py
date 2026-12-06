@@ -18,6 +18,7 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    session_init,
     session_settings,
     spec_new,
     spec_next,
@@ -553,6 +554,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
+    init: _Parser = sesion_commands.add_parser(
+        "init",
+        help="comprueba con qué arrancó la sesión (su execution_file)",
+        description=(
+            "Lee el mensaje init del execution_file de claude-code-action y comprueba "
+            "que la sesión arrancó con el plugin de Menairos, la skill pedida y el "
+            "modo dontAsk: sin el plugin, la sesión acaba en verde igual. Sale con 0 "
+            "si todo está, 1 con los motivos si falta algo y 2 si no se puede leer."
+        ),
+    )
+    init.add_argument_group("argumentos").add_argument(
+        "fichero", type=Path, metavar="EXECUTION_FILE", help="el execution_file"
+    )
+    init.options.add_argument(
+        "--skill",
+        required=True,
+        metavar="SKILL",
+        help="la skill del plugin que pidió el workflow (implementar)",
+    )
+    init.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, plugins, skills, modo y errores",
+    )
+    init.set_defaults(run=_sesion_init)
     publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
@@ -1189,6 +1215,44 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
         return 2
     print(f"Ajustes de la sesión en {target}")
     return 0
+
+
+def _sesion_init(args: argparse.Namespace) -> int:
+    skill: str = args.skill
+    if not session_init.SKILL_NAME.fullmatch(skill):
+        print(
+            f"menairos sesion init: error: «{skill}» no es el nombre de una skill",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        found = session_init.read_init(args.fichero)
+    except session_init.UnreadableExecution as error:
+        print(f"menairos sesion init: error: {error}", file=sys.stderr)
+        return 2
+    problems = session_init.problems(found, skill)
+    if args.json:
+        report = {
+            "ok": not problems,
+            "plugins": list(found.plugins) if found else None,
+            "skills": list(found.skills) if found else None,
+            "modo": found.permission_mode if found else None,
+            "modelo": found.model if found else None,
+            "version": found.version if found else None,
+            "errores": problems,
+        }
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        if found is not None:
+            print(f"Plugins: {', '.join(found.plugins) or 'ninguno'}")
+            print(f"Modo: {found.permission_mode}; modelo: {found.model}")
+            print(f"Claude Code: {found.version}")
+        for problem in problems:
+            print(f"ERROR · {problem}")
+        print(
+            "Resultado: " + ("falta algo." if problems else "la sesión arrancó bien.")
+        )
+    return 1 if problems else 0
 
 
 # ── publicar ────────────────────────────────────────────────────────────────
