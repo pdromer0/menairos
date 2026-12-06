@@ -1523,6 +1523,70 @@ ya lo cubre.
 - **`menairos-prueba`:** el PR #22 queda para Pedro; el #21 lleva el fino al SHA definitivo y lo
   fusiona Pedro al final.
 
+### T-07 — Workflows finos con el SHA de la etiqueta (Closes #80)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (4 importantes: el fino roto en el propio Menairos, R2 mal cableada, R2 sin red de
+seguridad y los tests de tokens que se rompían) y lo aprobó Pedro con P1 a P11. Sin sesiones con
+modelo.
+
+**Qué se hizo**
+
+- `menairos entorno actions` (capa nueva, la quinta; `environment/actions.py`): genera
+  `.github/workflows/implementar.yml` con las tres llamadas fijadas al commit de `v<versión>`,
+  resuelto por la API (`menairos_ref.py`); con `-dev`, el de `--ref` o la cabeza de `main`, con
+  aviso. `THIN_WORKFLOWS` es el registro que amplían T-08, T-10, T-11, T-13 y T-18. La plantilla
+  (`plantillas/workflows/implementar.yml.plantilla`) sustituye a `tests/data/fino-implementar.yml`.
+- `menairos sesion version`, en `preparar`, `sesion` y `publicar`, antes de nada del proyecto;
+  `publicar` escribe ya su `job.workflow_sha` y lee `menairos.toml` por la API en `inputs.main`.
+- «Para T-07» de T-06: los `fromJSON` los mira el test sobre el fino generado; V4, V11 y V12 no se
+  repiten (el pin de la acción, que fija Claude Code 2.1.337, no cambia: lo recuerdan el test y un
+  comentario); `publicar` escribe el SHA.
+
+**Qué cubre la comprobación:** un fino desfasado (versión cambiada sin regenerar). No defiende de un
+SHA malicioso, porque el código que comprueba es el de ese SHA: eso lo hacen el generador, el aviso
+de un commit fuera de `main` (D11) y la revisión del PR del fino.
+
+**Ejecuciones en `menairos-prueba`** (fino a `7d4949f`, sin modelo)
+
+| Id | Ejecución | Resultado |
+| --- | --- | --- |
+| R1 | 47715021135 | `-dev`: la versión pasa con la anotación de aviso; `preparar` para en `contexto` (9999 sale con 1, «sin tarea»); `sesion` y `publicar`, saltados |
+| R2 | 47715157183 | 3.0.1: `sesion` y `publicar` salen con 1 en su paso de versión (`7d4949f` frente a `77e6afc`), antes de la sesión y del token; GitHub acepta el secreto obligatorio vacío |
+
+En local, con la API real: v3.0.1 y `77e6afc` → 0; otro SHA → 1; `-dev` → 0 con aviso. En el propio
+Menairos, `entorno actions --comprobar` da `manual`: v3.0.1 no tiene los reutilizables (D12).
+
+**Decisiones del diff**
+
+T-07-D1 a D14, de Pedro (plan). D15 a D17, del agente: la versión de los proyectos de los tests,
+`github.sha` en R2 y la cabecera en tres líneas.
+
+**Medidas**
+
+9 commits; +888 −20 líneas en `src/`, `.github/` y `plugin/`, y +1187 −107 en `tests/`. 63 tests
+en los tres ficheros nuevos. 40 versiones incorrectas (las 30 del plan y 10 más), todas cazadas
+también tras la revisión. Una viva al principio, la comparación por prefijo, cazada con un SHA que
+comparte el principio; y la versión 10, que el `.pyc` rancio daba por cazada: el script de
+mutantes borra ahora los `__pycache__`.
+
+**Revisión**
+
+`/code-review high`, 7 hallazgos. **Corregidos (4):** nombres en español; los avisos de `-dev` con
+un conflicto; la versión PEP 440 de la CLI (`3.1.0.dev0`); la skill, que proponía mezclar un fino
+sin marca. **Ya decididos (2):** con `-dev` y sin `--ref`, escribir re-fija a la cabeza de `main`
+(P3 y §1.7; queda abierto en el PR); `publicar` falla si la API no responde (nota 3).
+**Falso positivo (1):** `tests/data/fino-implementar.yml` ya no existe.
+
+**Pendiente**
+
+- **`menairos-prueba`:** tras la fusión, el PR de `chore/t07-fino-generado` con `--ref` al commit de
+  squash de T-07 (D8). `chore/t07-version-publicada` (R2) no se fusiona.
+- **Para T-08:** hasta que se fusione ese PR, `entorno --comprobar` en `menairos-prueba` da el
+  conflicto del fino escrito a mano. `revisar` añade su entrada a `THIN_WORKFLOWS`.
+- **Sin probar en Actions:** «versión publicada y SHA igual», hasta la v3.1.0.
+- **Sin tarea:** `milestone_closing._tag_commit` repite lo que ahora hace `menairos_ref.tag_commit`.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
