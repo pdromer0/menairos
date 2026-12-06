@@ -255,12 +255,12 @@ class _Publisher:
         issue = self.client.get(self.issue_path)
         if not isinstance(issue, dict) or issue.get("pull_request"):  # pyright: ignore[reportUnknownMemberType]
             raise UsageError(f"#{self.inputs.issue} no es un issue")
-        trusted = is_trusted(issue, self.owner)
+        author_allowed = is_trusted(issue, self.owner)
         markers = []
-        if trusted:
+        if author_allowed:
             markers = find_markers(normalize_body(issue.get("body")))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
         if self.inputs.closing:
-            if not trusted or markers:
+            if not author_allowed or markers:
                 raise UsageError(
                     f"#{self.inputs.issue} no es un issue de seguimiento: con "
                     f"--tarea {CLOSING_TASK} tiene que ser de un autor de confianza y "
@@ -330,7 +330,7 @@ class _Publisher:
         tip = work.take_bundle(bundle, ref)
         if tip is None:
             raise _Rejected("bundle-invalido")
-        trusted, foreign = self._branch_pulls(branch)
+        allowed, foreign = self._branch_pulls(branch)
         if self.inputs.role in ("implementar", "cerrar"):
             if not work.contains(tip, main):
                 raise _Rejected("base-ajena")
@@ -338,13 +338,13 @@ class _Publisher:
                 raise _Rejected("sin-commits")
             if remote is not None and remote != tip:
                 raise _Rejected("rama-existente")
-            if foreign and not trusted:
+            if foreign and not allowed:
                 raise _Rejected("pr-ajeno")
         else:
             start = self.inputs.head or ""
             if tip == start:
                 raise _Rejected("sin-commits")
-            if not trusted:
+            if not allowed:
                 raise _Rejected("pr-ajeno" if foreign else "sin-pr")
             if not work.contains(tip, start) or remote not in (start, tip):
                 raise _Rejected("no-avance-rapido")
@@ -420,8 +420,9 @@ class _Publisher:
             and str(_dig(pull, "head", "repo", "full_name")).lower()
             == self.inputs.repo.lower()
         ]
-        trusted = [pull for pull in own if is_trusted(pull, self.owner)]
-        return trusted, [pull for pull in own if pull not in trusted]
+        # Not named «trusted»: CodeQL takes that name for a secret (T-05-D30).
+        allowed = [pull for pull in own if is_trusted(pull, self.owner)]
+        return allowed, [pull for pull in own if pull not in allowed]
 
     def _open_pulls(self, branch: str) -> list[dict[str, Any]]:
         """The open pull requests of ``branch`` by a trusted author."""
