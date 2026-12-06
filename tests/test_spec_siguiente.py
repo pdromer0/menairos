@@ -266,6 +266,107 @@ def test_la_salida_en_texto_dice_que_hizo_y_que_sigue(
     assert "No hace commits" in fuera
 
 
+# ── La preparación del hito siguiente (T-02 del H1) ─────────────────────────
+
+
+def _preparacion(raiz: Path, *nombres: str) -> None:
+    for nombre in nombres:
+        (raiz / "docs/specs" / nombre).write_text(f"# {nombre}\n", encoding="utf-8")
+
+
+def test_sin_ficheros_de_preparacion_la_lista_sale_vacia(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    _, datos, _ = _siguiente(capsys, cerrado)
+    assert datos["preparacion"] == []
+
+
+def test_lista_los_hito_n_mas_1_con_su_nombre_y_en_orden(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    _preparacion(cerrado, "hito-2-preparacion.md", "hito-2-notas.md", "hito-2-a.md")
+    codigo, datos, _ = _siguiente(capsys, cerrado)
+    assert codigo == 0
+    assert datos["preparacion"] == [
+        "docs/specs/hito-2-a.md",
+        "docs/specs/hito-2-notas.md",
+        "docs/specs/hito-2-preparacion.md",
+    ]
+
+
+def test_no_lista_lo_que_no_es_la_preparacion_del_hito_siguiente(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    """Ni el documento ni las tareas, ni otro hito (`hito-20-…` no es del 2), ni
+    otra extensión, ni un nombre vacío, ni una carpeta, ni un enlace."""
+    _preparacion(
+        cerrado,
+        "hito-1-notas.md",
+        "hito-3-notas.md",
+        "hito-20-notas.md",
+        "hito-2-notas.txt",
+        "hito-2-.md",
+        "hito-2.notas.md",
+        "revision-hito-2.md",
+        "hito-2-buena.md",
+    )
+    (cerrado / "docs/specs/hito-2-carpeta.md").mkdir()
+    (cerrado / "docs/specs/hito-2-enlace.md").symlink_to("hito-2-buena.md")
+    _, datos, _ = _siguiente(capsys, cerrado)
+    assert datos["preparacion"] == ["docs/specs/hito-2-buena.md"]
+
+
+def test_repetirla_con_el_hito_abierto_sigue_listando_la_preparacion(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    _siguiente(capsys, cerrado)
+    _preparacion(cerrado, "hito-2-notas.md")
+    antes = _arbol(cerrado)
+    codigo, datos, _ = _siguiente(capsys, cerrado)
+    assert (codigo, datos["cambiado"]) == (0, False)
+    assert datos["preparacion"] == ["docs/specs/hito-2-notas.md"]
+    assert _arbol(cerrado) == antes
+
+
+def test_leer_la_preparacion_no_escribe_nada_mas(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    _preparacion(cerrado, "hito-2-notas.md")
+    antes = _arbol(cerrado)
+    _siguiente(capsys, cerrado)
+    despues = _arbol(cerrado)
+    assert despues["docs/specs/hito-2-notas.md"] == antes["docs/specs/hito-2-notas.md"]
+    assert set(despues) - set(antes) == {
+        "docs/specs/hito-2.md",
+        "docs/specs/hito-2.tareas.yaml",
+    }
+
+
+def test_la_salida_en_texto_enseña_la_preparacion(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    _preparacion(cerrado, "hito-2-notas.md")
+    _, fuera, _ = _cli(capsys, cerrado, "spec", "siguiente")
+    assert "Preparación del hito 2 (1): docs/specs/hito-2-notas.md." in fuera
+
+
+def test_sin_preparacion_la_salida_en_texto_no_la_menciona(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    _, fuera, _ = _cli(capsys, cerrado, "spec", "siguiente")
+    assert "Preparación" not in fuera
+
+
+def test_con_errores_no_hay_nada_que_leer_y_no_se_escribe(
+    capsys: pytest.CaptureFixture[str], hito1: Path
+) -> None:
+    _preparacion(hito1, "hito-2-notas.md")
+    antes = _arbol(hito1)
+    codigo, datos, _ = _siguiente(capsys, hito1)
+    assert codigo == 1 and datos["ok"] is False
+    assert _arbol(hito1) == antes
+
+
 # ── Repetirla ───────────────────────────────────────────────────────────────
 
 

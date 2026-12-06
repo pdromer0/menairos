@@ -441,15 +441,17 @@ def build_parser() -> argparse.ArgumentParser:
             ".menairos/estado-spec.toml (lo crea, con las ocho fases «anteriores al "
             "estado», si no existe) y crea hito-N+1.md y su YAML si faltan, sin "
             "sobrescribir nada. Da las decisiones «corregir» y los fallos [!] del "
-            "informe. Repetirla no reabre nada: solo vuelve a crear los documentos "
-            "que falten. No hace commits. Sale con 0, con 1 "
-            "si todavía no se puede y con 2 si no se puede ejecutar."
+            "informe, y lista los docs/specs/hito-N+1-*.md que existan (la "
+            "preparación del hito: /crear-spec --siguiente los lee). Repetirla no "
+            "reabre nada: solo vuelve a crear los documentos que falten. No hace "
+            "commits. Sale con 0, con 1 si todavía no se puede y con 2 si no se "
+            "puede ejecutar."
         ),
     )
     _spec_options(
         siguiente,
         "salida en JSON: ok, hito, siguiente, version, estado_creado, cambiado, "
-        "ficheros, corregir, fallos, fase_actual, avisos y errores",
+        "ficheros, preparacion, corregir, fallos, fase_actual, avisos y errores",
         "número del hito cerrado, no del que se abre (por defecto, el mayor con "
         "docs/specs/hito-N/informe.md)",
     )
@@ -1512,6 +1514,7 @@ def _next_json(found: spec_next.Next) -> dict[str, object]:
         "estado_creado": found.state_created,
         "cambiado": found.changed,
         "ficheros": list(found.files),
+        "preparacion": list(found.preparation),
         "corregir": list(found.to_fix),
         "fallos": list(found.failures),
         "fase_actual": None if found.state is None else found.state.current,
@@ -1541,6 +1544,11 @@ def _print_next(found: spec_next.Next, state: State) -> None:
         print(f"\nEl hito {found.following} ya estaba abierto: no cambia nada.")
     for name in found.files:
         print(f"Creado {name}.")
+    if found.preparation:
+        print(
+            f"\nPreparación del hito {found.following} ({len(found.preparation)}): "
+            f"{', '.join(found.preparation)}. /crear-spec --siguiente los lee."
+        )
     if found.to_fix:
         print(
             f"\nDecisiones «corregir» del informe ({len(found.to_fix)}): "

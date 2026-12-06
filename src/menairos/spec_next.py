@@ -4,7 +4,10 @@
 does what needs no conversation: it checks that N is closed (its report
 ``docs/specs/hito-N/informe.md`` has a version), makes the state of ``/crear-spec``
 say that the phases are now about N+1 (reopening phase 7, so phase 8 goes to
-review) and writes the two documents of N+1 that do not exist yet.
+review) and writes the two documents of N+1 that do not exist yet. It also lists
+the files ``docs/specs/hito-N+1-*.md`` that exist (the preparation of the
+milestone, written before it is specified) so that ``/crear-spec --siguiente``
+reads them as input.
 
 It is idempotent: with the state already about N+1 it reopens nothing and only
 writes the documents of N+1 that went missing. It never overwrites a file,
@@ -53,6 +56,8 @@ class Next:
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
     state: spec_state.State | None = None
+    preparation: tuple[str, ...] = ()
+    """The ``docs/specs/hito-N+1-*.md`` files that exist, in order (from the root)."""
 
     @property
     def ok(self) -> bool:
@@ -75,6 +80,30 @@ def reported(root: Path) -> list[int]:
         int(m[1])
         for p in folders
         if (m := _FOLDER.fullmatch(p.name)) and (p / REPORT_NAME).is_file()
+    )
+
+
+def preparation_files(root: Path, milestone: int) -> tuple[str, ...]:
+    """The files ``docs/specs/hito-<milestone>-<name>.md`` that exist, in order.
+
+    Only regular files (not links, which could lead out of the repository) and with
+    a name after the dash: ``hito-1-*`` does not take ``hito-10-x.md``, ``hito-1.md``
+    or ``hito-1.tareas.yaml``.
+    """
+    specs = root / SPECS_DIR
+    prefix, suffix = f"hito-{milestone}-", ".md"
+    try:
+        found = sorted(p.name for p in specs.iterdir()) if specs.is_dir() else []
+    except OSError as error:
+        raise UsageError(f"no se puede leer «{SPECS_DIR}»: {error.strerror}") from None
+    return tuple(
+        f"{SPECS_DIR}/{name}"
+        for name in found
+        if name.startswith(prefix)
+        and name.endswith(suffix)
+        and len(name) > len(prefix) + len(suffix)
+        and (specs / name).is_file()
+        and not (specs / name).is_symlink()
     )
 
 
@@ -112,6 +141,7 @@ def open_next(
     except spec_state.StateError as error:
         raise UsageError(str(error)) from None
     warnings = _warnings(milestone, following, len(outlook.failures))
+    preparation = preparation_files(root, following)
     seen = Next(
         milestone,
         following,
@@ -121,6 +151,7 @@ def open_next(
         failures=outlook.failures,
         warnings=warnings,
         state=state,
+        preparation=preparation,
     )
     refusal = _refusal(state, following)
     if state.milestone == following:
@@ -151,6 +182,7 @@ def open_next(
         failures=outlook.failures,
         warnings=warnings,
         state=opened,
+        preparation=preparation,
     )
 
 
@@ -233,6 +265,7 @@ def _with_errors(found: Next, message: str) -> Next:
         warnings=found.warnings,
         errors=(message,),
         state=found.state,
+        preparation=found.preparation,
     )
 
 

@@ -51,6 +51,13 @@ def test_siguiente_md_se_lee_tambien_tras_un_clear() -> None:
     assert "`menairos spec estado --json`" in _texto(SIGUIENTE)
 
 
+def test_siguiente_md_lee_la_preparacion_del_hito_sin_que_pedro_lo_diga() -> None:
+    texto = SIGUIENTE.read_text(encoding="utf-8")
+    seccion = texto.split("## Qué lees", 1)[1].split("\n## ", 1)[0]
+    assert "`preparacion`" in seccion and "docs/specs/hito-N+1-*.md" in seccion
+    assert "sin que Pedro tenga que decirlo" in seccion
+
+
 # ── Lo que cita de la CLI ───────────────────────────────────────────────────
 
 
