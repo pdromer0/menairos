@@ -9,7 +9,7 @@ publicador, que es el único con permiso de escritura, abre el PR o comenta en e
 ## Lo que hay y lo que no
 
 - **El contexto ya está preparado:** `.cache/menairos/contexto.json` es la salida de
-  `menairos contexto N --modo automatico --json` (filtrada: lo de otras personas no llega). No lo
+  `menairos contexto N --json` (filtrada: lo de otras personas no llega). No lo
   vuelvas a pedir: en la sesión no hay red ni token. `.cache/menairos/sesion/entradas.json` trae
   `issue`, `tarea`, `papel`, `intento`, `rama` y `main`, que ha fijado el workflow.
 - **Sin red y sin GitHub:** ni `gh`, ni `git fetch`, `pull` o `push`, ni `curl`. Nada de `en-curso`

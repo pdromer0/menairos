@@ -32,7 +32,7 @@ on:
   workflow_call:
     inputs:
       prompt:
-        description: Lo que se le pide a la sesión (/menairos:implementar N --modo automatico)
+        description: Lo que se le pide a la sesión (/menairos:implementar N)
         required: true
         type: string
       skill:
@@ -253,7 +253,7 @@ jobs:
         run: |
           mkdir -p .cache/menairos
           set +e
-          "$MENAIROS_CLI" contexto "$ENTRADA_ISSUE" --modo automatico --json > .cache/menairos/contexto.json
+          "$MENAIROS_CLI" contexto "$ENTRADA_ISSUE" --json > .cache/menairos/contexto.json
           codigo=$?
           echo "menairos contexto salió con $codigo"
           # Con 1 el JSON trae los motivos y la sesión los lee; con 2 no hay JSON.

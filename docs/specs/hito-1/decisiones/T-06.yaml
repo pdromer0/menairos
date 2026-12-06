@@ -301,3 +301,14 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro
+
+  - id: T-06-D33
+    decision: En Actions, menairos contexto se lanza sin --modo (en sesion.yml y en preparar de implementar.yml) y el prompt es /menairos:implementar N, sin --modo automatico. El modo sale, como siempre, de la etiqueta, la tarea o modo.defecto; la skill va a automatico.md por entorno.sesion = actions, sea cual sea el modo
+    motivo: --modo solo admite los modos en que se lanza /implementar (manual y didactico; COMMAND_MODES, y la 2.ª validación R-17 dice que no hay /implementar --auto). Con --modo automatico, contexto salía con 2 y preparar habría fallado en la E1; la parte 1 no lo vio porque el arnés lanza la sesión sin issue. Un test pasa ahora la orden de contexto de los dos workflows por el parser de la CLI
+    alternativas:
+      - Aceptar --modo automatico en contexto solo dentro de Actions (cambia el contrato de la CLI)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Corrige una orden que la CLI siempre rechazó, sin tocar la barrera ni el contrato; el plan aprobado daba por hecho que --modo automatico existía
+    agente: claude-opus-5-5

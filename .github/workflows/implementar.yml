@@ -134,7 +134,7 @@ jobs:
         run: |
           menairos="$GITHUB_WORKSPACE/menairos/.venv/bin/menairos"
           set +e
-          "$menairos" contexto "$ENTRADA_ISSUE" --modo automatico --json --raiz proyecto > "$RUNNER_TEMP/contexto.json"
+          "$menairos" contexto "$ENTRADA_ISSUE" --json --raiz proyecto > "$RUNNER_TEMP/contexto.json"
           codigo=$?
           set -e
           echo "menairos contexto salió con $codigo"
@@ -194,7 +194,7 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/sesion.yml
     with:
-      prompt: /menairos:implementar ${{ inputs.issue }} --modo automatico
+      prompt: /menairos:implementar ${{ inputs.issue }}
       skill: implementar
       issue: ${{ inputs.issue }}
       ref: ${{ needs.preparar.outputs.main }}

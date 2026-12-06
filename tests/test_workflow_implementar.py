@@ -7,6 +7,7 @@ real es la E1 de T-06 en menairos-prueba.
 """
 
 import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ import pytest
 import yaml
 
 from menairos import cli
+from menairos.cli import build_parser
 
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "implementar.yml"
@@ -120,7 +122,8 @@ def test_el_contexto_decide_si_hay_sesion() -> None:
     paso = _paso("La tarea (menairos contexto)")
     orden = paso["run"]
     assert paso["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert 'contexto "$ENTRADA_ISSUE" --modo automatico --json --raiz proyecto' in orden
+    assert 'contexto "$ENTRADA_ISSUE" --json --raiz proyecto' in orden
+    assert "--modo" not in orden  # solo admite manual y didactico (T-06-D33)
     # Con 2 (sin JSON) o sin tarea, preparar falla: no se sabe a quién publicar.
     assert '[ "$codigo" -ne 2 ]' in orden
     assert 'echo "sin tarea en el contexto"; exit 1' in orden
@@ -150,9 +153,7 @@ def test_la_sesion_es_sesion_yml_desde_ese_main() -> None:
     sesion = _jobs()["sesion"]
     assert sesion["uses"] == "./.github/workflows/sesion.yml"
     con = sesion["with"]
-    assert (
-        con["prompt"] == "/menairos:implementar ${{ inputs.issue }} --modo automatico"
-    )
+    assert con["prompt"] == "/menairos:implementar ${{ inputs.issue }}"
     assert con["skill"] == "implementar"
     assert con["papel"] == "implementar"
     assert con["ref"] == con["main"] == "${{ needs.preparar.outputs.main }}"
@@ -219,3 +220,22 @@ def test_las_opciones_que_pasa_existen(
     pasadas = set(re.findall(r"(?<![\w-])--[a-z]+", texto))
     assert pasadas
     assert pasadas <= _opciones(capsys, *orden)
+
+
+@pytest.mark.parametrize(
+    ("fichero", "paso"),
+    [
+        ("implementar.yml", "La tarea (menairos contexto)"),
+        ("sesion.yml", "Contexto de la tarea"),
+    ],
+)
+def test_la_orden_de_contexto_la_acepta_la_cli(fichero: str, paso: str) -> None:
+    """Las opciones y sus valores, no solo sus nombres: ``--modo automatico`` no
+    existe (solo manual y didactico; T-06-D33) y daba un 2 en preparar."""
+    datos = yaml.safe_load((WORKFLOWS / fichero).read_text(encoding="utf-8"))
+    pasos = [p for job in datos["jobs"].values() for p in job.get("steps", [])]
+    [orden] = [p["run"] for p in pasos if p.get("name") == paso]
+    hallado = re.search(r'contexto "\$ENTRADA_ISSUE" ([^>]*)>', orden)
+    assert hallado is not None
+    argumentos = ["contexto", "1", *shlex.split(hallado.group(1))]
+    build_parser().parse_args(argumentos)  # un valor que no admite sale con 2

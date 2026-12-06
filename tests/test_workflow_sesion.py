@@ -283,7 +283,10 @@ def test_las_dependencias_van_antes_con_la_cache_en_el_proyecto() -> None:
 def test_el_contexto_se_prepara_antes_de_la_sesion() -> None:
     paso = _paso("Contexto de la tarea")
     orden = paso["run"]
-    assert '"$MENAIROS_CLI" contexto' in orden and "--modo automatico --json" in orden
+    assert '"$MENAIROS_CLI" contexto "$ENTRADA_ISSUE" --json >' in orden
+    # El modo sale de la etiqueta, la tarea o modo.defecto: --modo solo admite
+    # los de la orden /implementar (manual y didactico; T-06-D33).
+    assert "--modo" not in orden
     assert "> .cache/menairos/contexto.json" in orden
     # Con 1 la sesión lee los motivos; con 2 (sin JSON) el paso falla.
     assert orden.strip().endswith('[ "$codigo" -ne 2 ]')

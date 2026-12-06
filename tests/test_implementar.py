@@ -464,7 +464,7 @@ def test_la_skill_manda_a_automatico_en_actions() -> None:
 
 def test_las_ordenes_de_menairos_de_automatico_existen() -> None:
     ejemplos = {"N": "1", "H": "0", "T-xx": "T-01"}
-    ordenes = [o for o in _ordenes(_automatico()) if "--modo automatico" not in o]
+    ordenes = _ordenes(_automatico())
     assert "menairos salida validar .cache/menairos/sesion/salida.json --sesion" in (
         ordenes
     )
