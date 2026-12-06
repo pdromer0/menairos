@@ -14,6 +14,8 @@
   igual que ``doble_github``.
 - ``_sin_sistema_real`` (autouse): ``menairos entorno`` no puede usar la máquina
   real; ``default_system`` lanza ``RealSystemCall``.
+- ``_sesion_local`` (autouse): sin ``CLAUDE_CODE_REMOTE`` ni ``GITHUB_ACTIONS``, los
+  tests pasan igual en una sesión en la nube y en la CI de Actions.
 - ``doble_sistema``: un ``FakeSystem`` con base + python-uv en orden, que
   ``menairos entorno`` usa cuando no se le pasa un sistema.
 """
@@ -29,6 +31,15 @@ from doble_sistema import FakeSystem, RealSystemCall, preparado
 
 from menairos import github
 from menairos.environment import core
+from menairos.session_place import ACTIONS_VARIABLE, CLOUD_VARIABLE
+
+
+@pytest.fixture(autouse=True)
+def _sesion_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Los tests pasan igual en una sesión en la nube y en Actions."""
+    monkeypatch.delenv(CLOUD_VARIABLE, raising=False)
+    monkeypatch.delenv(ACTIONS_VARIABLE, raising=False)
+
 
 GH_FALSO = """#!/bin/sh
 echo "gh bloqueado en los tests: usa la fixture doble_github" >&2
