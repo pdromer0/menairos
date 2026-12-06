@@ -4,6 +4,9 @@
 # regla: permisos
 # regla: ficheros.fusionables
 # regla: comprobaciones
+# regla: dominios_documentacion
+dominios_documentacion = ["docs.python.org", "pypi.org", "a-b.example.co"]
+
 [plantilla]
 nombre = "base"
 version = "1.0.0"

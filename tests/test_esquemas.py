@@ -106,6 +106,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "tipo-base",
         "tipo-lenguaje",
         "permisos",
+        "dominios_documentacion",
         "ficheros.fusionables",
         "comprobaciones",
     },

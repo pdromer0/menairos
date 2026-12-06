@@ -24,6 +24,12 @@
       "description": "Versión mínima (>=0.13.10) o exacta (3.14), con una a tres cifras.",
       "type": "string",
       "pattern": "^(>=)?[0-9]+(\\.[0-9]+){0,2}$"
+    },
+    "dominio": {
+      "description": "Un dominio en minúsculas, sin esquema, puerto ni ruta (docs.python.org).",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
     }
   },
   "properties": {
@@ -202,6 +208,15 @@
           "default": []
         }
       }
+    },
+    "dominios_documentacion": {
+      "description": "Los dominios de documentación del stack: en Actions, la sesión del modelo solo puede usar WebFetch con ellos y con pypi.org (hito-1.md 1.6). La CLI une los de cada plantilla.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/dominio"
+      },
+      "default": []
     },
     "ficheros": {
       "description": "Qué ficheros de la plantilla se pueden fusionar con los de otras.",

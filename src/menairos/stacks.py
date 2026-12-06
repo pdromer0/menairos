@@ -117,6 +117,7 @@ class Template:
     deny: tuple[str, ...]
     ask: tuple[str, ...]
     allow: tuple[str, ...]
+    doc_domains: tuple[str, ...]
     mergeable: frozenset[str]
     checks: tuple[Check, ...]
     files: Mapping[str, str]
@@ -194,6 +195,7 @@ def _read_template(name: str, folder: Traversable) -> Template:
         deny=tuple(data["permisos"]["denegar"]),
         ask=tuple(data["permisos"]["preguntar"]),
         allow=tuple(data["permisos"]["permitir"]),
+        doc_domains=tuple(data["dominios_documentacion"]),
         mergeable=frozenset(data["ficheros"]["fusionables"]),
         checks=tuple(
             Check(c["nombre"], c["provoca"], c["salta"], c["mensaje"])
