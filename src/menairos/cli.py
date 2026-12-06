@@ -588,6 +588,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
+    topes: _Parser = sesion_commands.add_parser(
+        "topes",
+        help="los topes de la sesión de implementar, de menairos.toml",
+        description=(
+            "Da en JSON los topes de una sesión de implementar, de guardarrailes: "
+            "timeout_min (plan + implementacion), timeout_sesion_min (15 minutos "
+            "menos, como poco 1) y max_turnos (plan + implementacion). Solo lee "
+            "menairos.toml. Sale con 0, o con 2 si no lo puede leer."
+        ),
+    )
+    _root_option(topes)
+    topes.set_defaults(run=_sesion_topes)
     init: _Parser = sesion_commands.add_parser(
         "init",
         help="comprueba con qué arrancó la sesión (su execution_file)",
@@ -1328,6 +1340,18 @@ def _sesion_bundle(args: argparse.Namespace) -> int:
             print(f"  … y {len(done.refused) - session_bundle.SHOWN} más")
         return 1
     print(f"Bundle de «{args.rama}» en {done.written}")
+    return 0
+
+
+def _sesion_topes(args: argparse.Namespace) -> int:
+    try:
+        config = apply_defaults(
+            "menairos", load_required(args.raiz, CONFIG_FILE, "menairos")
+        )
+    except UsageError as error:
+        print(f"menairos sesion topes: error: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(session_settings.limits(config)))
     return 0
 
 

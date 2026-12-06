@@ -218,3 +218,13 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+
+  - id: T-06-D24
+    decision: Los ajustes de la sesión llevan CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1, para que los subagentes (revisor-plan) y Bash corran en primer plano. La N3 corre así en primer plano, con su tope de 900 000 ms
+    motivo: Los subagentes arrancan en segundo plano por defecto, y claude-code-action deja de leer en el primer mensaje result (run-claude-sdk.ts, break), así que el informe de un revisor-plan en segundo plano se perdía (V4). Con la variable, Claude Code espera al subagente (documentación env-vars y sub-agents)
+    alternativas:
+      - Pedir en automatico.md que espere al subagente, sin garantía en una sesión sin nadie
+      - CLAUDE_CODE_FORK_SUBAGENT=0, que en -p solo espera si el modelo quiere
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
