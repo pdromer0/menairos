@@ -27,7 +27,7 @@ Si en vez de la orden de `contexto` recibes la ruta de un contexto preparado
 (`.cache/menairos/contexto.json`), es la salida de esa orden, que el workflow lanzó antes de la
 sesión: en el *sandbox* no hay red ni token, y la orden fallaría. Léelo con `Read` y no lo pidas
 otra vez. Allí no hay `Glob` ni `Grep` (usa `Read` y `grep`, `ls` o `find` por Bash), y `python3`
-no está permitido: recalcula con `uv run python - <<'PY'`. Las notas van como «sin notas».
+no está permitido: recalcula con `uv run python - <<'PY'` (en python-uv; en otro stack, con la orden de Python que permitan sus reglas, o di qué valores no has podido recalcular). Las notas van como «sin notas».
 
 ## Qué haces
 

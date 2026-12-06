@@ -447,3 +447,34 @@ def test_el_diagnostico_no_usa_git() -> None:
 
 def test_los_subagentes_van_en_primer_plano_tambien_en_el_job() -> None:
     assert _job()["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+
+
+def test_el_esfuerzo_admite_los_del_esquema() -> None:
+    """modelo.esfuerzo admite también xhigh y max (revisión de T-06)."""
+    from menairos.schemas import load_schema
+
+    enum = load_schema("menairos")["$defs"]
+    valores = next(
+        v["properties"]["esfuerzo"]["enum"]
+        for v in enum.values()
+        if "esfuerzo" in v.get("properties", {})
+    )
+    orden = _paso("Entradas")["run"]
+    assert f'"$ENTRADA_ESFUERZO" =~ ^({"|".join(valores)})$' in orden
+
+
+def test_con_papel_hacen_falta_todas_sus_entradas() -> None:
+    """Solo implementar por ahora (revisar necesita revision.sha, T-08), y con
+    papel, la tarea, el intento, la rama, main, el artefacto y el issue."""
+    orden = _paso("Entradas")["run"]
+    assert '"$ENTRADA_PAPEL" =~ ^(|implementar)$' in orden
+    bloque = orden[orden.index('if [ -n "$ENTRADA_PAPEL" ]') :]
+    for mensaje in (
+        "falta la tarea",
+        "falta el intento",
+        "falta la rama",
+        "falta main",
+        "falta el artefacto",
+        "falta el issue",
+    ):
+        assert mensaje in bloque, mensaje

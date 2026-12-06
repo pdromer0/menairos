@@ -312,3 +312,34 @@ def test_una_carpeta_no_se_lee(caso: Caso) -> None:
     caso.sesion.unlink()
     caso.sesion.mkdir()
     assert caso.lanza() == 2
+
+
+def test_una_clave_del_modelo_no_rompe_el_log(
+    caso: Caso, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La ruta de una clave desconocida es texto del modelo: sale escapada, sin
+    saltos de línea (un ``::warning::`` al principio sería un comando del runner)
+    y recortada."""
+    clave = "x\n::warning::" + "y" * 500
+    caso.escribe(SESION | {clave: 1})
+    assert caso.lanza() == 1
+    salida = capsys.readouterr().out
+    assert not any(linea.startswith("::") for linea in salida.splitlines())
+    assert "\\n::warning::" in salida
+    assert "y" * 200 not in salida
+
+
+@pytest.mark.parametrize("forma", ["enlace", "fifo"])
+def test_un_execution_file_plantado_no_se_sigue_ni_bloquea(
+    caso: Caso, tmp_path: Path, forma: str
+) -> None:
+    """$RUNNER_TEMP se puede escribir desde la sesión: sin enlaces ni FIFO."""
+    caso.ejecucion.unlink()
+    if forma == "enlace":
+        otro = tmp_path / "otro.json"
+        otro.write_text(json.dumps([_result()]), encoding="utf-8")
+        caso.ejecucion.symlink_to(otro)
+    else:
+        os.mkfifo(caso.ejecucion)
+    assert caso.lanza() == 0
+    assert caso.final()["metricas"] is None

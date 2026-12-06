@@ -55,7 +55,7 @@ on:
         type: string
         default: sonnet
       esfuerzo:
-        description: El esfuerzo (low, medium o high)
+        description: El esfuerzo (low, medium, high, xhigh o max)
         required: false
         type: string
         default: high
@@ -80,7 +80,7 @@ on:
         type: boolean
         default: false
       papel:
-        description: implementar (después, corregir, revisar o cerrar); vacío, sin artefacto (el arnés)
+        description: implementar (corregir, revisar y cerrar llegan con T-08 y T-18); vacío, sin artefacto (el arnés)
         required: false
         type: string
         default: ""
@@ -151,19 +151,32 @@ jobs:
           ENTRADA_REF: ${{ inputs.ref }}
           ENTRADA_PAPEL: ${{ inputs.papel }}
           ENTRADA_TAREA: ${{ inputs.tarea }}
+          ENTRADA_INTENTO: ${{ inputs.intento }}
+          ENTRADA_ISSUE: ${{ inputs.issue }}
           ENTRADA_RAMA: ${{ inputs.rama }}
           ENTRADA_MAIN: ${{ inputs.main }}
           ENTRADA_ARTEFACTO: ${{ inputs.artefacto }}
         run: |
           fallo=0
-          [[ "$ENTRADA_PAPEL" =~ ^(|implementar|corregir|revisar|cerrar)$ ]] || { echo "papel no válido"; fallo=1; }
+          # Solo implementar, por ahora: revisar necesita revision.sha (T-08) y
+          # cerrar, su identidad de cierre (T-18).
+          [[ "$ENTRADA_PAPEL" =~ ^(|implementar)$ ]] || { echo "papel no válido"; fallo=1; }
+          if [ -n "$ENTRADA_PAPEL" ]; then
+            # Con papel, el artefacto necesita todas sus entradas.
+            [[ "$ENTRADA_TAREA" =~ ^T-[0-9]{2,3}$ ]] || { echo "falta la tarea"; fallo=1; }
+            [[ "$ENTRADA_INTENTO" =~ ^[1-9][0-9]*$ ]] || { echo "falta el intento"; fallo=1; }
+            [ -n "$ENTRADA_RAMA" ] || { echo "falta la rama"; fallo=1; }
+            [ -n "$ENTRADA_MAIN" ] || { echo "falta main"; fallo=1; }
+            [ -n "$ENTRADA_ARTEFACTO" ] || { echo "falta el artefacto"; fallo=1; }
+            [ "$ENTRADA_ISSUE" -gt 0 ] || { echo "falta el issue"; fallo=1; }
+          fi
           [[ -z "$ENTRADA_TAREA" || "$ENTRADA_TAREA" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo "tarea no válida"; fallo=1; }
           [[ -z "$ENTRADA_RAMA" || "$ENTRADA_RAMA" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; fallo=1; }
           [[ -z "$ENTRADA_MAIN" || "$ENTRADA_MAIN" =~ ^[0-9a-f]{40}$ ]] || { echo "main no válido"; fallo=1; }
           [[ -z "$ENTRADA_ARTEFACTO" || "$ENTRADA_ARTEFACTO" =~ ^[a-z0-9-]+$ ]] || { echo "artefacto no válido"; fallo=1; }
           [[ "$ENTRADA_SKILL" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || { echo "skill no válida"; fallo=1; }
           [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
-          [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
+          [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high|xhigh|max)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
           [[ -z "$ENTRADA_REF" || "$ENTRADA_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "ref no válida"; fallo=1; }
           exit "$fallo"
 

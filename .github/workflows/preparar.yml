@@ -173,7 +173,7 @@ jobs:
           [[ "$hito" =~ ^[0-9]+$ ]] || { echo "sin hito"; exit 1; }
           [[ "$rama" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; exit 1; }
           [[ "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; exit 1; }
-          [[ "$esfuerzo" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; exit 1; }
+          [[ "$esfuerzo" =~ ^(low|medium|high|xhigh|max)$ ]] || { echo "esfuerzo no válido"; exit 1; }
           if [ "$(jq -r '.ok' "$datos")" = true ]; then seguir=true; else seguir=false; fi
           echo "tarea $tarea (hito $hito), rama $rama, $modelo/$esfuerzo; sesión: $seguir"
           if [ "$seguir" = false ]; then

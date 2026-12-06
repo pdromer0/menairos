@@ -1245,6 +1245,10 @@ def _salida_validar(args: argparse.Namespace) -> int:
     return 1 if issues else 0
 
 
+SHOWN_PATH = 120
+"""Characters of a path of salida.json shown by ``salida completar``."""
+
+
 def _salida_completar(args: argparse.Namespace) -> int:
     destination: Path = args.destino
     if session_settings.inside(destination, args.raiz):
@@ -1263,10 +1267,13 @@ def _salida_completar(args: argparse.Namespace) -> int:
         print(f"  {note}")
     if done.written is None:
         # Only the schema's paths and codes: the values are the model's, and
-        # this output is a public log.
+        # this output is a public log. A path can carry a key the model chose
+        # (an unknown one), so it goes escaped (no line breaks, so no workflow
+        # command) and cut.
         print(f"salida.json de la sesión no válido ({len(done.issues)} errores):")
         for issue in done.issues:
-            print(f"  {issue.path or '(raíz)'}  {issue.keyword}")
+            path = session_bundle.shown(issue.path or "(raíz)")[:SHOWN_PATH]
+            print(f"  {path}  {issue.keyword}")
         print("No se escribe nada: el publicador dejará el comentario de fallo.")
         return 1
     metrics = "con métricas" if done.metrics else "metricas: null"

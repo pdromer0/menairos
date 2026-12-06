@@ -293,3 +293,8 @@ def test_toda_entrada_numerica_de_un_reutilizable_va_con_fromjson() -> None:
                     clave,
                 )
     assert vistas == 3 + 5 + 3  # preparar; sesion (issue, intento y 3 topes); publicar
+
+
+def test_preparar_admite_los_esfuerzos_del_esquema() -> None:
+    orden = _paso("La tarea (menairos contexto)")["run"]
+    assert '"$esfuerzo" =~ ^(low|medium|high|xhigh|max)$' in orden

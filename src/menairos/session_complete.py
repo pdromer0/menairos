@@ -8,11 +8,11 @@ the final file in the artifact's folder, outside the project. That folder is
 the only thing uploaded, so a file that does not pass never reaches the
 publisher (T-04).
 
-The session could plant anything in the project, so the file is opened without
-following a link at any point of its path, must be a regular file and is read
-once, at most :data:`~menairos.session_output.SIZE_MAX` + 1 bytes. Nothing of
-its content goes to the output, which is a public log: only paths of the
-schema, error codes and counts.
+The session could plant anything in the project, so the file is read with
+:func:`~menairos.safe_read.read_no_follow` (no link, no FIFO, a regular file,
+one read). Nothing of its content goes to the output, which is a public log:
+only paths of the schema (escaped, since an unknown key is the model's), error
+codes and counts.
 
 ``metricas`` (T-04, T-15): at most :data:`MODELS_MAX` models, in the file's
 order, and names cut to :data:`NAME_MAX_BYTES` bytes without splitting a
@@ -21,14 +21,13 @@ makes ``metricas`` null, and so does a final file that does not validate with
 them. No ``result`` (a session cut short) is null too: no data.
 """
 
-import errno
 import json
 import os
-import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from menairos.safe_read import NotReadable, read_no_follow
 from menairos.schemas import Issue
 from menairos.session_init import UnreadableExecution, read_messages
 from menairos.session_output import (
@@ -73,10 +72,10 @@ def complete(session: Path, execution: Path, destination: Path) -> Completion:
     nothing) if the file is not valid.
     """
     try:
-        document, issues = parse_output(_read_no_follow(session))
+        document, issues = parse_output(read_no_follow(session, SIZE_MAX + 1))
         if not issues:
             issues = check_output(document, session=True)
-    except UnreadableOutput as error:
+    except (NotReadable, UnreadableOutput) as error:
         raise CompletionError(str(error)) from None
     done = Completion()
     if issues:
@@ -96,51 +95,6 @@ def complete(session: Path, execution: Path, destination: Path) -> Completion:
     done.written = _write_new(destination / OUTPUT_FILE, final)
     done.metrics = metrics is not None
     return done
-
-
-def _read_no_follow(path: Path) -> bytes:
-    """Read ``path`` with no link anywhere on its way: a regular file only."""
-    absolute = Path(os.path.abspath(path))
-    parts = absolute.parts
-    try:
-        folder = os.open(parts[0], os.O_RDONLY | os.O_DIRECTORY)
-    except OSError as error:
-        raise CompletionError(f"no se puede abrir «/»: {error.strerror}") from None
-    try:
-        for part in parts[1:-1]:
-            try:
-                inner = os.open(
-                    part,
-                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
-                    dir_fd=folder,
-                )
-            except OSError as error:
-                raise CompletionError(_why(absolute, error)) from None
-            os.close(folder)
-            folder = inner
-        try:
-            file = os.open(
-                parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder
-            )
-        except OSError as error:
-            raise CompletionError(_why(absolute, error)) from None
-    finally:
-        os.close(folder)
-    try:
-        if not stat.S_ISREG(os.fstat(file).st_mode):
-            raise CompletionError(f"«{absolute}» no es un fichero normal")
-        with os.fdopen(file, "rb", closefd=False) as reader:
-            return reader.read(SIZE_MAX + 1)
-    finally:
-        os.close(file)
-
-
-def _why(path: Path, error: OSError) -> str:
-    if error.errno == errno.ENOENT:
-        return f"«{path}» no existe"
-    if error.errno in (errno.ELOOP, errno.ENOTDIR):
-        return f"«{path}» pasa por un enlace o por algo que no es una carpeta"
-    return f"no se puede abrir «{path}»: {error.strerror}"
 
 
 def _metrics(execution: Path, notes: list[str]) -> dict[str, Any] | None:

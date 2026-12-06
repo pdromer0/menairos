@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from menairos.safe_read import NotReadable, read_no_follow
+
 PLUGIN_NAME = "menairos"
 PERMISSION_MODES = ("default", "dontAsk")
 """The modes a session may report. The workflow asks for ``dontAsk``, but
@@ -50,12 +52,10 @@ def read_init(path: Path) -> Init | None:
 def read_messages(path: Path) -> list[dict[str, Any]]:
     """The messages of an execution file (its objects; anything else is skipped)."""
     try:
-        with path.open("rb") as file:
-            raw = file.read(SIZE_MAX + 1)
-    except OSError as error:
-        raise UnreadableExecution(
-            f"no se puede leer «{path}»: {error.strerror}"
-        ) from None
+        # $RUNNER_TEMP is writable from the session: no link, no FIFO.
+        raw = read_no_follow(path, SIZE_MAX + 1)
+    except NotReadable as error:
+        raise UnreadableExecution(f"no se puede leer: {error}") from None
     if len(raw) > SIZE_MAX:
         raise UnreadableExecution(f"«{path}» pasa de {SIZE_MAX} bytes")
     try:
