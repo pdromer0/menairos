@@ -242,6 +242,8 @@ def test_el_contexto_se_prepara_antes_de_la_sesion() -> None:
     orden = paso["run"]
     assert "menairos contexto" in orden and "--modo automatico --json" in orden
     assert "> .cache/menairos/contexto.json" in orden
+    # Con 1 la sesión lee los motivos; con 2 (sin JSON) el paso falla.
+    assert orden.strip().endswith('[ "$codigo" -ne 2 ]')
     pasos = _pasos()
     assert pasos.index(paso) < pasos.index(_sesion())
 
