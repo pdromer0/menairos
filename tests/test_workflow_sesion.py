@@ -210,6 +210,26 @@ def test_el_sandbox_tiene_bubblewrap_y_socat_y_el_borrado_de_credenciales() -> N
     assert _job()["env"]["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] == "1"
 
 
+def test_bubblewrap_solo_gana_user_namespaces_con_su_perfil() -> None:
+    """Decisión de Pedro (P9): el perfil de AppArmor, nunca el sysctl."""
+    orden = _paso("Perfil de AppArmor de bubblewrap")["run"]
+    assert "profile bwrap /usr/bin/bwrap flags=(unconfined) {" in orden
+    assert "userns," in orden
+    assert "sudo systemctl reload apparmor || sudo apparmor_parser -r" in orden
+    texto = WORKFLOW.read_text(encoding="utf-8")
+    assert "apparmor_restrict_unprivileged_userns" not in texto
+    pasos = _pasos()
+    assert pasos.index(_paso("Perfil de AppArmor de bubblewrap")) < pasos.index(
+        _sesion()
+    )
+
+
+def test_los_commits_son_del_bot_de_la_app() -> None:
+    con = _sesion()["with"]
+    assert con["bot_id"] == "362780672"
+    assert con["bot_name"] == "menairos-agente[bot]"
+
+
 def test_las_dependencias_van_antes_con_la_cache_en_el_proyecto() -> None:
     paso = _paso("Dependencias del proyecto (antes de la sesión, que no tiene red)")
     assert paso["env"]["UV_CACHE_DIR"] == "${{ github.workspace }}/.cache/uv"

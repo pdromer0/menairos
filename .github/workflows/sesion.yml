@@ -137,6 +137,24 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends bubblewrap socat
 
+      # Ubuntu 24.04 restringe los user namespaces con AppArmor y bubblewrap no
+      # arranca. El perfil de la documentación del sandbox se los da solo a
+      # /usr/bin/bwrap; el sysctl se los daría a todos los procesos del runner,
+      # también a los del sandbox (decisión de Pedro, P9 de T-06).
+      - name: Perfil de AppArmor de bubblewrap
+        run: |
+          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PERFIL'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          PERFIL
+          sudo systemctl reload apparmor || sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          test "$(command -v bwrap)" = /usr/bin/bwrap
+
       - name: uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -155,11 +173,6 @@ jobs:
           if [ -f uv.lock ]; then
             uv sync --frozen
           fi
-
-      - name: Identidad de los commits
-        run: |
-          git config --global user.name "menairos-agente[bot]"
-          git config --global user.email "362780672+menairos-agente[bot]@users.noreply.github.com"
 
       - name: Ajustes de la sesión (la barrera)
         run: menairos sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
@@ -183,6 +196,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           allowed_bots: menairos-agente[bot]
+          bot_id: "362780672"
+          bot_name: menairos-agente[bot]
           prompt: ${{ inputs.prompt }}
           plugin_marketplaces: ${{ runner.temp }}/menairos
           plugins: menairos@menairos
