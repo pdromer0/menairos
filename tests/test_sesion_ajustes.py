@@ -151,12 +151,19 @@ def test_ninguna_regla_permite_todo(proyecto: Path) -> None:
     assert all(r.startswith("WebFetch(domain:") for r in permitidas if "WebFetch" in r)
 
 
-def test_ni_websearch_ni_tocar_git_o_claude(proyecto: Path) -> None:
+def test_ni_websearch_ni_tocar_claude(proyecto: Path) -> None:
     denegadas = _ajustes(proyecto)["permissions"]["deny"]
     assert "WebSearch" in denegadas
-    for ruta in ("./.git/**", "./.claude/**"):
-        assert f"Edit({ruta})" in denegadas
-        assert f"Write({ruta})" in denegadas
+    assert "Edit(./.claude/**)" in denegadas
+    assert "Write(./.claude/**)" in denegadas
+
+
+def test_git_no_se_deniega_en_las_reglas(proyecto: Path) -> None:
+    """V1 de T-06: un deny en .git/ se suma al sandbox y deja .git en solo
+    lectura; bubblewrap no arranca y git commit no puede escribir (decisión de
+    Pedro). El sandbox ya protege .git/config y .git/hooks."""
+    permisos = _ajustes(proyecto)["permissions"]
+    assert not [r for r in permisos["deny"] + permisos["allow"] if ".git" in r]
 
 
 def test_webfetch_a_los_dominios_de_las_plantillas_y_pypi(proyecto: Path) -> None:

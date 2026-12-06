@@ -16,7 +16,11 @@ The barrier (topic 5 of the preparation, decided by Pedro):
   classified. ``allow`` holds the orders of the stack's contract, local ``git``,
   ``menairos``, edits inside the project and ``WebFetch`` to the documentation
   domains of the templates and ``pypi.org``. ``WebSearch`` is denied, and so are
-  edits of ``.git/`` and ``.claude/``.
+  edits of ``.claude/``. ``.git/`` is not denied: the sandbox merges the paths of
+  the permission rules, and a deny there left ``.git`` read-only for Bash, so
+  bubblewrap could not start and ``git commit`` could not work (V1 of T-06,
+  decision of Pedro). The sandbox protects ``.git/config`` and ``.git/hooks`` on
+  its own.
 """
 
 import re
@@ -58,8 +62,8 @@ TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)")
 """What the cycle needs besides Bash and the edits: the plugin's skills and
 files, and the ``revisor-plan`` subagent."""
 
-PROTECTED = ("./.git/**", "./.claude/**")
-"""Paths no edit may touch: git's configuration and hooks, and Claude's."""
+PROTECTED = ("./.claude/**",)
+"""Paths no edit may touch: Claude's configuration. Not ``.git/`` (see above)."""
 
 _HOLE = re.compile(r"\s*\{[a-z_]+\}")
 
