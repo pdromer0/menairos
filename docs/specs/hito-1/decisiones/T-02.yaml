@@ -1,0 +1,134 @@
+# Registro de decisiones de T-02 (arreglos de código heredados). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-02
+decisiones:
+  - id: T-02-D1
+    decision: 'Los deny de --prune y --mirror son Bash(git push *--prune*) y Bash(git push *--mirror*), después de la regla de --force, en .claude/settings.json y en la plantilla base; un test los comprueba en los dos con órdenes con la opción al principio, en medio y al final y con varias ramas'
+    motivo: Con el patrón de las vecinas, la regla de permitir de /implementar (que lleva «*» en medio) no salva ninguna orden con esas opciones, y las de borrado no ven --prune ni --mirror
+    alternativas:
+      - Una regla por forma de la orden (opción al principio, al final)
+      - Solo en el repo y no en la plantilla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D2
+    decision: 'spec siguiente da "preparacion" en el JSON: las rutas, ordenadas y relativas a la raíz, de los ficheros normales docs/specs/hito-N+1-<nombre>.md (nombre no vacío; ni enlaces ni carpetas). Sale también al repetir con el hito abierto y en el texto, y siguiente.md lo manda leer en «Qué lees» sin que Pedro lo diga (P3)'
+    motivo: Es lo que piden el criterio y hito-1.md 1.2. El patrón hito-N+1- con guion y nombre no mezcla hito-10-… con el 1 ni toma hito-1.md ni hito-1.tareas.yaml, y un enlace podría llevar fuera del repo
+    alternativas:
+      - Otro nombre del campo (ficheros_de_preparacion)
+      - Listar solo cuando abre el hito
+      - Dejar que la skill busque los ficheros con su propia orden
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D3
+    decision: 'cierre --aprobar compara la etiqueta (v + versión del informe) con la versión de pyproject.toml ([project].version) y de plugin/.claude-plugin/plugin.json y .claude-plugin/plugin.json, solo de los que existan en el commit del cierre. Uno que existe sin versión (pyproject dinámico, plugin.json anterior a la 3.0.0) se salta y el paso lo dice; uno ilegible para (version-ilegible) y uno distinto también (version-distinta), sin escribir nada (P2)'
+    motivo: Es el criterio y la decisión de la 2.ª validación (R-09, la demo y el piloto no tienen plugin.json). Un plugin.json en la raíz es la ruta estándar de un repo que es un plugin. Ignorar un fichero roto dejaría pasar justo lo que la comprobación quiere evitar. menairos.toml no se compara, porque en un proyecto lleva la versión de Menairos, no la suya
+    alternativas:
+      - Solo la ruta de Menairos, y cualquier otro caso para
+      - Comparar también menairos.toml
+      - Ignorar un fichero ilegible
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-02-D4
+    decision: El $id de los cinco esquemas es https://raw.githubusercontent.com/pdromer0/menairos/v<versión del paquete>/src/menairos/esquemas/<nombre>.schema.json, y tests/test_versiones.py comprueba cada uno contra pyproject.toml
+    motivo: Con main, el $id cambiaba de contenido sin cambiar de URL; con la etiqueta, cada versión tiene el suyo. Nadie resuelve el $id como URL, así que no hace falta que la etiqueta exista antes de la Release. T-04-D3 dejó el de salida para esta tarea
+    alternativas:
+      - Dejar main
+      - Una etiqueta fija, sin la versión del paquete
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D5
+    decision: 'El reintento de un GET con «net/http: TLS handshake timeout» (P17) ya estaba hecho en la v3.0.1 (#70, PR #71), y esta tarea no escribe código ni tests para él; se comprueba que quitar ese texto de TRANSIENT_ERRORS hace fallar test_github.py (P1)'
+    motivo: TRANSIENT_ERRORS lo trae y test_un_get_con_un_error_de_red_pasajero_se_reintenta[tls] lo prueba con el doble; entorno --comprobar lee por el mismo cliente. La especificación lo daba por pendiente porque se escribió sin ver el parche
+    alternativas:
+      - Un test más a nivel de entorno github --comprobar, ampliando el doble de GitHub para que falle con un error de red
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D6
+    decision: La pregunta del sandbox de Codex y de las instrucciones de cada revisor sigue abierta, sin el plazo pasado, y se cierra como tarde en la primera validación del piloto (nota 1 de Pedro)
+    motivo: Lo que queda por ver (qué bloquea --sandbox read-only, con qué código sale Codex al fallar y si el revisor recibe el CLAUDE.md) solo se ve con una revisión real con esos ficheros en el proyecto
+    alternativas:
+      - Cerrarla ya sin comprobarlo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D7
+    decision: La pregunta de si sirven los plugins de la cuenta de claude.ai para distribuir Menairos sale de abiertas.md y pasa a «Más adelante» de hitos.md, con el disparador «Si el script de entorno de la nube deja de servir» (nota 1 de Pedro)
+    motivo: Es una alternativa que no hace falta mientras funcione el script de entorno, no una duda por resolver; un disparador la vuelve a poner sobre la mesa cuando haga falta
+    alternativas:
+      - Dejarla en abiertas.md con otro plazo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D8
+    decision: La pregunta de cuándo valida el CI de un proyecto su especificación sigue abierta, con el plazo «al especificar el piloto»; su justificación ya no dice que no hay versión publicada ni «se cierra en T-28» (nota 1 de Pedro)
+    motivo: Desde la v3.0.0 hay versiones publicadas, pero decidir si compensa instalar la CLI en cada CI depende de cómo sea el piloto
+    alternativas:
+      - Cerrarla con una decisión ahora
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D9
+    decision: 'Dos lecciones en docs/proceso/lecciones.md: con la versión fija, claude plugin update no refresca el plugin y se desinstala y se instala (en «Plugins y Claude Code»); y CodeQL toma por secreto lo que se asigna a un nombre con secret, trusted o confidential, salvo detrás de is_ (en «Comprobaciones», sin tocar la de T-16 sobre secret) (nota 2 de Pedro)'
+    motivo: Las dos cuestan tiempo la primera vez; la segunda pasó en T-05 (T-05-D30)
+    alternativas:
+      - Ampliar con las dos palabras nuevas la lección de T-16
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D10
+    decision: Que al subir de versión cambian juntos pyproject.toml (con uv.lock), plugin.json, menairos.toml y el $id de los esquemas se dice en el paso 3 de «Publicar un parche» de docs/manual.md y en el punto de versión de docs/diseno.md, y un test del manual y del diseño lo vigila (nota 3 de Pedro)
+    motivo: Son los dos sitios que explican el procedimiento de versiones; el diseño lo cita y el manual lo da paso a paso
+    alternativas:
+      - Solo el manual
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-02-D11
+    decision: cierre extrae del commit del cierre los ficheros de versión que existan (git ls-tree antes de git archive) y para con fichero-de-version si uno es un enlace o una carpeta
+    motivo: git archive falla con una ruta que no está, y leer un enlace sacaría al cierre del commit. Un fichero que no se puede leer no se da por «no existe»
+    alternativas:
+      - Leerlos del disco
+      - Ignorar un enlace como si faltara
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Sigue la lección de que una orden que sube y fusiona lee de un commit, y falla cerrado
+    agente: claude-sonnet-5-5
+
+  - id: T-02-D12
+    decision: La lectura y la comparación de las versiones van en un módulo nuevo, closing_versions.py, con sus tests en tests/test_cierre_versiones.py; milestone_closing.py solo la llama desde _check_version
+    motivo: milestone_closing.py ya es largo y la lectura de TOML y JSON no depende de GitHub ni de git
+    alternativas:
+      - Funciones privadas dentro de milestone_closing.py
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es solo dónde está el código, sin cambiar lo que hace la orden
+    agente: claude-sonnet-5-5
+
+  - id: T-02-D13
+    decision: El paso version dice contra qué comprobó («igual en pyproject.toml, …» y «sin versión que comparar en …»), y la skill /cerrar-hito avisa de que --aprobar para si la versión del informe no coincide con la de esos ficheros
+    motivo: Un paso en verde tiene que decir qué revisó (lección), y quien marca el informe tiene que saber que la versión de los ficheros va en el mismo PR
+    alternativas:
+      - Dejar el mensaje «la versión es vX.Y.Z» y la skill sin tocar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es texto que se muestra, sin cambiar lo que para ni lo que escribe la orden
+    agente: claude-sonnet-5-5
