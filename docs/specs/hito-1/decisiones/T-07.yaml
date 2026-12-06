@@ -10,7 +10,7 @@ decisiones:
       - Un paso de la capa repo antes del primer commit
       - Un paso de la capa github
     reversibilidad: reversible
-    impacto: medio
+    impacto: alto
     decidido_por: pedro
 
   - id: T-07-D2
@@ -20,7 +20,7 @@ decisiones:
       - Regenerar si solo cambia el SHA
       - No regenerar nunca, como la capa repo
     reversibilidad: reversible
-    impacto: medio
+    impacto: alto
     decidido_por: pedro
 
   - id: T-07-D3
@@ -38,7 +38,7 @@ decisiones:
     alternativas:
       - Generar igual, con un aviso
     reversibilidad: reversible
-    impacto: medio
+    impacto: bajo
     decidido_por: pedro
 
   - id: T-07-D5
@@ -85,7 +85,7 @@ decisiones:
       - Un checkout disperso de menairos.toml
       - Tomar la versión de las salidas de preparar (no sería la comprobación de publicar)
     reversibilidad: reversible
-    impacto: medio
+    impacto: alto
     decidido_por: pedro
 
   - id: T-07-D10
@@ -104,7 +104,7 @@ decisiones:
       - Rechazarlo
       - No mirarlo
     reversibilidad: reversible
-    impacto: medio
+    impacto: alto
     decidido_por: pedro
 
   - id: T-07-D12
@@ -122,7 +122,7 @@ decisiones:
     alternativas:
       - Un paso en bash con gh api y jq
     reversibilidad: reversible
-    impacto: medio
+    impacto: alto
     decidido_por: pedro
 
   - id: T-07-D14
@@ -142,6 +142,8 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
+    por_que_no_escalo: Solo cambia los datos de los tests, no el comportamiento, y se deshace sin tocar nada fuera de tests/
+    agente: claude-opus-5-5
 
   - id: T-07-D16
     decision: En R2, sesion y publicar reciben github.sha (la cabeza de la rama lanzada) como ref y main, en vez del SHA escrito en el fichero
@@ -151,6 +153,8 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
+    por_que_no_escalo: Es la misma comprobación que pedía el plan (un SHA de 40 cifras de la cabeza), con otra forma de escribirlo
+    agente: claude-opus-5-5
 
   - id: T-07-D17
     decision: La cabecera del fino va en tres líneas de menos de 80 columnas, con el SHA solo en la segunda; la marca es el principio de la primera
@@ -160,3 +164,5 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
+    por_que_no_escalo: Es formato de un comentario, sin efecto en lo que ejecuta el fino
+    agente: claude-opus-5-5
