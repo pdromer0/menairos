@@ -76,8 +76,8 @@ def render(fino: Fino, version: str, sha: str, root: Traversable = TEMPLATES) ->
         raise ValueError(f"{fino.template}: {PLACEHOLDER} no sale una vez por llamada")
     header = (
         f"{MARK} para Menairos {version}, fijado al commit\n"
-        f"# {sha}. No se edita: cambiar de versión es regenerarlo\n"
-        f"# ({RERUN}).\n\n"
+        f"# {sha}.\n"
+        f"# No se edita: cambiar de versión es regenerarlo ({RERUN}).\n\n"
     )
     return header + body.replace(PLACEHOLDER, f"@{sha}")
 

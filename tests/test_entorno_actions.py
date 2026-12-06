@@ -415,3 +415,10 @@ def test_solo_lo_lanza_el_dueno() -> None:
     assert jobs["preparar"]["if"] == "github.actor == github.repository_owner"
     assert jobs["sesion"]["needs"] == "preparar"
     assert "needs.preparar.result == 'success'" in jobs["publicar"]["if"]
+
+
+def test_la_cabecera_cabe_en_80_columnas() -> None:
+    texto = actions.render(actions.FINOS[0], "3.10.10-dev.1", RAMA)
+    cabecera = texto.split("\n\n", 1)[0].splitlines()
+    assert cabecera[0].startswith(actions.MARK)
+    assert all(len(linea) <= 80 for linea in cabecera), cabecera
