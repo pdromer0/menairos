@@ -178,6 +178,7 @@ Cada pieza entra con su disparador, como un módulo:
 | Estimación de tiempo y coste de las tareas | Tras el piloto, con sus métricas |
 | Página visual del estado del hito | Hay datos reales de un hito automático |
 | `menairos entorno --comprobar` compara estrictamente los ficheros del contrato (por propiedad en el manifiesto) | Un proyecto cambia sin querer un fichero del contrato |
+| Distribuir el plugin con los plugins de la cuenta de claude.ai (llegan a las sesiones en la nube, con una sola versión para todos los proyectos y subida a mano) | Si el script de entorno de la nube deja de servir |
 
 ## Después: el piloto
 

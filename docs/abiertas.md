@@ -1,7 +1,8 @@
 # Menairos — preguntas abiertas y supuestos
 
 > **Estado:** v1 (2026-11-25); añadida la licencia al preparar T-01; puesta al día con T-26 en el
-> parche 3.0.1 y con la especificación del H1 en su T-01 (2026-12-05).
+> parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05) y con los plazos pasados en
+> su T-02 (2026-12-06).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -36,8 +37,8 @@ Codex al fallar (sin cuota, sin sesión). La documentación dice que Codex lee l
 proyecto y el global y no documenta cómo desactivarlo (`project_doc_max_bytes` solo fija un tope;
 `--ignore-user-config` se refiere a `config.toml`), y no se ha comprobado si el subagente
 `revisor-spec` recibe el `CLAUDE.md` del proyecto. En T-27 el proyecto aún no tenía esos ficheros: se
-revisaba antes de `/preparar-entorno`. Se cierra con la primera revisión de la especificación de un
-hito siguiente (`/crear-spec --siguiente`), como tarde en el **piloto**.
+revisaba antes de `/preparar-entorno`. Sigue abierta y se cierra como tarde en la
+**primera validación del piloto**.
 
 ## Actions y Codex (lo que dejó T-26 para el H1)
 
@@ -71,20 +72,14 @@ adaptar el plugin. `v3.0.0` y `v3.0.1` salieron sin ella: Pedro lo decide antes 
 `v3.1.0` (cierre del H1); opciones valoradas: MIT y Apache-2.0, con el aviso de copyright a nombre
 de `pdromer0` (nada personal). El fichero `LICENSE` entra por PR, como cualquier otro cambio.
 
-### ¿Sirven los plugins de la cuenta de claude.ai para distribuir Menairos?
-
-**Justificación:** en T-04 se vio que los plugins sincronizados desde claude.ai llegan a las
-sesiones en la nube. Sería una vía sin script de entorno, pero con una sola versión para todos los
-proyectos y subida a mano. No hace falta mientras funcione el script de entorno; se revisa al
-cerrar el H0 (T-28).
-
 ### ¿Cuándo valida el CI de un proyecto su especificación?
 
 **Justificación:** la N3 de un proyecto generado con las plantillas de stack no ejecuta
 `menairos spec validar`, porque necesitaría la CLI de Menairos instalada en el CI, fijada a una
-versión publicada, y todavía no hay ninguna (decisión de Pedro, T-10). Con una versión previa, el
-script de la nube la instala desde `main`, y un CI así dejaría de ser reproducible (decisión de
-Pedro, T-12). Se cierra en **T-28**, con `v3.0.0`.
+versión publicada (decisión de Pedro, T-10), y un CI que la instalara desde `main` dejaría de ser
+reproducible (decisión de Pedro, T-12). Desde la `v3.0.0` hay versiones publicadas (`v3.0.0` y
+`v3.0.1`), pero falta decidir si compensa instalar la CLI en cada CI. Sigue abierta y se decide
+**al especificar el piloto**.
 
 ### ¿Debe `spec publicar` cerrar los issues de Backlog que cubre una tarea?
 
