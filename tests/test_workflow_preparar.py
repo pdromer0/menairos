@@ -217,7 +217,7 @@ def test_el_publicador_recibe_lo_de_preparar_y_la_app() -> None:
     assert con["artefacto"] == "${{ needs.preparar.outputs.artefacto }}"
     assert con["tarea"] == "${{ needs.preparar.outputs.tarea }}"
     assert con["papel"] == "implementar"
-    assert con["intento"] == "${{ inputs.intento }}"
+    assert con["intento"] == "${{ fromJSON(inputs.intento) }}"
     assert con["app-client-id"] == "${{ vars.MENAIROS_APP_CLIENT_ID }}"
     assert set(con) == set(_entradas("publicar.yml")) - {"cabeza"}
 
@@ -273,3 +273,23 @@ def test_la_orden_de_contexto_la_acepta_la_cli(fichero: str, paso: str) -> None:
     assert hallado is not None
     argumentos = ["contexto", "1", *shlex.split(hallado.group(1))]
     build_parser().parse_args(argumentos)  # un valor que no admite sale con 2
+
+
+def test_toda_entrada_numerica_de_un_reutilizable_va_con_fromjson() -> None:
+    """workflow_dispatch pasa sus números como texto, y un reutilizable que los
+    declara number lo rechaza («Unexpected value '19'», 2.ª E1 de T-06)."""
+    vistas = 0
+    for nombre, job in _jobs().items():
+        fichero = REUTILIZABLE.fullmatch(
+            yaml.safe_load(FINO.read_text(encoding="utf-8"))["jobs"][nombre]["uses"]
+        )
+        assert fichero is not None
+        entradas = _entradas(f"{fichero.group(1)}.yml")
+        for clave, valor in job["with"].items():
+            if entradas[clave]["type"] == "number":
+                vistas += 1
+                assert re.fullmatch(r"\$\{\{ fromJSON\([\w.]+\) \}\}", valor), (
+                    nombre,
+                    clave,
+                )
+    assert vistas == 3 + 5 + 3  # preparar; sesion (issue, intento y 3 topes); publicar

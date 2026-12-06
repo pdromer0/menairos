@@ -2,7 +2,9 @@
 # @SHA a los tres reutilizables de Menairos, porque un ./ anidado buscaría el
 # workflow en el proyecto. SHA es el commit de Menairos (--ref; lo escribe T-07).
 # test_workflow_preparar.py comprueba esta forma, y la ejecución real usa la de
-# menairos-prueba, escrita a mano con el mismo cableado.
+# menairos-prueba, escrita a mano con el mismo cableado. Los números van con
+# fromJSON: workflow_dispatch los pasa como texto a un reutilizable que los
+# declara number (la 2.ª E1 acabó con «Unexpected value '19'»).
 
 name: implementar
 
@@ -33,9 +35,9 @@ jobs:
       pull-requests: read
     uses: pdromer0/menairos/.github/workflows/preparar.yml@SHA
     with:
-      issue: ${{ inputs.issue }}
-      intento: ${{ inputs.intento }}
-      tope_sesion_min: ${{ inputs.tope_sesion_min }}
+      issue: ${{ fromJSON(inputs.issue) }}
+      intento: ${{ fromJSON(inputs.intento) }}
+      tope_sesion_min: ${{ fromJSON(inputs.tope_sesion_min) }}
 
   sesion:
     needs: preparar
@@ -48,7 +50,7 @@ jobs:
     with:
       prompt: /menairos:implementar ${{ inputs.issue }}
       skill: implementar
-      issue: ${{ inputs.issue }}
+      issue: ${{ fromJSON(inputs.issue) }}
       ref: ${{ needs.preparar.outputs.main }}
       modelo: ${{ needs.preparar.outputs.modelo }}
       esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
@@ -57,7 +59,7 @@ jobs:
       max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
       papel: implementar
       tarea: ${{ needs.preparar.outputs.tarea }}
-      intento: ${{ inputs.intento }}
+      intento: ${{ fromJSON(inputs.intento) }}
       rama: ${{ needs.preparar.outputs.rama }}
       main: ${{ needs.preparar.outputs.main }}
       artefacto: ${{ needs.preparar.outputs.artefacto }}
@@ -71,10 +73,10 @@ jobs:
       contents: read
     uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
     with:
-      issue: ${{ inputs.issue }}
+      issue: ${{ fromJSON(inputs.issue) }}
       tarea: ${{ needs.preparar.outputs.tarea }}
       papel: implementar
-      intento: ${{ inputs.intento }}
+      intento: ${{ fromJSON(inputs.intento) }}
       hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
       main: ${{ needs.preparar.outputs.main }}
       artefacto: ${{ needs.preparar.outputs.artefacto }}
