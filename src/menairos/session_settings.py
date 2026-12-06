@@ -1,0 +1,147 @@
+"""The settings of a model session in GitHub Actions (hito-1.md 1.6, T-06).
+
+The reusable workflow passes them with ``--settings`` and starts Claude Code
+with ``--setting-sources user``: the project's ``.claude/settings.json`` and
+``.claude/settings.local.json`` are not read there, so the project cannot loosen
+the barrier (lists such as ``permissions.allow`` merge across scopes, so
+``--settings`` alone would not be enough). They stay as they are for the manual
+and didactic modes.
+
+The barrier (topic 5 of the preparation, decided by Pedro):
+
+- the sandbox is mandatory, Bash has no network domain and no unsandboxed way
+  out, and its environment loses the credentials (``GITHUB_TOKEN`` and
+  ``GH_TOKEN`` denied, plus the best-effort scrub);
+- ``dontAsk``: only what ``allow`` lists runs; nothing asks and nothing is
+  classified. ``allow`` holds the orders of the stack's contract, local ``git``,
+  ``menairos``, edits inside the project and ``WebFetch`` to the documentation
+  domains of the templates and ``pypi.org``. ``WebSearch`` is denied, and so are
+  edits of ``.git/`` and ``.claude/``.
+"""
+
+import re
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import Any
+
+from menairos.stacks import CLOUD_TIMEOUT_MS, SETTINGS_SCHEMA, Template
+
+ALWAYS_DOMAINS = ("pypi.org",)
+"""Documentation domains of every session (hito-1.md 1.6)."""
+
+LOCAL_GIT = (
+    "status",
+    "diff",
+    "log",
+    "show",
+    "add",
+    "commit",
+    "switch",
+    "checkout",
+    "restore",
+    "branch",
+    "rev-parse",
+    "ls-files",
+    "stash",
+    "reset",
+    "mv",
+    "rm",
+    "merge-base",
+)
+"""The ``git`` orders of a session: local only. ``config``, ``-c``, ``push``,
+``fetch``, ``pull``, ``remote`` and ``clone`` are not here."""
+
+DENIED_CREDENTIALS = ("GITHUB_TOKEN", "GH_TOKEN")
+"""Kept out of Bash on purpose: the scrub leaves GitHub's tokens (topic 5)."""
+
+TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)")
+"""What the cycle needs besides Bash and the edits: the plugin's skills and
+files, and the ``revisor-plan`` subagent."""
+
+PROTECTED = ("./.git/**", "./.claude/**")
+"""Paths no edit may touch: git's configuration and hooks, and Claude's."""
+
+_HOLE = re.compile(r"\s*\{[a-z_]+\}")
+
+
+def build(stack: Sequence[Template], root: Path) -> dict[str, Any]:
+    """The ``--settings`` of a session for the project at ``root``.
+
+    ``stack`` is the project's templates in order (:func:`menairos.stacks.resolve`).
+    Nothing of the project is read: the same stack gives the same settings.
+    """
+    domains = _unique([*ALWAYS_DOMAINS, *(d for t in stack for d in t.doc_domains)])
+    return {
+        "$schema": SETTINGS_SCHEMA,
+        "permissions": {
+            "defaultMode": "dontAsk",
+            "allow": _unique(
+                [
+                    *_order_rules(stack),
+                    *(rule for t in stack if t.kind == "lenguaje" for rule in t.allow),
+                    *(f"Bash(git {order})" for order in LOCAL_GIT),
+                    *(f"Bash(git {order} *)" for order in LOCAL_GIT),
+                    "Bash(menairos *)",
+                    "Edit(./**)",
+                    "Write(./**)",
+                    *TOOLS,
+                    *(f"WebFetch(domain:{domain})" for domain in domains),
+                ]
+            ),
+            "deny": [
+                "WebSearch",
+                *(
+                    f"{tool}({path})"
+                    for path in PROTECTED
+                    for tool in ("Edit", "Write")
+                ),
+            ],
+        },
+        "sandbox": {
+            "enabled": True,
+            "failIfUnavailable": True,
+            "allowUnsandboxedCommands": False,
+            "autoAllowBashIfSandboxed": False,
+            "credentials": {
+                "envVars": [{"name": n, "mode": "deny"} for n in DENIED_CREDENTIALS]
+            },
+        },
+        "env": {
+            "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+            "BASH_DEFAULT_TIMEOUT_MS": str(CLOUD_TIMEOUT_MS),
+            "BASH_MAX_TIMEOUT_MS": str(CLOUD_TIMEOUT_MS),
+            "UV_CACHE_DIR": str(root.resolve() / ".cache" / "uv"),
+        },
+    }
+
+
+def _order_rules(stack: Sequence[Template]) -> list[str]:
+    """``Bash(…)`` rules for the base orders (``n1`` to ``n3``), holes as ``*``.
+
+    An order with a hole (``scripts/n1.sh {rutas}``) is allowed with and without
+    arguments; the language orders are covered by their template's ``allow``.
+    """
+    rules: list[str] = []
+    for template in stack:
+        if template.kind != "base":
+            continue
+        for order in template.orders.values():
+            bare = _HOLE.sub("", order).strip()
+            rules.append(f"Bash({bare})")
+            if bare != order.strip():
+                rules.append(f"Bash({bare} *)")
+    return rules
+
+
+def _unique(rules: Iterable[str]) -> list[str]:
+    result: list[str] = []
+    for rule in rules:
+        if rule not in result:
+            result.append(rule)
+    return result
+
+
+def inside(path: Path, root: Path) -> bool:
+    """Whether ``path`` is ``root`` or inside it, after resolving links."""
+    resolved, base = path.resolve(), root.resolve()
+    return resolved == base or base in resolved.parents

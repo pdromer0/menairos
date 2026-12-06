@@ -18,6 +18,7 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    session_settings,
     spec_new,
     spec_next,
     spec_phases,
@@ -26,6 +27,7 @@ from menairos import (
     spec_review_rounds,
     spec_secrets,
     spec_state,
+    stacks,
 )
 from menairos.app_comments import REASONS
 from menairos.decision_validation import (
@@ -40,7 +42,7 @@ from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
-from menairos.schemas import Issue
+from menairos.schemas import Issue, apply_defaults
 from menairos.session_output import (
     CLOSING_TASK,
     UnreadableOutput,
@@ -53,11 +55,13 @@ from menairos.spec_review_rounds import ReviewRefused, Saved
 from menairos.spec_state import State, StateError
 from menairos.spec_validation import (
     CONFIG_CHECKS,
+    CONFIG_FILE,
     DATA_CHECKS,
     Finding,
     Report,
     UsageError,
     latest_milestone,
+    load_required,
     validate_spec,
 )
 from menairos.synchronization import Synchronization, synchronize
@@ -519,6 +523,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
+    sesion = commands.add_parser(
+        "sesion",
+        help="la sesión del modelo en GitHub Actions",
+        description="Órdenes del workflow de la sesión en Actions (hito-1.md 1.6).",
+    )
+    sesion_commands = sesion.add_subparsers(
+        title="órdenes", dest="suborden", metavar="ORDEN", required=True
+    )
+    ajustes: _Parser = sesion_commands.add_parser(
+        "ajustes",
+        help="escribe los ajustes de la sesión (--settings)",
+        description=(
+            "Escribe el JSON que el workflow pasa a Claude Code con --settings: el "
+            "sandbox obligatorio, la red de Bash sin dominios, el borrado de "
+            "credenciales, el modo dontAsk con las órdenes del contrato del stack, "
+            "git local y menairos, y WebFetch a los dominios de documentación de las "
+            "plantillas y pypi.org. Solo lee menairos.toml y las plantillas de "
+            "Menairos; el fichero tiene que ir fuera del proyecto. Sale con 0 si lo "
+            "escribe y 2 si no puede."
+        ),
+    )
+    ajustes.options.add_argument(
+        "--salida",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="dónde escribirlo, fuera del proyecto",
+    )
+    _root_option(ajustes)
+    ajustes.set_defaults(run=_sesion_ajustes)
     publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
@@ -1122,6 +1156,39 @@ def _print_output(path: Path, session: bool, issues: list[Issue], out: TextIO) -
             print(f"       {issue.message}", file=out)
     errors = _count(len(issues), "error", "errores", "ningún error")
     print(f"\nResultado: {errors}.", file=out)
+
+
+# ── sesion ──────────────────────────────────────────────────────────────────
+
+
+def _sesion_ajustes(args: argparse.Namespace) -> int:
+    root: Path = args.raiz
+    target: Path = args.salida
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+        stack = stacks.resolve(config)
+        if session_settings.inside(target, root):
+            raise UsageError(
+                f"«{target}» está dentro del proyecto: los ajustes van fuera, donde "
+                "la sesión no los puede cambiar"
+            )
+        settings = session_settings.build(stack, root)
+        text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
+        target.write_text(text, encoding="utf-8")
+    except (UsageError, stacks.StackError, OSError) as error:
+        detail = (
+            "; ".join(error.problems)
+            if isinstance(error, stacks.StackError)
+            else f"no se puede escribir «{target}»: {error.strerror}"
+            if isinstance(error, OSError)
+            else str(error)
+        )
+        print(f"menairos sesion ajustes: error: {detail}", file=sys.stderr)
+        return 2
+    print(f"Ajustes de la sesión en {target}")
+    return 0
 
 
 # ── publicar ────────────────────────────────────────────────────────────────
