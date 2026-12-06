@@ -1,0 +1,214 @@
+# La sesión del modelo en Actions (hito-1.md 1.6, T-06): un workflow reutilizable
+# que lanza claude-code-action dentro de la barrera que impone Menairos. Lo llaman
+# los workflows de cada papel (implementar en T-06; revisar y cerrar después) y,
+# para las verificaciones de T-06, el arnés de menairos-prueba.
+#
+# - Sin token de escritura: el job tiene contents, issues y pull-requests en
+#   lectura, y la sesión usa ese GITHUB_TOKEN. La clave de la App no entra aquí
+#   (decisión de Pedro, T-06): lo que produce la sesión lo publica otro job.
+# - La barrera va en los ajustes que genera la CLI fuera del proyecto
+#   (menairos sesion ajustes) y se pasan con --settings; con --setting-sources
+#   user, el .claude/settings.json del proyecto no se lee.
+# - Un solo commit de Menairos (tema 3): la CLI y el plugin salen del commit de
+#   este workflow (job.workflow_sha), que se escribe en el log.
+# - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
+#   dontAsk (menairos sesion init): sin plugin, la sesión acaba en verde igual.
+# `test_workflow_sesion.py` lo comprueba.
+
+name: sesion
+
+on:
+  workflow_call:
+    inputs:
+      prompt:
+        description: Lo que se le pide a la sesión (/menairos:implementar N --modo automatico)
+        required: true
+        type: string
+      skill:
+        description: La skill del plugin que tiene que traer el init (implementar)
+        required: true
+        type: string
+      issue:
+        description: El issue de la tarea, para preparar el contexto; 0, sin contexto
+        required: false
+        type: number
+        default: 0
+      ref:
+        description: El commit del proyecto que saca la sesión; vacío, la rama por defecto
+        required: false
+        type: string
+        default: ""
+      modelo:
+        description: El modelo de la sesión
+        required: false
+        type: string
+        default: sonnet
+      esfuerzo:
+        description: El esfuerzo (low, medium o high)
+        required: false
+        type: string
+        default: high
+      timeout_min:
+        description: El tope del job, en minutos (plan + implementacion)
+        required: false
+        type: number
+        default: 110
+      timeout_sesion_min:
+        description: El tope del paso de la sesión, algo menor
+        required: false
+        type: number
+        default: 95
+      max_turnos:
+        description: Los turnos de la sesión (plan + implementacion)
+        required: false
+        type: number
+        default: 125
+      ver_todo:
+        description: Escribe en el log todos los mensajes de la sesión (pruebas)
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  sesion:
+    name: sesion
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout_min }}
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_SKILL: ${{ inputs.skill }}
+          ENTRADA_MODELO: ${{ inputs.modelo }}
+          ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
+          ENTRADA_REF: ${{ inputs.ref }}
+        run: |
+          fallo=0
+          [[ "$ENTRADA_SKILL" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || { echo "skill no válida"; fallo=1; }
+          [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
+          [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
+          [[ -z "$ENTRADA_REF" || "$ENTRADA_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "ref no válida"; fallo=1; }
+          exit "$fallo"
+
+      - name: El proyecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .menairos-sesion
+          persist-credentials: false
+
+      - name: Menairos fuera del proyecto
+        run: mv "$GITHUB_WORKSPACE/.menairos-sesion" "$RUNNER_TEMP/menairos"
+
+      - name: bubblewrap y socat (el sandbox de Linux)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: |
+          uv sync --directory "$RUNNER_TEMP/menairos" --locked --no-dev --no-config
+          echo "$RUNNER_TEMP/menairos/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Dependencias del proyecto (antes de la sesión, que no tiene red)
+        env:
+          UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
+        run: |
+          if [ -f uv.lock ]; then
+            uv sync --frozen
+          fi
+
+      - name: Identidad de los commits
+        run: |
+          git config --global user.name "menairos-agente[bot]"
+          git config --global user.email "362780672+menairos-agente[bot]@users.noreply.github.com"
+
+      - name: Ajustes de la sesión (la barrera)
+        run: menairos sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
+
+      - name: Contexto de la tarea
+        if: inputs.issue != 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+        run: |
+          mkdir -p .cache/menairos
+          set +e
+          menairos contexto "$ENTRADA_ISSUE" --modo automatico --json > .cache/menairos/contexto.json
+          echo "menairos contexto salió con $?"
+
+      - name: Sesión
+        id: claude
+        timeout-minutes: ${{ inputs.timeout_sesion_min }}
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: menairos-agente[bot]
+          prompt: ${{ inputs.prompt }}
+          plugin_marketplaces: ${{ runner.temp }}/menairos
+          plugins: menairos@menairos
+          show_full_output: ${{ inputs.ver_todo }}
+          claude_args: >-
+            --settings ${{ runner.temp }}/menairos-ajustes.json
+            --setting-sources user
+            --permission-mode dontAsk
+            --strict-mcp-config
+            --max-turns ${{ inputs.max_turnos }}
+            --model ${{ inputs.modelo }}
+            --effort ${{ inputs.esfuerzo }}
+
+      - name: Con qué arrancó la sesión
+        id: init
+        if: always()
+        continue-on-error: true
+        env:
+          EJECUCION: ${{ steps.claude.outputs.execution_file }}
+          ENTRADA_SKILL: ${{ inputs.skill }}
+        run: |
+          fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
+          menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
+
+      - name: Sin el plugin o la skill, el job falla
+        if: always() && steps.init.outcome != 'success'
+        run: |
+          echo "La sesión no arrancó con el plugin de Menairos, la skill pedida y dontAsk."
+          exit 1
