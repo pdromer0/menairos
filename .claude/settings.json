@@ -3,6 +3,8 @@
   "permissions": {
     "deny": [
       "Bash(git push *--force*)",
+      "Bash(git push *--prune*)",
+      "Bash(git push *--mirror*)",
       "Bash(git push -f *)",
       "Bash(git push * -f)",
       "Bash(git push * -f *)",

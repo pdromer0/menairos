@@ -331,6 +331,48 @@ def test_las_reglas_nuevas_no_deniegan_el_push_de_una_rama_de_tarea(rama: str) -
     assert not _casa(stacks.load("base").deny, PUSH.replace("RAMA", rama))
 
 
+# ── --prune y --mirror (T-02 del H1) ────────────────────────────────────────
+
+
+def _deny_del_repo() -> list[str]:
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
+    return ajustes["permissions"]["deny"]
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "git push --prune origin feat/a",
+        "git push origin --prune",
+        "git push origin feat/a --prune",
+        "git push --mirror",
+        "git push origin --mirror",
+        "git push --mirror origin",
+        f"{RAMA_PERMITIDA} --prune",
+        f"{RAMA_PERMITIDA} --mirror",
+        f"{RAMA_PERMITIDA} refs/heads/feat/b:refs/heads/feat/b --mirror",
+    ],
+)
+@pytest.mark.parametrize("donde", ["repo", "plantilla"])
+def test_prune_y_mirror_estan_denegados_en_el_repo_y_en_la_plantilla(
+    donde: str, orden: str
+) -> None:
+    """Los dos borran en el remoto ramas que no se nombran (la regla del borrado
+    solo ve ``--delete``, ``-d`` y ``:rama``); los permite una regla de permitir."""
+    reglas = _deny_del_repo() if donde == "repo" else list(stacks.load("base").deny)
+    assert _casa(reglas, orden)
+
+
+@pytest.mark.parametrize("donde", ["repo", "plantilla"])
+def test_prune_y_mirror_tienen_su_regla_y_el_push_de_las_skills_sigue_libre(
+    donde: str,
+) -> None:
+    reglas = _deny_del_repo() if donde == "repo" else list(stacks.load("base").deny)
+    assert "Bash(git push *--prune*)" in reglas
+    assert "Bash(git push *--mirror*)" in reglas
+    assert not _casa(reglas, RAMA_PERMITIDA)
+
+
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:
     for nombre in ("base", "python-uv"):
         texto = (CARPETA / nombre / stacks.MANIFEST).read_text("utf-8")
