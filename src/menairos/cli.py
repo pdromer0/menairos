@@ -18,6 +18,7 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    session_complete,
     session_init,
     session_settings,
     spec_new,
@@ -524,6 +525,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
+    completar: _Parser = salida_commands.add_parser(
+        "completar",
+        help="escribe el salida.json final de una sesión, con sus métricas",
+        description=(
+            "Lo lanza el workflow después de la sesión, fuera del sandbox. Comprueba "
+            "el salida.json que dejó el modelo (como validar --sesion), le añade "
+            "metricas, del mensaje result del execution_file, y escribe el fichero "
+            "final en la carpeta del artefacto, fuera del proyecto. Abre el fichero "
+            "del modelo sin seguir enlaces y no escribe nada de su contenido en la "
+            "salida. Sale con 0 si lo escribe, 1 con los motivos si no es válido (y "
+            "no escribe nada) y 2 si no se puede leer o escribir."
+        ),
+    )
+    completar.add_argument_group("argumentos").add_argument(
+        "fichero", type=Path, metavar="FICHERO", help="el salida.json del modelo"
+    )
+    completar.options.add_argument(
+        "--ejecucion",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el execution_file de claude-code-action",
+    )
+    completar.options.add_argument(
+        "--destino",
+        type=Path,
+        required=True,
+        metavar="CARPETA",
+        help="la carpeta del artefacto, fuera del proyecto",
+    )
+    _root_option(completar)
+    completar.set_defaults(run=_salida_completar)
     sesion = commands.add_parser(
         "sesion",
         help="la sesión del modelo en GitHub Actions",
@@ -1167,6 +1200,35 @@ def _salida_validar(args: argparse.Namespace) -> int:
     else:
         _print_output(path, args.sesion, issues, sys.stdout)
     return 1 if issues else 0
+
+
+def _salida_completar(args: argparse.Namespace) -> int:
+    destination: Path = args.destino
+    if session_settings.inside(destination, args.raiz):
+        print(
+            f"menairos salida completar: error: «{destination}» está dentro del "
+            "proyecto: el fichero final va fuera, donde la sesión no llega",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        done = session_complete.complete(args.fichero, args.ejecucion, destination)
+    except session_complete.CompletionError as error:
+        print(f"menairos salida completar: error: {error}", file=sys.stderr)
+        return 2
+    for note in done.notes:
+        print(f"  {note}")
+    if done.written is None:
+        # Only the schema's paths and codes: the values are the model's, and
+        # this output is a public log.
+        print(f"salida.json de la sesión no válido ({len(done.issues)} errores):")
+        for issue in done.issues:
+            print(f"  {issue.path or '(raíz)'}  {issue.keyword}")
+        print("No se escribe nada: el publicador dejará el comentario de fallo.")
+        return 1
+    metrics = "con métricas" if done.metrics else "metricas: null"
+    print(f"salida.json final en {done.written} ({metrics})")
+    return 0
 
 
 def _output_issue(issue: Issue) -> dict[str, str]:

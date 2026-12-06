@@ -41,6 +41,14 @@ class Init:
 
 def read_init(path: Path) -> Init | None:
     """The ``init`` message of ``path``; ``None`` if the session has none."""
+    for message in read_messages(path):
+        if message.get("type") == "system" and message.get("subtype") == "init":
+            return _init(message)
+    return None
+
+
+def read_messages(path: Path) -> list[dict[str, Any]]:
+    """The messages of an execution file (its objects; anything else is skipped)."""
     try:
         with path.open("rb") as file:
             raw = file.read(SIZE_MAX + 1)
@@ -56,14 +64,7 @@ def read_init(path: Path) -> Init | None:
         raise UnreadableExecution(f"«{path}» no es JSON: {error}") from None
     if not isinstance(messages, list):
         raise UnreadableExecution(f"«{path}» no es una lista de mensajes")
-    for message in messages:  # pyright: ignore[reportUnknownVariableType]
-        if (
-            isinstance(message, dict)
-            and message.get("type") == "system"  # pyright: ignore[reportUnknownMemberType]
-            and message.get("subtype") == "init"  # pyright: ignore[reportUnknownMemberType]
-        ):
-            return _init(message)  # pyright: ignore[reportUnknownArgumentType]
-    return None
+    return [m for m in _list(messages) if isinstance(m, dict)]
 
 
 def _init(message: dict[str, Any]) -> Init:
