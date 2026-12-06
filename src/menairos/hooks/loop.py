@@ -7,12 +7,18 @@ while the tree is still the same (hito-0.md 5.5). The notes are in
 ``.cache/menairos/anti-bucle.jsonl``. ``PostToolUse`` only runs when the tool
 succeeded; a failed Bash goes to ``PostToolUseFailure``, whose ``error`` starts
 with ``Exit code N`` (https://code.claude.com/docs/en/hooks.md).
+
+In GitHub Actions the fingerprint does not use git, whose configuration is the
+model's there (T-06): it walks the tree in Python, without following links and
+leaving out ``.git``, caches and virtual environments, and takes each file's
+path, size and modification time.
 """
 
 import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +36,12 @@ FILE_LIMIT = 1 << 20
 """Bytes of an untracked file that go into the fingerprint (and its size)."""
 SHOWN = 200
 """Characters of the command shown in the message."""
+SKIPPED = frozenset(
+    {".git", ".cache", ".venv", "venv", "node_modules", "__pycache__", "dist", "build"}
+)
+"""Folders the tree walk of Actions leaves out, as ``.gitignore`` usually does."""
+WALK_LIMIT = 50_000
+"""Entries the tree walk looks at; past it, no fingerprint (the guard is off)."""
 
 _EXIT_CODE = re.compile(r"Exit code (\d+)")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
@@ -44,7 +56,7 @@ def on_loop(ctx: Context) -> Result:
     command = command.strip() if isinstance(command, str) else ""
     if not command or event not in EVENTS:
         return Result()
-    fingerprint = _fingerprint(ctx.root)
+    fingerprint = _tree(ctx.root) if ctx.actions else _fingerprint(ctx.root)
     if fingerprint is None:
         return Result()
     session = ctx.text("session_id")
@@ -166,6 +178,37 @@ def _fingerprint(root: Path) -> str | None:
         digest.update(name.encode("utf-8", "replace") + b"\0")
         digest.update(_content(root / name))
     return digest.hexdigest()
+
+
+def _tree(root: Path) -> str | None:
+    """A hash of the tree without git: path and kind, and size and time of files.
+
+    ``os.walk`` does not follow links, and nothing is opened: a FIFO or a link
+    planted by the model is only a name. ``None`` past :data:`WALK_LIMIT`.
+    """
+    digest = hashlib.sha256()
+    seen = 0
+    for folder, dirs, names in os.walk(root, onerror=None, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not _skipped(d))
+        for name in sorted([*names, *dirs]):
+            seen += 1
+            if seen > WALK_LIMIT:
+                return None
+            path = os.path.join(folder, name)
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            kind = "d" if stat.S_ISDIR(info.st_mode) else "f"
+            # A folder counts by its name: its time changes with the skipped ones.
+            size, time = (info.st_size, info.st_mtime_ns) if kind == "f" else (0, 0)
+            relative = os.path.relpath(path, root)
+            digest.update(f"{relative}\0{kind}\0{size}\0{time}\0".encode())
+    return digest.hexdigest()
+
+
+def _skipped(name: str) -> bool:
+    return name in SKIPPED or name.endswith("_cache")
 
 
 def _content(path: Path) -> bytes:

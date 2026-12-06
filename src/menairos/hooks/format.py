@@ -8,6 +8,10 @@ from menairos.hooks.common import Context, Result, notice
 
 FORMAT_TIMEOUT = 60
 """Seconds the formatter has."""
+IN_ACTIONS = (
+    "Menairos: en GitHub Actions el hook no formatea (correría fuera del "
+    "sandbox); el formato lo comprueba la N2."
+)
 
 
 def on_format(ctx: Context) -> Result:
@@ -20,6 +24,8 @@ def on_format(ctx: Context) -> Result:
     path = ctx.tool_input.get("file_path")
     if not isinstance(path, str) or not path:
         return Result()
+    if ctx.actions:
+        return notice(IN_ACTIONS)
     try:
         contract = stacks.contract(read_config(ctx.root), ctx.root)
     except (UsageError, stacks.StackError) as error:
