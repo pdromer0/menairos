@@ -312,3 +312,13 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Corrige una orden que la CLI siempre rechazó, sin tocar la barrera ni el contrato; el plan aprobado daba por hecho que --modo automatico existía
     agente: claude-opus-5-5
+
+  - id: T-06-D34
+    decision: Se aplica T-06-D11. El workflow fino de implementar llama por @SHA a tres reutilizables de Menairos (preparar.yml, sesion.yml y publicar.yml); implementar.yml pasa a ser preparar.yml, solo con el job preparar y sus salidas. La forma del fino queda en tests/data/fino-implementar.yml, y T-07 tiene que generar las tres llamadas
+    motivo: La E1 (ejecución 47686999097) acabó con startup failure y sin jobs. Con ./, GitHub busca el reutilizable anidado en el repositorio de la primera llamada (menairos-prueba), no en Menairos. Los uses no admiten expresiones, así que un reutilizable no puede llamar a otro del mismo commit sin escribir su SHA
+    alternativas:
+      - Escribir en implementar.yml el SHA de sí mismo (imposible en el mismo commit)
+      - Un solo reutilizable con los tres jobs copiados (sesion.yml lo reutilizan T-08 y T-18)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

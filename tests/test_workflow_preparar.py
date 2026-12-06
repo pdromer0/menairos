@@ -1,9 +1,11 @@
-"""Tests del workflow ``implementar.yml`` (T-06, hito-1.md 1.6 y 1.8; anexo de T-05).
+"""Tests de ``preparar.yml`` y del fino de implementar (T-06, hito-1.md 1.6 y 1.8).
 
-Tres jobs: ``preparar`` (sin modelo: main, la tarea y los topes), ``sesion``
-(sesion.yml, sin token de escritura) y ``publicar`` (publicar.yml, que corre
-aunque la sesión falle). Se comprueba sobre el YAML, sin lanzarlo: la ejecución
-real es la E1 de T-06 en menairos-prueba.
+La sesión de implementar son tres jobs del workflow fino de cada proyecto, que
+llama por @SHA a tres reutilizables de Menairos (T-06-D11): ``preparar`` (sin
+modelo: main, la tarea y los topes), ``sesion`` (sesion.yml, sin token de
+escritura) y ``publicar`` (publicar.yml, que corre aunque la sesión falle). El
+fino lo genera T-07; ``tests/data/fino-implementar.yml`` es su forma. Se
+comprueba sobre el YAML, sin lanzarlo: la ejecución real es la E1 de T-06.
 """
 
 import re
@@ -18,7 +20,9 @@ from menairos import cli
 from menairos.cli import build_parser
 
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
-WORKFLOW = WORKFLOWS / "implementar.yml"
+WORKFLOW = WORKFLOWS / "preparar.yml"
+FINO = Path(__file__).parent / "data" / "fino-implementar.yml"
+REUTILIZABLE = re.compile(r"pdromer0/menairos/\.github/workflows/(\w+)\.yml@SHA")
 ACCIONES = {
     "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
@@ -30,7 +34,10 @@ def _workflow() -> dict[Any, Any]:
 
 
 def _jobs() -> dict[str, Any]:
-    return _workflow()["jobs"]
+    """Los del fino; el de preparar, el de preparar.yml (con sus pasos)."""
+    jobs = dict(yaml.safe_load(FINO.read_text(encoding="utf-8"))["jobs"])
+    jobs["preparar"] = {**jobs["preparar"], **_workflow()["jobs"]["preparar"]}
+    return jobs
 
 
 def _paso(nombre: str) -> dict[str, Any]:
@@ -47,23 +54,49 @@ def _entradas(nombre: str) -> dict[str, Any]:
 # ── Disparo, permisos y secretos ────────────────────────────────────────────
 
 
-def test_solo_lo_llama_otro_workflow_con_sus_dos_secretos() -> None:
+def test_preparar_solo_lo_llama_otro_workflow_sin_secretos() -> None:
     llamada = _workflow()[True]["workflow_call"]
-    assert set(llamada["secrets"]) == {
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "MENAIROS_APP_PRIVATE_KEY",
-    }
-    assert set(llamada["inputs"]) == {
-        "issue",
-        "intento",
-        "app-client-id",
-        "tope_sesion_min",
-    }
+    assert "secrets" not in llamada
+    assert set(llamada["inputs"]) == {"issue", "intento", "tope_sesion_min"}
     assert llamada["inputs"]["tope_sesion_min"]["default"] == 0
+    assert list(_workflow()["jobs"]) == ["preparar"]
+
+
+def test_las_salidas_de_preparar_son_las_de_su_job() -> None:
+    salidas = _workflow()[True]["workflow_call"]["outputs"]
+    job = _workflow()["jobs"]["preparar"]["outputs"]
+    assert set(salidas) == set(job)
+    for nombre, salida in salidas.items():
+        assert salida["value"] == f"${{{{ jobs.preparar.outputs.{nombre} }}}}"
+
+
+def test_el_fino_llama_por_sha_a_los_tres_reutilizables() -> None:
+    """Un ./ anidado busca el workflow en el proyecto, no en Menairos (E1, D11)."""
+    fino = yaml.safe_load(FINO.read_text(encoding="utf-8"))
+    llamados = {}
+    for nombre, job in fino["jobs"].items():
+        hallado = REUTILIZABLE.fullmatch(job["uses"])
+        assert hallado is not None, nombre
+        llamados[nombre] = hallado.group(1)
+    assert llamados == {
+        "preparar": "preparar",
+        "sesion": "sesion",
+        "publicar": "publicar",
+    }
+    for fichero in WORKFLOWS.glob("*.yml"):
+        assert "uses: ./" not in fichero.read_text(encoding="utf-8"), fichero.name
+
+
+def test_el_fino_solo_entra_con_las_entradas_de_cada_reutilizable() -> None:
+    jobs = _jobs()
+    assert set(jobs["preparar"]["with"]) <= set(_entradas("preparar.yml"))
+    assert set(jobs["sesion"]["with"]) <= set(_entradas("sesion.yml"))
+    assert set(jobs["publicar"]["with"]) <= set(_entradas("publicar.yml"))
 
 
 def test_ningun_job_escribe() -> None:
     assert _workflow()["permissions"] == {}
+    assert yaml.safe_load(FINO.read_text(encoding="utf-8"))["permissions"] == {}
     for nombre, job in _jobs().items():
         permisos = job["permissions"]
         assert set(permisos.values()) == {"read"}, nombre
@@ -78,13 +111,14 @@ def test_cada_secreto_va_solo_a_su_job() -> None:
     assert jobs["publicar"]["secrets"] == {
         "MENAIROS_APP_PRIVATE_KEY": "${{ secrets.MENAIROS_APP_PRIVATE_KEY }}"
     }
-    assert "secrets." not in str(jobs["preparar"])
+    assert "secrets" not in jobs["preparar"]
+    assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_cada_accion_va_fijada_por_su_sha_con_su_version() -> None:
     texto = WORKFLOW.read_text(encoding="utf-8")
     usadas = re.findall(r"^\s*uses:\s*(\S+)(.*)$", texto, flags=re.MULTILINE)
-    acciones = [(u, r) for u, r in usadas if not u.startswith("./")]
+    acciones = usadas
     assert acciones
     for uso, resto in acciones:
         accion, _, sha = uso.partition("@")
@@ -151,7 +185,7 @@ def test_ningun_run_interpola_expresiones() -> None:
 
 def test_la_sesion_es_sesion_yml_desde_ese_main() -> None:
     sesion = _jobs()["sesion"]
-    assert sesion["uses"] == "./.github/workflows/sesion.yml"
+    assert REUTILIZABLE.fullmatch(sesion["uses"]).group(1) == "sesion"  # type: ignore[union-attr]
     con = sesion["with"]
     assert con["prompt"] == "/menairos:implementar ${{ inputs.issue }}"
     assert con["skill"] == "implementar"
@@ -172,7 +206,7 @@ def test_los_numeros_pasan_como_numeros() -> None:
 
 def test_el_publicador_corre_aunque_la_sesion_falle() -> None:
     publicar = _jobs()["publicar"]
-    assert publicar["uses"] == "./.github/workflows/publicar.yml"
+    assert REUTILIZABLE.fullmatch(publicar["uses"]).group(1) == "publicar"  # type: ignore[union-attr]
     assert publicar["needs"] == ["preparar", "sesion"]
     assert publicar["if"] == "always() && needs.preparar.result == 'success'"
 
@@ -184,7 +218,7 @@ def test_el_publicador_recibe_lo_de_preparar_y_la_app() -> None:
     assert con["tarea"] == "${{ needs.preparar.outputs.tarea }}"
     assert con["papel"] == "implementar"
     assert con["intento"] == "${{ inputs.intento }}"
-    assert con["app-client-id"] == "${{ inputs.app-client-id }}"
+    assert con["app-client-id"] == "${{ vars.MENAIROS_APP_CLIENT_ID }}"
     assert set(con) == set(_entradas("publicar.yml")) - {"cabeza"}
 
 
@@ -225,7 +259,7 @@ def test_las_opciones_que_pasa_existen(
 @pytest.mark.parametrize(
     ("fichero", "paso"),
     [
-        ("implementar.yml", "La tarea (menairos contexto)"),
+        ("preparar.yml", "La tarea (menairos contexto)"),
         ("sesion.yml", "Contexto de la tarea"),
     ],
 )
