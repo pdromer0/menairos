@@ -7,6 +7,7 @@
   test tries to launch ``gh``.
 """
 
+import base64
 import copy
 import itertools
 import re
@@ -403,6 +404,9 @@ class FakeGitHub:
         self.behind_by = 0
         self.tags: dict[str, dict[str, str]] = {}
         self.tag_objects: dict[str, str] = {}
+        self.commits: dict[str, str] = {}
+        self.main_history: set[str] = set()
+        self.repo_files: dict[tuple[str, str], bytes | list[str]] = {}
         self.releases: list[dict[str, Any]] = []
         self.other_repos: list[FakeGitHub] = []
         self.session = repo.split("/")[0]
@@ -636,6 +640,24 @@ class FakeGitHub:
         else:
             self.tags[name] = {"type": "commit", "sha": sha}
 
+    def add_commit(self, ref: str, sha: str, *, in_main: bool = True) -> None:
+        """``GET commits/{ref}`` gives ``sha``; the full ``sha`` resolves too.
+
+        ``in_main``: ``compare/{sha}...main`` says it is in the history of main.
+        """
+        self.commits[ref] = sha
+        self.commits[sha] = sha
+        if in_main:
+            self.main_history.add(sha)
+
+    def add_file(self, ref: str, path: str, data: bytes) -> None:
+        """``GET contents/{path}?ref={ref}`` gives a file with ``data``."""
+        self.repo_files[(ref, path)] = data
+
+    def add_folder(self, ref: str, path: str, names: list[str]) -> None:
+        """``GET contents/{path}?ref={ref}`` lists those files."""
+        self.repo_files[(ref, path)] = list(names)
+
     def add_repo(self, repo: str) -> FakeGitHub:
         """Add another repository; its calls are recorded in this double.
 
@@ -834,6 +856,10 @@ class FakeGitHub:
             ("commits/([0-9a-f]{40})/status", {"GET": self._status}),
             ("tags", {"GET": self._list_tags}),
             ("git/ref/tags/([^/]+)", {"GET": self._get_tag_ref}),
+            ("git/ref/heads/(.+)", {"GET": self._get_head_ref}),
+            ("commits/([^/]+)", {"GET": self._get_commit}),
+            (r"compare/([0-9a-f]{40})\.\.\.main", {"GET": self._compare_to_main}),
+            ("contents/(.+)", {"GET": self._get_contents}),
             ("git/refs", {"POST": self._create_ref}),
             ("git/tags/([0-9a-f]{40})", {"GET": self._get_tag_object}),
             ("releases/tags/([^/]+)", {"GET": self._get_release}),
@@ -1338,6 +1364,50 @@ class FakeGitHub:
             raise _Reply(404)
         return Response(
             200, {}, {"ref": f"refs/tags/{unquote(name)}", "object": dict(tag)}
+        )
+
+    def _get_head_ref(self, call: Call, name: str) -> Response:
+        self._only(call)
+        sha = self.heads(unquote(name))
+        if sha is None:
+            raise _Reply(404)
+        ref = f"refs/heads/{unquote(name)}"
+        return Response(200, {}, {"ref": ref, "object": {"type": "commit", "sha": sha}})
+
+    def _get_commit(self, call: Call, ref: str) -> Response:
+        """A commit by branch, tag or SHA; GitHub gives 422 for an unknown one."""
+        self._only(call)
+        sha = self.commits.get(unquote(ref))
+        if sha is None:
+            raise _Reply(422)
+        return Response(200, {}, {"sha": sha, "commit": {"message": "x"}})
+
+    def _compare_to_main(self, call: Call, sha: str) -> Response:
+        self._only(call)
+        if sha not in self.commits:
+            raise _Reply(404)
+        status = "ahead" if sha in self.main_history else "diverged"
+        return Response(200, {}, {"status": status})
+
+    def _get_contents(self, call: Call, path: str) -> Response:
+        """A file (base64, like GitHub) or a folder, at the ``ref`` of the query."""
+        self._only(call, "ref")
+        found = self.repo_files.get((call.query.get("ref", "main"), unquote(path)))
+        if found is None:
+            raise _Reply(404)
+        if isinstance(found, list):
+            return Response(
+                200,
+                {},
+                [
+                    {"name": name, "type": "file", "path": f"{path}/{name}"}
+                    for name in found
+                ],
+            )
+        encoded = base64.b64encode(found).decode("ascii")
+        wrapped = "\n".join(encoded[i : i + 60] for i in range(0, len(encoded), 60))
+        return Response(
+            200, {}, {"type": "file", "encoding": "base64", "content": wrapped + "\n"}
         )
 
     def _get_tag_object(self, call: Call, sha: str) -> Response:

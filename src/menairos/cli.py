@@ -18,10 +18,12 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    menairos_ref,
     session_bundle,
     session_complete,
     session_init,
     session_settings,
+    session_version,
     spec_new,
     spec_next,
     spec_phases,
@@ -40,7 +42,7 @@ from menairos.decision_validation import (
     validate_decisions,
 )
 from menairos.environment import core
-from menairos.github import ForbiddenRequest, GitHubError
+from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
@@ -600,6 +602,44 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(topes)
     topes.set_defaults(run=_sesion_topes)
+    version: _Parser = sesion_commands.add_parser(
+        "version",
+        help="comprueba que el workflow es el de la versión de menairos.toml",
+        description=(
+            "Lo lanzan los workflows reutilizables antes de nada del proyecto: su "
+            "job.workflow_sha tiene que ser el commit de la etiqueta v<versión> del "
+            "menairos.toml del proyecto, resuelta por la API en el repo del workflow. "
+            "Con una versión sin etiqueta (3.1.0-dev) acepta cualquier commit y "
+            "avisa. El menairos.toml se lee de --raiz o, con --repo y --commit, por "
+            "la API. Da en JSON aceptada, version, etiqueta, sha, sha_etiqueta, aviso "
+            "y mensaje. Sale con 0 si lo acepta, 1 si no y 2 si no puede comprobarlo."
+        ),
+    )
+    version.options.add_argument(
+        "--sha", required=True, metavar="SHA", help="el job.workflow_sha"
+    )
+    version.options.add_argument(
+        "--menairos",
+        required=True,
+        metavar="DUEÑO/REPO",
+        help="el job.workflow_repository, donde está la etiqueta",
+    )
+    version.options.add_argument(
+        "--raiz",
+        type=Path,
+        default=None,
+        metavar="RUTA",
+        help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    version.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="con --commit, el proyecto cuyo menairos.toml se lee por la API",
+    )
+    version.options.add_argument(
+        "--commit", metavar="SHA", help="con --repo, el commit del que se lee"
+    )
+    version.set_defaults(run=_sesion_version)
     init: _Parser = sesion_commands.add_parser(
         "init",
         help="comprueba con qué arrancó la sesión (su execution_file)",
@@ -1360,6 +1400,45 @@ def _sesion_topes(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(session_settings.limits(config)))
     return 0
+
+
+_REPO = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/(?!\.\.?$)[A-Za-z0-9._-]+")
+
+
+def _sesion_version(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos sesion version: error: {message}", file=sys.stderr)
+        return 2
+
+    sha: str = args.sha
+    menairos: str = args.menairos
+    if not menairos_ref.SHA.fullmatch(sha):
+        return fail(f"--sha «{sha}» no es un SHA de commit (40 cifras hex)")
+    if not _REPO.fullmatch(menairos):
+        return fail(f"--menairos «{menairos}» no es DUEÑO/REPO")
+    repo: str | None = args.repo
+    commit: str | None = args.commit
+    if (repo is None) != (commit is None):
+        return fail("--repo y --commit van juntas")
+    if repo is not None and args.raiz is not None:
+        return fail("--raiz no va con --repo y --commit")
+    if repo is not None and not _REPO.fullmatch(repo):
+        return fail(f"--repo «{repo}» no es DUEÑO/REPO")
+    if commit is not None and not menairos_ref.SHA.fullmatch(commit):
+        return fail(f"--commit «{commit}» no es un SHA de commit (40 cifras hex)")
+    client = GitHub(read_only=True)
+    try:
+        if repo is not None and commit is not None:
+            found = session_version.version_at_commit(client, repo, commit)
+        else:
+            found = session_version.version_at_root(args.raiz or Path("."))
+        verdict = session_version.verify(client, menairos, found, sha)
+    except session_version.VersionUnreadable as error:
+        return fail(str(error))
+    except (GitHubError, menairos_ref.RefError) as error:
+        return fail(f"no se pudo leer de GitHub: {error}")
+    print(json.dumps(verdict.as_json(), ensure_ascii=False))
+    return 0 if verdict.accepted else 1
 
 
 def _sesion_init(args: argparse.Namespace) -> int:
