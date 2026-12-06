@@ -373,6 +373,12 @@ def test_prune_y_mirror_tienen_su_regla_y_el_push_de_las_skills_sigue_libre(
     assert not _casa(reglas, RAMA_PERMITIDA)
 
 
+def test_los_dominios_de_documentacion_de_cada_plantilla() -> None:
+    """python-uv declara los suyos; base, ninguno (el valor por defecto, T-06)."""
+    assert stacks.load("base").doc_domains == ()
+    assert stacks.load("python-uv").doc_domains == ("docs.python.org", "docs.astral.sh")
+
+
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:
     for nombre in ("base", "python-uv"):
         texto = (CARPETA / nombre / stacks.MANIFEST).read_text("utf-8")

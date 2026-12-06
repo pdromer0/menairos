@@ -22,6 +22,7 @@ from menairos.models import DEFAULT_EFFORT, launch_command, model_choice
 from menairos.schemas import apply_defaults, load_document, load_schema
 from menairos.spec_validation import UsageError
 from menairos.task_context import (
+    ACTIONS_VARIABLE,
     APP_LOGIN,
     CLOUD_VARIABLE,
     SPEC_MAX,
@@ -47,12 +48,6 @@ MARCA = (
 )
 """La marca de un comentario de la App, literal (la de app_comments, T-05)."""
 NUBE = {"CLAUDE_CODE_REMOTE": "true"}
-
-
-@pytest.fixture(autouse=True)
-def _sesion_local(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Los tests pasan igual en una sesión en la nube."""
-    monkeypatch.delenv(CLOUD_VARIABLE, raising=False)
 
 
 @pytest.fixture
@@ -681,6 +676,10 @@ def test_un_issue_que_no_existe(doble: FakeGitHub, raiz: Path) -> None:
         ({CLOUD_VARIABLE: "1"}, "local"),
         ({"CLAUDE_CODE_BRIDGE_SESSION_ID": "session_1"}, "local"),  # Remote Control
         ({CLOUD_VARIABLE: "true"}, "nube"),
+        ({ACTIONS_VARIABLE: "true"}, "actions"),
+        ({ACTIONS_VARIABLE: "true", CLOUD_VARIABLE: "true"}, "actions"),
+        ({ACTIONS_VARIABLE: "1"}, "local"),
+        ({ACTIONS_VARIABLE: "false", CLOUD_VARIABLE: "true"}, "nube"),
     ],
 )
 @pytest.mark.parametrize(("tid", "donde"), [("T-01", "cualquiera"), ("T-03", "local")])
@@ -693,7 +692,7 @@ def test_local_o_nube(
     donde: str,
 ) -> None:
     contexto = build_context(raiz, _publica(doble, raiz, tid), environ=entorno)
-    choca = sesion == "nube" and donde == "local"
+    choca = sesion != "local" and donde == "local"
     assert contexto.environment == {"sesion": sesion, "donde": donde, "choca": choca}
     if choca:
         _para(contexto, "donde-local")
@@ -709,6 +708,22 @@ def test_por_defecto_se_mira_el_entorno_del_proceso(
     assert build_context(raiz, n).ok
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
     _para(build_context(raiz, n), "donde-local")
+
+
+def test_en_actions_se_reconoce_por_github_actions(
+    doble: FakeGitHub, raiz: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert ACTIONS_VARIABLE == "GITHUB_ACTIONS"
+    n = _publica(doble, raiz, "T-03")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    contexto = build_context(raiz, n)
+    assert contexto.environment == {
+        "sesion": "actions",
+        "donde": "local",
+        "choca": True,
+    }
+    _para(contexto, "donde-local")
+    assert "GitHub Actions" in contexto.errors[0]["mensaje"]
 
 
 # ── Modo efectivo ───────────────────────────────────────────────────────────

@@ -6,11 +6,14 @@ here never raises: its answer is a :class:`Result`.
 """
 
 import json
+import os
 import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from menairos.session_place import in_actions
 
 CONFIG_FILE = "menairos.toml"
 GIT_TIMEOUT = 30
@@ -41,6 +44,11 @@ class Context:
 
     root: Path
     data: Mapping[str, Any]
+    actions: bool = False
+    """In GitHub Actions: nothing of the project and no ``git`` (T-06)."""
+    temp: Path | None = None
+    """In Actions, ``RUNNER_TEMP``: where the hooks keep their notes, out of the
+    project, which the session can write and fill with links."""
 
     @property
     def tool_input(self) -> Mapping[str, Any]:
@@ -79,7 +87,14 @@ def project_root(data: Mapping[str, Any], env: Mapping[str, str]) -> Path | None
 
 
 def git(root: Path, *args: str) -> str | None:
-    """Output of ``git args`` in ``root``; ``None`` if it fails or does not answer."""
+    """Output of ``git args`` in ``root``; ``None`` if it fails or does not answer.
+
+    Never in GitHub Actions: there the repository's configuration and attributes
+    are the model's (T-06), so ``None`` without running anything. The hooks
+    already avoid it; this is the second barrier.
+    """
+    if in_actions(os.environ):
+        return None
     try:
         done = subprocess.run(
             ["git", *args],

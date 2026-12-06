@@ -8,6 +8,10 @@ N2_SCRIPT = "scripts/n2.sh"
 N2_TIMEOUT = 600
 """Seconds; the hook of the plugin has the same limit."""
 TAIL_LINES = 40
+IN_ACTIONS = (
+    "Menairos: en GitHub Actions el hook no ejecuta la N2 (correría fuera del "
+    "sandbox); lánzala tú con scripts/n2.sh antes de acabar."
+)
 
 
 def on_stop(ctx: Context) -> Result:
@@ -20,6 +24,8 @@ def on_stop(ctx: Context) -> Result:
     """
     if ctx.text("permission_mode") == "plan":
         return Result()
+    if ctx.actions:
+        return notice(IN_ACTIONS)
     script = ctx.root / N2_SCRIPT
     if not script.is_file():
         return Result()

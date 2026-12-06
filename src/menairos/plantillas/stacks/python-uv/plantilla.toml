@@ -1,4 +1,9 @@
 # Plantilla de stack de Python con uv (hito-0.md 3.3, ADR 0020).
+
+# La documentación que la sesión de Actions puede leer con WebFetch, además de pypi.org
+# (hito-1.md 1.6): la de Python y la de Astral (uv y ruff).
+dominios_documentacion = ["docs.python.org", "docs.astral.sh"]
+
 [plantilla]
 nombre = "python-uv"
 version = "1.0.0"

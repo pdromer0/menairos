@@ -1,0 +1,113 @@
+"""What a session in Actions started with, read from its ``execution_file``.
+
+claude-code-action leaves the session's messages in a JSON array; the first
+``system`` message with ``subtype: init`` lists the plugins, the skills and the
+permission mode. Without the plugin the session still ends in green (T-26), so
+the workflow fails the job when this check finds a problem (hito-1.md 1.6).
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+PLUGIN_NAME = "menairos"
+PERMISSION_MODES = ("default", "dontAsk")
+"""The modes a session may report. The workflow asks for ``dontAsk``, but
+claude-code-action hands it to the CLI and the SDK reports ``default``; with
+nobody to answer, both deny what ``allow`` does not list (V4 of T-06, decision
+of Pedro). ``acceptEdits``, ``auto``, ``bypassPermissions``, ``plan`` and any
+other mode fail."""
+SKILL_NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+SIZE_MAX = 64 * 1024 * 1024
+"""An execution file is far smaller; past this, it is not read."""
+
+
+class UnreadableExecution(Exception):
+    """The file cannot be read as an execution file (exit code 2)."""
+
+
+@dataclass(frozen=True)
+class Init:
+    """The facts of the ``init`` message that the check looks at."""
+
+    plugins: tuple[str, ...]
+    skills: tuple[str, ...]
+    permission_mode: str | None
+    model: str | None
+    version: str | None
+
+
+def read_init(path: Path) -> Init | None:
+    """The ``init`` message of ``path``; ``None`` if the session has none."""
+    try:
+        with path.open("rb") as file:
+            raw = file.read(SIZE_MAX + 1)
+    except OSError as error:
+        raise UnreadableExecution(
+            f"no se puede leer «{path}»: {error.strerror}"
+        ) from None
+    if len(raw) > SIZE_MAX:
+        raise UnreadableExecution(f"«{path}» pasa de {SIZE_MAX} bytes")
+    try:
+        messages = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise UnreadableExecution(f"«{path}» no es JSON: {error}") from None
+    if not isinstance(messages, list):
+        raise UnreadableExecution(f"«{path}» no es una lista de mensajes")
+    for message in messages:  # pyright: ignore[reportUnknownVariableType]
+        if (
+            isinstance(message, dict)
+            and message.get("type") == "system"  # pyright: ignore[reportUnknownMemberType]
+            and message.get("subtype") == "init"  # pyright: ignore[reportUnknownMemberType]
+        ):
+            return _init(message)  # pyright: ignore[reportUnknownArgumentType]
+    return None
+
+
+def _init(message: dict[str, Any]) -> Init:
+    plugins = tuple(
+        name
+        for item in _list(message.get("plugins"))
+        if isinstance(name := item.get("name") if isinstance(item, dict) else item, str)
+    )
+    skills = tuple(
+        item
+        for key in ("skills", "slash_commands")
+        for item in _list(message.get(key))
+        if isinstance(item, str)
+    )
+    return Init(
+        plugins=plugins,
+        skills=skills,
+        permission_mode=_text(message.get("permissionMode")),
+        model=_text(message.get("model")),
+        version=_text(message.get("claude_code_version")),
+    )
+
+
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []  # pyright: ignore[reportUnknownVariableType]
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def problems(init: Init | None, skill: str) -> list[str]:
+    """Why the session did not start as Menairos asks; empty if it did."""
+    if init is None:
+        return ["el fichero no tiene el mensaje «init» de la sesión"]
+    found: list[str] = []
+    if PLUGIN_NAME not in init.plugins:
+        found.append(f"la sesión arrancó sin el plugin «{PLUGIN_NAME}»")
+    wanted = f"{PLUGIN_NAME}:{skill}"
+    if wanted not in init.skills:
+        found.append(f"la sesión arrancó sin la skill «{wanted}»")
+    if init.permission_mode not in PERMISSION_MODES:
+        found.append(
+            f"la sesión arrancó en el modo «{init.permission_mode}», no en "
+            "«dontAsk» ni en «default»"
+        )
+    return found

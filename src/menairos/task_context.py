@@ -32,6 +32,13 @@ from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.models import COMMAND_MODES, launch_command, model_choice
 from menairos.schemas import apply_defaults
+from menairos.session_place import (
+    ACTIONS_VARIABLE as ACTIONS_VARIABLE,
+)
+from menairos.session_place import CLOUD, LOCAL, place
+from menairos.session_place import (
+    CLOUD_VARIABLE as CLOUD_VARIABLE,
+)
 from menairos.spec_publication import Item, notice
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -53,9 +60,6 @@ from menairos.task_issues import (
 APP_LOGIN = f"{APP_NAME}[bot]"
 """The login of the App's bot user; :func:`is_app` checks its id too."""
 
-CLOUD_VARIABLE = "CLAUDE_CODE_REMOTE"
-"""``true`` in the cloud sessions of Claude Code and never ``true`` locally
-(code.claude.com/docs/en/cloud-environments, checked in T-19)."""
 
 SPEC_MAX = 20_000
 """Characters of specification given as text, all the sections together.
@@ -489,18 +493,15 @@ class _Builder:
         }
 
     def _environment(self, task: Item | None) -> None:
-        cloud = self.environ.get(CLOUD_VARIABLE) == "true"
+        session = place(self.environ)
         where = task["donde"] if task is not None else None
-        clash = cloud and where == "local"
-        self.out.environment = {
-            "sesion": "nube" if cloud else "local",
-            "donde": where,
-            "choca": clash,
-        }
+        clash = session != LOCAL and where == "local"
+        self.out.environment = {"sesion": session, "donde": where, "choca": clash}
         if clash:
+            away = "en la nube" if session == CLOUD else "en GitHub Actions"
             self._stop(
                 "donde-local",
-                "la tarea es «donde: local» y esta sesión está en la nube: hazla en "
+                f"la tarea es «donde: local» y esta sesión está {away}: hazla en "
                 "el portátil",
             )
 

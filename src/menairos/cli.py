@@ -18,6 +18,8 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    session_init,
+    session_settings,
     spec_new,
     spec_next,
     spec_phases,
@@ -26,6 +28,7 @@ from menairos import (
     spec_review_rounds,
     spec_secrets,
     spec_state,
+    stacks,
 )
 from menairos.app_comments import REASONS
 from menairos.decision_validation import (
@@ -40,7 +43,7 @@ from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
-from menairos.schemas import Issue
+from menairos.schemas import Issue, apply_defaults
 from menairos.session_output import (
     CLOSING_TASK,
     UnreadableOutput,
@@ -53,11 +56,13 @@ from menairos.spec_review_rounds import ReviewRefused, Saved
 from menairos.spec_state import State, StateError
 from menairos.spec_validation import (
     CONFIG_CHECKS,
+    CONFIG_FILE,
     DATA_CHECKS,
     Finding,
     Report,
     UsageError,
     latest_milestone,
+    load_required,
     validate_spec,
 )
 from menairos.synchronization import Synchronization, synchronize
@@ -519,6 +524,62 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, fichero, sesion y errores",
     )
     validar_salida.set_defaults(run=_salida_validar)
+    sesion = commands.add_parser(
+        "sesion",
+        help="la sesión del modelo en GitHub Actions",
+        description="Órdenes del workflow de la sesión en Actions (hito-1.md 1.6).",
+    )
+    sesion_commands = sesion.add_subparsers(
+        title="órdenes", dest="suborden", metavar="ORDEN", required=True
+    )
+    ajustes: _Parser = sesion_commands.add_parser(
+        "ajustes",
+        help="escribe los ajustes de la sesión (--settings)",
+        description=(
+            "Escribe el JSON que el workflow pasa a Claude Code con --settings: el "
+            "sandbox obligatorio, la red de Bash sin dominios, el borrado de "
+            "credenciales, el modo dontAsk con las órdenes del contrato del stack, "
+            "git local y menairos, y WebFetch a los dominios de documentación de las "
+            "plantillas y pypi.org. Solo lee menairos.toml y las plantillas de "
+            "Menairos; el fichero tiene que ir fuera del proyecto. Sale con 0 si lo "
+            "escribe y 2 si no puede."
+        ),
+    )
+    ajustes.options.add_argument(
+        "--salida",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="dónde escribirlo, fuera del proyecto",
+    )
+    _root_option(ajustes)
+    ajustes.set_defaults(run=_sesion_ajustes)
+    init: _Parser = sesion_commands.add_parser(
+        "init",
+        help="comprueba con qué arrancó la sesión (su execution_file)",
+        description=(
+            "Lee el mensaje init del execution_file de claude-code-action y comprueba "
+            "que la sesión arrancó con el plugin de Menairos, la skill pedida y el "
+            "modo dontAsk o default (la acción informa default): sin el plugin, la "
+            "sesión acaba en verde igual. Sale con 0 "
+            "si todo está, 1 con los motivos si falta algo y 2 si no se puede leer."
+        ),
+    )
+    init.add_argument_group("argumentos").add_argument(
+        "fichero", type=Path, metavar="EXECUTION_FILE", help="el execution_file"
+    )
+    init.options.add_argument(
+        "--skill",
+        required=True,
+        metavar="SKILL",
+        help="la skill del plugin que pidió el workflow (implementar)",
+    )
+    init.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, plugins, skills, modo y errores",
+    )
+    init.set_defaults(run=_sesion_init)
     publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
@@ -1122,6 +1183,77 @@ def _print_output(path: Path, session: bool, issues: list[Issue], out: TextIO) -
             print(f"       {issue.message}", file=out)
     errors = _count(len(issues), "error", "errores", "ningún error")
     print(f"\nResultado: {errors}.", file=out)
+
+
+# ── sesion ──────────────────────────────────────────────────────────────────
+
+
+def _sesion_ajustes(args: argparse.Namespace) -> int:
+    root: Path = args.raiz
+    target: Path = args.salida
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+        stack = stacks.resolve(config)
+        if session_settings.inside(target, root):
+            raise UsageError(
+                f"«{target}» está dentro del proyecto: los ajustes van fuera, donde "
+                "la sesión no los puede cambiar"
+            )
+        settings = session_settings.build(stack, root)
+        text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
+        target.write_text(text, encoding="utf-8")
+    except (UsageError, stacks.StackError, OSError) as error:
+        detail = (
+            "; ".join(error.problems)
+            if isinstance(error, stacks.StackError)
+            else f"no se puede escribir «{target}»: {error.strerror}"
+            if isinstance(error, OSError)
+            else str(error)
+        )
+        print(f"menairos sesion ajustes: error: {detail}", file=sys.stderr)
+        return 2
+    print(f"Ajustes de la sesión en {target}")
+    return 0
+
+
+def _sesion_init(args: argparse.Namespace) -> int:
+    skill: str = args.skill
+    if not session_init.SKILL_NAME.fullmatch(skill):
+        print(
+            f"menairos sesion init: error: «{skill}» no es el nombre de una skill",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        found = session_init.read_init(args.fichero)
+    except session_init.UnreadableExecution as error:
+        print(f"menairos sesion init: error: {error}", file=sys.stderr)
+        return 2
+    problems = session_init.problems(found, skill)
+    if args.json:
+        report = {
+            "ok": not problems,
+            "plugins": list(found.plugins) if found else None,
+            "skills": list(found.skills) if found else None,
+            "modo": found.permission_mode if found else None,
+            "modelo": found.model if found else None,
+            "version": found.version if found else None,
+            "errores": problems,
+        }
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        if found is not None:
+            print(f"Plugins: {', '.join(found.plugins) or 'ninguno'}")
+            print(f"Modo: {found.permission_mode}; modelo: {found.model}")
+            print(f"Claude Code: {found.version}")
+        for problem in problems:
+            print(f"ERROR · {problem}")
+        print(
+            "Resultado: " + ("falta algo." if problems else "la sesión arrancó bien.")
+        )
+    return 1 if problems else 0
 
 
 # ── publicar ────────────────────────────────────────────────────────────────

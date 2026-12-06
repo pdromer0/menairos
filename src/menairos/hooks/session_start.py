@@ -12,7 +12,14 @@ def on_session_start(ctx: Context) -> Result:
 
     Only local git and files: the ``en-curso`` label lives in GitHub, so the
     task is the one whose ``rama`` is the current branch (hito-0.md 5.5).
+    In GitHub Actions, no git: the task and its context come from the file
+    ``menairos contexto`` left before the session (T-06).
     """
+    if ctx.actions:
+        lines = ["Menairos · sesión en GitHub Actions (los hooks no usan git):"]
+        lines += _milestone_lines(ctx.root, "")[:1]
+        lines.append("- La tarea: en .cache/menairos/contexto.json")
+        return _context(lines)
     branch = (git(ctx.root, "branch", "--show-current") or "").strip()
     tag = (git(ctx.root, "describe", "--tags", "--abbrev=0") or "").strip()
     status = (git(ctx.root, "status", "-sb") or "").rstrip()
@@ -24,6 +31,10 @@ def on_session_start(ctx: Context) -> Result:
     lines += _milestone_lines(ctx.root, branch)
     lines.append("- git status -sb:")
     lines += [f"    {line}" for line in status.splitlines()] or ["    (no disponible)"]
+    return _context(lines)
+
+
+def _context(lines: list[str]) -> Result:
     return answer(
         {
             "hookSpecificOutput": {

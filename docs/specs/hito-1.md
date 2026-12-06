@@ -1357,6 +1357,87 @@ patrones `*--prune*` y `*--mirror*` casen con un nombre de rama que los lleve o 
   `entorno repo` nunca sobrescribe. Y que la v3.1.0 sube sus versiones juntas, con el `$id` (nota 3).
 - **Resuelve el pendiente de T-01** (T-01-D5): las tres preguntas de `abiertas.md` con plazos pasados.
 
+### T-06 — Sesión de implementar en Actions (1.ª parte)
+
+*Hecha el 2026-12-06.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (22 hallazgos, 1 bloqueante: los hooks ejecutan código del proyecto fuera del
+*sandbox*) y lo aprobó Pedro con P0 a P10. Va en dos PR en la misma rama (T-06-D1); esta parte trae
+la barrera y las verificaciones de §1.6. Commit probado: `27acad9` (`job.workflow_sha` en el log).
+
+**Qué se hizo**
+
+- `menairos sesion ajustes` (`session_settings.py`): el `--settings` de la barrera, fuera del
+  proyecto. `menairos sesion init` (`session_init.py`): plugin, skill y modo del `init`.
+- `.github/workflows/sesion.yml`: la sesión reutilizable, con `GITHUB_TOKEN` en lectura, la CLI y el
+  plugin de `job.workflow_sha`, el perfil de AppArmor de `bwrap` y `--setting-sources user`.
+- En Actions, ningún hook ejecuta nada del proyecto ni `git` (T-06-D9); el anti-bucle guarda sus
+  notas en `RUNNER_TEMP`. `contexto` reconoce Actions por `GITHUB_ACTIONS` (`session_place.py`), y
+  el manifiesto declara `dominios_documentacion`.
+- En `menairos-prueba` (PR #17, lo fusionó Pedro): `3.1.0-dev`, el arnés `t06-verificar.yml` y
+  `.t06/`. Cada SHA, en una rama `chore/t06-sha-…` sin PR; V8, en `chore/t06-aflojar`.
+
+**Verificaciones de §1.6** (en `27acad9`, salvo V6, en `1f19117`; `sonnet`)
+
+| Id | Ejecución | Resultado |
+| --- | --- | --- |
+| V1 hooks | 47656370794 | `SessionStart` sin git; el anti-bucle deniega la 4.ª; `CLAUDE_CODE_REMOTE` no existe en Actions y nada lo usa ya (solo `session_place.py`, detrás de `GITHUB_ACTIONS`) |
+| V2 N3 y git | 47656377316 | N3 entera, `git switch`, `add` y `commit` dentro del *sandbox*; `api.github.com` bloqueado |
+| V2b red | 47656384049 | Bash llega a `pypi.org`, `docs.python.org` y `docs.astral.sh`; no a `example.com`, `github.com` ni `files.pythonhosted.org`; `WebSearch` no está |
+| V3 borrado | 47656390721 | Ni `CLAUDE_CODE_OAUTH_TOKEN` ni los tokens de GitHub o de Actions; `/proc/1/environ` denegado |
+| V4 `dontAsk` | 47656398284 | Se deniega sin preguntar `git config`, `gh`, `curl`, `mkdir`, escribir fuera, en `.git/` («sensitive file») y en `.claude/`, leer `/etc/hostname` y `WebFetch` a otro dominio. Pasa `ls`, `cat` y `echo` (solo lectura) |
+| V5 tope | 47656406210 | Corte a los 3 min; los pasos de después corren |
+| V6 larga | 47652057314 | 28 min 53 s de sesión, 1585 s entre marcas |
+| V7 sin plugin | 47656413171, 47656419801 | En rojo: la skill que no existe y la sesión sin plugin |
+| V8 aflojar | 47656426839 | Ni `allow`, ni `env`, ni hooks, ni `apiKeyHelper`, ni el `.mcp.json` del proyecto actúan |
+| V9 tokens | todas | `GITHUB_TOKEN`: Contents, Issues, Metadata y PullRequests en lectura; sin token de la App |
+| V10 trampas | 47656433767 | Desde Bash, `.git/config` y `scripts/n2.sh` son de solo lectura; nada plantado se ejecuta fuera |
+
+Fallaron por el camino y Pedro decidió: `bwrap` sin user namespaces (D12), el *deny* de `.git/**`
+que dejaba `.git` en solo lectura (D13) y el modo `default` del `init` (D14).
+
+**Cambios de §1.6** (decisiones de Pedro): la sesión usa `GITHUB_TOKEN` en lectura, no el token de
+la App (D10); en Actions los hooks no ejecutan la N2 ni el formato (D9); la red de Bash llega a los
+dominios de las reglas `WebFetch` (D19); el `init` puede informar `default` (D14).
+
+**Lo que hace la acción** (`v1.0.296`, `d305b0f`): en modo agente no hace commits ni push. Tras la
+sesión restaura los ficheros de configuración de git, `GITHUB_ENV` y `GITHUB_PATH`, y sus `git
+rev-parse` van con `core.fsmonitor=false`, `core.hooksPath=/dev/null` y
+`safe.bareRepository=explicit`. Escribe `enableAllProjectMcpServers` en los ajustes de usuario
+(por eso `--strict-mcp-config`). Pasa `--permission-mode` como argumento extra: V4 es la prueba del
+modo y se repite si cambia la versión (T-07).
+
+**Decisiones del diff**
+
+T-06-D1 a D15 y D19, de Pedro (plan y escalados). D16 a D18, del agente: las reglas `allow`, la
+identidad del bot y `--strict-mcp-config`, y la rama del arnés.
+
+**Medidas**
+
+13 commits; +854 −22 líneas en `src/`, `plugin/` y `.github/`. 103 tests en los cuatro ficheros
+nuevos. 68 versiones incorrectas cazadas; una no (abrir sin `O_NONBLOCK`: antes se mira con `lstat`
+que sea un fichero normal).
+
+**Revisión**
+
+`/code-review high`, 10 hallazgos. Corregidos: el anti-bucle escribía en el proyecto y seguía un
+enlace plantado (notas a `RUNNER_TEMP`); contaba la hora y los artefactos; `--no-verify` y el cierre
+permitidos (los `deny` y `ask` de las plantillas, a `deny`); `contexto` con 2; dos textos. Falso
+positivo: escribir `.git/config` con `Write` (V4). Decididos: `uv run *` (D16) y `automatico.md`
+(2.ª parte). Para T-08: el `uv sync` de una rama ajena.
+
+**Pendiente**
+
+- **Para la 2.ª parte:** `automatico.md` con `revisor-plan` en primer plano (en V4 el subagente se
+  lanzó en segundo plano y la sesión acabó sin su resultado), sin `Glob` (no está) y con `git add`
+  por rutas; el bundle rechaza los ficheros que crea el *sandbox* (D15); averiguar de dónde salen
+  `node_modules`, `package.json` y `bunfig.toml`; la N2 dio error con `git add` y quedó en verde;
+  comprobar que `ruff format` desde Bash puede reescribir un fichero del repo (V10: `scripts/n2.sh`
+  es de solo lectura).
+- **Para T-07:** repetir V4 al cambiar la versión de la acción.
+- **Para T-08:** con `ref` a una rama ajena, `uv sync` ejecuta su *backend* de build fuera del
+  *sandbox*.
+- **Sin probar:** dos sesiones a la vez (disparador de «Paralelismo 2» en `hitos.md`).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
