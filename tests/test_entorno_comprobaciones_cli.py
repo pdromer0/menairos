@@ -40,7 +40,7 @@ def _main(capsys: pytest.CaptureFixture[str], *argumentos: str) -> tuple[int, st
     return codigo, salida.out, salida.err
 
 
-def test_no_es_una_capa_y_las_cuatro_no_la_ejecutan() -> None:
+def test_no_es_una_capa_y_las_cinco_no_la_ejecutan() -> None:
     assert CHECKS not in LAYERS
 
 
@@ -129,7 +129,7 @@ def test_no_toca_el_proyecto_ni_escribe_en_github(
     assert doble_ajustes.calls
 
 
-def test_la_orden_de_las_cuatro_capas_no_ejecuta_las_comprobaciones(
+def test_la_orden_de_las_cinco_capas_no_ejecuta_las_comprobaciones(
     doble_sistema: FakeSystem,
     raiz: Path,
     capsys: pytest.CaptureFixture[str],

@@ -80,6 +80,7 @@ def test_lo_no_verificable_sale_con_0(
             "repo",
             "github",
             "nube",
+            "actions",
         ]
         pasos = [p for c in datos["capas"] for p in c["pasos"]]
         assert {p["estado"] for p in pasos if p["verificable"]} == {"ok"}
@@ -136,7 +137,7 @@ def test_github_espera_a_repo(
     raiz = proyecto(doble_sistema)
     (raiz / "AGENTS.md").write_text("mío\n", encoding="utf-8")
     informe = run_environment(raiz)
-    for capa in ("github", "nube"):
+    for capa in ("github", "nube", "actions"):
         unico = paso(informe, capa, capa)
         assert unico.state == "manual"
         assert unico.detail.endswith("quedar en verde la capa repo")
@@ -148,11 +149,11 @@ def test_sin_local_en_verde_no_corre_ninguna_otra(
 ) -> None:
     doble_sistema.remove("claude")
     informe = run_environment(proyecto(doble_sistema))
-    assert [len(capa.steps) for capa in informe.layers[1:]] == [1, 1, 1]
+    assert [len(capa.steps) for capa in informe.layers[1:]] == [1, 1, 1, 1]
     assert doble_ajustes.calls == []
 
 
-def test_con_comprobar_github_y_nube_corren_siempre(
+def test_con_comprobar_github_nube_y_actions_corren_siempre(
     doble_sistema: FakeSystem, doble_ajustes: FakeSettingsGitHub
 ) -> None:
     doble_ajustes.load_real()
@@ -166,6 +167,8 @@ def test_con_comprobar_github_y_nube_corren_siempre(
     assert paso(informe, "repo", "repo").state == "manual"
     assert paso(informe, "github", "ruleset").state == "ok"
     assert paso(informe, "nube", "script").state == "ok"
+    fino = paso(informe, "actions", "implementar")
+    assert fino.detail == ".github/workflows/implementar.yml: falta"
     assert informe == run_environment(raiz, check_only=True)
     assert doble_ajustes.writes() == []
     assert foto(raiz) == antes
@@ -217,7 +220,7 @@ def test_un_paso_manual_sale_con_1_aunque_no_haya_errores(
     assert codigo == 1
     assert f"orden: {github.AUTH_LOGIN}" in salida
     assert "no se ejecutó: antes tiene que quedar en verde la capa local" in salida
-    assert salida.endswith("\nResultado: 4 manuales.\n")
+    assert salida.endswith("\nResultado: 5 manuales.\n")
     assert not (raiz / ".git").exists()
     assert doble_ajustes.calls == []
 
@@ -267,7 +270,7 @@ def test_una_capa_que_no_existe_sale_con_2(
     assert salida.value.code == 2
     error = capsys.readouterr().err
     assert "orden no válida" in error
-    assert all(capa in error for capa in ("local", "repo", "github", "nube"))
+    assert all(capa in error for capa in ("local", "repo", "github", "nube", "actions"))
 
 
 # ── La barrera ──────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from doble_sistema import FakeSystem
 
+from menairos import __version__
 from menairos.environment import Report, Step, run_environment
 
 _GIT = ("config", "HEAD", "packed-refs", "refs")
@@ -28,7 +29,7 @@ def menairos_toml(
     *,
     nombre: str = "demo-proyecto",
     extra: str = "",
-    version: str = "3.0.0",
+    version: str = __version__,
     repo: str | None = None,
     visibilidad: str = "publico",
 ) -> str:
@@ -47,7 +48,7 @@ def proyecto(
     *,
     plantillas: Sequence[str] = ("base", "python-uv"),
     extra: str = "",
-    version: str = "3.0.0",
+    version: str = __version__,
     repo: str | None = None,
     visibilidad: str = "publico",
 ) -> Path:

@@ -845,18 +845,25 @@ def build_parser() -> argparse.ArgumentParser:
     cierre.set_defaults(run=_cierre)
     entorno: _Parser = commands.add_parser(
         "entorno",
-        help="prepara el entorno del proyecto: herramientas, repo, GitHub y nube",
+        help=(
+            "prepara el entorno del proyecto: herramientas, repo, GitHub, nube y "
+            "Actions"
+        ),
         description=(
             "Comprueba la máquina (capa local), prepara el repo sin sobrescribir nunca "
             "un fichero (capa repo: plantillas, uv sync, pre-commit y el primer commit "
             "si es nuevo), aplica los ajustes del repo de GitHub (capa github) y "
-            "escribe el script de la nube (capa nube). Sin capa, ejecuta las cuatro, "
+            "escribe el script de la nube (capa nube) y los workflows finos de "
+            "Actions, "
+            "fijados al commit de la etiqueta v<versión> de menairos.toml (capa "
+            "actions; con una versión -dev, al de --ref o, sin ella, a la cabeza de "
+            "main de Menairos, con un aviso). Sin capa, ejecuta las cinco, "
             "pero crear el repo de GitHub y subir main por primera vez solo lo hace "
             "«menairos entorno github». Cada paso acaba en ok, hecho, manual o error, "
             "y repetirla no cambia nada. Sale con 0 si todo queda en ok o hecho, 1 si "
             "hay algún manual o error, y 2 si no se puede ejecutar; lo que solo puedes "
             "comprobar tú sale como manual y no cuenta. «menairos entorno "
-            "comprobaciones» no es una capa y las cuatro no la ejecutan: provoca a "
+            "comprobaciones» no es una capa y las cinco no la ejecutan: provoca a "
             "propósito, en una copia temporal de HEAD, cada fallo que los manifiestos "
             "dicen que algo atrapa (formato, tipos, clave falsa, test que falla) y "
             "exige que salte con su mensaje; lo que atrapa GitHub lo lee por la API. "
@@ -869,7 +876,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=(*environment.LAYERS, environment.CHECKS),
         metavar="CAPA",
         help=(
-            f"la capa: {', '.join(environment.LAYERS)} (por defecto, las cuatro), o "
+            f"la capa: {', '.join(environment.LAYERS)} (por defecto, las cinco), o "
             f"{environment.CHECKS} (las comprobaciones deliberadas, aparte)"
         ),
     )
@@ -883,6 +890,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     entorno.options.add_argument(
         "--json", action="store_true", help="salida en JSON: las capas y sus pasos"
+    )
+    entorno.options.add_argument(
+        "--ref",
+        metavar="REF",
+        help=(
+            "con una versión -dev, la rama, etiqueta o SHA de Menairos al que se "
+            "fijan los workflows finos (capa actions; sin ella, la cabeza de main)"
+        ),
     )
     entorno.options.add_argument(
         "--raiz",
@@ -2333,10 +2348,18 @@ def _entorno(args: argparse.Namespace) -> int:
 
     try:
         if args.capa == environment.CHECKS:
+            if args.ref is not None:
+                raise environment.UsageError(
+                    "--ref solo la usa la capa actions, no las comprobaciones"
+                )
             report = environment.run_checks(args.raiz, notify=notify)
         else:
             report = environment.run_environment(
-                args.raiz, args.capa, check_only=args.comprobar, notify=notify
+                args.raiz,
+                args.capa,
+                check_only=args.comprobar,
+                notify=notify,
+                ref=args.ref,
             )
     except environment.UsageError as error:
         print(f"menairos entorno: error: {error}", file=sys.stderr)

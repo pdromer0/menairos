@@ -8,8 +8,9 @@
 # El workflow fino de cada proyecto llama a este, a sesion.yml y a publicar.yml,
 # los tres por @SHA (T-06-D11): un ./ anidado dentro de un reutilizable busca el
 # workflow en el repositorio de la primera llamada, no en Menairos. Lo genera
-# T-07; tests/data/fino-implementar.yml es su forma, y la de menairos-prueba se
-# escribe a mano hasta entonces. `test_workflow_preparar.py` lo comprueba.
+# `menairos entorno actions` (T-07), con la plantilla
+# src/menairos/plantillas/workflows/implementar.yml.plantilla.
+# `test_workflow_preparar.py` lo comprueba.
 
 name: preparar
 

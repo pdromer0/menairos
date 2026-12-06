@@ -1,12 +1,13 @@
-"""``menairos entorno``: its four layers (hito-0.md 3.4).
+"""``menairos entorno``: its five layers (hito-0.md 3.4 and hito-1.md 1.7).
 
 Every step checks, acts if it has to and checks again; running the order again
 changes nothing once everything is in place. With ``check_only`` nothing is
 written: what the order would do is ``manual``, with the order that does it.
 
-Without a layer, the four run in order. The repo layer needs the local one
-green; github and nube need the repo one (nube does not need github), but with
-``check_only`` these two always run, because they only read. Creating the
+Without a layer, the five run in order. The repo layer needs the local one
+green; github, nube and actions need the repo one (and none of them the
+others), but with ``check_only`` these three always run, because they only
+read. Creating the
 repository on GitHub and the first push cannot be undone, so they need the
 github layer to be named.
 
@@ -17,6 +18,8 @@ github layer to be named.
 * :mod:`menairos.environment.github_layer`: the repository on GitHub, with its
   settings in ``github_settings`` and its ruleset in ``github_ruleset``.
 * :mod:`menairos.environment.cloud`: the script of the cloud environments.
+* :mod:`menairos.environment.actions`: the thin workflows of GitHub Actions,
+  pinned to the commit of the version (hito-1.md 1.7, T-07).
 """
 
 import os
@@ -25,8 +28,9 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
-from menairos import stacks
+from menairos import menairos_ref, stacks
 from menairos.environment import core
+from menairos.environment.actions import actions_layer
 from menairos.environment.cloud import cloud_layer
 from menairos.environment.core import Layer, Report, Step, System, UsageError
 from menairos.environment.deliberate import deliberate_layer
@@ -49,9 +53,9 @@ __all__ = [
 ]
 
 CONFIG_FILE = "menairos.toml"
-LAYERS = ("local", "repo", "github", "nube")
+LAYERS = ("local", "repo", "github", "nube", "actions")
 CHECKS = "comprobaciones"
-"""``menairos entorno comprobaciones``: it is not a layer, and the four never run it."""
+"""``menairos entorno comprobaciones``: it is not a layer, and the five never run it."""
 
 
 def run_environment(
@@ -62,17 +66,22 @@ def run_environment(
     system: System | None = None,
     roots: Sequence[Traversable] = (stacks.PACKAGE_ROOT,),
     notify: Callable[[str], None] | None = None,
+    ref: str | None = None,
 ) -> Report:
-    """Run ``layer`` (the four, in order, if ``None``) on the project at ``root``.
+    """Run ``layer`` (the five, in order, if ``None``) on the project at ``root``.
 
     ``notify`` is told before a long action (``uv sync``, the first commit, a
-    push). Raises :class:`UsageError` if there is no project to work on.
+    push). ``ref`` is the commit of Menairos for the thin workflows of a version
+    with no tag. Raises :class:`UsageError` if there is no project to work on,
+    or if ``ref`` cannot be used.
     """
     if layer is not None and layer not in LAYERS:
         raise UsageError(
             f"la capa «{layer}» no existe; las que hay: {', '.join(LAYERS)}"
         )
     config = read_config(root)
+    if ref is not None:
+        check_ref(ref, layer, str(config["menairos"]["version"]))
     machine = system if system is not None else core.default_system()
     run: dict[str, Callable[[], Layer]] = {
         "local": lambda: local_layer(root, config, machine, roots),
@@ -81,6 +90,7 @@ def run_environment(
             root, config, machine, check_only, layer == "github", roots, notify
         ),
         "nube": lambda: cloud_layer(root, config, machine, check_only, roots),
+        "actions": lambda: actions_layer(root, config, machine, check_only, ref),
     }
     if layer is not None:
         return Report(machine.resolve(root), check_only, [run[layer]()])
@@ -132,10 +142,28 @@ def run_checks(
     return Report(where, True, [layer])
 
 
-NEEDS = {"repo": "local", "github": "repo", "nube": "repo"}
+NEEDS = {"repo": "local", "github": "repo", "nube": "repo", "actions": "repo"}
 """Without a layer, the one that has to be green before each one."""
-READ_ONLY_WHEN_CHECKING = frozenset({"github", "nube"})
+READ_ONLY_WHEN_CHECKING = frozenset({"github", "nube", "actions"})
 """With ``check_only``, the ones that run whatever the others say."""
+
+
+def check_ref(ref: str, layer: str | None, version: str) -> None:
+    """``--ref`` only goes to the actions layer, and only with a version with no tag.
+
+    A published version always takes the commit of its tag (hito-1.md 1.7).
+    """
+    if layer not in (None, "actions"):
+        raise UsageError(f"--ref solo la usa la capa actions, no la capa {layer}")
+    problem = menairos_ref.ref_problem(ref)
+    if problem is not None:
+        raise UsageError(problem)
+    if not menairos_ref.is_prerelease(version):
+        raise UsageError(
+            f"--ref solo vale con una versión sin etiqueta (3.1.0-dev); con "
+            f"{version}, los workflows finos van al commit de "
+            f"{menairos_ref.tag_of(version)}"
+        )
 
 
 def read_config(root: Path) -> dict[str, Any]:
