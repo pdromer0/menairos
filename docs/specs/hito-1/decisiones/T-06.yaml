@@ -208,3 +208,13 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+
+  - id: T-06-D22
+    decision: menairos sesion bundle rechaza una rama si algún commit de main..rama (con merges, -m) toca un nombre de primer nivel de los 28 que crea Claude Code en el proyecto (los 9 ficheros y las 2 carpetas del sandbox; los 9 stubs del borrado de credenciales, con .gitmodules en las dos listas, y sus 8 .env con nombre; node_modules, también por debajo), salvo que esa ruta ya esté en main. La lista va literal en el código y en el test
+    motivo: Es la lista del código de Claude Code (binario 2.1.332) y V11 vio cada nombre en el runner (2.1.337). No rechaza .env.example, Cargo.lock ni poetry.lock, que Claude Code no crea. Lo que ya está en main es del proyecto. Concreta T-06-D15
+    alternativas:
+      - Solo la lista observada en V4 (D15)
+      - Patrones (.env*, *.lock), que rechazarían ficheros legítimos de otros stacks
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

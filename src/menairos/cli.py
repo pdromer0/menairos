@@ -18,6 +18,7 @@ from menairos import (
     __version__,
     environment,
     hooks,
+    session_bundle,
     session_complete,
     session_init,
     session_settings,
@@ -613,6 +614,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, plugins, skills, modo y errores",
     )
     init.set_defaults(run=_sesion_init)
+    paquete: _Parser = sesion_commands.add_parser(
+        "bundle",
+        help="empaqueta la rama de la sesión para el publicador",
+        description=(
+            "Lo lanza el workflow después de la sesión, fuera del sandbox. Trae la "
+            "rama del proyecto a un repositorio vacío, con git aislado (sin "
+            "configuración del sistema ni global, sin hooks ni fsmonitor, sin "
+            "tokens), y escribe un git bundle con esa sola ref. Rechaza una rama "
+            "que no parte de main o cuyos commits traen lo que Claude Code crea en "
+            "el proyecto (los ficheros del sandbox, package.json, los .env…), salvo "
+            "lo que ya está en main. Sale con 0 si escribe el bundle o no hay rama, "
+            "1 con los motivos si la rechaza y 2 si no puede hacerlo."
+        ),
+    )
+    paquete.options.add_argument(
+        "--proyecto", type=Path, required=True, metavar="RUTA", help="el checkout"
+    )
+    paquete.options.add_argument(
+        "--rama", required=True, metavar="RAMA", help="la rama de la tarea"
+    )
+    paquete.options.add_argument(
+        "--main",
+        required=True,
+        metavar="SHA",
+        help="el commit de main del que partió la sesión",
+    )
+    paquete.options.add_argument(
+        "--salida", type=Path, required=True, metavar="FICHERO", help="el bundle"
+    )
+    paquete.set_defaults(run=_sesion_bundle)
     publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
@@ -1277,6 +1308,26 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
         print(f"menairos sesion ajustes: error: {detail}", file=sys.stderr)
         return 2
     print(f"Ajustes de la sesión en {target}")
+    return 0
+
+
+def _sesion_bundle(args: argparse.Namespace) -> int:
+    try:
+        done = session_bundle.bundle(args.proyecto, args.rama, args.main, args.salida)
+    except session_bundle.BundleError as error:
+        print(f"menairos sesion bundle: error: {error}", file=sys.stderr)
+        return 2
+    if not done.branch_found:
+        print(f"Sin la rama «{args.rama}» en el proyecto: no hay bundle.")
+        return 0
+    if done.written is None:
+        print(f"Rama «{args.rama}» rechazada: no se sube.")
+        for path in done.refused[: session_bundle.SHOWN]:
+            print(f"  {session_bundle.shown(path)}")
+        if len(done.refused) > session_bundle.SHOWN:
+            print(f"  … y {len(done.refused) - session_bundle.SHOWN} más")
+        return 1
+    print(f"Bundle de «{args.rama}» en {done.written}")
     return 0
 
 
