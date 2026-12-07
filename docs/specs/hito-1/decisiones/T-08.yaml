@@ -1,0 +1,169 @@
+# Registro de decisiones de T-08 (revisor-pr y workflow revisar). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el
+# agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-08
+decisiones:
+  - id: T-08-D1
+    decision: T-08 va en dos PR en la rama feat/h1-revisar. El 1.º («Parte 1 de #81», sin Closes) trae la CLI (diff propio, la puerta, completar --sha, publicar --revisada, ajustes y topes de revisar, y las marcas del revisor en informe y --aprobar); el 2.º (Closes #81), los workflows, la skill revisar, el agente revisor-pr, el fino en el generador y las pruebas reales en menairos-prueba
+    motivo: Seis criterios, una puerta nueva, tres workflows y cinco ejecuciones reales no caben con holgura en una sesión (nota 7, P1)
+    alternativas:
+      - Un solo PR
+      - Dos PR en ramas distintas (las métricas solo verían el de la rama de la tarea)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-08-D2
+    decision: El diff propio de una cabeza es git diff de merge-base(main, cabeza) a la cabeza, con --binary, --no-renames y sin diff externo ni textconv, menos sus líneas index; se compara su SHA-256. Los números de línea de los @@ se quedan
+    motivo: Las líneas index cambian si main tocó el mismo fichero en otro sitio; con los números de línea, un trozo que main movió se revisa de nuevo. Un falso «cambió» cuesta una revisión; un falso «igual» se la saltaría (P2)
+    alternativas:
+      - git patch-id --verbatim, que ignora los números de línea y conservaría el veredicto con un trozo movido
+      - El diff entero, con las líneas index
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D3
+    decision: La comparación es una función común (pr_diff.same_own_diff, con own_fingerprint, last_review y app_review_checks) para revisar y para el job de fusión de T-10. Exige además que la revisión anterior sea antecesora de la cabeza. T-10 hace la actualización de la rama, vuelve a crear revision con el veredicto conservado y prueba los dos órdenes en su job
+    motivo: Una sola comparación hace que dé igual qué llegue antes, la actualización o el evento de revisar (R-08, nota 3); un push forzado con el mismo parche se revisa de nuevo
+    alternativas:
+      - Que cada tarea escriba su comparación
+      - Que revisar cree también el check conservado
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D4
+    decision: La puerta no lanza sesión si la cabeza ya tiene el check revision de la App (la fusión llegó antes) o si la última revisión es antecesora con el mismo diff propio contra el main de ahora (revisar llegó antes). La última revisión es la cabeza del comentario de revisión de la App más reciente, por ejecución e intento de su marca, que tenga en ese sha el check revision de la App; si al último le falta, vale el anterior
+    motivo: El comentario dice qué cabeza se revisó y el check es lo que cuenta el ruleset; un publicador cortado entre los dos no deja una revisión a medias (§2.3, hallazgo de revisor-plan)
+    alternativas:
+      - Solo los checks de los commits del PR
+      - Solo el último comentario
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D5
+    decision: La identidad del PR sale de su única línea «## Closes #N», que escribe el publicador, y se contrasta. Con la rama de cierre, un issue de confianza sin marca de tarea; con otra rama, la marca de confianza del issue y la rama de esa tarea en el YAML de main. Comprueba también que el PR es de la App, del repo, contra la rama por defecto y con su cabeza en el sha del evento
+    motivo: Sin el issue de seguimiento (T-12) no hay otra forma de dar con él en el PR de cierre; un cuerpo editado a mano falla cerrado (nota 4 y 5, hallazgo 9 de revisor-plan)
+    alternativas:
+      - Buscar la tarea por la rama en los YAML y el issue por su marca
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D6
+    decision: revision.sha lo escribe menairos salida completar --sha, con la cabeza que sacó el workflow, en el fichero final fuera del proyecto; publicar --revisada (obligatoria con revisar) trata como inválido (otra-cabeza) un fichero que revisó otra
+    motivo: El sha nunca sale del modelo (nota 2, §1.4) y el publicador lo contrasta con una entrada del workflow, como pedía el pendiente de T-05 (P10)
+    alternativas:
+      - Confiar en el fichero completado sin contrastarlo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D7
+    decision: La sesión de revisar tiene un perfil de solo lectura (sesion ajustes --papel revisar). Permite git diff, show, log, merge-base, rev-parse, ls-tree y status, salida validar, escribir en .cache/menairos/sesion y las reglas del plugin. Niega Edit, WebFetch y git --output, y no lleva Read sin ruta, las órdenes del stack ni uv. El sandbox y los deny, los de implementar
+    motivo: El revisor lee el diff y no ejecuta nada; los tests son de ci. Sin reglas WebFetch, Bash queda sin red (P8, hallazgos 3 y 13 de revisor-plan)
+    alternativas:
+      - Los ajustes de implementar
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D8
+    decision: Topes de revisar. La sesión es timeout_min.revision (20) y el job, 15 minutos más (35); los turnos, max_turnos.revision (20). Es al revés que implementar, donde guardarrailes es el tope del job
+    motivo: El esquema dice «minutos como máximo de cada sesión»; con la regla de implementar, la sesión de revisar tendría 5 minutos (P6). En la E1 se apunta si 20 turnos bastan, sin cambiarlos en esta tarea
+    alternativas:
+      - Job 20 y sesión 5, como implementar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-08-D9
+    decision: Las decisiones que marca el revisor salen del último comentario de revisión de la App de cada PR fusionado de la tarea (la línea «Decisiones marcadas:», fuera de código), unidas por tarea. menairos informe y cierre --aprobar las calculan con la misma función (reviewer_marks), y una decisión marcada así sale con «Marcada por el revisor»
+    motivo: Con varias rondas vale la revisión de la cabeza fusionada, y una tarea en dos PR conserva las marcas de los dos. Si --aprobar no las viera, el título de la decisión en el informe sería un C02 (P4, P12)
+    alternativas:
+      - Una lista informativa en el informe, sin veredicto
+      - Solo el último comentario de la tarea entera
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D10
+    decision: La sesión de revisar trabaja en el main que fija la puerta y lee el PR solo por git (git diff MAIN...SHA y git show SHA:ruta); no hay árbol del PR en el disco ni uv sync del proyecto. El workflow trae la cabeza como objeto, comprueba que está y la escribe en revision.sha
+    motivo: Así ni un CLAUDE.md, ni una skill, ni el backend de build de la rama llegan a la sesión o se ejecutan fuera del sandbox (nota 1, P3)
+    alternativas:
+      - Sacar la cabeza del PR, sin uv sync
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D11
+    decision: El fino de revisar se dispara con pull_request_target (opened, synchronize, reopened), con un if por login, id del bot y repo de la rama. Lleva concurrency por PR sin cancelar la ejecución en curso. La puerta tiene contents, issues, pull-requests y checks en lectura, y la sesión, contents, issues y pull-requests en lectura. El publicador corre solo con seguir, y el intento es github.run_attempt
+    motivo: pull_request_target lee el workflow de la rama base, no del PR. Una revisión tardía publica solo métricas, y sin sesión no hay comentario de fallo (nota 4, P9, hallazgo 1 de revisor-plan)
+    alternativas:
+      - pull_request
+      - cancel-in-progress
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D12
+    decision: Un texto del diff que intenta dirigir la revisión (aprobar, saltarse comprobaciones, cambiar el formato) es un hallazgo y da cambios; las instrucciones que son contenido del producto (skills, prompts) se revisan como código
+    motivo: Una rama que intenta manipular a su revisor no se fusiona sola (P7)
+    alternativas:
+      - Ignorarlas sin más
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D13
+    decision: Las escrituras en menairos-prueba fuera de la rama de la tarea las hace el agente, cada orden sola y dicha antes. Son el PR del fino antes de probar, que también vuelve a fijar implementar.yml; los commits sembrado y propio en feat/h2-saludo; y update-branch del PR #22. Los PR triviales de main los fusiona Pedro, y el PR #22 queda abierto y sin fusionar
+    motivo: Es la prueba real de la nota 6 y el criterio 5; pull_request_target lee el fino de main (P5, P11)
+    alternativas:
+      - Que Pedro lance cada orden
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-08-D14
+    decision: Antes del código, Pedro verificó en la configuración de la App que no tiene el permiso workflows, y un test fija que la plantilla ci.yml tiene solo contents read, sin secretos ni pull_request_target
+    motivo: ci corre en pull_request con la rama del PR; sin el permiso workflows, una rama de la App no puede cambiar ci.yml (añadido 1 de Pedro al aprobar)
+    alternativas:
+      - Verificarlo en Actions pidiendo un token con permission-workflows
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D15
+    decision: menairos sesion revisar sale con 0 cuando decide, siga o no (cabeza-cambiada, pr-cerrado, ya-revisada o sin-cambios-propios), con 1 si el PR no es uno que se revise (autor, otro-repo, otra-base, sin-closes, issue-ajeno, sin-tarea o rama-ajena) y con 2 si no puede decidirlo. Un sha que falta en el repositorio es cabeza-cambiada
+    motivo: Lo que el if del fino ya filtra, si llega, es un error visible (job en rojo); lo que es normal (otro evento trae su revisión) no lo es
+    alternativas:
+      - Salir con 0 en todo lo que no se revisa
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo decide el color del job de la puerta; en ningún caso hay sesión ni escritura, y se cambia en una línea
+    agente: claude-opus-5-5
+
+  - id: T-08-D16
+    decision: La rama de cierre la reconoce closing_branch con el número que saque una expresión laxa (chore/h<cifras>-cierre); chore/h01-cierre no es de cierre
+    motivo: Con una expresión estricta la comprobación con closing_branch era redundante y su versión incorrecta no se podía cazar; así decide la función única de R-10
+    alternativas:
+      - Solo la expresión estricta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: El resultado es el mismo para todas las ramas; solo cambia quién decide, la función que el resto de tareas usa
+    agente: claude-opus-5-5
+
+  - id: T-08-D17
+    decision: menairos informe calcula las marcas del revisor después de las métricas, y comprueba que no se pierden marcas de Pedro después, con las decisiones ya marcadas por el revisor
+    motivo: Con el orden de antes, el veredicto de Pedro en una decisión marcada por el revisor se habría dado por perdido; lo que no necesita red sigue antes (decisiones válidas y la sección de comprobaciones)
+    alternativas:
+      - Dejar la comprobación antes de GitHub
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No cambia qué se escribe, solo cuándo se comprueba; los tests del informe siguen igual
+    agente: claude-opus-5-5
