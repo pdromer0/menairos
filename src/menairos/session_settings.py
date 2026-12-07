@@ -24,6 +24,13 @@ The barrier (topic 5 of the preparation, decided by Pedro):
   work (V1 of T-06, decision of Pedro). The sandbox protects ``.git/config`` and
   ``.git/hooks`` on its own, and Claude Code denies edits of ``.git/`` as
   sensitive files (V4).
+
+``revisar`` (T-08) has its own, read-only profile: the reviewer reads the pull
+request through git objects and runs nothing. ``allow`` holds ``git`` orders that
+only read, ``menairos salida validar``, writing in the session's folder and the
+plugin; no ``Edit``, no order of the stack's contract (``n1`` to ``n3``, ``uv``),
+no ``WebFetch`` and so no network for Bash. ``git … --output`` (which writes a
+file) is denied. The sandbox and the denies are the same as ``implementar``'s.
 """
 
 import re
@@ -81,39 +88,65 @@ TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)", PLUGIN_READ)
 """What the cycle needs besides Bash and the edits: the plugin's skills and
 files, and the ``revisor-plan`` subagent."""
 
+REVIEW_GIT = ("diff", "show", "log", "merge-base", "rev-parse", "ls-tree", "status")
+"""The ``git`` orders of a review: they only read (T-08)."""
+
+REVIEW_ALLOW = ("Bash(menairos salida validar *)", "Write(./.cache/menairos/sesion/**)")
+"""Besides git and the plugin: check ``salida.json`` and write it, nothing else."""
+
+REVIEW_DENY = ("Edit", "WebFetch", "Bash(git * --output*)")
+"""A review edits nothing, reaches no domain and writes no file with git."""
+
+ROLES = ("implementar", "revisar")
+"""The roles with their own settings and limits."""
+
 PROTECTED = ("./.claude/**",)
 """Paths no edit may touch: Claude's configuration. Not ``.git/`` (see above)."""
 
 _HOLE = re.compile(r"\s*\{[a-z_]+\}")
 
 
-def build(stack: Sequence[Template], root: Path) -> dict[str, Any]:
-    """The ``--settings`` of a session for the project at ``root``.
+def build(
+    stack: Sequence[Template], root: Path, role: str = "implementar"
+) -> dict[str, Any]:
+    """The ``--settings`` of a session of ``role`` for the project at ``root``.
 
     ``stack`` is the project's templates in order (:func:`menairos.stacks.resolve`).
     Nothing of the project is read: the same stack gives the same settings.
     """
-    domains = _unique([*ALWAYS_DOMAINS, *(d for t in stack for d in t.doc_domains)])
+    if role not in ROLES:
+        raise ValueError(f"papel «{role}» sin ajustes propios")
+    if role == "revisar":
+        allow = [
+            *(f"Bash(git {order})" for order in REVIEW_GIT),
+            *(f"Bash(git {order} *)" for order in REVIEW_GIT),
+            *REVIEW_ALLOW,
+            *TOOLS,
+        ]
+        extra_deny: list[str] = list(REVIEW_DENY)
+    else:
+        domains = _unique([*ALWAYS_DOMAINS, *(d for t in stack for d in t.doc_domains)])
+        allow = [
+            *_order_rules(stack),
+            *(rule for t in stack if t.kind == "lenguaje" for rule in t.allow),
+            *(f"Bash(git {order})" for order in LOCAL_GIT),
+            *(f"Bash(git {order} *)" for order in LOCAL_GIT),
+            "Bash(menairos *)",
+            "Edit(./**)",
+            "Write(./**)",
+            *TOOLS,
+            *(f"WebFetch(domain:{domain})" for domain in domains),
+        ]
+        extra_deny = []
     return {
         "$schema": SETTINGS_SCHEMA,
         "permissions": {
             "defaultMode": "dontAsk",
-            "allow": _unique(
-                [
-                    *_order_rules(stack),
-                    *(rule for t in stack if t.kind == "lenguaje" for rule in t.allow),
-                    *(f"Bash(git {order})" for order in LOCAL_GIT),
-                    *(f"Bash(git {order} *)" for order in LOCAL_GIT),
-                    "Bash(menairos *)",
-                    "Edit(./**)",
-                    "Write(./**)",
-                    *TOOLS,
-                    *(f"WebFetch(domain:{domain})" for domain in domains),
-                ]
-            ),
+            "allow": _unique(allow),
             "deny": _unique(
                 [
                     "WebSearch",
+                    *extra_deny,
                     *(f"{t}({path})" for path in PROTECTED for t in ("Edit", "Write")),
                     *(rule for t in stack for rule in (*t.deny, *t.ask)),
                 ]
@@ -172,15 +205,29 @@ def inside(path: Path, root: Path) -> bool:
     return resolved == base or base in resolved.parents
 
 
-def limits(config: Mapping[str, Any]) -> dict[str, int]:
-    """The limits of an ``implementar`` session (hito-1.md 1.6, topic 4).
+def limits(config: Mapping[str, Any], role: str = "implementar") -> dict[str, int]:
+    """The limits of a session (hito-1.md 1.6, topic 4).
 
-    One session does the plan and the implementation, so the job gets the sum
-    of both ``timeout_min`` and ``max_turnos`` of ``guardarrailes``; the
-    session's step, :data:`SESSION_MARGIN_MIN` less (at least one minute), so
-    that the steps after it run. ``config`` has its defaults applied.
+    ``implementar``: one session does the plan and the implementation, so the
+    job gets the sum of both ``timeout_min`` and ``max_turnos`` of
+    ``guardarrailes``; the session's step, :data:`SESSION_MARGIN_MIN` less (at
+    least one minute), so that the steps after it run.
+
+    ``revisar`` (T-08, decision of Pedro): ``timeout_min.revision`` is the
+    session's (the schema says «minutes of each session»), and the job gets
+    :data:`SESSION_MARGIN_MIN` more; ``max_turnos.revision`` its turns.
+    ``config`` has its defaults applied.
     """
     guardrails = config["guardarrailes"]
+    if role not in ROLES:
+        raise ValueError(f"papel «{role}» sin topes propios")
+    if role == "revisar":
+        session = guardrails["timeout_min"]["revision"]
+        return {
+            "timeout_min": session + SESSION_MARGIN_MIN,
+            "timeout_sesion_min": session,
+            "max_turnos": guardrails["max_turnos"]["revision"],
+        }
     minutes = (
         guardrails["timeout_min"]["plan"] + guardrails["timeout_min"]["implementacion"]
     )

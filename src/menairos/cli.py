@@ -596,17 +596,34 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FICHERO",
         help="dónde escribirlo, fuera del proyecto",
     )
+    ajustes.options.add_argument(
+        "--papel",
+        choices=session_settings.ROLES,
+        default="implementar",
+        help=(
+            "implementar (por defecto) o revisar, que es de solo lectura: git que "
+            "solo lee, escribir salida.json y nada de red"
+        ),
+    )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
     topes: _Parser = sesion_commands.add_parser(
         "topes",
-        help="los topes de la sesión de implementar, de menairos.toml",
+        help="los topes de la sesión, de menairos.toml",
         description=(
-            "Da en JSON los topes de una sesión de implementar, de guardarrailes: "
+            "Da en JSON los topes de una sesión, de guardarrailes. Con implementar: "
             "timeout_min (plan + implementacion), timeout_sesion_min (15 minutos "
-            "menos, como poco 1) y max_turnos (plan + implementacion). Solo lee "
-            "menairos.toml. Sale con 0, o con 2 si no lo puede leer."
+            "menos, como poco 1) y max_turnos (plan + implementacion). Con revisar: "
+            "timeout_sesion_min (revision), timeout_min (15 minutos más) y "
+            "max_turnos (revision). Solo lee menairos.toml. Sale con 0, o con 2 si "
+            "no lo puede leer."
         ),
+    )
+    topes.options.add_argument(
+        "--papel",
+        choices=session_settings.ROLES,
+        default="implementar",
+        help="implementar (por defecto) o revisar",
     )
     _root_option(topes)
     topes.set_defaults(run=_sesion_topes)
@@ -1386,7 +1403,7 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
                 f"«{target}» está dentro del proyecto: los ajustes van fuera, donde "
                 "la sesión no los puede cambiar"
             )
-        settings = session_settings.build(stack, root)
+        settings = session_settings.build(stack, root, args.papel)
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
     except (UsageError, stacks.StackError, OSError) as error:
@@ -1431,7 +1448,7 @@ def _sesion_topes(args: argparse.Namespace) -> int:
     except UsageError as error:
         print(f"menairos sesion topes: error: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(session_settings.limits(config)))
+    print(json.dumps(session_settings.limits(config, args.papel)))
     return 0
 
 
