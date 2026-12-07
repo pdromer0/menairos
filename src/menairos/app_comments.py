@@ -316,6 +316,33 @@ CLOSING_REVIEW = (
 """The fixed line of a review that asks for changes in the closing pull request."""
 
 
+_DECISIONS_LINE = re.compile(rf"{re.escape(DECISIONS)} (.+)\.")
+_DECISION_ID = re.compile(r"`(T-(?:[0-9]{2}|[1-9][0-9]{2})-D[1-9][0-9]*)`")
+
+
+def review_decisions(body: str) -> tuple[str, ...] | None:
+    """The decisions a review comment marks, from its «Decisiones marcadas:» line.
+
+    The first such line outside code, as :func:`review_comment` writes it; the
+    report goes in a code block, so the model's text cannot add one. ``None``
+    if there is none, or it does not have that exact shape.
+    """
+    for line in markdown.parse(body).lines:
+        if line.in_code:
+            continue
+        found = _DECISIONS_LINE.fullmatch(line.text.rstrip())
+        if found is None:
+            continue
+        if found[1] == "ninguna":
+            return ()
+        parts = found[1].split(", ")
+        ids = [_DECISION_ID.fullmatch(part) for part in parts]
+        if not all(ids):
+            return None
+        return tuple(match[1] for match in ids if match)
+    return None
+
+
 def review_comment(mark: Mark, review: Mapping[str, Any], closing: bool) -> str:
     """The review of a pull request, in the pull request (T-05-D6).
 

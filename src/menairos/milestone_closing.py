@@ -70,6 +70,7 @@ from menairos.environment.core import System
 from menairos.environment.github_layer import Remote, origin_user_problem, read_origin
 from menairos.environment.github_ruleset import CHECK
 from menairos.github import PROGRAM, ForbiddenRequest, GitHub, GitHubError, RateLimited
+from menairos.milestone_metrics import reviewer_marks
 from menairos.milestone_report import REPORT_NAME, MarkedDecision, read_decisions
 from menairos.schemas import apply_defaults
 from menairos.spec_publication import WRITE_INTERVAL, Item, notice
@@ -490,9 +491,14 @@ class _Runner:
                 f"«{config['proyecto']['repo']}» en el commit del cierre",
             )
         tasks_file = f"{SPECS_DIR}/hito-{self.milestone}.tareas.yaml"
-        self.title = load_required(root, tasks_file, "tareas")["titulo"].strip()
+        tasks = load_required(root, tasks_file, "tareas")
+        self.title = tasks["titulo"].strip()
         spec_file = f"{SPECS_DIR}/hito-{self.milestone}.md"
-        decisions, errors = read_decisions(root, self.milestone)
+        # The same marks as menairos informe: the reviewer's are read from its
+        # comments, so the report's headings are the ones expected (T-08).
+        pairs = [(task["id"], task["rama"]) for task in tasks["tareas"]]
+        marks = reviewer_marks(self.client, self.repo, pairs)
+        decisions, errors = read_decisions(root, self.milestone, marks)
         errors += check_functional_section(root, spec_file)
         if errors:
             raise self._findings(errors)

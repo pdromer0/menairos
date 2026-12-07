@@ -18,8 +18,9 @@ from typing import Any
 
 import yaml
 from ayuda_sincronizar import SistemaGit, git
-from doble_github import FakeGitHub
+from doble_github import APP_BOT, FakeGitHub
 
+from menairos import app_comments as ac
 from menairos.environment.core import Result
 from menairos.github import GitHub
 from menairos.milestone_closing import Closing, close_milestone
@@ -293,10 +294,26 @@ class Escenario:
         }
 
 
+def siembra_revisor(doble: FakeGitHub, ids: Sequence[str]) -> None:
+    """Un PR fusionado de T-01, de la App, cuyo revisor marcó ``ids`` (T-08)."""
+    numero = doble.add_pull("feat/h1-tarea-1", author=APP_BOT, merged=True)["number"]
+    marca = ac.Mark("revision", 1, "T-01", "revisar", 1, 77, "0" * 16)
+    revision = {
+        "veredicto": "aprobado",
+        "informe": "Bien.",
+        "decisiones": list(ids),
+        "sha": "a" * 40,
+    }
+    cuerpo = ac.review_comment(marca, revision, closing=False)
+    doble.add_comment(numero, cuerpo, author=APP_BOT)
+
+
 def crear(
     carpeta: Path,
     *,
     veredictos: Mapping[str, str] = VEREDICTOS,
+    revisor: Sequence[str] = (),
+    revisor_al_cerrar: bool = True,
     cambios: Mapping[str, str | None] | None = None,
     marcas: Mapping[str, str] | None = None,
     roja: bool = False,
@@ -330,8 +347,13 @@ def crear(
     escenario.sube("base")
     git(raiz, "switch", "-q", "--no-track", "-c", RAMA)
 
+    del_informe = FakeGitHub(REPO)
+    if revisor:
+        siembra_revisor(del_informe, revisor)
+        if revisor_al_cerrar:
+            siembra_revisor(doble, revisor)
     informe = build_report(
-        raiz, 1, client=GitHub(FakeGitHub(REPO), read_only=True), runner=_Maquina(roja)
+        raiz, 1, client=GitHub(del_informe, read_only=True), runner=_Maquina(roja)
     )
     assert informe.ok, informe.errors
     write_report(raiz, informe)
