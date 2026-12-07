@@ -167,3 +167,68 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: No cambia qué se escribe, solo cuándo se comprueba; los tests del informe siguen igual
     agente: claude-opus-5-5
+
+  - id: T-08-D18
+    decision: Desde el 2026-12-02 GitHub bloquea pull_request_target en los repos públicos sin una política de eventos aplicable (la E1, ejecución 47793512552, acabó en startup_failure). Se mantiene pull_request_target con una política de Actions del repo, activa, que apunta solo a .github/workflows/revisar.yml y solo permite pull_request_target, sin restringir el actor. La crea Pedro en la web (Settings, Actions, Policies) en cada proyecto automático y público, también menairos-demo-h1 en T-20. Qué tipo de actor casa con los pushes de la App (Bot, App o IntegrationInstallation) queda abierto para T-10 o la demo
+    motivo: pull_request_target lee el workflow de la rama por defecto, que es lo que impide que una rama del modelo cambie lo que se ejecuta. El if del fino y la puerta ya exigen que el PR sea de la App, y un tipo de actor mal elegido bloquearía en silencio las revisiones del flujo automático (changelog del 2026-12-02 y «Governing execution of GitHub Actions workflows»)
+    alternativas:
+      - Volver a pull_request, que lee el workflow de la rama del PR
+      - Restringir también el actor (Pedro como User y el bot como Bot)
+      - Crear la política por la API, cuyo permiso no está documentado
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D19
+    decision: menairos entorno (capa actions) y /preparar-entorno comprueban la política cuando el fino de revisar aplica y el repo es público. La leen con GET repos/R/actions/policies?has_parents=true y dan verde con una política active cuyo workflow_path incluye .github/workflows/revisar.yml y cuyo restrict_action_events permite pull_request_target. Dan rojo si esa política lo permite con ~ALL u otros ficheros, o si otro workflow del repo usa pull_request_target. Si falta, el paso queda en manual con los pasos de la web, sin crearla
+    motivo: Sin la política, revisar no arranca; y una política más ancha, u otro workflow con pull_request_target, abriría el evento a código que no es la revisión. Crearla exigiría un permiso que la documentación no da (P1)
+    alternativas:
+      - Crearla por la API con permiso de Pedro
+      - No comprobarla
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-08-D20
+    decision: El intento de revisar lo da la puerta (el GITHUB_RUN_ATTEMPT de su job) y lo usan la sesión y el publicador; la puerta escribe seguir el último, con todo lo demás comprobado, y el publicador exige además que la puerta acabara bien
+    motivo: Relanzar un solo job reutilizaba las salidas de la puerta con otro run_attempt, y el publicador habría rechazado el artefacto por otra ejecución; un JSON raro de la puerta dejaba seguir en true (hallazgos de /code-review)
+    alternativas:
+      - github.run_attempt en cada job
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo hace coherentes las entradas que ya decidió el plan (intento = run_attempt, T-08-D11); no cambia qué se revisa ni quién escribe
+    agente: claude-opus-5-5
+
+  - id: T-08-D21
+    decision: Con revisar, sesion.yml deja contexto.json sin los comentarios de la App (comentarios.validos vacío), fuera del sandbox y antes de la sesión
+    motivo: Esos comentarios los escribió la sesión del modelo que hizo el PR que se revisa; la sesión de revisar lee contexto.json entero y no puede dejar fuera una clave (hallazgo de /code-review y de revisor-plan)
+    alternativas:
+      - Pedir a la skill que no los lea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Quita datos que el plan ya decía que no llegaran al revisor; implementar los sigue recibiendo igual
+    agente: claude-opus-5-5
+
+  - id: T-08-D22
+    decision: revisor-pr hereda el modelo de la sesión (model inherit, que es modelos.revisor_pr) y solo tiene Read y Bash. La skill le pasa un encargo sin comentarios, copia su informe entero en revision.informe y saca el veredicto y las decisiones solo de su bloque final; sin bloque, o con dos, fallo
+    motivo: El esquema exige el informe y el criterio 2 pide un comentario estructurado; el veredicto no puede salir de un texto que cita el diff (hallazgo 5 de revisor-plan)
+    alternativas:
+      - Que el subagente escriba el informe en un fichero
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Concreta cómo llega el informe a salida.json, que el plan dejaba abierto; en las E1 a E4 la forma salió igual en las cuatro sesiones
+    agente: claude-opus-5-5
+
+  - id: T-08-D23
+    decision: Detalles de la comprobación de D19. Un 404 es que falta; otra política activa que restringe los eventos de revisar.yml sin pull_request_target, o sus actores, queda en manual (gana la más estricta); una de nivel superior ilegible, manual; otro workflow cuenta por sus disparadores de on:. Solo se comprueba cuando se comprueban los finos de verdad (no con una versión distinta de la CLI, T-07-D4), también con un revisar.yml en un proyecto manual (T-07-D19)
+    motivo: Cómo combina GitHub varias políticas no está documentado, y un verde con una política que bloquea, o con Restrict actors, dejaría revisar sin lanzar en silencio (hallazgos de /code-review). El «rojo» de D19 es no verde, manual. Una sin include cubre todos los workflows; las desactivadas no se leen, y de las de nivel superior solo un 403 o un 404 las hace ilegibles
+    alternativas:
+      - Dar verde con la primera política que permita el evento
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es más estricto que lo aprobado en D19 y nunca escribe; solo cambia cuándo el paso sale en verde
+    agente: claude-opus-5-5
