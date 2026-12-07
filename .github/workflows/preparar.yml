@@ -8,8 +8,9 @@
 # El workflow fino de cada proyecto llama a este, a sesion.yml y a publicar.yml,
 # los tres por @SHA (T-06-D11): un ./ anidado dentro de un reutilizable busca el
 # workflow en el repositorio de la primera llamada, no en Menairos. Lo genera
-# T-07; tests/data/fino-implementar.yml es su forma, y la de menairos-prueba se
-# escribe a mano hasta entonces. `test_workflow_preparar.py` lo comprueba.
+# `menairos entorno actions` (T-07), con la plantilla
+# src/menairos/plantillas/workflows/implementar.yml.plantilla.
+# `test_workflow_preparar.py` lo comprueba.
 
 name: preparar
 
@@ -139,6 +140,30 @@ jobs:
 
       - name: CLI de Menairos, con su uv.lock
         run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07). Antes de nada del proyecto, y con el token solo aquí.
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
 
       - name: El main del que parte la sesión
         id: main

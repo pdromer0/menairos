@@ -25,7 +25,10 @@ from doble_github import (
     _Reply,  # pyright: ignore[reportPrivateUsage]
 )
 
+from menairos import __version__
 from menairos.github import Response
+from menairos.spec_new import semver
+from menairos.stacks import MARKETPLACE_REPO
 
 AJUSTES_REALES: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "entorno_github" / "ajustes_menairos.json")
@@ -34,6 +37,9 @@ AJUSTES_REALES: dict[str, Any] = json.loads(
 
 USER_ID = 1001
 CI = ".github/workflows/ci.yml"
+MENAIROS_SHA = "5e" * 20
+"""El commit de la etiqueta de esta CLI en el Menairos del doble."""
+REUTILIZABLES = ("ci.yml", "preparar.yml", "sesion.yml", "publicar.yml")
 SIN_PRO = "Upgrade to GitHub Pro or make this repository public to enable this feature."
 SIN_GHAS = "Advanced Security must be enabled for this repository to use code scanning."
 SIN_SECRETOS = "Secret scanning is not available for this repository."
@@ -129,6 +135,13 @@ class FakeSettingsGitHub(FakeGitHub):
         self.ignored: set[str] = set()
         self.stale: dict[str, int] = {}
         self._old: dict[str, Response] = {}
+        self.menairos = self.add_repo(MARKETPLACE_REPO)
+        """Menairos, con la etiqueta de esta CLI y sus reutilizables (capa actions)."""
+        self.menairos.add_tag(f"v{semver(__version__)}", MENAIROS_SHA)
+        self.menairos.add_commit(MENAIROS_SHA, MENAIROS_SHA)
+        self.menairos.add_commit("main", MENAIROS_SHA)
+        self.menairos.heads = {"main": MENAIROS_SHA}.get
+        self.menairos.add_folder(MENAIROS_SHA, ".github/workflows", list(REUTILIZABLES))
 
     @staticmethod
     def _new_repo(repo: str, private: bool) -> dict[str, Any]:

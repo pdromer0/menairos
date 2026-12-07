@@ -91,7 +91,7 @@ Las puertas son siempre tuyas: el producto en `/crear-spec`, el OK de la especif
 | --- | --- | --- | --- |
 | Especificar | Contestas y decides el producto y el stack | Conduce la conversación y redacta | Cierra y comprueba cada fase |
 | Validar | Decides cada hallazgo y das el OK | El revisor de contexto limpio | Capa 1, aprobar y publicar |
-| Preparar | Pasos manuales y permisos | Resuelve contigo los conflictos | Las cuatro capas y `--comprobar` |
+| Preparar | Pasos manuales y permisos | Resuelve contigo los conflictos | Las cinco capas y `--comprobar` |
 | Implementar | Apruebas el plan; a veces, el push | Plan, código, tests, revisión, PR | Contexto, hooks, N1–N3 |
 | Fusionar | Siempre tú, con la orden encadenada | — | `sincronizar` |
 | Cerrar | Veredictos, 👁, versión y `--aprobar` | Prepara el PR de cierre | Informe, ✅ y cierre |
@@ -118,8 +118,8 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 ### /preparar-entorno
 
-- **Para qué:** dejar el proyecto listo para trabajar, en cuatro capas: local, repo, GitHub y nube.
-- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero; crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
+- **Para qué:** dejar el proyecto listo para trabajar, en cinco capas: local, repo, GitHub, nube y Actions.
+- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero; crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y los workflows finos de Actions (fijados al commit de la etiqueta de la versión de `menairos.toml`), y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
 - **Qué te pide:** permiso antes de cada escritura en GitHub (el de publicar incluye el PR de la marca); resolver cada conflicto con un fichero tuyo, uno a uno; y unos pasos manuales (unos 15 minutos) que la API no deja hacer. Al final, `--comprobar` tiene que salir en verde.
 
 ### /implementar N
@@ -156,7 +156,8 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec siguiente` | Abre el hito N+1 a partir del informe del N | La lanza `/crear-spec --siguiente` |
 | `menairos decisiones validar [T-xx]` | Valida los ficheros de decisiones | Tras editarlos a mano |
 | `menairos contexto N [--modo]` | El issue, sus secciones y el modelo y esfuerzo que tocan, con los comentarios filtrados | Para ver la orden con que lanzar una tarea |
-| `menairos entorno [capa] [--comprobar]` | Capas local, repo, github y nube; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
+| `menairos entorno [capa] [--comprobar]` | Capas local, repo, github, nube y actions; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
+| `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
 | `menairos informe N` | Escribe el informe del hito y ejecuta las ✅ | La lanza `/cerrar-hito` |

@@ -4,7 +4,7 @@ La sesión de implementar son tres jobs del workflow fino de cada proyecto, que
 llama por @SHA a tres reutilizables de Menairos (T-06-D11): ``preparar`` (sin
 modelo: main, la tarea y los topes), ``sesion`` (sesion.yml, sin token de
 escritura) y ``publicar`` (publicar.yml, que corre aunque la sesión falle). El
-fino lo genera T-07; ``tests/data/fino-implementar.yml`` es su forma. Se
+fino lo genera ``menairos entorno actions`` (T-07): se mira el generado. Se
 comprueba sobre el YAML, sin lanzarlo: la ejecución real es la E1 de T-06.
 """
 
@@ -22,12 +22,17 @@ import yaml
 
 from menairos import cli
 from menairos.cli import build_parser
+from menairos.environment import actions
 from menairos.schemas import load_schema
 
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "preparar.yml"
-FINO = Path(__file__).parent / "data" / "fino-implementar.yml"
-REUTILIZABLE = re.compile(r"pdromer0/menairos/\.github/workflows/(\w+)\.yml@SHA")
+SHA_FINO = "b5" * 20
+FINO_TEXTO = actions.render(actions.THIN_WORKFLOWS[0], "3.1.0-dev", SHA_FINO)
+"""El fino de implementar, como lo genera menairos entorno."""
+REUTILIZABLE = re.compile(
+    rf"pdromer0/menairos/\.github/workflows/(\w+)\.yml@{SHA_FINO}"
+)
 ACCIONES = {
     "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
@@ -40,7 +45,7 @@ def _workflow() -> dict[Any, Any]:
 
 def _jobs() -> dict[str, Any]:
     """Los del fino; el de preparar, el de preparar.yml (con sus pasos)."""
-    jobs = dict(yaml.safe_load(FINO.read_text(encoding="utf-8"))["jobs"])
+    jobs = dict(yaml.safe_load(FINO_TEXTO)["jobs"])
     jobs["preparar"] = {**jobs["preparar"], **_workflow()["jobs"]["preparar"]}
     return jobs
 
@@ -77,7 +82,7 @@ def test_las_salidas_de_preparar_son_las_de_su_job() -> None:
 
 def test_el_fino_llama_por_sha_a_los_tres_reutilizables() -> None:
     """Un ./ anidado busca el workflow en el proyecto, no en Menairos (E1, D11)."""
-    fino = yaml.safe_load(FINO.read_text(encoding="utf-8"))
+    fino = yaml.safe_load(FINO_TEXTO)
     llamados = {}
     for nombre, job in fino["jobs"].items():
         hallado = REUTILIZABLE.fullmatch(job["uses"])
@@ -101,7 +106,7 @@ def test_el_fino_solo_entra_con_las_entradas_de_cada_reutilizable() -> None:
 
 def test_ningun_job_escribe() -> None:
     assert _workflow()["permissions"] == {}
-    assert yaml.safe_load(FINO.read_text(encoding="utf-8"))["permissions"] == {}
+    assert yaml.safe_load(FINO_TEXTO)["permissions"] == {}
     for nombre, job in _jobs().items():
         permisos = job["permissions"]
         assert set(permisos.values()) == {"read"}, nombre
@@ -286,7 +291,7 @@ def test_toda_entrada_numerica_de_un_reutilizable_va_con_fromjson() -> None:
     vistas = 0
     for nombre, job in _jobs().items():
         fichero = REUTILIZABLE.fullmatch(
-            yaml.safe_load(FINO.read_text(encoding="utf-8"))["jobs"][nombre]["uses"]
+            yaml.safe_load(FINO_TEXTO)["jobs"][nombre]["uses"]
         )
         assert fichero is not None
         entradas = _entradas(f"{fichero.group(1)}.yml")

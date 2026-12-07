@@ -52,6 +52,15 @@ puede.
       repítela sola: lo que falte lo completa.
    4. `menairos entorno nube`: escribe `scripts/entorno-nube.sh`. Dile a Pedro que aún no está en un
       commit y propón el mismo commit que en 2.
+   5. `menairos entorno actions`: escribe los workflows finos de `.github/workflows/`, fijados al
+      commit de la etiqueta de la versión (con una versión `-dev`, avisa: dile a Pedro a qué commit y
+      pregúntale si quiere otro con `--ref`; sin `--ref`, un fino que ya existe conserva el suyo).
+      Solo los exige con `modo.defecto = "automatico"` y `entornos.automatico = "actions"`; en otro
+      modo, un fino que falta da «no aplica», y uno que existe se comprueba igual. Van en el mismo
+      commit que el script de la nube. Un fino que ya existe sin la marca del generador es un
+      conflicto que no se mezcla: enséñaselo a Pedro y, con su OK, bórralo y repite
+      `menairos entorno actions` (el generado lleva la marca en su primera línea, y sin ella
+      `--comprobar` no sale en verde).
 4. **Conflictos.** Si `entorno repo` lista `conflictos` (ficheros que ya existían y no coinciden con la
    plantilla), resuélvelos con Pedro **uno a uno**: enseña el suyo y el de la plantilla, y que elija
    dejar el suyo, tomar el de la plantilla o mezclarlos. Nunca sobrescribas sin su OK. Con conflictos

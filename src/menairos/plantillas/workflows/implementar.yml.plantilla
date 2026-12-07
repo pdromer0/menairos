@@ -1,10 +1,11 @@
-# La forma del workflow fino de implementar de un proyecto (T-06-D11): llama por
-# @SHA a los tres reutilizables de Menairos, porque un ./ anidado buscaría el
-# workflow en el proyecto. SHA es el commit de Menairos (--ref; lo escribe T-07).
-# test_workflow_preparar.py comprueba esta forma, y la ejecución real usa la de
-# menairos-prueba, escrita a mano con el mismo cableado. Los números van con
-# fromJSON: workflow_dispatch los pasa como texto a un reutilizable que los
-# declara number (la 2.ª E1 acabó con «Unexpected value '19'»).
+# La sesión de implementar de una tarea (hito-1.md 1.6 y 1.7): tres jobs que
+# llaman, fijados por el mismo commit de Menairos, a sus tres workflows
+# reutilizables (un ./ anidado buscaría el workflow en el proyecto, T-06-D34).
+# preparar fija el main del que parte la sesión, la tarea y los topes; sesion
+# es la del modelo, sin token de escritura; publicar sube lo que dejó, aunque la
+# sesión falle. Cada reutilizable comprueba que ese commit es el de la versión
+# de menairos.toml. Los números van con fromJSON: workflow_dispatch los pasa
+# como texto y los reutilizables los declaran number. Solo lo lanza el dueño.
 
 name: implementar
 
@@ -29,6 +30,7 @@ permissions: {}
 
 jobs:
   preparar:
+    if: github.actor == github.repository_owner
     permissions:
       contents: read
       issues: read

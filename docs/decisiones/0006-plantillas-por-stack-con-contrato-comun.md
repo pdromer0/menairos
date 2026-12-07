@@ -13,7 +13,7 @@ Cada proyecto nuevo montaba a mano su entorno, su CI y sus comprobaciones; `/imp
 
 ## Decisión
 
-- `/preparar-entorno` con scripts idempotentes y un modo `--comprobar`, en cuatro capas: local (WSL2), repo, GitHub (por la API) y nube.
+- `/preparar-entorno` con scripts idempotentes y un modo `--comprobar`, en cuatro capas: local (WSL2), repo, GitHub (por la API) y nube. *(En el hito 1, T-07 añade una quinta, `actions`, con los workflows finos.)*
 - **Plantillas mantenidas por stack**, empezando por Python + uv, y **componibles**: base + lenguaje + extras.
 - **Contrato común** de toda plantilla: las órdenes de lint, formato, tipos y tests; los scripts N1, N2 y N3; pre-commit; el job de CI; los permisos del agente; y la sección de comandos de `AGENTS.md`.
 - Una tecnología sin plantilla la crea el primer proyecto que la usa, en modo manual, con las versiones verificadas con herramientas y sus comprobaciones deliberadas.

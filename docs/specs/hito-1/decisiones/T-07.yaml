@@ -1,0 +1,200 @@
+# Registro de decisiones de T-07 (workflows finos con el SHA de la etiqueta). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el
+# agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-07
+decisiones:
+  - id: T-07-D1
+    decision: Los workflows finos los genera una capa nueva de menairos entorno, actions, la quinta. Sin capa, necesita la repo en verde, como nube; con --comprobar corre siempre, porque solo lee
+    motivo: En la capa repo la generación quedaría detrás de las plantillas, que paran la capa en el primer paso que no está en verde; en menairos-prueba, tres ficheros cambiados por el proyecto son conflictos al escribir y el fino nunca se generaría (P1)
+    alternativas:
+      - Un paso de la capa repo antes del primer commit
+      - Un paso de la capa github
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-07-D2
+    decision: El generador escribe el fino que falta, regenera el que lleva su marca en la primera línea y no toca uno sin ella, que da un conflicto manual
+    motivo: Cambiar de versión es regenerarlos (§1.7), pero nada de menairos entorno sobrescribe un fichero que puede ser del proyecto; la cabecera dice que no se edita (P2)
+    alternativas:
+      - Regenerar si solo cambia el SHA
+      - No regenerar nunca, como la capa repo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-07-D3
+    decision: Con una versión -dev, sin --ref y con --comprobar, se acepta el commit que ya tiene el fichero (las tres llamadas, al mismo) y se compara el resto, con un aviso; sin --comprobar, se fija a la cabeza de main. La parte «sin --comprobar» la sustituye T-07-D18
+    motivo: El reutilizable acepta cualquier commit con -dev; comparar con la cabeza de main pondría en rojo el --comprobar de cada proyecto -dev con cada fusión en Menairos (P3)
+    alternativas:
+      - Comparar con la cabeza de main
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D4
+    decision: Con una versión publicada distinta de la de la CLI, la capa no escribe ni llama a GitHub y da manual, con la orden de instalar la CLI de esa versión
+    motivo: Las plantillas de una CLI pueden no casar con los reutilizables de otra etiqueta (P4)
+    alternativas:
+      - Generar igual, con un aviso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D5
+    decision: El fino de implementar lleva en el job preparar el guardia if github.actor == github.repository_owner, y sesion y publicar dependen de preparar
+    motivo: Es lo que el fino escrito a mano de menairos-prueba hacía con el login escrito; el repo es siempre del dueño de la sesión, porque lo exige la capa github (P5)
+    alternativas:
+      - Sin guardia (workflow_dispatch ya exige escritura en el repo)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D6
+    decision: --ref solo vale con la capa actions o sin capa, con una versión sin etiqueta y con una referencia de letras, cifras, «.», «_», «/» y «-», sin «..»; si no, menairos entorno sale con 2. Toda prerelease cuenta como -dev, como en stacks.release_ref
+    motivo: Una versión publicada va siempre al commit de su etiqueta (§1.7); la referencia va a la URL de la API (P6)
+    alternativas:
+      - Ignorar --ref con un aviso
+      - Solo la prerelease -dev
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D7
+    decision: Ninguna ejecución con el modelo. En menairos-prueba, R1 (-dev, la comprobación de preparar pasa con aviso y preparar para en contexto) y R2 (versión 3.0.1, sesion y publicar llamados directamente fallan en su paso de versión, con secretos que no existen)
+    motivo: El fino generado es el de la E1 de T-06 salvo la cabecera y el guardia, y lo nuevo va antes de la sesión; los secretos que no existen hacen imposible gastar cuota o escribir aunque la comprobación dejara pasar (P7 y revisor-plan)
+    alternativas:
+      - Una E1 completa con el fino generado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D8
+    decision: El PR de menairos-prueba que sustituye el fino escrito a mano se abre tras la fusión de T-07, con el SHA del commit de squash de T-07 en main de Menairos, como --ref explícita; hasta entonces su rama apunta a la rama de T-07 y no tiene PR
+    motivo: Fusionado antes, el main de menairos-prueba apuntaría a un commit que desaparece al borrar la rama (nota 2 de Pedro, P8)
+    alternativas:
+      - Un PR con el SHA de la rama, actualizado tras la fusión, como el #21 de T-06
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D9
+    decision: publicar no saca el proyecto, y su comprobación lee menairos.toml por la API en inputs.main (menairos sesion version --repo --commit), con el github.token de lectura del job solo en ese paso; preparar y sesion lo leen del proyecto ya sacado (--raiz)
+    motivo: El publicador no ejecuta nada del proyecto (T-05); el token de la App sigue pidiéndose al final y solo llega al paso de publicar (P9)
+    alternativas:
+      - Un checkout disperso de menairos.toml
+      - Tomar la versión de las salidas de preparar (no sería la comprobación de publicar)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-07-D10
+    decision: Push temprano de la rama de T-07 y, en menairos-prueba, push de chore/t07-fino-generado y chore/t07-version-publicada y los dos workflow_dispatch de R1 y R2, aprobados con el plan
+    motivo: Sin el SHA en GitHub no hay R1 ni R2 (P10)
+    alternativas:
+      - Probar solo en local
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D11
+    decision: Con -dev, un commit que no está en la historia de main de Menairos (compare/{sha}...main ni ahead ni identical) da un aviso, no un rechazo
+    motivo: GitHub sirve con el nombre de Menairos también los commits de un fork; R1 usa a propósito un commit de rama, que un rechazo impediría (P11)
+    alternativas:
+      - Rechazarlo
+      - No mirarlo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-07-D12
+    decision: El generador comprueba por la API que los reutilizables que llama el fino existen en ese commit (contents/.github/workflows?ref=sha); si no, manual sin escribir
+    motivo: v3.0.1 solo tiene ci.yml, y en el propio Menairos se generaría un fino que llama a workflows que no existen (revisor-plan); cubre también un --ref viejo
+    alternativas:
+      - Una versión mínima (3.1.0)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D13
+    decision: La comprobación es una orden nueva, menairos sesion version, con salida en JSON (aceptada, version, etiqueta, sha, sha_etiqueta, aviso, mensaje) y 0 si lo acepta, 1 si no y 2 si no puede; el paso de los tres reutilizables es el mismo salvo la ruta de la CLI y la fuente del toml, sin if ni continue-on-error, y convierte el aviso en una anotación warning y en el resumen. La etiqueta se resuelve con git/ref (casa entera) y se pela una vez, exigiendo un commit
+    motivo: Probar la lógica en Python con el doble y el paso en bash con una CLI falsa; el aviso de -dev tiene que verse en la ejecución (§1.7)
+    alternativas:
+      - Un paso en bash con gh api y jq
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-07-D14
+    decision: V4, V11 y V12 no se repiten. La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts) y T-07 no cambia su SHA; el test que lo fija y un comentario en sesion.yml recuerdan repetirlas si cambia
+    motivo: Es lo que pide el anexo de T-06 solo si cambia la acción o Claude Code
+    alternativas:
+      - Repetirlas igual
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D15
+    decision: Los proyectos de los tests de entorno llevan por defecto la versión de la CLI, y el doble de los ajustes trae Menairos con su etiqueta y sus reutilizables, para que las cinco capas queden en verde
+    motivo: Con la 3.0.0 de antes, la capa actions daría manual (T-07-D4) en todos los tests que ejecutan las cinco capas y esperan verde
+    alternativas:
+      - Cambiar la versión en cada test
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia los datos de los tests, no el comportamiento, y se deshace sin tocar nada fuera de tests/
+    agente: claude-opus-5-5
+
+  - id: T-07-D16
+    decision: En R2, sesion y publicar reciben github.sha (la cabeza de la rama lanzada) como ref y main, en vez del SHA escrito en el fichero
+    motivo: El SHA de la cabeza cambia al commitear el propio fichero; github.sha es el mismo commit de 40 cifras que pedía el plan
+    alternativas:
+      - Dos commits, el segundo con el SHA del primero
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la misma comprobación que pedía el plan (un SHA de 40 cifras de la cabeza), con otra forma de escribirlo
+    agente: claude-opus-5-5
+
+  - id: T-07-D17
+    decision: La cabecera del fino va en tres líneas de menos de 80 columnas, con el SHA solo en la segunda; la marca es el principio de la primera
+    motivo: Con el SHA y el texto en una línea pasaba de 80 columnas (lo vio la primera generación en menairos-prueba)
+    alternativas:
+      - Una sola línea larga
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es formato de un comentario, sin efecto en lo que ejecuta el fino
+    agente: claude-opus-5-5
+
+  - id: T-07-D18
+    decision: Con una versión -dev y sin --ref, menairos entorno conserva el commit que ya tiene el fino generado, también al escribir; solo lo cambia un --ref explícito. Si el fichero no existe, usa la cabeza de main, con su aviso. Sustituye la parte «sin --comprobar» de T-07-D3
+    motivo: Que entorno sea repetible y no deshaga un --ref elegido a propósito, como el de menairos-prueba (decisión de Pedro en la revisión del PR)
+    alternativas:
+      - Re-fijar a la cabeza de main al escribir (T-07-D3, P3)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D19
+    decision: Un fino que existe se comprueba siempre, sea cual sea el modo del proyecto. El modo solo decide qué pasa si falta, con modo.defecto = "automatico" y entornos.automatico = "actions" (las dos); con ellas es un fallo y entorno lo genera; sin ellas, el paso es ok con «no aplica», como información, sin llamadas a GitHub
+    motivo: Menairos, menairos-demo y cualquier proyecto manual no necesitan el fino, y hoy saldrían en rojo para siempre. Pero un proyecto manual puede mandar tareas sueltas al automático por la etiqueta o el campo modo, y un fino con un SHA malo es el riesgo que T-07 cierra. modo.defecto es el modo del proyecto, como lo leen /preparar-entorno y la regla A03; entornos.automatico dice dónde corre (con tareas-programadas no hay workflows). modulos.orquestador no sirve (aún no existe y menairos-prueba lanza implementar sin él), ni el modo de las tareas, que cambia con cada hito (decisión de Pedro en la revisión del PR)
+    alternativas:
+      - Exigir siempre el fino
+      - Mirar solo el modo, también con un fino que existe
+      - modulos.orquestador, o el modo de las tareas de la especificación
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-07-D20
+    decision: Con una versión -dev y sin --ref, si el fino con el commit que conserva (T-07-D18) no es el que generaría esta CLI, no se regenera con ese commit; el paso es manual y pide el commit con --ref
+    motivo: La plantilla de esta CLI puede no casar con los reutilizables de un commit viejo (una entrada nueva haría fallar el workflow en Actions); es la razón de T-07-D4 aplicada a -dev. Lo vio /code-review en el ajuste de D18
+    alternativas:
+      - Regenerar con el commit conservado
+      - Volver a la cabeza de main si el resto cambia (deshace D18)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No toca lo que decidió Pedro (el commit solo cambia con --ref); en vez de escribir una mezcla, para y pide --ref, y se deshace quitando una condición
+    agente: claude-opus-5-5
