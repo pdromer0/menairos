@@ -1107,3 +1107,36 @@ def test_actualizar_un_pr_cambia_titulo_y_cuerpo_tambien_en_su_issue() -> None:
     with pytest.raises(GitHubError) as error:
         cli.patch(f"{REPO}/pulls/9", {"title": "x"})
     assert error.value.status == 404
+
+
+# ── update-branch (T-10) ────────────────────────────────────────────────────
+
+
+def test_update_branch_da_202_y_una_cabeza_nueva(doble_github: FakeGitHub) -> None:
+    pull = doble_github.add_pull("feat/x", head_sha="a" * 40)
+    cliente = GitHub(doble_github, allow_update_branch=True)
+    ruta = f"repos/{doble_github.repo}/pulls/{pull['number']}/update-branch"
+    respuesta = cliente.request("PUT", ruta, body={"expected_head_sha": "a" * 40})
+    assert respuesta.status == 202
+    assert pull["head"]["sha"] != "a" * 40
+
+
+def test_update_branch_con_otra_cabeza_da_422(doble_github: FakeGitHub) -> None:
+    pull = doble_github.add_pull("feat/x", head_sha="a" * 40)
+    cliente = GitHub(doble_github, allow_update_branch=True)
+    ruta = f"repos/{doble_github.repo}/pulls/{pull['number']}/update-branch"
+    with pytest.raises(GitHubError) as error:
+        cliente.put(ruta, {"expected_head_sha": "b" * 40})
+    assert error.value.status == 422
+    assert pull["head"]["sha"] == "a" * 40
+
+
+def test_update_branch_con_conflicto_apaga_mergeable(doble_github: FakeGitHub) -> None:
+    pull = doble_github.add_pull("feat/x", head_sha="a" * 40)
+    doble_github.update_refusal = "conflicto"
+    cliente = GitHub(doble_github, allow_update_branch=True)
+    ruta = f"repos/{doble_github.repo}/pulls/{pull['number']}/update-branch"
+    with pytest.raises(GitHubError) as error:
+        cliente.put(ruta, {"expected_head_sha": "a" * 40})
+    assert error.value.status == 422
+    assert pull["mergeable"] is False
