@@ -2051,7 +2051,7 @@ etiqueta.
 **Medidas:** 7 commits; +987 −59 líneas en `src/` y `plugin/`, y +1 053 −5 en `tests/`; 65 tests
 en los dos ficheros nuevos. El doble gana `GET actions/runs/{id}`.
 
-**Versiones incorrectas:** 38, todas cazadas. Cinco sobrevivían y pidieron tests: un `unlabeled`
+**Versiones incorrectas:** 38, todas cazadas (45 tras la segunda revisión). Cinco sobrevivían y pidieron tests: un `unlabeled`
 anterior al escalado, la etiqueta puesta de nuevo, una reserva bien firmada con ronda 3, dos
 escalados simultáneos y `--relanzar` con una decisión legible.
 
@@ -2062,6 +2062,16 @@ escalados simultáneos y `--relanzar` con una decisión legible.
 - **Menores (4):** la etiqueta quitada por otra cuenta se volvía a poner en cada evento (D23); la
   base de `corregir` en el arranque de `automatico.md`; una ronda que no casaba con el motivo; un
   CRLF y un `conservado-` roto salían con 1.
+
+**Segunda revisión** (pedida por Pedro: las correcciones pasaban de 100 líneas), `/code-review high`
+sobre `6ff80c2`, 7 hallazgos, todos corregidos en `2cc27a7`:
+- **Importantes (3):** un conflicto que agotaba sus intentos escalaba como si fueran rondas; una
+  reserva rota de otra cabeza frenaba una fusión (D29); con la etiqueta quitada por otra cuenta
+  el PR se paraba sin aviso (D30).
+- **Menores (4):** un `revision` en marcha tapaba el veredicto conservado; D23, aceptada por
+  Pedro, no explicaba el caso de la otra cuenta; un escalado sin fecha se tomaba por cortado; el
+  intento no tenía tope en `checked`. Siete versiones incorrectas más: 45 en la 2.ª parte, todas
+  cazadas.
 
 **Pendiente**
 
