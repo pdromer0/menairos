@@ -1,0 +1,94 @@
+# Registro de decisiones de T-09 (check politica). Formato: decisiones.schema.json. Lo que está
+# en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-09
+decisiones:
+  - id: T-09-D1
+    decision: T-09 va en dos PR en la rama feat/h1-politica. El 1.º («Parte 1 de #82», sin Closes) trae la CLI (pr_policy.decide, menairos politica con --aplicar y --fallo) y sus tests con dobles; el 2.º (Closes #82), los workflows, el fino en THIN_WORKFLOWS, la comprobación de la política de Actions ampliada, la skill y el manual, y las pruebas reales en menairos-prueba
+    motivo: Ocho criterios, una función común con T-10 y T-19, dos workflows y varias ejecuciones reales no caben con holgura en una sesión (nota 6, P5)
+    alternativas:
+      - Un solo PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-09-D2
+    decision: Retienen el PR de cierre (closing_branch, siempre), una tarea sin reconocer (sin-identidad), la crítica (critica del YAML de tareas de main, con criticas_pasan_por_pedro), una ruta protegida del diff propio (la ruta o una carpeta suya desde la raíz, sin distinguir mayúsculas ASCII, con los dos lados de un renombrado) y una dependencia nueva. menairos.toml y el YAML de tareas se leen de main, nunca de la cabeza
+    motivo: Lo que decide no puede salir de la rama que se juzga; comparar sin mayúsculas solo puede retener de más (macOS o Windows), y un renombrado que saca un fichero protegido también lo toca (hallazgos 8 y 9 de revisor-plan)
+    alternativas:
+      - Comparar distinguiendo mayúsculas
+      - Leer la configuración de la cabeza
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D3
+    decision: Una dependencia nueva es, en python-uv, un nombre o un source nuevo en uv.lock, un nombre o una URL directa nueva en las dependencias de pyproject.toml (project, optional-dependencies, dependency-groups y tool.uv.dev-dependencies), o un cambio en [build-system] o en tool.uv.sources; en base, un repo nuevo de .pre-commit-config.yaml. Un fichero que no se puede leer y una plantilla sin lector retienen
+    motivo: Con uv run --frozen, ci pasa sin el lock y el siguiente uv sync instala lo que Pedro no vio; [build-system] lo ejecuta uv sync; los hooks de pre-commit se descargan y se ejecutan en la máquina de Pedro. Una subida de versión no es una dependencia nueva (P3, hallazgos 2 y 12 de revisor-plan)
+    alternativas:
+      - Retener con cualquier cambio en pyproject.toml o uv.lock, también una subida de versión
+      - Solo los nombres nuevos de uv.lock
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D4
+    decision: La aprobación sale de los eventos del PR (no del issue de la tarea). De los labeled y unlabeled de aprobado-pedro, ordenados por fecha e id, el último tiene que ser un labeled de la cuenta del dueño del repo (login en ASCII, tipo User e id iguales a los de base.repo.owner), y la etiqueta tiene que estar puesta. En un repo de una organización retiene siempre
+    motivo: La aprobación va en el PR y vale para una cabeza (§2.2, R-05); un unlabeled o un labeled de otra cuenta después del de Pedro la anula. El id evita un login renombrado y vuelto a tomar; la organización falla cerrado y queda en abiertas.md (P7, añadido 2 de Pedro)
+    alternativas:
+      - Contar también el aprobado-pedro del issue
+      - Comparar solo el login
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D5
+    decision: El cambio de cabeza sale de la actividad de la rama (GET repos/R/activity?ref=refs/heads/RAMA, todas sus páginas). La cabeza aprobada es el after de la última actividad con timestamp estrictamente anterior al labeled (el mismo segundo cuenta como posterior); si es un branch_deletion, si no hay ninguna o si su commit no está en el repo, no hay aprobación. Vale para la cabeza actual si es ella o una antecesora con el mismo diff propio contra este main (pr_diff.same_own_diff)
+    motivo: Los eventos del PR no dan los push normales (solo head_ref_force_pushed; committed no está en esa API y su fecha la pone el autor). La regla compara contenido, así que también conserva la aprobación tras un push forzado de vuelta a la cabeza aprobada o un commit vacío, que no cambian lo aprobado (nota 2, P6)
+    alternativas:
+      - Una regla estricta por tiempo, que tendría que distinguir el update-branch de un push del modelo (los dos de la App)
+      - Guardar la cabeza aprobada en el check
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D6
+    decision: Un PR sin identidad (sin una sola línea «## Closes #N», con un issue ajeno, sin tarea o con otra rama) se retiene como un motivo más, que deja pasar la aprobación de Pedro; un PR que no es de la App, de otro repo o contra otra base sale con 1 sin escribir nada, y uno cerrado da nada
+    motivo: Falla cerrado y avisa a Pedro, que ve el PR y decide; lo que el if del fino ya filtra, si llega, es un error visible, como en la puerta de revisar (P8)
+    alternativas:
+      - Salir con 1 también sin identidad
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D7
+    decision: menairos politica PR decide con un token de lectura y da un JSON; --aplicar lo valida entero (claves exactas, SHA, motivos y coherencia) y escribe con el token de la App el check politica en su sha, con un PATCH de todos los de la App en ese sha si ya hay alguno, y, al retener, la asignación al dueño, que se lee después (hasta 3 veces más); --fallo deja failure en la cabeza del evento si no se pudo decidir. Los textos del check los escribe el código, y las rutas y los paquetes solo salen con letras ASCII, cifras y . _ / @ + [ ] -, y como mucho diez
+    motivo: El token de la App se pide al final y solo para escribir; uno solo por cabeza porque la documentación no dice cuál de dos checks con el mismo nombre cuenta; GitHub ignora en silencio una asignación sin permiso (nota 3, hallazgo 4 de revisor-plan)
+    alternativas:
+      - Una sola orden con los dos tokens
+      - Un POST nuevo en cada cálculo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D8
+    decision: Cada cambio de [build-system] o de tool.uv.sources sale en la lista de dependencias como su tabla entre corchetes («[build-system]»), y también cuenta un cambio en tool.uv.index
+    motivo: Un índice nuevo trae un paquete del mismo nombre de otro sitio, como un source; el check tiene que decir qué tabla cambió, no solo que hay una dependencia nueva
+    alternativas:
+      - Un motivo propio por cada tabla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo amplía lo que ya retiene la definición de P3 a una tabla más de la misma clase y cambia un texto; nunca deja pasar nada que antes retuviera
+    agente: claude-opus-5-5
+
+  - id: T-09-D9
+    decision: menairos politica --aplicar se niega (salida 2, sin escribir nada) si el pr de la decisión no es el de la orden
+    motivo: El workflow pasa el número del PR en dos sitios; si no casan, es un error del workflow, y escribir sería peor que parar
+    alternativas:
+      - Confiar en el pr del fichero
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una comprobación más antes de escribir; no cambia ninguna decisión de politica
+    agente: claude-opus-5-5
