@@ -650,6 +650,29 @@ def test_la_composicion_de_base_y_python_uv() -> None:
     assert restos == []
 
 
+def test_el_ci_generado_es_de_solo_lectura_y_sin_secretos() -> None:
+    """T-08: ci corre en pull_request con el código de la rama del PR.
+
+    Así que no puede tener token de escritura ni secretos. Una rama de la App
+    tampoco puede cambiar este fichero: la App no tiene el permiso
+    ``workflows`` (verificado por Pedro, anexo de T-08).
+    """
+    texto = _compuesto("base", "python-uv")[".github/workflows/ci.yml"].text
+    flujo = yaml.safe_load(texto.replace("$\\{{", "${{"))
+    assert flujo["permissions"] == {"contents": "read"}
+    assert set(flujo[True]) == {"pull_request", "push"}  # «on:» es True en YAML 1.1
+    for trabajo in flujo["jobs"].values():
+        assert "permissions" not in trabajo
+        assert "secrets" not in trabajo
+    assert "secrets." not in texto
+    assert "pull_request_target" not in texto
+    assert "write" not in texto
+    for parte in CARPETA.glob("*/ficheros/.github/workflows/*.plantilla"):
+        crudo = parte.read_text(encoding="utf-8")
+        assert "secrets." not in crudo, parte
+        assert "write" not in crudo, parte
+
+
 def test_las_plantillas_de_pr_e_issue_son_las_de_documentos() -> None:
     """#57: se copian tal cual de plantillas/docs/, la única copia del paquete."""
     ficheros = _compuesto("base", "python-uv")
