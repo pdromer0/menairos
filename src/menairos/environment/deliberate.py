@@ -228,11 +228,15 @@ def deliberate_layer(
     say: Callable[[str], None],
     client: GitHub | None = None,
     parent: Path | None = None,
+    automatic: bool = False,
 ) -> Layer:
     """The layer of the deliberate checks of ``stack``: the local ones, then the
-    ones GitHub catches, which are read with a client that cannot write."""
+    ones GitHub catches, which are read with a client that cannot write.
+
+    ``automatic``: the project uses the automatic mode in Actions, whose ruleset
+    requires four checks with their origin (T-10)."""
     steps, not_run = local_steps(root, system, stack, say, parent)
     remote = [c for t in stack for c in t.checks if c.caught_by == "github"]
     api = client if client is not None else reader()
-    steps += remote_steps(repo, remote, system, api)
+    steps += remote_steps(repo, remote, system, api, automatic)
     return Layer(LAYER, steps, not_run)

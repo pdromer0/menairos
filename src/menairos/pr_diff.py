@@ -180,11 +180,13 @@ def app_review_checks(client: GitHub, repo: str, sha: str) -> list[dict[str, Any
     return app_checks(client, repo, sha, REVIEW_CHECK)
 
 
-def app_checks(client: GitHub, repo: str, sha: str, name: str) -> list[dict[str, Any]]:
-    """Every check called ``name`` of the App at ``sha``, page by page.
+def app_checks(
+    client: GitHub, repo: str, sha: str, name: str, app_id: int = APP_ID
+) -> list[dict[str, Any]]:
+    """Every check called ``name`` of App ``app_id`` (ours by default) at ``sha``.
 
-    The answer is an object with ``total_count``, not a list; a check of
-    another App with the same name does not count.
+    Page by page: the answer is an object with ``total_count``, not a list; a
+    check of another App with the same name does not count.
     """
     found: list[dict[str, Any]] = []
     page = 1
@@ -193,7 +195,7 @@ def app_checks(client: GitHub, repo: str, sha: str, name: str) -> list[dict[str,
             f"repos/{repo}/commits/{sha}/check-runs",
             {
                 "check_name": name,
-                "app_id": APP_ID,
+                "app_id": app_id,
                 "filter": "all",
                 "per_page": 100,
                 "page": page,
@@ -210,7 +212,7 @@ def app_checks(client: GitHub, repo: str, sha: str, name: str) -> list[dict[str,
     return [
         check
         for check in found
-        if _dig(check, "app", "id") == APP_ID and check.get("name") == name
+        if _dig(check, "app", "id") == app_id and check.get("name") == name
     ]
 
 

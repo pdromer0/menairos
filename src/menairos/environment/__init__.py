@@ -32,7 +32,14 @@ from menairos import menairos_ref, stacks
 from menairos.environment import core
 from menairos.environment.actions import actions_layer
 from menairos.environment.cloud import cloud_layer
-from menairos.environment.core import Layer, Report, Step, System, UsageError
+from menairos.environment.core import (
+    Layer,
+    Report,
+    Step,
+    System,
+    UsageError,
+    automatic_in_actions,
+)
 from menairos.environment.deliberate import deliberate_layer
 from menairos.environment.github_layer import github_layer
 from menairos.environment.local import local_layer
@@ -128,7 +135,8 @@ def run_checks(
         )
     config = read_config(root)
     machine = system if system is not None else core.default_system()
-    stack = stacks.resolve(apply_defaults("menairos", config), roots)
+    settings = apply_defaults("menairos", config)
+    stack = stacks.resolve(settings, roots)
     where = machine.resolve(root)
     layer = deliberate_layer(
         where,
@@ -138,6 +146,7 @@ def run_checks(
         notify or (lambda _: None),
         client,
         parent,
+        automatic_in_actions(settings),
     )
     return Report(where, True, [layer])
 

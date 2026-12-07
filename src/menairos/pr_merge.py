@@ -1,0 +1,633 @@
+"""``menairos fusion``: the merge job of a pull request of the App (T-10).
+
+hito-1.md 2.3 and 2.4.
+
+A job with no model, in the default branch (``main``, trusted), with the
+commits of the pull request only as git objects: nothing of the branch is
+checked out or run. It decides with a read-only token (:func:`decide`) and
+writes with the App's (:func:`apply`), as ``politica`` does.
+
+**What it does with the head of the pull request now:**
+
+1. Nothing with a pull request that is not open, not the App's (login and bot
+   id), from another repository, against another base, whose task cannot be
+   told, or the **closing pull request** (R-36: ``--aprobar`` merges it).
+   Nothing either while the task's issue has ``necesita-pedro``.
+2. **The kept verdict** (R-08): if the head has no ``revision`` of the App and
+   the last review is an ancestor with the same own diff against this ``main``
+   (:func:`menairos.pr_diff.same_own_diff`), the App creates ``revision`` at the
+   head with that review's conclusion. ``revisar`` does the same comparison
+   and starts no session, so it does not matter which comes first.
+3. **The required checks**, each one the newest at the head with its name and
+   from its App (``ci`` from GitHub Actions, ``revision`` and ``politica`` from
+   the App, ``CodeQL`` from GitHub Advanced Security): ``completed`` with
+   ``success``. Anything else waits; a newer run of a check in progress is not
+   green, and ``neutral`` is not either.
+4. With the four green: a branch behind ``main`` is **updated** by REST
+   (``update-branch`` with ``expected_head_sha``); one up to date is
+   **merged** (``PUT pulls/N/merge``, ``squash``, ``sha`` = the head), right
+   after computing ``politica`` again with :func:`menairos.pr_policy.decide`
+   from the events (R-25): with no approval in force for the head, no merge,
+   even if the check is still green. A 405 or a 409 is not an error: nothing
+   is done, and the next event looks again. There is no bypass: the App is
+   no exception of the ruleset, which GitHub applies to its ``PUT``.
+5. An update that GitHub refuses because ``main`` changed a workflow (the App
+   has no ``workflows`` permission, on purpose: a branch of the model cannot
+   change ``ci.yml``) is not retried: the pull request is assigned to Pedro,
+   with a fixed comment, and he updates the branch (decision of Pedro, T-10).
+   A conflict is told by reading the pull request again (``mergeable``).
+
+The squash title comes from the tasks file of ``main`` (Pedro's text), never
+from the model, and the message is empty: no closing keyword of a commit of
+the model reaches ``main``.
+"""
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from menairos import app_comments as ac
+from menairos import pr_diff, pr_policy, session_review
+from menairos.environment.github_ruleset import AUTOMATIC_CHECKS, REVIEW_CHECK
+from menairos.github import GitHub, GitHubError, reread
+from menairos.schemas import apply_defaults
+from menairos.session_output import CLOSING_TASK
+from menairos.session_review import Refused
+from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError, load_required
+from menairos.task_context import is_app
+
+NEEDS_PEDRO = "necesita-pedro"
+NOTHING, MERGE, UPDATE = "nada", "fusionar", "actualizar"
+ACTIONS = (NOTHING, MERGE, UPDATE)
+GREEN, MISSING, RUNNING, RED = "verde", "falta", "en-marcha", "rojo"
+CHANGES = "cambios"
+"""``revision`` with ``failure``: the review asks for changes (a round, T-10)."""
+
+REASONS = {
+    "pr-cerrado": "el PR no está abierto",
+    "pr-ajeno": (
+        "el PR no es de la App, de este repositorio y contra la rama por defecto"
+    ),
+    "sin-identidad": "no se reconoce la tarea del PR",
+    "pr-de-cierre": "es el PR de cierre: lo fusiona «menairos cierre --aprobar»",
+    "cabeza-nueva": (
+        "la cabeza del PR no está en el checkout: la ve el siguiente evento"
+    ),
+    NEEDS_PEDRO: f"el issue de la tarea lleva «{NEEDS_PEDRO}»",
+    "esperando": "faltan checks obligatorios o siguen en marcha",
+    "cambios-pedidos": "la revisión pide cambios",
+    "revision-fallida": (
+        "el check revision no acabó en success ni en failure (cancelado, agotado…)"
+    ),
+    "checks-en-rojo": "hay checks obligatorios en rojo",
+    "desfasada": "los cuatro checks en verde y la rama va detrás de main",
+    "lista": "los cuatro checks en verde y la rama al día",
+}
+"""Why the job decides what it decides, in the order it looks."""
+KEPT_PREFIX = "conservado-"
+"""``external_id`` of a kept ``revision``: never the publisher's form
+(``ejecucion.intento.huella``), so it neither hides nor follows a review."""
+_SHA = re.compile(r"[0-9a-f]{40}")
+WORKFLOW_REFUSAL = re.compile(r"workflow", re.IGNORECASE)
+"""How GitHub's refusal of an update that changes a workflow is told (V4)."""
+MANUAL_UPDATE = (
+    "La rama de este PR va detrás de `main`, y `main` cambió un workflow: la App no "
+    "puede traerlo, porque no tiene el permiso `workflows` (así una rama del modelo "
+    "no puede cambiar `ci.yml`). **Actualiza la rama tú** con «Update branch»: "
+    "`revision` y la aprobación se conservan, porque el diff propio no cambia."
+)
+
+
+@dataclass(frozen=True)
+class Kept:
+    """The verdict of an earlier head that holds for this one (R-08)."""
+
+    reviewed: str
+    conclusion: str
+
+
+@dataclass(frozen=True)
+class Decision:
+    """What the merge job decided for the head of a pull request."""
+
+    action: str
+    reason: str
+    pull: int
+    sha: str | None
+    main: str
+    issue: int | None = None
+    task: str | None = None
+    milestone: int | None = None
+    branch: str | None = None
+    checks: tuple[tuple[str, str], ...] = ()
+    kept: Kept | None = None
+
+    def as_json(self) -> dict[str, Any]:
+        """The keys ``menairos fusion`` prints, in Spanish, in this order."""
+        return {
+            "accion": self.action,
+            "motivo": self.reason,
+            "mensaje": REASONS[self.reason],
+            "pr": self.pull,
+            "sha": self.sha,
+            "main": self.main,
+            "issue": self.issue,
+            "tarea": self.task,
+            "hito": self.milestone,
+            "rama": self.branch,
+            "checks": dict(self.checks),
+            "conservar": None
+            if self.kept is None
+            else {"desde": self.kept.reviewed, "conclusion": self.kept.conclusion},
+        }
+
+
+class MergeError(Exception):
+    """The job could not do what it decided (exit code 2)."""
+
+
+# ── Deciding ────────────────────────────────────────────────────────────────
+
+
+def decide(
+    root: Path,
+    repo: str,
+    number: int,
+    *,
+    client: GitHub | None = None,
+    head_of: Callable[[Path], str] | None = None,
+) -> Decision:
+    """What the merge job does with pull request ``number`` at its head now.
+
+    ``root`` is the default branch checked out, with every branch as git
+    objects. Raises :class:`UsageError`, :class:`~menairos.github.GitHubError`
+    or :class:`~menairos.pr_diff.DiffError` if it cannot decide (exit code 2).
+    """
+    if number < 1:
+        raise UsageError("el PR tiene que ser 1 o más")
+    config = apply_defaults("menairos", load_required(root, CONFIG_FILE, "menairos"))
+    if config["proyecto"]["repo"].lower() != repo.lower():
+        raise UsageError(
+            f"--repo «{repo}» no es el proyecto de «{CONFIG_FILE}» "
+            f"(«{config['proyecto']['repo']}»)"
+        )
+    main = (head_of or session_review.checked_out)(root)
+    reader = client if client is not None else GitHub(read_only=True)
+    pull = reader.get(f"repos/{repo}/pulls/{number}")
+    if not isinstance(pull, dict):
+        raise UsageError(f"#{number} no es un PR")
+
+    def stop(reason: str, **extra: Any) -> Decision:
+        return Decision(NOTHING, reason, number, extra.pop("sha", None), main, **extra)
+
+    if pull.get("state") != "open":  # pyright: ignore[reportUnknownMemberType]
+        return stop("pr-cerrado")
+    sha = _dig(pull, "head", "sha")
+    if not isinstance(sha, str) or not _SHA.fullmatch(sha):
+        raise UsageError(f"la cabeza del PR #{number} no es un SHA")
+    if not _is_ours(pull, repo):  # pyright: ignore[reportUnknownArgumentType]
+        return stop("pr-ajeno", sha=sha)
+    branch = str(_dig(pull, "head", "ref"))
+    try:
+        issue, task, milestone = session_review.identity(
+            reader,
+            repo,
+            root,
+            pull,  # pyright: ignore[reportUnknownArgumentType]
+            branch,
+        )
+    except Refused:
+        return stop("sin-identidad", sha=sha, branch=branch)
+    found: dict[str, Any] = {
+        "sha": sha,
+        "issue": issue,
+        "task": task,
+        "milestone": milestone,
+        "branch": branch,
+    }
+    if task == CLOSING_TASK:
+        return stop("pr-de-cierre", **found)
+    if not pr_diff.has_commit(root, sha):
+        return stop("cabeza-nueva", **found)
+    if NEEDS_PEDRO in _labels(reader.get(f"repos/{repo}/issues/{issue}")):
+        return stop(NEEDS_PEDRO, **found)
+
+    states = read_checks(reader, repo, sha)
+    kept = None
+    if states[REVIEW_CHECK] == MISSING:
+        kept = kept_verdict(reader, repo, root, number, main, sha)
+        if kept is not None:
+            states[REVIEW_CHECK] = {"success": GREEN, "failure": CHANGES}.get(
+                kept.conclusion, RED
+            )
+    checks = tuple(states.items())
+    if states[REVIEW_CHECK] == CHANGES:
+        reason = "cambios-pedidos"
+    elif states[REVIEW_CHECK] == RED:
+        reason = "revision-fallida"
+    elif any(state == RED for state in states.values()):
+        reason = "checks-en-rojo"
+    elif any(state in (MISSING, RUNNING) for state in states.values()):
+        reason = "esperando"
+    elif not pr_diff.is_ancestor(root, main, sha):
+        return Decision(
+            UPDATE,
+            "desfasada",
+            number,
+            sha,
+            main,
+            checks=checks,
+            kept=kept,
+            **_ids(found),
+        )
+    else:
+        return Decision(
+            MERGE, "lista", number, sha, main, checks=checks, kept=kept, **_ids(found)
+        )
+    return Decision(
+        NOTHING, reason, number, sha, main, checks=checks, kept=kept, **_ids(found)
+    )
+
+
+def _ids(found: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: found[key] for key in ("issue", "task", "milestone", "branch")}
+
+
+def _is_ours(pull: dict[str, Any], repo: str) -> bool:
+    """The App's (login, type and bot id), from this repository, against main."""
+    if not is_app(pull):
+        return False
+    if str(_dig(pull, "head", "repo", "full_name")).lower() != repo.lower():
+        return False
+    default = _dig(pull, "base", "repo", "default_branch")
+    return isinstance(default, str) and _dig(pull, "base", "ref") == default
+
+
+def read_checks(client: GitHub, repo: str, sha: str) -> dict[str, str]:
+    """The state of each required check at ``sha``, from its App.
+
+    Of the runs with that name and App, the newest one (highest id) counts,
+    as on GitHub: a newer run still in progress is not green.
+    """
+    states: dict[str, str] = {}
+    for required in AUTOMATIC_CHECKS:
+        name: str = required["context"]
+        runs = pr_diff.app_checks(client, repo, sha, name, required["integration_id"])
+        newest = max(runs, key=lambda run: _int(run.get("id")), default=None)
+        if newest is None:
+            states[name] = MISSING
+        elif newest.get("status") != "completed":
+            states[name] = RUNNING
+        elif newest.get("conclusion") == "success":
+            states[name] = GREEN
+        elif name == REVIEW_CHECK and newest.get("conclusion") == "failure":
+            states[name] = CHANGES
+        else:
+            states[name] = RED
+    return states
+
+
+def kept_verdict(
+    client: GitHub, repo: str, root: Path, number: int, main: str, sha: str
+) -> Kept | None:
+    """The verdict of the last review, if ``sha`` only brought ``main`` onto it.
+
+    The conclusion is the one of the check of that review (its run and
+    attempt); if it has none of its own, the newest ``revision`` at its head.
+    """
+    last = pr_diff.last_review(client, repo, number)
+    if (
+        last is None
+        or last.sha == sha
+        or not pr_diff.has_commit(root, last.sha)
+        or not pr_diff.same_own_diff(root, main, last.sha, sha)
+    ):
+        return None
+    runs = pr_diff.app_review_checks(client, repo, last.sha)
+    own = f"{last.run}.{last.attempt}."
+    mine = [r for r in runs if str(r.get("external_id") or "").startswith(own)]
+    pick = max(mine or runs, key=lambda run: _int(run.get("id")), default=None)
+    if pick is None or pick.get("status") != "completed":
+        return None
+    conclusion = pick.get("conclusion")
+    if conclusion not in ("success", "failure", "neutral"):
+        return None
+    return Kept(last.sha, str(conclusion))
+
+
+# ── The decision, as a file between the two steps ───────────────────────────
+
+
+def checked(data: Any) -> Decision:
+    """The decision that ``menairos fusion`` printed, checked field by field."""
+
+    def bad(why: str) -> MergeError:
+        return MergeError(f"la decisión no es válida: {why}")
+
+    if not isinstance(data, dict):
+        raise bad("no es un objeto")
+    get: Callable[[str], Any] = data.get  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    action, reason, pull = get("accion"), get("motivo"), get("pr")
+    if action not in ACTIONS or reason not in REASONS:
+        raise bad("accion o motivo")
+    if not isinstance(pull, int) or isinstance(pull, bool) or pull < 1:
+        raise bad("pr")
+    sha, main = get("sha"), get("main")
+    if not isinstance(main, str) or not _SHA.fullmatch(main):
+        raise bad("main")
+    if action == NOTHING and get("conservar") is None:
+        return Decision(NOTHING, reason, pull, None, main)
+    if not isinstance(sha, str) or not _SHA.fullmatch(sha):
+        raise bad("sha")
+    issue, task, milestone, branch = (
+        get("issue"),
+        get("tarea"),
+        get("hito"),
+        get("rama"),
+    )
+    if not isinstance(issue, int) or isinstance(issue, bool) or issue < 1:
+        raise bad("issue")
+    if not isinstance(milestone, int) or isinstance(milestone, bool) or milestone < 0:
+        raise bad("hito")
+    if not isinstance(task, str) or not re.fullmatch(ac.TASK_ID, task):
+        raise bad("tarea")
+    if not isinstance(branch, str) or not re.fullmatch(
+        r"[a-z]+/[A-Za-z0-9._/-]+", branch
+    ):
+        raise bad("rama")
+    kept = None
+    raw = get("conservar")
+    if raw is not None:
+        if not isinstance(raw, dict):
+            raise bad("conservar")
+        reviewed = raw.get("desde")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        conclusion = raw.get("conclusion")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if not isinstance(reviewed, str) or not _SHA.fullmatch(reviewed):
+            raise bad("conservar.desde")
+        if conclusion not in ("success", "failure", "neutral"):
+            raise bad("conservar.conclusion")
+        kept = Kept(reviewed, str(conclusion))  # pyright: ignore[reportUnknownArgumentType]
+    expected = {MERGE: ("lista",), UPDATE: ("desfasada",)}.get(
+        action,
+        ("esperando", "cambios-pedidos", "revision-fallida", "checks-en-rojo"),
+    )
+    if reason not in expected:
+        raise bad("accion y motivo no casan")
+    return Decision(
+        action, reason, pull, sha, main, issue, task, milestone, branch, kept=kept
+    )
+
+
+# ── Writing ─────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What :func:`apply` did; ``as_json`` gives it to the workflow."""
+
+    result: str
+    reason: str
+    pull: int
+    sha: str | None
+    kept: bool = False
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "resultado": self.result,
+            "motivo": self.reason,
+            "pr": self.pull,
+            "sha": self.sha,
+            "conservado": self.kept,
+        }
+
+
+def writer() -> GitHub:
+    """The App's client: it may merge and update a branch, with their guards."""
+    return GitHub(allow_merge=True, allow_update_branch=True)
+
+
+def apply(
+    decision: Decision,
+    root: Path,
+    repo: str,
+    *,
+    client: GitHub,
+    run: int,
+    head_of: Callable[[Path], str] | None = None,
+) -> Outcome:
+    """Do what ``decision`` says, with the App's token, checking it again first.
+
+    The head has to be the decided one. The kept ``revision`` is created only
+    if the head still has none, whatever the action (also «nothing» while a
+    check runs: ``revisar`` and the ruleset see it at once). The merge only
+    goes after :func:`pr_policy.decide` passes for that head. Raises
+    :class:`MergeError` or :class:`~menairos.github.GitHubError` (exit 2).
+    """
+    number, sha = decision.pull, decision.sha
+    if sha is None or (decision.action == NOTHING and decision.kept is None):
+        return Outcome(NOTHING, decision.reason, number, sha)
+    pull = client.get(f"repos/{repo}/pulls/{number}")
+    if _dig(pull, "state") != "open" or _dig(pull, "head", "sha") != sha:
+        return Outcome(NOTHING, "cabeza-cambiada", number, sha)
+    kept = False
+    if decision.kept is not None:
+        kept = keep_review(client, repo, sha, decision.kept, run)
+    if decision.action == NOTHING:
+        return Outcome(NOTHING, decision.reason, number, sha, kept)
+    # Escalated after deciding: no merge and no update (the publisher, T-14).
+    if NEEDS_PEDRO in _labels(client.get(f"repos/{repo}/issues/{decision.issue}")):
+        return Outcome(NOTHING, NEEDS_PEDRO, number, sha, kept)
+    if decision.action == UPDATE:
+        return update_branch(client, repo, decision, run, kept)
+    return merge(client, repo, root, decision, kept, head_of)
+
+
+def keep_review(client: GitHub, repo: str, sha: str, kept: Kept, run: int) -> bool:
+    """The App's ``revision`` at ``sha`` with the kept verdict, if it has none."""
+    if pr_diff.app_review_checks(client, repo, sha):
+        return False
+    summary = (
+        f"Veredicto conservado de la revisión de `{kept.reviewed}`: esta cabeza solo "
+        f"trae `main`, sin cambios en el diff propio (hito-1.md 2.3, R-08). "
+        f"Ejecución: {_run_url(repo, run)}"
+    )
+    client.post(
+        f"repos/{repo}/check-runs",
+        {
+            "name": REVIEW_CHECK,
+            "head_sha": sha,
+            "conclusion": kept.conclusion,
+            "external_id": f"{KEPT_PREFIX}{kept.reviewed}",
+            "details_url": _run_url(repo, run),
+            "output": {"title": "Revisión conservada", "summary": summary},
+        },
+    )
+    return True
+
+
+def merge(
+    client: GitHub,
+    repo: str,
+    root: Path,
+    decision: Decision,
+    kept: bool,
+    head_of: Callable[[Path], str] | None = None,
+) -> Outcome:
+    """``politica`` again from the events, and the ``PUT`` at that head (R-25)."""
+    number, sha = decision.pull, decision.sha
+    policy = pr_policy.decide(root, repo, number, client=client, head_of=head_of)
+    if policy.sha != sha:
+        return Outcome(NOTHING, "cabeza-cambiada", number, sha, kept)
+    if policy.action != pr_policy.PASS:
+        return Outcome(NOTHING, "sin-aprobacion", number, sha, kept)
+    body = {
+        "merge_method": "squash",
+        "sha": sha,
+        "commit_title": squash_title(root, decision),
+        "commit_message": "",
+    }
+    try:
+        client.put(f"repos/{repo}/pulls/{number}/merge", body)
+    except GitHubError as error:
+        if error.status in (405, 409):
+            return Outcome(NOTHING, f"no-fusionable-{error.status}", number, sha, kept)
+        raise
+    return Outcome("fusionado", "lista", number, sha, kept)
+
+
+def squash_title(root: Path, decision: Decision) -> str:
+    """``<prefix>: <title of the task> (<T-xx>) (#N)``, from the tasks file of main.
+
+    The task's title is Pedro's; with a closing keyword in it, only the task
+    and the number are left.
+    """
+    task, number = decision.task, decision.pull
+    tasks = load_required(
+        root, f"{SPECS_DIR}/hito-{decision.milestone}.tareas.yaml", "tareas"
+    )["tareas"]
+    titles = [str(t.get("titulo", "")) for t in tasks if t.get("id") == task]
+    prefix = (decision.branch or "").split("/", 1)[0]
+    if len(titles) != 1 or not titles[0].strip():
+        return f"{task} (#{number})"
+    title = f"{prefix}: {' '.join(titles[0].split())} ({task}) (#{number})"
+    if ac.has_closing_keyword(title):
+        return f"{task} (#{number})"
+    return title
+
+
+def update_branch(
+    client: GitHub, repo: str, decision: Decision, run: int, kept: bool
+) -> Outcome:
+    """``update-branch`` with the head as ``expected_head_sha``.
+
+    A refusal that names a workflow goes to Pedro (:data:`MANUAL_UPDATE`). Any
+    other 422 is read again: a head that moved is nothing, ``mergeable: false``
+    is a conflict, and one that stays unknown waits for the next look.
+    """
+    number, sha = decision.pull, decision.sha or ""
+    path = f"repos/{repo}/pulls/{number}"
+    try:
+        client.put(f"{path}/update-branch", {"expected_head_sha": sha})
+    except GitHubError as error:
+        if error.status not in (403, 422):
+            raise
+        said = _said(error)
+        if WORKFLOW_REFUSAL.search(said):
+            hand_over(client, repo, decision, run)
+            return Outcome("rama-a-mano", "workflow-en-main", number, sha, kept)
+        if error.status == 403:
+            raise
+        pull = reread(
+            client,
+            lambda: client.get(path),
+            lambda p: (
+                _dig(p, "state") != "open"
+                or _dig(p, "head", "sha") != sha
+                or _dig(p, "mergeable") is not None
+            ),
+        )
+        if _dig(pull, "state") != "open":
+            return Outcome(NOTHING, "pr-cerrado", number, sha, kept)
+        if _dig(pull, "head", "sha") != sha:
+            return Outcome(NOTHING, "cabeza-cambiada", number, sha, kept)
+        if _dig(pull, "mergeable") is False:
+            return Outcome("conflicto", "conflicto", number, sha, kept)
+        if _dig(pull, "mergeable") is None:
+            return Outcome(NOTHING, "sin-saber-si-hay-conflicto", number, sha, kept)
+        raise MergeError(
+            f"GitHub rechazó actualizar la rama de #{number} ({error.status}) sin "
+            f"conflicto ni cabeza nueva: «{said}»"
+        ) from None
+    return Outcome("actualizada", "desfasada", number, sha, kept)
+
+
+def hand_over(client: GitHub, repo: str, decision: Decision, run: int) -> None:
+    """The pull request to Pedro, with :data:`MANUAL_UPDATE`, once per head."""
+    number, sha = decision.pull, decision.sha or ""
+    mark = ac.Mark(
+        "fusion",
+        decision.milestone or 0,
+        decision.task or "",
+        "fusion",
+        1,
+        run,
+        ac.output_digest(f"rama-a-mano {sha}".encode()),
+    )
+    posted = False
+    for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
+        if not is_app(comment):
+            continue
+        found = ac.read_mark(_dig(comment, "body"))
+        if found is not None and found.kind == "fusion" and found.digest == mark.digest:
+            posted = True
+    body = "\n".join(
+        [
+            mark.text,
+            "### Fusión: actualiza la rama tú",
+            "",
+            MANUAL_UPDATE,
+            "",
+            f"Cabeza: `{sha}`. Ejecución: {_run_url(repo, run)}",
+        ]
+    )
+    if not posted:
+        client.post(f"repos/{repo}/issues/{number}/comments", {"body": body})
+    # After the comment: if the assignment fails, the notice is already there.
+    pr_policy.assign_owner(client, repo, number)
+
+
+# ── Small helpers ───────────────────────────────────────────────────────────
+
+
+def _labels(issue: Any) -> set[str]:
+    found = _dig(issue, "labels")
+    if not isinstance(found, list):
+        return set()
+    return {str(_dig(label, "name")) for label in found}  # pyright: ignore[reportUnknownVariableType]
+
+
+def _said(error: GitHubError) -> str:
+    detail = error.detail
+    if isinstance(detail, dict):
+        message = detail.get("message")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if isinstance(message, str):
+            return message
+    return error.message
+
+
+def _run_url(repo: str, run: int) -> str:
+    return f"https://github.com/{repo}/actions/runs/{run}"
+
+
+def _int(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else -1
+
+
+def _dig(value: Any, *keys: str) -> Any:
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return value  # pyright: ignore[reportUnknownVariableType]

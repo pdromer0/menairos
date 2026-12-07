@@ -14,7 +14,7 @@ import subprocess
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from menairos import github
 
@@ -43,6 +43,20 @@ GIT_LOCATION = frozenset(
 """``git rev-parse --local-env-vars`` (git 2.43): what points git to another repo.
 
 Run from a git hook, they would make every ``git`` act on the outer repo."""
+
+
+def automatic_in_actions(settings: Mapping[str, Any]) -> bool:
+    """Whether the project uses the automatic mode in Actions (T-07-D19, T-10).
+
+    ``settings`` is ``menairos.toml`` with its defaults applied: ``modo.defecto``
+    is the mode of the project, as ``/preparar-entorno`` and the rule A03 read
+    it, and ``entornos.automatico`` says where that mode runs. It decides the
+    thin workflows that are required and the checks of the ruleset.
+    """
+    return (
+        settings["modo"]["defecto"] == "automatico"
+        and settings["entornos"]["automatico"] == "actions"
+    )
 
 
 class UsageError(Exception):

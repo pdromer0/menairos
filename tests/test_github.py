@@ -492,6 +492,52 @@ def test_con_permiso_se_envia_el_squash_y_leer_nunca_se_rechaza() -> None:
     assert [p.method for p in transporte.peticiones] == ["PUT", "GET"]
 
 
+ACTUALIZAR = f"{REPO}/pulls/7/update-branch"
+
+
+@pytest.mark.parametrize(
+    "ruta",
+    [
+        ACTUALIZAR,
+        f"{REPO}/pulls/7/UPDATE-BRANCH",
+        f"{ACTUALIZAR}?x=1",
+        f"{REPO}/pulls/7/update%2Dbranch",
+    ],
+)
+def test_sin_permiso_no_se_actualiza_una_rama(ruta: str) -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="La CLI no actualiza ramas"):
+        GitHub(transporte, allow_merge=True).put(ruta, {"expected_head_sha": SHA})
+    assert transporte.peticiones == []
+
+
+@pytest.mark.parametrize(
+    ("metodo", "cuerpo"),
+    [
+        ("PUT", {}),
+        ("PUT", None),
+        ("PUT", {"expected_head_sha": "abc"}),
+        ("POST", {"expected_head_sha": SHA}),
+    ],
+)
+def test_con_permiso_solo_se_actualiza_con_la_cabeza_esperada(
+    metodo: str, cuerpo: Any
+) -> None:
+    transporte = Enlatado()
+    with pytest.raises(ForbiddenRequest, match="La CLI no actualiza ramas"):
+        GitHub(transporte, allow_update_branch=True).request(
+            metodo, ACTUALIZAR, body=cuerpo
+        )
+    assert transporte.peticiones == []
+
+
+def test_con_permiso_se_envia_la_actualizacion() -> None:
+    transporte = Enlatado(ok({"message": "Updating pull request branch."}))
+    cliente = GitHub(transporte, allow_update_branch=True)
+    cliente.put(ACTUALIZAR, {"expected_head_sha": SHA})
+    assert [p.method for p in transporte.peticiones] == ["PUT"]
+
+
 def test_con_solo_lectura_el_permiso_de_fusion_no_vale() -> None:
     transporte = Enlatado()
     with pytest.raises(ForbiddenRequest, match="Solo se comprueba"):

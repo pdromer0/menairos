@@ -20,6 +20,7 @@ from menairos import (
     hooks,
     menairos_ref,
     pr_diff,
+    pr_merge,
     pr_policy,
     session_bundle,
     session_complete,
@@ -873,6 +874,44 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(policy)
     policy.set_defaults(run=_policy)
+    merge: _Parser = commands.add_parser(
+        "fusion",
+        help="el job de fusión de un PR de la App: decide o escribe",
+        description=(
+            "El job de fusión (hito-1.md 2.3), en dos formas. Sin opciones, decide "
+            "con un token de lectura: se lanza en la rama por defecto del proyecto, "
+            "con los commits del PR solo como objetos de git, y da en JSON qué "
+            "hacer con la cabeza del PR: fusionar (los cuatro checks obligatorios "
+            "en verde, con su origen, y la rama al día), actualizar la rama "
+            "(desfasada con main) o nada (con el motivo: esperando checks, cambios "
+            "pedidos, PR de cierre, PR ajeno…), y si hay que volver a crear "
+            "revision con el veredicto conservado. Con --aplicar, hace con el "
+            "token de la App lo que dice esa decisión, tras comprobar que la "
+            "cabeza sigue siendo esa: justo antes de fusionar recalcula politica "
+            "con los eventos del PR. Un 405 o un 409 al fusionar no son error. "
+            "Sale con 0 o, si no puede decidir o escribir, con 2."
+        ),
+    )
+    merge.add_argument_group("argumentos").add_argument(
+        "pr", type=int, metavar="PR", help="el número del PR"
+    )
+    merge.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
+    )
+    merge.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="la decisión (el JSON de la forma sin opciones) que se hace",
+    )
+    merge.options.add_argument(
+        "--ejecucion",
+        type=int,
+        metavar="N",
+        help="con --aplicar, el run_id del job, que va en lo que escribe",
+    )
+    _root_option(merge)
+    merge.set_defaults(run=_merge)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -1593,6 +1632,54 @@ def _policy(args: argparse.Namespace) -> int:
     except GitHubError as error:
         return fail(error.message)
     except Exception as error:  # exit 1 means «not an App PR»: never by accident
+        return fail(f"error inesperado: {type(error).__name__}: {error}")
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _merge(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos fusion: error: {message}", file=sys.stderr)
+        return 2
+
+    if args.pr < 1:
+        return fail("el PR tiene que ser 1 o más")
+    if not _REPO.fullmatch(args.repo):
+        return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    run: int | None = args.ejecucion
+    if (args.aplicar is None) != (run is None):
+        return fail("--aplicar y --ejecucion van juntas")
+    if run is not None and run < 1:
+        return fail("--ejecucion tiene que ser 1 o más")
+    try:
+        if args.aplicar is not None and run is not None:
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            decision = pr_merge.checked(data)
+            if decision.pull != args.pr:
+                return fail(f"la decisión es de otro PR, no del #{args.pr}")
+            answer = pr_merge.apply(
+                decision,
+                args.raiz,
+                args.repo,
+                client=pr_merge.writer(),
+                run=run,
+            ).as_json()
+        else:
+            answer = pr_merge.decide(args.raiz, args.repo, args.pr).as_json()
+    except (
+        UsageError,
+        pr_diff.DiffError,
+        ForbiddenRequest,
+        pr_merge.MergeError,
+        pr_policy.PolicyError,
+    ) as error:
+        return fail(str(error))
+    except GitHubError as error:
+        return fail(error.message)
+    except Exception as error:  # an unexpected error never looks like a decision
         return fail(f"error inesperado: {type(error).__name__}: {error}")
     print(json.dumps(answer, ensure_ascii=False))
     return 0

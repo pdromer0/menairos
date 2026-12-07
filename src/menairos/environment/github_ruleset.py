@@ -1,10 +1,43 @@
-"""The ruleset of ``main`` and how an existing one is compared (hito-0.md 1.2)."""
+"""The ruleset of ``main`` and how an existing one is compared (hito-0.md 1.2).
 
+**By mode** (hito-1.md 2.3, T-10). A project in the automatic mode in Actions
+requires ``ci`` from GitHub Actions, ``revision`` and ``politica`` from the App
+and ``CodeQL`` from GitHub Advanced Security, each one with its origin
+(``integration_id``): a check with that name from anybody else does not count.
+Any other project keeps the ruleset of the H0: ``ci`` from any origin.
+
+**Strengthening** (T-10, P2). An existing ruleset of Menairos that only lacks
+required checks, or the origin of one, is brought up to date by
+:func:`strengthened`: the ruleset as read, with only its list of checks
+changed. Nothing else is ever rewritten, and nothing is taken away.
+"""
+
+import copy
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from menairos.environment.github_apps import (
+    ACTIONS_APP_ID,
+    APP_ID,
+    CODE_SCANNING_APP_ID,
+)
+
 RULESET = "Proteger main"
 CHECK = "ci"
+REVIEW_CHECK = "revision"
+POLICY_CHECK = "politica"
+CODEQL_CHECK = "CodeQL"
+MANUAL_CHECKS: tuple[dict[str, Any], ...] = ({"context": CHECK},)
+"""The required checks of a manual project: ``ci``, from any origin (H0)."""
+AUTOMATIC_CHECKS: tuple[dict[str, Any], ...] = (
+    {"context": CHECK, "integration_id": ACTIONS_APP_ID},
+    {"context": REVIEW_CHECK, "integration_id": APP_ID},
+    {"context": POLICY_CHECK, "integration_id": APP_ID},
+    {"context": CODEQL_CHECK, "integration_id": CODE_SCANNING_APP_ID},
+)
+"""The required checks of the automatic mode, each one from its App (T-10)."""
+WRITABLE = ("name", "target", "enforcement", "bypass_actors", "conditions", "rules")
+"""What a ``PUT`` of a ruleset carries: the rest (``id``, ``source``…) is GitHub's."""
 RULES: tuple[dict[str, Any], ...] = (
     {"type": "deletion"},
     {"type": "non_fast_forward"},
@@ -24,7 +57,7 @@ RULES: tuple[dict[str, Any], ...] = (
         "parameters": {
             "strict_required_status_checks_policy": True,
             "do_not_enforce_on_create": False,
-            "required_status_checks": [{"context": CHECK}],
+            "required_status_checks": list(MANUAL_CHECKS),
         },
     },
 )
@@ -37,8 +70,20 @@ ADDED_BY_GITHUB: Mapping[str, Mapping[str, Any]] = {
 """What GitHub adds to a rule by itself (T-01); any other value is a difference."""
 
 
-def ruleset_body(user_id: int) -> dict[str, Any]:
-    """The ruleset of ``main``; only ``user_id`` can bypass it, and through a PR."""
+def required_checks(automatic: bool) -> list[dict[str, Any]]:
+    """The required checks of the ruleset in that mode."""
+    return copy.deepcopy(list(AUTOMATIC_CHECKS if automatic else MANUAL_CHECKS))
+
+
+def ruleset_body(user_id: int, automatic: bool = False) -> dict[str, Any]:
+    """The ruleset of ``main``; only ``user_id`` can bypass it, and through a PR.
+
+    The App is never an exception: the merge job goes through the whole ruleset.
+    """
+    rules = copy.deepcopy(list(RULES))
+    for rule in rules:
+        if rule["type"] == "required_status_checks":
+            rule["parameters"]["required_status_checks"] = required_checks(automatic)
     return {
         "name": RULESET,
         "target": "branch",
@@ -47,8 +92,53 @@ def ruleset_body(user_id: int) -> dict[str, Any]:
             {"actor_id": user_id, "actor_type": "User", "bypass_mode": "pull_request"}
         ],
         "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
-        "rules": list(RULES),
+        "rules": rules,
     }
+
+
+def strengthened(
+    current: Mapping[str, Any], wanted: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """The ``PUT`` body that brings ``current`` up to ``wanted``, if only checks lack.
+
+    Each wanted check is added if missing, or gets its origin if it has none;
+    the other checks stay. If anything else differs, or a check comes from
+    another App, or is repeated, or nothing would change: ``None``.
+    """
+    if any(key not in current for key in WRITABLE):
+        return None
+    body = {key: copy.deepcopy(current[key]) for key in WRITABLE}
+    rules = [r for r in body["rules"] if r.get("type") == "required_status_checks"]
+    if len(rules) != 1:
+        return None
+    parameters = rules[0].get("parameters")
+    if not isinstance(parameters, dict):
+        return None
+    checks: list[dict[str, Any]] = list(parameters.get("required_status_checks") or [])  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+    changed = False
+    for want in _wanted_checks(wanted):
+        same = [c for c in checks if c.get("context") == want["context"]]
+        if not same:
+            checks.append(dict(want))
+            changed = True
+        elif len(same) > 1:
+            return None
+        elif same[0].get("integration_id") != want.get("integration_id"):
+            if same[0].get("integration_id") is not None:
+                return None
+            checks[checks.index(same[0])] = dict(want)
+            changed = True
+    parameters["required_status_checks"] = checks
+    if not changed or ruleset_differences(body, wanted)[0]:
+        return None
+    return body
+
+
+def _wanted_checks(wanted: Mapping[str, Any]) -> list[dict[str, Any]]:
+    for rule in wanted["rules"]:
+        if rule["type"] == "required_status_checks":
+            return list(rule["parameters"]["required_status_checks"])
+    return []
 
 
 def ruleset_differences(
@@ -98,7 +188,9 @@ def _rule_differences(
     allowed = {**ADDED_BY_GITHUB.get(kind, {}), **wanted}
     for name in sorted({*current, *wanted}):
         if name == "required_status_checks":
-            differences, notes = _check_differences(current.get(name) or [])
+            differences, notes = _check_differences(
+                current.get(name) or [], wanted.get(name) or []
+            )
             found += differences
         elif name not in current:
             found.append(f"{kind}.{name}: falta")
@@ -110,16 +202,36 @@ def _rule_differences(
 
 
 def _check_differences(
-    checks: Sequence[Mapping[str, Any]],
+    checks: Sequence[Mapping[str, Any]], wanted: Sequence[Mapping[str, Any]]
 ) -> tuple[list[str], list[str]]:
-    """``ci`` from any source (as in Menairos); other checks are only noted."""
-    ours = [c for c in checks if c.get("context") == CHECK]
-    others = sorted({str(c.get("context")) for c in checks} - {CHECK})
+    """Each wanted check once, with its origin; other checks are only noted.
+
+    A wanted check without ``integration_id`` (``ci`` of a manual project, as
+    in Menairos) has to come from any origin: one bound to an App is a
+    difference.
+    """
+    names = [str(w["context"]) for w in wanted]
     found: list[str] = []
-    if len(ours) != 1:
-        found.append(f"el check «{CHECK}»: {'falta' if not ours else 'repetido'}")
-    elif ours[0].get("integration_id") is not None:
-        found.append(
-            f"el check «{CHECK}»: solo vale el de la app {ours[0]['integration_id']}"
-        )
+    for want in wanted:
+        name = want["context"]
+        ours = [c for c in checks if c.get("context") == name]
+        if len(ours) != 1:
+            found.append(f"el check «{name}»: {'falta' if not ours else 'repetido'}")
+            continue
+        origin = ours[0].get("integration_id")
+        if origin == want.get("integration_id"):
+            continue
+        if want.get("integration_id") is None:
+            found.append(f"el check «{name}»: solo vale el de la app {origin}")
+        elif origin is None:
+            found.append(
+                f"el check «{name}»: vale de cualquier origen, y tiene que darlo la "
+                f"app {want['integration_id']}"
+            )
+        else:
+            found.append(
+                f"el check «{name}»: lo da la app {origin}, y tiene que darlo la "
+                f"app {want['integration_id']}"
+            )
+    others = sorted({str(c.get("context")) for c in checks} - set(names))
     return found, [f"exige también el check «{name}»" for name in others]

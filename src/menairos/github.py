@@ -82,6 +82,11 @@ _MERGES = re.compile(r"(?:.*/)?(?:pulls/[^/]+/merge(?:-async)?|merges)", re.IGNO
 _ALLOWED_MERGE = re.compile(
     r"repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pulls/[1-9][0-9]*/merge"
 )
+_UPDATES_BRANCH = re.compile(r"(?:.*/)?pulls/[^/]+/update-branch", re.IGNORECASE)
+"""Bringing ``main`` into the branch of a pull request (a merge in its branch)."""
+_ALLOWED_UPDATE = re.compile(
+    r"repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pulls/[1-9][0-9]*/update-branch"
+)
 _SHA = re.compile(r"[0-9a-f]{40}")
 
 _STATUS_LINE = re.compile(r"HTTP/[0-9.]+ ([0-9]{3})(?: .*)?")
@@ -411,6 +416,20 @@ def _merges(path: str) -> bool:
     return _MERGES.fullmatch(unquote(path.partition("?")[0])) is not None
 
 
+def _updates_branch(path: str) -> bool:
+    return _UPDATES_BRANCH.fullmatch(unquote(path.partition("?")[0])) is not None
+
+
+def _update_allowed(method: str, path: str, body: Any) -> bool:
+    """An update of a pull request's branch whose head must be a given commit."""
+    if method != "PUT" or _ALLOWED_UPDATE.fullmatch(path) is None:
+        return False
+    if not isinstance(body, dict):
+        return False
+    sha: Any = body.get("expected_head_sha")  # pyright: ignore[reportUnknownMemberType]
+    return isinstance(sha, str) and _SHA.fullmatch(sha) is not None
+
+
 def _merge_allowed(method: str, path: str, body: Any) -> bool:
     """A squash merge of a pull request whose head must be a given commit."""
     if method != "PUT" or _ALLOWED_MERGE.fullmatch(path) is None:
@@ -437,6 +456,7 @@ class GitHub:
         write_interval: float = 0.0,
         read_only: bool = False,
         allow_merge: bool = False,
+        allow_update_branch: bool = False,
     ) -> None:
         """``write_interval``: seconds to wait before every write but the first.
 
@@ -445,9 +465,11 @@ class GitHub:
         always the whole interval (no clock), and ``GET`` never waits.
         ``read_only``: anything but a ``GET`` is a :class:`ForbiddenRequest`.
         ``allow_merge``: a squash merge of a pull request at a given ``sha`` is
-        allowed. Only ``menairos cierre --aprobar`` sets it (a test checks it);
-        without it, and for any other way of merging, it is a
-        :class:`ForbiddenRequest`.
+        allowed. Only ``menairos cierre --aprobar`` and the merge job
+        (``menairos fusion``, T-10) set it (a test checks it); without it, and
+        for any other way of merging, it is a :class:`ForbiddenRequest`.
+        ``allow_update_branch``: an update of a pull request's branch with its
+        ``expected_head_sha`` is allowed; only the merge job sets it.
         """
         self._transport = transport if transport is not None else default_transport()
         self._timeout = timeout
@@ -455,6 +477,7 @@ class GitHub:
         self._write_interval = write_interval
         self._read_only = read_only
         self._allow_merge = allow_merge
+        self._allow_update_branch = allow_update_branch
         self._has_written = False
 
     def request(
@@ -494,8 +517,18 @@ class GitHub:
             and not (self._allow_merge and _merge_allowed(method, full, body))
         ):
             raise ForbiddenRequest(
-                f"La CLI no fusiona: {method} {full} no está permitido. Solo lo hace "
-                "«menairos cierre --aprobar», por squash y con el commit del PR."
+                f"La CLI no fusiona: {method} {full} no está permitido. Solo lo hacen "
+                "«menairos cierre --aprobar» y el job de fusión, por squash y con el "
+                "commit del PR."
+            )
+        if (
+            method != "GET"
+            and _updates_branch(full)
+            and not (self._allow_update_branch and _update_allowed(method, full, body))
+        ):
+            raise ForbiddenRequest(
+                f"La CLI no actualiza ramas: {method} {full} no está permitido. Solo "
+                "lo hace el job de fusión, con la cabeza esperada del PR."
             )
         request = Request(method, full, body)
         if method != "GET":

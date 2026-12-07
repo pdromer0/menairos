@@ -33,7 +33,15 @@ from typing import Any
 
 from menairos import __version__, menairos_ref, stacks
 from menairos.environment import actions_policy
-from menairos.environment.core import GREEN, Layer, Step, System, maker, write
+from menairos.environment.core import (
+    GREEN,
+    Layer,
+    Step,
+    System,
+    automatic_in_actions,
+    maker,
+    write,
+)
 from menairos.environment.repo import CHANGED, placement_problem, replace, write_new
 from menairos.github import GitHub, GitHubError
 from menairos.schemas import apply_defaults
@@ -238,14 +246,13 @@ def actions_layer(
 def _unused_reason(config: Mapping[str, Any]) -> str | None:
     """Why the project does not use the automatic mode in Actions, if it does not.
 
-    ``modo.defecto`` is the mode of the project, as ``/preparar-entorno`` and
-    the rule A03 read it; ``entornos.automatico`` says where that mode runs.
+    The condition is :func:`~menairos.environment.core.automatic_in_actions`.
     """
     settings = apply_defaults("menairos", config)
+    if automatic_in_actions(settings):
+        return None
     mode = settings["modo"]["defecto"]
     where = settings["entornos"]["automatico"]
-    if mode == "automatico" and where == "actions":
-        return None
     change = [
         f'{key} = "{value}"'
         for key, value, now in (

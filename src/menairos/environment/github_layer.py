@@ -26,7 +26,16 @@ from typing import Any
 from menairos import github, spec_state, stacks
 from menairos.environment import github_settings, local
 from menairos.environment import repo as repo_module
-from menairos.environment.core import GREEN, Layer, Result, Step, System, maker, write
+from menairos.environment.core import (
+    GREEN,
+    Layer,
+    Result,
+    Step,
+    System,
+    automatic_in_actions,
+    maker,
+    write,
+)
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.schemas import apply_defaults
 
@@ -126,7 +135,12 @@ def github_layer(
             layer.not_run = names[len(layer.steps) :]
             return layer
     target = github_settings.Target(
-        remote.client, remote.repo, remote.user_id, remote.private, check_only
+        remote.client,
+        remote.repo,
+        remote.user_id,
+        remote.private,
+        check_only,
+        automatic_in_actions(remote.config),
     )
     for setting in github_settings.SETTINGS:
         layer.steps.append(github_settings.run_setting(setting, target))

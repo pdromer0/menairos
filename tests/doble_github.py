@@ -236,6 +236,35 @@ def _dependency_error(problem: str) -> _Reply:
     return reply
 
 
+def _message_reply(status: int, message: str) -> _Reply:
+    """A refusal that only says its ``message``, as ``update-branch`` gives them."""
+    reply = _Reply(status)
+    reply.response = Response(
+        status,
+        {},
+        {
+            "message": message,
+            "documentation_url": "https://docs.github.com/rest/pulls/pulls",
+            "status": str(status),
+        },
+    )
+    return reply
+
+
+UPDATE_REFUSALS: dict[str, tuple[int, str]] = {
+    "conflicto": (422, "merge conflict between base and head"),
+    "workflow": (
+        422,
+        "refusing to allow a GitHub App to create or update workflow "
+        "`.github/workflows/ci.yml` without `workflows` permission",
+    ),
+    "otro": (422, "Validation Failed"),
+    "prohibido": (403, "Resource not accessible by integration"),
+}
+"""What ``update-branch`` answers when it refuses, by ``update_refusal`` (T-10).
+
+The conflict and the workflow messages are assumptions until V4 and E4 read
+the real ones; the head mismatch is documented."""
 LABEL_NAME_MAX = 50
 LABEL_DESCRIPTION_MAX = 100
 ISSUE_TITLE_MAX = 256
@@ -412,6 +441,13 @@ class FakeGitHub:
             lambda pull, body: f"{pull['number']:039x}f"
         )
         self.stale_reads = 0
+        self.on_update: Callable[[dict[str, Any]], str] = lambda pull: (
+            f"{int(pull['head']['sha'][:8], 16) + 1:08x}" + "0" * 32
+        )
+        self.update_refusal: str | None = None
+        self.before: Callable[[Call], None] | None = None
+        """Called with each call before it is answered: what changes on GitHub
+        between two calls of the code under test (T-10)."""
         self.check_runs: list[dict[str, Any]] = []
         self.events: dict[int, list[dict[str, Any]]] = {}
         self.activity: list[dict[str, Any]] = []
@@ -615,6 +651,7 @@ class FakeGitHub:
             "merged": merged,
             "draft": draft,
             "merge_commit_sha": merge_commit_sha or f"{number:039x}e",
+            "mergeable": True,
             "head": {
                 "ref": branch,
                 "sha": head_sha or f"{number:040x}",
@@ -877,6 +914,8 @@ class FakeGitHub:
         self.calls.append(call)
         if len(self.calls) > self.limit:
             raise RunawayLoop(len(self.calls), self.limit, self.calls[-5:])
+        if self.before is not None:
+            self.before(call)
         failure = next(
             (f for f in self._failures if f.matches(len(self.calls), call)), None
         )
@@ -937,6 +976,7 @@ class FakeGitHub:
             ("pulls/([0-9]+)", {"GET": self._get_pull, "PATCH": self._update_pull}),
             ("pulls/([0-9]+)/reviews", {"GET": self._list_reviews}),
             ("pulls/([0-9]+)/merge", {"PUT": self._merge_pull}),
+            ("pulls/([0-9]+)/update-branch", {"PUT": self._update_branch}),
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
@@ -1357,6 +1397,39 @@ class FakeGitHub:
         self.issues[int(number)]["state"] = "closed"
         answer = {"sha": sha, "merged": True, "message": "merged"}
         return Response(200, {}, answer)
+
+    def _update_branch(self, call: Call, number: str) -> Response:
+        """``PUT pulls/{n}/update-branch`` (T-10, GitHub's documentation).
+
+        A ``expected_head_sha`` that is not the head is a 422; so is a closed
+        pull request. ``update_refusal`` names a refusal of
+        :data:`UPDATE_REFUSALS` (a conflict also makes ``mergeable`` false).
+        Otherwise ``on_update`` gives the new head (a merge of ``main``) and the
+        answer is a 202, as documented.
+        """
+        self._only(call)
+        body = self._body(call, "expected_head_sha")
+        pull = self.pulls.get(int(number))
+        if pull is None:
+            raise _Reply(404)
+        if pull["state"] != "open":
+            raise _message_reply(422, "Pull request is closed")
+        if body.get("expected_head_sha") not in (None, pull["head"]["sha"]):
+            raise _message_reply(
+                422, "expected head sha didn't match current head ref."
+            )
+        if self.update_refusal is not None:
+            status, message = UPDATE_REFUSALS[self.update_refusal]
+            if self.update_refusal == "conflicto":
+                pull["mergeable"] = False
+            raise _message_reply(status, message)
+        new = self.on_update(pull)
+        pull["head"]["sha"] = new
+        answer = {
+            "message": "Updating pull request branch.",
+            "url": f"https://github.com/{self.repo}/pull/{number}",
+        }
+        return Response(202, {}, answer)
 
     def _branch_rules(self, call: Call) -> Response:
         self._only(call)

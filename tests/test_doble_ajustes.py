@@ -50,7 +50,7 @@ def test_una_ruta_o_un_campo_que_no_modela_es_un_fallo_del_test() -> None:
     with pytest.raises(UnsupportedRoute):
         cliente.patch(R, {"visibility": "public"})
     with pytest.raises(UnsupportedRoute):
-        cliente.put(f"{R}/rulesets/1", {})
+        cliente.put(f"{R}/rulesets", {})
 
 
 def test_acts_ve_las_ordenes_de_git_tras_sus_opciones() -> None:

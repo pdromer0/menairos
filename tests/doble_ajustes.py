@@ -231,7 +231,10 @@ class FakeSettingsGitHub(FakeGitHub):
                 "rulesets",
                 {"GET": self._list_rulesets, "POST": self._create_ruleset},
             ),
-            ("rulesets/([0-9]+)", {"GET": self._get_ruleset}),
+            (
+                "rulesets/([0-9]+)",
+                {"GET": self._get_ruleset, "PUT": self._update_ruleset},
+            ),
             (
                 "vulnerability-alerts",
                 {"GET": self._get_alerts, "PUT": self._put_alerts},
@@ -322,6 +325,39 @@ class FakeSettingsGitHub(FakeGitHub):
         for ruleset in self.rulesets:
             if ruleset["id"] == int(ident):
                 return Response(200, {}, copy.deepcopy(ruleset))
+        raise _Reply(404)
+
+    def _update_ruleset(self, call: Call, ident: str) -> Response:
+        """``PUT rulesets/{id}``: the whole writable ruleset replaces the old one.
+
+        As on GitHub, ``id``, ``source`` and ``source_type`` stay; the
+        ``pull_request`` rule needs all its required parameters.
+        """
+        self._rulesets_available()
+        body = self._body(
+            call,
+            "name",
+            "target",
+            "enforcement",
+            "bypass_actors",
+            "conditions",
+            "rules",
+        )
+        for index, ruleset in enumerate(self.rulesets):
+            if ruleset["id"] != int(ident):
+                continue
+            for rule in body.get("rules") or []:
+                if rule["type"] == "pull_request" and not (
+                    set(rule["parameters"]) >= _PR_REQUIRED
+                ):
+                    raise _Reply(422)
+            kept = {
+                k: ruleset[k] for k in ("id", "source", "source_type") if k in ruleset
+            }
+            updated = copy.deepcopy(body) | kept
+            if "rulesets" not in self.ignored:
+                self.rulesets[index] = updated
+            return Response(200, {}, copy.deepcopy(updated))
         raise _Reply(404)
 
     def _create_ruleset(self, call: Call) -> Response:

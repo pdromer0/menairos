@@ -1148,15 +1148,22 @@ def test_los_argumentos_mal_escritos_dan_2(
     assert en_la_cli.doble.calls == []
 
 
-def test_solo_el_cierre_pide_permiso_para_fusionar() -> None:
-    """Ningún otro módulo del paquete crea un cliente que pueda fusionar."""
+def test_solo_el_cierre_y_la_fusion_piden_permiso_para_fusionar() -> None:
+    """Ningún otro módulo del paquete crea un cliente que pueda fusionar o
+    actualizar la rama de un PR: el cierre y el job de fusión (T-10)."""
     paquete = Path(milestone_closing.__file__).parent
     con_permiso = {
         ruta.name
         for ruta in paquete.rglob("*.py")
         if "allow_merge=" in ruta.read_text("utf-8")
     }
-    assert con_permiso == {"milestone_closing.py"}
+    assert con_permiso == {"milestone_closing.py", "pr_merge.py"}
+    actualizan = {
+        ruta.name
+        for ruta in paquete.rglob("*.py")
+        if "allow_update_branch=" in ruta.read_text("utf-8")
+    }
+    assert actualizan == {"pr_merge.py"}
 
 
 def test_el_texto_dice_lo_que_hay_que_lanzar_a_mano(

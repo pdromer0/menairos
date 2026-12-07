@@ -51,10 +51,22 @@ BODY_NOTICE = (
 )
 """What replaces a pull request body that does not fit."""
 
-KINDS: tuple[str, ...] = ("sesion", "escalado", "metricas", "fallo", "revision")
-"""The kinds of comment; T-12 and T-13 add theirs."""
-ROLES: tuple[str, ...] = ("implementar", "corregir", "revisar", "cerrar")
-_TASK = r"T-(?:[0-9]{2}|[1-9][0-9]{2})|cierre"
+KINDS: tuple[str, ...] = (
+    "sesion",
+    "escalado",
+    "metricas",
+    "fallo",
+    "revision",
+    "reserva",
+    "fusion",
+)
+"""The kinds of comment; T-12 and T-13 add theirs. ``reserva`` and ``fusion`` are
+the merge job's (T-10): the reservation of a correction and its notices."""
+ROLES: tuple[str, ...] = ("implementar", "corregir", "revisar", "cerrar", "fusion")
+"""Who writes: a session's role, or the merge job (``fusion``, with no model)."""
+TASK_ID = r"T-(?:[0-9]{2}|[1-9][0-9]{2})"
+"""A task's id, as the mark reads it (T-05, T-104; not T-010)."""
+_TASK = rf"{TASK_ID}|cierre"
 _PREFIX = "<!-- menairos:comentario "
 _MARK = re.compile(
     re.escape(_PREFIX)
@@ -494,6 +506,11 @@ METRICS_SECTION = "Métricas"
 OPENED = "- PR abierto:"
 _OPENED = re.compile(r"- PR abierto:.*")
 _UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
+def has_closing_keyword(text: str) -> bool:
+    """Whether ``text`` has a closing keyword followed by an issue reference."""
+    return _CLOSING.search(text) is not None
 
 
 def neutralize(text: str) -> str:
