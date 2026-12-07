@@ -1963,6 +1963,64 @@ cazaba ningún test, y ahora sí.
   - tras la fusión, un PR regenera los finos con `--ref` al commit de squash y quita
     `t09-asignar.yml`.
 
+### T-10 — Ruleset, fusión automática y rondas (1.ª parte)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (14 hallazgos y 2 valores: 10 corregidos en el plan, 3 que pasaron a preguntas y 1
+descartado por la documentación) y lo aprobó Pedro con P1 a P15 y tres añadidos. Va en tres PR en
+la misma rama (T-10-D1): esta parte trae el ruleset y `menairos fusion`, sin workflows.
+
+**Qué se hizo**
+
+- **El ruleset por modo** (D2 a D5): en automático en Actions, `ci` de GitHub Actions (15368),
+  `revision` y `politica` de la App y `CodeQL` de GitHub Advanced Security (57789), cada uno con
+  su `integration_id`; en manual, el del H0. Los ids van en `environment/github_apps.py`. Un
+  ruleset al que solo le faltan checks o su origen se refuerza con un `PUT` que conserva el resto
+  (`strengthened`); la comprobación remota `check-obligatorio` sigue el modo (hallazgo A).
+- **`menairos fusion PR`** (`pr_merge.py`): decide con un token de lectura y, con `--aplicar`,
+  escribe con el de la App. Fusiona por *squash* con el `sha` de la cabeza tras recalcular
+  `pr_policy.decide`; actualiza una rama desfasada con `expected_head_sha`; vuelve a crear
+  `revision` con el veredicto conservado (`external_id` `conservado-<sha>`), también mientras
+  espera otro check (D14); deja la rama a Pedro si `main` cambió un workflow (D9).
+- El cliente solo envía `update-branch` con `allow_update_branch` y la cabeza esperada.
+
+**Verificado antes del código:** los ids de las apps (`GET /apps/...`), el `CodeQL` de 57789 en
+los PR, los parámetros de `merge` y `update-branch`, los tres niveles de `workflow_run`, los
+grupos de concurrencia del repo con `queue: max`, y que la acción (`d305b0f`) no admite
+`check_run` ni copia `.claude-pr/` con `workflow_run`. `require_extra_approval_for_unattributed_changes`
+solo toca PR de Copilot y no actúa con 0 aprobaciones.
+
+**Decisiones del diff:** T-10-D1 a D12, de Pedro (el plan); D13 a D16, del agente: la marca con
+`reserva`, `fusion` y el papel `fusion`; conservar también con «nada»; `revision-fallida`; el
+motivo de D5 en el paso CodeQL.
+
+**Medidas:** 7 commits; +1 089 −75 líneas en `src/` y +1 426 −14 en `tests/`; 143 tests en los
+dos ficheros nuevos. El doble gana `update-branch`, `mergeable`, el `PUT` de un ruleset y un
+gancho `before` entre dos llamadas.
+
+**Versiones incorrectas:** 49, todas cazadas. Tres sobrevivían y pidieron tests: conservar en
+una cabeza que ya cambió, una cabeza que cambia entre la relectura de `apply` y la de
+`pr_policy`, y una acción desconocida con un motivo válido.
+
+**Revisión:** `/code-review high`, 7 hallazgos, todos corregidos.
+- **Importantes (2):** `necesita-pedro` puesto después de decidir no frenaba la fusión; un PR
+  cerrado justo antes del `update-branch` salía como error.
+- **Menores (5):** un rojo escondido tras la espera; un `revision` cancelado como cambios
+  pedidos (D15); el aviso de la rama a mano después de la asignación; `T-010` aceptado; D5
+  partida en D16.
+
+**Pendiente**
+
+- **Para la 2.ª parte:** las rondas y la reserva (`reserva` ya está en `KINDS`), `corregir` en la
+  CLI y en `automatico.md`; hoy `cambios-pedidos` y un conflicto solo se informan.
+- **Para la 3.ª parte:** los workflows, el fino, V0 a V6 y E0 a E5, y el ruleset de
+  `menairos-prueba` con el OK de Pedro. Los textos del 422 de conflicto y del de un workflow en
+  `main` son supuestos del doble hasta V4 y E4.
+- **Para T-11 y T-13:** entrar en `menairos-pr-N` con `queue: max`; la red de seguridad cubre el
+  PR en verde que se queda atrás y los conflictos que esperan (D12).
+- **Para T-19:** el `PUT …/merge` con la credencial de Pedro, que es excepción del ruleset, puede
+  saltárselo sin pedirlo; `--aprobar` ya comprueba los checks él mismo.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
