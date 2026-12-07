@@ -67,15 +67,19 @@ def test_sin_politica_queda_en_manual_con_los_pasos_de_la_web(raiz: Path) -> Non
     assert [c.method for c in doble.calls] == ["GET"]  # nunca la crea
 
 
+FALTA = "falta la política"
+RESTRINGE = "restringe los eventos"
+
+
 @pytest.mark.parametrize(
-    "politica",
+    ("politica", "mensaje"),
     [
-        {"enforcement": "disabled"},
-        {"enforcement": "evaluate"},
-        {"rules": []},  # el primer intento en menairos-prueba: sin Restrict events
-        {"events": ["pull_request"]},
-        {"exclude": [REVISAR]},
-        {"include": [".github/workflows/ci.yml"]},
+        ({"enforcement": "disabled"}, FALTA),
+        ({"enforcement": "evaluate"}, FALTA),
+        ({"rules": []}, FALTA),  # el primer intento en menairos-prueba
+        ({"events": ["pull_request"]}, RESTRINGE),
+        ({"exclude": [REVISAR]}, FALTA),
+        ({"include": [".github/workflows/ci.yml"]}, "a más que"),
     ],
     ids=[
         "desactivada",
@@ -86,17 +90,15 @@ def test_sin_politica_queda_en_manual_con_los_pasos_de_la_web(raiz: Path) -> Non
         "otro-fichero",
     ],
 )
-def test_lo_que_no_permite_el_evento_a_revisar_es_que_falta(
-    raiz: Path, politica: dict[str, Any]
+def test_lo_que_no_permite_el_evento_a_revisar_no_da_verde(
+    raiz: Path, politica: dict[str, Any], mensaje: str
 ) -> None:
     doble = FakeGitHub(REPO)
     doble.add_policy(**politica)
     paso = _paso(raiz, doble)
     assert paso.state == "manual"
-    assert any(
-        texto in paso.detail
-        for texto in ("falta la política", "más que", "restringe los eventos")
-    )
+    assert mensaje in paso.detail
+    assert bool(paso.lists.get("pasos")) == (mensaje == FALTA)
 
 
 @pytest.mark.parametrize(
@@ -163,7 +165,8 @@ def test_un_404_es_que_falta_no_un_error(raiz: Path) -> None:
     doble.fail(404, method="GET")
     paso = _paso(raiz, doble)
     assert paso.state == "manual"
-    assert "falta la política" in paso.detail and "(404)" in paso.detail
+    assert "falta la política" in paso.detail
+    assert "GitHub da 404: el repo ejemplo/ejemplo no existe todavía" in paso.detail
     assert paso.lists["pasos"]
 
 
@@ -208,7 +211,7 @@ def test_una_de_nivel_superior_legible_cuenta(raiz: Path) -> None:
     _de_la_organizacion(doble, legible=True)
     paso = _paso(raiz, doble)
     assert paso.state == "manual"  # restringe a push: gana la más estricta
-    assert "«de-la-org» restringe los eventos" in paso.detail
+    assert "«de-la-org» (ejemplo) restringe los eventos" in paso.detail
 
 
 @pytest.mark.parametrize("fichero", ["otro.yml", "otro.yaml"])
@@ -297,3 +300,71 @@ def test_solo_cuentan_los_disparadores_de_otro_workflow(
     doble = FakeGitHub(REPO)
     doble.add_policy()
     assert (_paso(raiz, doble).state == "manual") is cuenta
+
+
+def test_una_sin_destino_que_restringe_cubre_revisar(raiz: Path) -> None:
+    """Sin include es todos los workflows (/code-review)."""
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    sin_destino = doble.add_policy("sin-destino", events=["push"])
+    sin_destino["conditions"] = {}
+    paso = _paso(raiz, doble)
+    assert (
+        paso.state == "manual" and "«sin-destino» restringe los eventos" in paso.detail
+    )
+
+
+def test_una_de_nivel_superior_desactivada_no_se_lee(raiz: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    politica = doble.add_policy("vieja-org", include=["~ALL"], events=["push"])
+    politica |= {
+        "source_type": "Organization",
+        "source": "ejemplo",
+        "enforcement": "disabled",
+    }
+    politica["_links"]["self"]["href"] = (
+        "https://api.github.com/orgs/ejemplo/actions/policies/9"
+    )
+    doble.fail(403, method="GET", path="orgs/ejemplo/actions/policies/9")
+    assert _paso(raiz, doble).state == "ok"
+    assert not any(c.path.startswith("orgs/") for c in doble.calls)
+
+
+@pytest.mark.parametrize("estado", [500, 502])
+def test_un_fallo_del_servidor_en_una_de_arriba_es_un_error(
+    raiz: Path, estado: int
+) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    politica = doble.add_policy("de-la-org", include=["~ALL"], events=["push"])
+    politica |= {"source_type": "Organization", "source": "ejemplo"}
+    politica["_links"]["self"]["href"] = (
+        "https://api.github.com/orgs/ejemplo/actions/policies/1"
+    )
+    doble.fail(estado, method="GET", path="orgs/ejemplo/actions/policies/1", times=None)
+    assert _paso(raiz, doble).state == "error"
+
+
+def test_un_404_en_el_detalle_de_una_del_repo_es_un_error(raiz: Path) -> None:
+    doble = FakeGitHub(REPO)
+    politica = doble.add_policy()
+    doble.fail(
+        404, method="GET", path=f"repos/{REPO}/actions/policies/{politica['id']}"
+    )
+    assert _paso(raiz, doble).state == "error"
+
+
+def test_un_detalle_de_arriba_que_no_es_un_objeto_es_ilegible(raiz: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    politica = doble.add_policy("lista", include=["~ALL"], events=["push"])
+    politica |= {"source_type": "Organization", "source": "ejemplo"}
+    politica["_links"]["self"]["href"] = (
+        "https://api.github.com/orgs/ejemplo/actions/policies/7"
+    )
+    doble.fail(
+        200, method="GET", path="orgs/ejemplo/actions/policies/7", body=[{"id": 7}]
+    )
+    paso = _paso(raiz, doble)
+    assert paso.state == "manual" and "«lista» (ejemplo)" in paso.detail

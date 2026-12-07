@@ -84,9 +84,14 @@ def policy_step(
         )
     try:
         read = _policies(client or GitHub(read_only=True), repo)
+    except _NoList:
+        return _missing(
+            make,
+            repo,
+            f"GitHub da 404: el repo {repo} no existe todavía, o el token no ve sus "
+            "políticas",
+        )
     except GitHubError as error:
-        if error.status == 404:
-            return _missing(make, repo, "GitHub no da sus políticas (404)")
         return make("error", f"no se pudieron leer las políticas de Actions: {error}")
     if read.unreadable:
         return make(
@@ -101,7 +106,7 @@ def policy_step(
         return make(
             "manual",
             f"la política {_names(wide)} permite {EVENT} a más que {WORKFLOW}: déjala "
-            "solo con ese fichero",
+            "solo con ese fichero (la de un nivel superior, en su organización)",
         )
     covering = [p for p in policies if _covers(p)]
     actors = [p for p in covering if _has_rule(p, ACTORS)]
@@ -136,7 +141,18 @@ def _missing(make: Any, repo: str, why: str) -> Step:
 
 
 def _names(policies: list[dict[str, Any]]) -> str:
-    return ", ".join(f"«{p.get('name')}»" for p in policies)
+    """Each policy by its name and, if it is not the repository's, its source."""
+    return ", ".join(_name(p) for p in policies)
+
+
+def _name(policy: Mapping[str, Any]) -> str:
+    if policy.get("source_type") == "Repository":
+        return f"«{policy.get('name')}»"
+    return f"«{policy.get('name')}» ({policy.get('source')})"
+
+
+class _NoList(Exception):
+    """The list of policies answers 404: no repository, or not visible."""
 
 
 @dataclass
@@ -157,10 +173,15 @@ def _policies(client: GitHub, repo: str) -> _Read:
     listed: list[dict[str, Any]] = []
     page = 1
     while True:
-        answer = client.get(
-            f"repos/{repo}/actions/policies",
-            {"has_parents": "true", "per_page": _PAGE, "page": page},
-        )
+        try:
+            answer = client.get(
+                f"repos/{repo}/actions/policies",
+                {"has_parents": "true", "per_page": _PAGE, "page": page},
+            )
+        except GitHubError as error:
+            if error.status == 404 and page == 1:
+                raise _NoList from None
+            raise
         found = answer.get("policies") if isinstance(answer, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         if not isinstance(found, list) or not found:
             break
@@ -174,8 +195,18 @@ def _policies(client: GitHub, repo: str) -> _Read:
         ident = item.get("id")
         if not isinstance(ident, int) or isinstance(ident, bool):
             continue
+        if item.get("enforcement") != "active":
+            continue  # a disabled one does not apply: nothing to read
         if item.get("source_type") == "Repository":
-            read.policies.append(client.get(f"repos/{repo}/actions/policies/{ident}"))
+            detail = client.get(f"repos/{repo}/actions/policies/{ident}")
+            if not isinstance(detail, dict):
+                raise GitHubError(
+                    f"la política {ident} no es un objeto",
+                    status=None,
+                    method="GET",
+                    path=f"repos/{repo}/actions/policies/{ident}",
+                )
+            read.policies.append(detail)  # pyright: ignore[reportUnknownArgumentType]
             continue
         link = _dig(item, "_links", "self", "href")
         prefix = "https://api.github.com/"
@@ -183,12 +214,16 @@ def _policies(client: GitHub, repo: str) -> _Read:
             if not isinstance(link, str) or not link.startswith(prefix):
                 raise ForbiddenRequest("sin enlace a la API")
             detail = client.get(link.removeprefix(prefix))
-        except GitHubError, ForbiddenRequest:
-            read.unreadable.append(f"«{item.get('name')}» ({item.get('source')})")
-            continue
+        except ForbiddenRequest:
+            detail = None
+        except GitHubError as error:
+            if error.status not in (403, 404):
+                raise
+            detail = None
         if isinstance(detail, dict):
             read.policies.append(detail)  # pyright: ignore[reportUnknownArgumentType]
-    read.policies = [p for p in read.policies if isinstance(p, dict)]  # pyright: ignore[reportUnnecessaryIsInstance]
+        else:
+            read.unreadable.append(_name(item))
     return read
 
 
@@ -219,10 +254,15 @@ def _paths(policy: Mapping[str, Any], key: str) -> list[str]:
 
 
 def _covers(policy: Mapping[str, Any]) -> bool:
-    """Whether its target includes ``revisar.yml`` and does not exclude it."""
+    """Whether its target includes ``revisar.yml`` and does not exclude it.
+
+    No ``include`` (or no conditions) is every workflow, as :func:`_wider` reads it.
+    """
     included = _paths(policy, "include")
     excluded = _paths(policy, "exclude")
-    hit = any(p == ALL or fnmatch.fnmatchcase(WORKFLOW, p) for p in included)
+    hit = not included or any(
+        p == ALL or fnmatch.fnmatchcase(WORKFLOW, p) for p in included
+    )
     return hit and not any(fnmatch.fnmatchcase(WORKFLOW, p) for p in excluded)
 
 

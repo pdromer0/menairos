@@ -72,7 +72,7 @@ puede.
    copia temporal y no toca el árbol. Lánzala una vez, con repo y github en verde y los cambios en
    commits. Si alguna falla, explica cuál y por qué y para.
 6. **Pasos manuales de Pedro.** Enseña los `manual` con `pasos[].verificable` en false, y
-   `politica-revisar` si sigue en `manual`, uno por uno, con sus `pasos` y lo que hay que mirar (`que_mirar`): la GitHub App `menairos-agente`, **dar acceso al repo
+   `politica-revisar` si sigue en `manual` (sus `pasos` o, sin ellos, su detalle), uno por uno, con sus `pasos` y lo que hay que mirar (`que_mirar`): la GitHub App `menairos-agente`, **dar acceso al repo
    a la app de Claude** (sin él, la nube da 403 al hacer push y al poner etiquetas), el script en el
    entorno de la nube de Claude Code y, si lo usa, Codex. Pídele que te diga cuándo los ha hecho y, si
    quiere medir el tiempo, cuánto tardó cada uno. Después ejecuta `menairos entorno --comprobar --json`
