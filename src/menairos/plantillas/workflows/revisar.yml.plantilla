@@ -59,7 +59,7 @@ jobs:
       max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
       papel: revisar
       tarea: ${{ needs.preparar.outputs.tarea }}
-      intento: ${{ fromJSON(github.run_attempt) }}
+      intento: ${{ fromJSON(needs.preparar.outputs.intento) }}
       main: ${{ needs.preparar.outputs.main }}
       sha: ${{ needs.preparar.outputs.sha }}
       pr: ${{ github.event.pull_request.number }}
@@ -69,7 +69,7 @@ jobs:
 
   publicar:
     needs: [preparar, sesion]
-    if: always() && needs.preparar.outputs.seguir == 'true'
+    if: always() && needs.preparar.result == 'success' && needs.preparar.outputs.seguir == 'true'
     permissions:
       contents: read
     uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
@@ -77,7 +77,7 @@ jobs:
       issue: ${{ fromJSON(needs.preparar.outputs.issue) }}
       tarea: ${{ needs.preparar.outputs.tarea }}
       papel: revisar
-      intento: ${{ fromJSON(github.run_attempt) }}
+      intento: ${{ fromJSON(needs.preparar.outputs.intento) }}
       hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
       main: ${{ needs.preparar.outputs.main }}
       revisada: ${{ needs.preparar.outputs.sha }}

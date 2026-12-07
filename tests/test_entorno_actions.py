@@ -750,7 +750,8 @@ def test_sin_sesion_no_hay_publicador_y_con_ella_publica_aunque_falle() -> None:
     jobs = _fino_revisar()["jobs"]
     assert jobs["sesion"]["if"] == "needs.preparar.outputs.seguir == 'true'"
     assert (
-        jobs["publicar"]["if"] == "always() && needs.preparar.outputs.seguir == 'true'"
+        jobs["publicar"]["if"] == "always() && needs.preparar.result == 'success' "
+        "&& needs.preparar.outputs.seguir == 'true'"
     )
     assert jobs["publicar"]["needs"] == ["preparar", "sesion"]
 
@@ -763,7 +764,8 @@ def test_la_sesion_revisa_el_sha_de_la_puerta_sobre_main() -> None:
     assert con["ref"] == con["main"] == "${{ needs.preparar.outputs.main }}"
     assert con["sha"] == "${{ needs.preparar.outputs.sha }}"
     assert "rama" not in con
-    assert con["intento"] == "${{ fromJSON(github.run_attempt) }}"
+    # El mismo intento en los dos, aunque se relance uno solo de los jobs.
+    assert con["intento"] == "${{ fromJSON(needs.preparar.outputs.intento) }}"
     publicar = jobs["publicar"]["with"]
     assert publicar["papel"] == "revisar"
     assert publicar["revisada"] == "${{ needs.preparar.outputs.sha }}"

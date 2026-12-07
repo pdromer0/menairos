@@ -286,6 +286,7 @@ def test_con_seguir_da_lo_que_necesita_la_sesion(tmp_path: Path) -> None:
         "timeout_sesion_min": "20",
         "max_turnos": "20",
         "artefacto": "revision-47-2",
+        "intento": "2",
     }
 
 
@@ -319,6 +320,7 @@ def test_un_pr_que_no_se_revisa_pone_el_job_en_rojo(tmp_path: Path) -> None:
         {"modelo": "Opus 5"},
         {"issue": 0},
         {"max_turnos": "veinte"},
+        {"hito": "007"},
     ],
 )
 def test_un_json_raro_no_llega_a_las_salidas(
@@ -326,4 +328,10 @@ def test_un_json_raro_no_llega_a_las_salidas(
 ) -> None:
     codigo, salidas, _ = _puerta(tmp_path, SIGUE | cambio)
     assert codigo != 0
-    assert set(salidas) <= {"seguir"}
+    assert salidas == {}  # ni siquiera seguir: se escribe el último
+
+
+@requiere_jq
+def test_el_hito_0_vale(tmp_path: Path) -> None:
+    codigo, salidas, _ = _puerta(tmp_path, SIGUE | {"hito": 0})
+    assert codigo == 0 and salidas["hito"] == "0"

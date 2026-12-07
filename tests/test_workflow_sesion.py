@@ -307,7 +307,7 @@ def test_el_contexto_se_prepara_antes_de_la_sesion() -> None:
     assert "--modo" not in orden
     assert "> .cache/menairos/contexto.json" in orden
     # Con 1 la sesión lee los motivos; con 2 (sin JSON) el paso falla.
-    assert orden.strip().endswith('[ "$codigo" -ne 2 ]')
+    assert '[ "$codigo" -ne 2 ]\n' in orden
     pasos = _pasos()
     assert pasos.index(paso) < pasos.index(_sesion())
 
@@ -634,3 +634,13 @@ def test_completar_escribe_el_sha_solo_con_revisar() -> None:
         in orden
     )
     assert orden.rstrip().endswith('"${opciones[@]}"')
+
+
+def test_con_revisar_el_contexto_llega_sin_comentarios() -> None:
+    """Los de la App los escribió la sesión que hizo el PR que se revisa (T-08)."""
+    paso = _paso("Contexto de la tarea")
+    assert paso["env"]["ENTRADA_PAPEL"] == "${{ inputs.papel }}"
+    orden = paso["run"]
+    bloque = orden[orden.index('if [ "$ENTRADA_PAPEL" = revisar ]') :]
+    assert "jq '.comentarios.validos = []' .cache/menairos/contexto.json" in bloque
+    assert "mv " in bloque

@@ -331,14 +331,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_PAPEL: ${{ inputs.papel }}
         run: |
           mkdir -p .cache/menairos
           set +e
           "$MENAIROS_CLI" contexto "$ENTRADA_ISSUE" --json > .cache/menairos/contexto.json
           codigo=$?
+          set -e
           echo "menairos contexto salió con $codigo"
           # Con 1 el JSON trae los motivos y la sesión los lee; con 2 no hay JSON.
           [ "$codigo" -ne 2 ]
+          # Con revisar, sin comentarios: los de la App los escribió la sesión del
+          # modelo que hizo el PR que se revisa (T-08).
+          if [ "$ENTRADA_PAPEL" = revisar ]; then
+            jq '.comentarios.validos = []' .cache/menairos/contexto.json > "$RUNNER_TEMP/contexto.json"
+            mv "$RUNNER_TEMP/contexto.json" .cache/menairos/contexto.json
+          fi
 
       - name: Entradas de la sesión
         if: inputs.papel != ''
