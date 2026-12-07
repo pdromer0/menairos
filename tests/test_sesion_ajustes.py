@@ -352,15 +352,25 @@ def test_revisar_permite_solo_leer_y_escribir_su_salida(proyecto: Path) -> None:
             "merge-base",
             "rev-parse",
             "ls-tree",
-            "status",
         )
         for resto in ("", " *")
     }
     assert set(permitido) - git == {
         "Bash(menairos salida validar *)",
+        "Edit(./.cache/menairos/sesion/**)",
         "Write(./.cache/menairos/sesion/**)",
         *session_settings.TOOLS,
     }
+
+
+def test_revisar_no_niega_edit_sin_ruta(proyecto: Path) -> None:
+    """Las reglas Edit valen para toda herramienta que edita, Write incluida:
+    un deny de Edit sin ruta impediría escribir salida.json (/code-review)."""
+    denegado = _revision(proyecto)["permissions"]["deny"]
+    assert not [
+        r for r in denegado if r.split("(")[0] in ("Edit", "Write") and "(" not in r
+    ]
+    assert not [r for r in denegado if ".cache/menairos/sesion" in r]
 
 
 @pytest.mark.parametrize(
@@ -373,6 +383,7 @@ def test_revisar_permite_solo_leer_y_escribir_su_salida(proyecto: Path) -> None:
         "Bash(scripts/n3.sh)",
         "Bash(git commit *)",
         "Bash(git add *)",
+        "Bash(git status)",
         "Read",
         "Read(./**)",
     ],
@@ -390,7 +401,7 @@ def test_revisar_no_tiene_red_ni_escribe_con_git(proyecto: Path) -> None:
     permitido = ajustes["permissions"]["allow"]
     assert not [r for r in permitido if r.startswith("WebFetch")]
     denegado = ajustes["permissions"]["deny"]
-    for regla in ("WebSearch", "WebFetch", "Edit", "Bash(git * --output*)"):
+    for regla in ("WebSearch", "WebFetch", "Bash(git * --output*)"):
         assert regla in denegado
     assert "network" not in ajustes["sandbox"]
 

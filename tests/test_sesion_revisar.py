@@ -17,6 +17,7 @@ from doble_github import APP_BOT, APP_ID, IMPOSTOR_BOT, FakeGitHub
 from menairos import app_comments as ac
 from menairos import cli, session_review
 from menairos.github import GitHub
+from menairos.pr_diff import DiffError
 from menairos.session_review import Gate, Refused
 from menairos.spec_validation import UsageError
 
@@ -153,23 +154,23 @@ def test_el_modelo_sale_de_revisor_pr_y_no_pasa_de_high(proyecto: Proyecto) -> N
     with (proyecto.raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
         fichero.write('\n[modelos.revisor_pr]\nmodelo = "sonnet"\nesfuerzo = "max"\n')
     puerta = proyecto.puerta()
-    assert (puerta.modelo, puerta.esfuerzo) == ("sonnet", "high")
-    assert puerta.aviso is not None and "max" in puerta.aviso
+    assert (puerta.model, puerta.effort) == ("sonnet", "high")
+    assert puerta.warning is not None and "max" in puerta.warning
 
 
 def test_un_cambio_propio_tras_la_revision_se_revisa(proyecto: Proyecto) -> None:
     proyecto.revisada(proyecto.cabeza)
     nueva = proyecto.en_la_rama("d.txt")
     puerta = proyecto.puerta(nueva)
-    assert (puerta.seguir, puerta.motivo) == (True, "revisar")
-    assert puerta.anterior == proyecto.cabeza
+    assert (puerta.go, puerta.reason) == (True, "revisar")
+    assert puerta.previous == proyecto.cabeza
 
 
 def test_un_check_revision_de_otra_app_no_cuenta(proyecto: Proyecto) -> None:
     proyecto.doble.add_check(
         "revision", "success", sha=proyecto.cabeza, app={"id": 1234567}
     )
-    assert proyecto.puerta().seguir
+    assert proyecto.puerta().go
 
 
 # ── No se lanza sesión ──────────────────────────────────────────────────────
@@ -183,8 +184,8 @@ def test_si_la_cabeza_ya_tiene_revision_de_la_app_no_hay_sesion(
         "revision", "success", sha=proyecto.cabeza, app={"id": APP_ID}
     )
     puerta = proyecto.puerta()
-    assert (puerta.seguir, puerta.motivo) == (False, "ya-revisada")
-    assert puerta.tarea == "T-05" and puerta.modelo is None
+    assert (puerta.go, puerta.reason) == (False, "ya-revisada")
+    assert puerta.task == "T-05" and puerta.model is None
 
 
 def test_traer_main_sin_cambios_propios_conserva_el_veredicto(
@@ -195,8 +196,8 @@ def test_traer_main_sin_cambios_propios_conserva_el_veredicto(
     proyecto.avanza_main()
     nueva = proyecto.en_la_rama(trae_main=True)
     puerta = proyecto.puerta(nueva)
-    assert (puerta.seguir, puerta.motivo) == (False, "sin-cambios-propios")
-    assert puerta.anterior == proyecto.cabeza
+    assert (puerta.go, puerta.reason) == (False, "sin-cambios-propios")
+    assert puerta.previous == proyecto.cabeza
     assert puerta.main == proyecto.main
 
 
@@ -214,29 +215,29 @@ def test_sin_check_de_la_revision_anterior_se_revisa_de_nuevo(
     proyecto.doble.add_comment(proyecto.pr, cuerpo, author=APP_BOT)
     proyecto.avanza_main()
     nueva = proyecto.en_la_rama(trae_main=True)
-    assert proyecto.puerta(nueva).seguir
+    assert proyecto.puerta(nueva).go
 
 
 def test_la_cabeza_que_ya_no_es_la_del_pr_no_tiene_sesion(proyecto: Proyecto) -> None:
     nueva = proyecto.en_la_rama("d.txt")
     puerta = proyecto.puerta(proyecto.cabeza)
-    assert (puerta.seguir, puerta.motivo) == (False, "cabeza-cambiada")
+    assert (puerta.go, puerta.reason) == (False, "cabeza-cambiada")
     assert proyecto.pull["head"]["sha"] == nueva
 
 
-def test_una_cabeza_que_falta_en_el_repositorio_no_tiene_sesion(
+def test_una_cabeza_que_github_da_y_falta_en_el_repositorio_es_un_error(
     proyecto: Proyecto,
 ) -> None:
-    """Un push forzado entre la lectura del PR y el checkout."""
+    """El checkout no la trajo: no se salta la revisión en silencio."""
     proyecto.pull["head"]["sha"] = "f" * 40
-    puerta = proyecto.puerta("f" * 40)
-    assert (puerta.seguir, puerta.motivo) == (False, "cabeza-cambiada")
+    with pytest.raises(DiffError, match="no está en el repositorio"):
+        proyecto.puerta("f" * 40)
 
 
 @pytest.mark.parametrize("estado", ["closed"])
 def test_un_pr_cerrado_no_tiene_sesion(proyecto: Proyecto, estado: str) -> None:
     proyecto.pull["state"] = estado
-    assert proyecto.puerta().motivo == "pr-cerrado"
+    assert proyecto.puerta().reason == "pr-cerrado"
 
 
 # ── No es un PR que se revise ───────────────────────────────────────────────
@@ -309,8 +310,12 @@ def _de_cierre(proyecto: Proyecto, cuerpo_issue: str) -> None:
 def test_el_pr_de_cierre_lleva_la_identidad_de_cierre(proyecto: Proyecto) -> None:
     _de_cierre(proyecto, SEGUIMIENTO)
     puerta = proyecto.puerta()
-    assert puerta.seguir
-    assert (puerta.tarea, puerta.hito, puerta.rama) == ("cierre", 1, "chore/h1-cierre")
+    assert puerta.go
+    assert (puerta.task, puerta.milestone, puerta.branch) == (
+        "cierre",
+        1,
+        "chore/h1-cierre",
+    )
 
 
 def test_el_pr_de_cierre_con_un_issue_de_tarea_se_rechaza(proyecto: Proyecto) -> None:

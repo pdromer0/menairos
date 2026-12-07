@@ -62,7 +62,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-08-D7
-    decision: La sesión de revisar tiene un perfil de solo lectura (sesion ajustes --papel revisar). Permite git diff, show, log, merge-base, rev-parse, ls-tree y status, salida validar, escribir en .cache/menairos/sesion y las reglas del plugin. Niega Edit, WebFetch y git --output, y no lleva Read sin ruta, las órdenes del stack ni uv. El sandbox y los deny, los de implementar
+    decision: La sesión de revisar tiene un perfil de solo lectura (sesion ajustes --papel revisar). Permite git diff, show, log, merge-base, rev-parse y ls-tree, salida validar, editar y escribir solo en .cache/menairos/sesion y las reglas del plugin. Niega WebFetch y git --output; lo demás lo niega dontAsk (un deny de Edit sin ruta negaría también Write), y no lleva Read sin ruta, las órdenes del stack ni uv. El sandbox y los deny, los de implementar
     motivo: El revisor lee el diff y no ejecuta nada; los tests son de ci. Sin reglas WebFetch, Bash queda sin red (P8, hallazgos 3 y 13 de revisor-plan)
     alternativas:
       - Los ajustes de implementar
@@ -136,8 +136,8 @@ decisiones:
     decidido_por: pedro
 
   - id: T-08-D15
-    decision: menairos sesion revisar sale con 0 cuando decide, siga o no (cabeza-cambiada, pr-cerrado, ya-revisada o sin-cambios-propios), con 1 si el PR no es uno que se revise (autor, otro-repo, otra-base, sin-closes, issue-ajeno, sin-tarea o rama-ajena) y con 2 si no puede decidirlo. Un sha que falta en el repositorio es cabeza-cambiada
-    motivo: Lo que el if del fino ya filtra, si llega, es un error visible (job en rojo); lo que es normal (otro evento trae su revisión) no lo es
+    decision: menairos sesion revisar sale con 0 cuando decide, siga o no (cabeza-cambiada, pr-cerrado, ya-revisada o sin-cambios-propios), con 1 si el PR no es uno que se revise (autor, otro-repo, otra-base, sin-closes, issue-ajeno, sin-tarea o rama-ajena) y con 2 si no puede decidirlo. Un sha que GitHub sigue dando como cabeza y que falta en el repositorio es un error (2), no cabeza-cambiada
+    motivo: Lo que el if del fino ya filtra, si llega, es un error visible (job en rojo); lo que es normal (otro evento trae su revisión) no lo es. Un checkout que no trajo la cabeza no puede saltarse la revisión en silencio (/code-review)
     alternativas:
       - Salir con 0 en todo lo que no se revisa
     reversibilidad: reversible

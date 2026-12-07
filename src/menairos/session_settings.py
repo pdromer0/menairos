@@ -28,7 +28,7 @@ The barrier (topic 5 of the preparation, decided by Pedro):
 ``revisar`` (T-08) has its own, read-only profile: the reviewer reads the pull
 request through git objects and runs nothing. ``allow`` holds ``git`` orders that
 only read, ``menairos salida validar``, writing in the session's folder and the
-plugin; no ``Edit``, no order of the stack's contract (``n1`` to ``n3``, ``uv``),
+plugin; no edit elsewhere, no order of the stack's contract (``n1`` to ``n3``, ``uv``),
 no ``WebFetch`` and so no network for Bash. ``git … --output`` (which writes a
 file) is denied. The sandbox and the denies are the same as ``implementar``'s.
 """
@@ -88,14 +88,21 @@ TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)", PLUGIN_READ)
 """What the cycle needs besides Bash and the edits: the plugin's skills and
 files, and the ``revisor-plan`` subagent."""
 
-REVIEW_GIT = ("diff", "show", "log", "merge-base", "rev-parse", "ls-tree", "status")
-"""The ``git`` orders of a review: they only read (T-08)."""
+REVIEW_GIT = ("diff", "show", "log", "merge-base", "rev-parse", "ls-tree")
+"""The ``git`` orders of a review: they only read (T-08). Not ``status``, which
+may rewrite ``.git/index``."""
 
-REVIEW_ALLOW = ("Bash(menairos salida validar *)", "Write(./.cache/menairos/sesion/**)")
+REVIEW_ALLOW = (
+    "Bash(menairos salida validar *)",
+    "Edit(./.cache/menairos/sesion/**)",
+    "Write(./.cache/menairos/sesion/**)",
+)
 """Besides git and the plugin: check ``salida.json`` and write it, nothing else."""
 
-REVIEW_DENY = ("Edit", "WebFetch", "Bash(git * --output*)")
-"""A review edits nothing, reaches no domain and writes no file with git."""
+REVIEW_DENY = ("WebFetch", "Bash(git * --output*)")
+"""A review reaches no domain and writes no file with git. Edits outside the
+session's folder are not allowed, so ``dontAsk`` refuses them; a bare ``Edit``
+deny would refuse ``Write`` too (Edit rules apply to every tool that edits)."""
 
 ROLES = ("implementar", "revisar")
 """The roles with their own settings and limits."""

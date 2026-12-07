@@ -6,9 +6,10 @@ the pull request only as git objects: nothing of the branch is checked out or
 run (note 1 of T-08). Given the pull request and the head of its event:
 
 1. **The pull request** is open, the App's (:func:`is_app`, with its id), from
-   this repository, against the default branch, and its head is still ``sha``,
-   which is in the repository. A closed one, or a head that moved on (a newer
-   event brings its own review), is no session (exit code 0).
+   this repository, against the default branch, and its head is still ``sha``.
+   A closed one, or a head that moved on (a newer event brings its own review),
+   is no session (exit code 0). A head that GitHub still gives but the checkout
+   did not bring is an error (exit code 2): a review is not skipped in silence.
 2. **Its identity**: the only ``## Closes #N`` of its body, which the publisher
    writes, points to the issue, which is then checked. The closing branch
    (``closing_branch``) is the closing identity: a trusted issue with no task's
@@ -89,28 +90,50 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Gate:
-    """What the gate decided, for the workflow (``--json``)."""
+    """What the gate decided; :meth:`as_json` gives it to the workflow."""
 
-    seguir: bool
-    motivo: str
-    mensaje: str
-    pr: int
+    go: bool
+    reason: str
+    message: str
+    pull: int
     sha: str
     main: str
     issue: int | None = None
-    tarea: str | None = None
-    hito: int | None = None
-    rama: str | None = None
-    anterior: str | None = None
-    modelo: str | None = None
-    esfuerzo: str | None = None
-    aviso: str | None = None
+    task: str | None = None
+    milestone: int | None = None
+    branch: str | None = None
+    previous: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    warning: str | None = None
     timeout_min: int | None = None
-    timeout_sesion_min: int | None = None
-    max_turnos: int | None = None
+    timeout_session_min: int | None = None
+    max_turns: int | None = None
 
     def as_json(self) -> dict[str, Any]:
-        return asdict(self)
+        """The keys the workflow reads, in Spanish, in this order."""
+        return {_KEYS[key]: value for key, value in asdict(self).items()}
+
+
+_KEYS = {
+    "go": "seguir",
+    "reason": "motivo",
+    "message": "mensaje",
+    "pull": "pr",
+    "sha": "sha",
+    "main": "main",
+    "issue": "issue",
+    "task": "tarea",
+    "milestone": "hito",
+    "branch": "rama",
+    "previous": "anterior",
+    "model": "modelo",
+    "effort": "esfuerzo",
+    "warning": "aviso",
+    "timeout_min": "timeout_min",
+    "timeout_session_min": "timeout_sesion_min",
+    "max_turns": "max_turnos",
+}
 
 
 def prepare(
@@ -156,16 +179,22 @@ def prepare(
     default = _dig(pull, "base", "repo", "default_branch")
     if not isinstance(default, str) or _dig(pull, "base", "ref") != default:
         raise Refused("otra-base")
-    if _dig(pull, "head", "sha") != sha or not pr_diff.has_commit(root, sha):
+    if _dig(pull, "head", "sha") != sha:
         return stop(MOVED)
+    if not pr_diff.has_commit(root, sha):
+        # GitHub still says it is the head: the checkout did not bring it.
+        raise pr_diff.DiffError(
+            f"la cabeza {sha[:7]} del PR no está en el repositorio: el checkout "
+            "no la trajo"
+        )
 
     branch = str(_dig(pull, "head", "ref"))
     issue, task, milestone = _identity(reader, repo, root, pull, branch)
     found: dict[str, Any] = {
         "issue": issue,
-        "tarea": task,
-        "hito": milestone,
-        "rama": branch,
+        "task": task,
+        "milestone": milestone,
+        "branch": branch,
     }
     if pr_diff.app_review_checks(reader, repo, sha):
         return stop(REVIEWED, **found)
@@ -176,7 +205,7 @@ def prepare(
         and pr_diff.has_commit(root, last.sha)
         and pr_diff.same_own_diff(root, main, last.sha, sha)
     ):
-        return stop(UNCHANGED, anterior=last.sha, **found)
+        return stop(UNCHANGED, previous=last.sha, **found)
 
     choice = model_choice(config["modelos"]["revisor_pr"])
     effort, warning = choice["esfuerzo"], None
@@ -195,16 +224,16 @@ def prepare(
         sha,
         main,
         issue=issue,
-        tarea=task,
-        hito=milestone,
-        rama=branch,
-        anterior=last.sha if last is not None else None,
-        modelo=choice["modelo"],
-        esfuerzo=effort,
-        aviso=warning,
+        task=task,
+        milestone=milestone,
+        branch=branch,
+        previous=last.sha if last is not None else None,
+        model=choice["modelo"],
+        effort=effort,
+        warning=warning,
         timeout_min=limits["timeout_min"],
-        timeout_sesion_min=limits["timeout_sesion_min"],
-        max_turnos=limits["max_turnos"],
+        timeout_session_min=limits["timeout_sesion_min"],
+        max_turns=limits["max_turnos"],
     )
 
 
