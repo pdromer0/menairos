@@ -741,3 +741,47 @@ def test_el_cliente_de_la_app_solo_puede_fusionar_y_actualizar_con_sus_guardas()
         cliente.put(f"repos/{REPO}/pulls/2/merge", {"merge_method": "merge"})
     with pytest.raises(ForbiddenRequest):
         cliente.put(f"repos/{REPO}/pulls/2/update-branch", {})
+
+
+# ── Huecos que encontraron las versiones incorrectas ────────────────────────
+
+
+def test_no_se_conserva_en_una_cabeza_que_ya_cambio(proyecto: Proyecto) -> None:
+    _actualizada(proyecto)
+    decision = decide(proyecto)
+    assert decision.kept is not None
+    proyecto.cambia({"b.txt": "otra\n"})
+    resultado = aplica(proyecto, decision)
+    assert resultado.reason == "cabeza-cambiada"
+    assert proyecto.doble.calls_to("POST", rf"repos/{REPO}/check-runs") == []
+
+
+def test_la_cabeza_que_cambia_justo_antes_del_put_no_se_fusiona(
+    proyecto: Proyecto,
+) -> None:
+    """Entre la relectura de apply y la de pr_policy.decide: ni PUT con la vieja."""
+    verdes(proyecto)
+    decision = decide(proyecto)
+    lecturas = 0
+
+    def mover(llamada: Call) -> None:
+        nonlocal lecturas
+        if llamada.method == "GET" and llamada.path == f"repos/{REPO}/pulls/2":
+            lecturas += 1
+            if lecturas == 2:
+                proyecto.doble.before = None
+                proyecto.cambia({"b.txt": "otra\n"})
+
+    proyecto.doble.before = mover
+    resultado = aplica(proyecto, decision)
+    assert (resultado.result, resultado.reason) == ("nada", "cabeza-cambiada")
+    assert fusiones(proyecto.doble) == []
+
+
+def test_una_accion_desconocida_no_se_acepta_ni_con_un_motivo_valido(
+    proyecto: Proyecto,
+) -> None:
+    verdes(proyecto, CodeQL=None)
+    datos = decide(proyecto).as_json() | {"accion": "borrar", "sha": proyecto.cabeza}
+    with pytest.raises(pr_merge.MergeError):
+        pr_merge.checked(datos)
