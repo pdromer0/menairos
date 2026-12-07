@@ -94,8 +94,8 @@ decisiones:
     agente: claude-opus-5-5
 
   - id: T-09-D10
-    decision: El lector de base cuenta, además de un repo nuevo de pre-commit, un nombre nuevo en additional_dependencies de cualquier hook y un hook nuevo de local o meta (id, language y entry); un rev nuevo no cuenta
-    motivo: Los tres descargan y ejecutan código nuevo en la máquina de Pedro (hallazgo de /code-review); el rev es una versión nueva, como en uv.lock (P3)
+    decision: El lector de base cuenta, además de un repo nuevo de pre-commit, un requisito nuevo (nombre, extras o URL) en los additional_dependencies de un hook, por su repo, id y language, y un hook nuevo de local o meta (id, language y entry, que el check muestra como local/id); un rev nuevo no cuenta
+    motivo: Los tres descargan y ejecutan código nuevo en la máquina de Pedro; un extra o una URL nuevos sobre un nombre que ya estaba también (hallazgos de los dos /code-review). El rev es una versión nueva, como en uv.lock (P3)
     alternativas:
       - Contar también el rev
       - Solo el repo
@@ -106,7 +106,7 @@ decisiones:
     agente: claude-opus-5-5
 
   - id: T-09-D11
-    decision: Una regla de rutas_protegidas pierde su ./ inicial y admite globs (*, ?, [) contra la ruta entera; una regla que solo es / no protege nada. Cualquier error al leer un fichero de dependencias (también un RecursionError con un anidamiento profundo) es dependencias-ilegibles, y menairos politica convierte un error inesperado en la salida 2, nunca en la 1
+    decision: Una regla de rutas_protegidas pierde su ./ inicial y admite globs (*, ?, [) que casan con la ruta entera o con una carpeta que la contiene, y un **/ inicial casa también en la raíz; una regla que solo es / no protege nada. Cualquier error al leer un fichero de dependencias (también un RecursionError con un anidamiento profundo) es dependencias-ilegibles, y menairos politica convierte un error inesperado en la salida 2, nunca en la 1
     motivo: Una regla con ./ o con un glob se aceptaba y no protegía nada, sin avisar; la salida 1 significa «no es un PR de la App» y el workflow no escribe nada con ella (hallazgos de /code-review)
     alternativas:
       - Rechazar esas reglas en el esquema de menairos.toml
@@ -114,4 +114,16 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Solo puede retener más o salir en rojo; no cambia ninguna regla aprobada
+    agente: claude-opus-5-5
+
+  - id: T-09-D12
+    decision: Un requisito de pyproject.toml se compara por nombre, extras y URL directa (no por versión). Quitar [build-system] o [tool.uv], o un pyproject.toml entero, no es una dependencia nueva. El YAML de pre-commit se lee sin alias y un valor que no es texto lo hace ilegible; una ruta de dependencias que no es UTF-8 también es ilegible
+    motivo: Un extra trae paquetes propios; quitar no añade nada; unos pocos alias se expanden a miles de millones de valores al pasarlos a texto, y una ruta mal decodificada no la encuentra git y saltaría la lectura (hallazgos del 2.º /code-review high, pedido por Pedro)
+    alternativas:
+      - Contar también la versión
+      - Limitar el tamaño de los valores en vez de rechazar los alias
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo retiene más o sale como ilegible, salvo quitar una tabla, que no puede traer nada nuevo; ninguna regla de Pedro cambia
     agente: claude-opus-5-5

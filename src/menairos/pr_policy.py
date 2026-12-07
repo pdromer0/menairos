@@ -14,9 +14,11 @@ read as git objects (:mod:`menairos.pr_diff`), never run.
 - a pull request whose task cannot be told (``sin-identidad``), failing closed;
 - a critical task (``critica`` in the tasks file of ``main``), with
   ``autonomia.criticas_pasan_por_pedro``;
-- a path of its own diff under ``autonomia.rutas_protegidas``: the path itself
-  or under it as a folder, from the root, ignoring the case of ASCII letters
-  (it can only hold more);
+- a path of its own diff under ``autonomia.rutas_protegidas``, ignoring the
+  case of ASCII letters (it can only hold more): a rule is a path from the
+  root (without its ``./``) or a folder, or a glob (``*``, ``?``, ``[``) that
+  matches a whole path or a folder above it, where ``**/`` also matches at the
+  root (:func:`protected`);
 - with ``autonomia.dependencias_nuevas_pasan_por_pedro``, a new dependency, as
   each stack template reads it (:data:`READERS`). A file that cannot be read,
   or a template with no reader, holds too.
@@ -260,8 +262,9 @@ def protected(files: list[str], rules: list[str]) -> list[str]:
     """The ``files`` under a protected path; see the module.
 
     A rule is a path from the root (a leading ``./`` is dropped) or a folder,
-    or a glob (``*``, ``?``, ``[``) matched against the whole path. A rule that
-    is only ``/`` protects nothing.
+    or a glob (``*``, ``?``, ``[``) that matches the whole path or a folder
+    above it; a leading ``**/`` also matches at the root. A rule that is only
+    ``/`` protects nothing.
     """
     wanted: list[str] = []
     for rule in rules:
@@ -282,7 +285,16 @@ def protected(files: list[str], rules: list[str]) -> list[str]:
 def _matches(path: str, rule: str) -> bool:
     if path == rule or path.startswith(rule + "/"):
         return True
-    return any(c in rule for c in "*?[") and fnmatch.fnmatchcase(path, rule)
+    if not any(c in rule for c in "*?["):
+        return False
+    rules = [rule]
+    while rules[-1].startswith("**/"):
+        rules.append(rules[-1][3:])
+    return any(
+        fnmatch.fnmatchcase(path, each) or fnmatch.fnmatchcase(path, each + "/*")
+        for each in rules
+        if each
+    )
 
 
 # ── New dependencies ────────────────────────────────────────────────────────
@@ -333,16 +345,29 @@ def _parsed(root: Path, commit: str, path: str) -> Any:
     Any failure of the parser (a syntax error, a ``RecursionError`` on a deep
     nesting, …) is :class:`_Unreadable`: the file comes from the branch.
     """
+    if "\ufffd" in path:
+        # own_files could not decode its name: git would not find it
+        raise _Unreadable(path)
     data = pr_diff.read_file(root, commit, path)
     if data is None:
         return None
     try:
         text = data.decode("utf-8")
         if path.endswith((".yaml", ".yml")):
-            return yaml.safe_load(text)
+            return yaml.load(text, Loader=_NoAliases)  # a SafeLoader, without aliases
         return tomllib.loads(text)
     except Exception:
         raise _Unreadable(path) from None
+
+
+class _NoAliases(yaml.SafeLoader):
+    """``yaml.SafeLoader`` without aliases: a few lines of anchors can expand to
+    billions of values when they are turned into text."""
+
+    def compose_node(self, parent: Any, index: Any) -> Any:  # pyright: ignore[reportIncompatibleMethodOverride]
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("los alias de YAML no se admiten")
+        return super().compose_node(parent, index)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
 
 def _toml(root: Path, commit: str, path: str) -> dict[str, Any] | None:
@@ -360,20 +385,33 @@ def normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _requirement(text: Any) -> tuple[str, str] | None:
-    """The normalized name of a requirement, and its direct URL if it has one."""
+_EXTRAS = re.compile(r"\s*\[([^\]]*)\]")
+
+
+def _requirement(text: Any) -> tuple[str, str, str] | None:
+    """A requirement as (normalized name, its sorted extras, its direct URL).
+
+    An extra brings packages of its own, and a direct URL another source: both
+    are as new as a new name. The version is not compared.
+    """
     if not isinstance(text, str):
         return None
     found = _NAME.match(text)
     if found is None:
         return None
     rest = text[found.end() :]
+    extras = ""
+    bracket = _EXTRAS.match(rest)
+    if bracket is not None:
+        names = {normalize(e.strip()) for e in bracket[1].split(",") if e.strip()}
+        extras = ",".join(sorted(names))
+        rest = rest[bracket.end() :]
     url = rest.split("@", 1)[1].split(";", 1)[0].strip() if "@" in rest else ""
-    return normalize(found[1]), url
+    return normalize(found[1]), extras, url
 
 
-def _requirements(document: Mapping[str, Any] | None) -> set[tuple[str, str]]:
-    """Every requirement of ``pyproject.toml``, as (name, direct URL)."""
+def _requirements(document: Mapping[str, Any] | None) -> set[tuple[str, str, str]]:
+    """Every requirement of ``pyproject.toml``, as :func:`_requirement` gives it."""
     if document is None:
         return set()
     lists: list[Any] = []
@@ -387,7 +425,7 @@ def _requirements(document: Mapping[str, Any] | None) -> set[tuple[str, str]]:
     if isinstance(groups, dict):
         lists.extend(groups.values())  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     lists.append(_dig(document, "tool", "uv", "dev-dependencies"))
-    found: set[tuple[str, str]] = set()
+    found: set[tuple[str, str, str]] = set()
     for items in lists:
         if not isinstance(items, list):
             continue
@@ -426,10 +464,12 @@ def python_uv(root: Path, base: str, head: str, files: list[str]) -> list[str]:
     In ``pyproject.toml`` at the root and in every one of the own diff (the
     members of a workspace):
 
-    - a requirement whose name or direct URL is new (with ``uv run --frozen``,
-      ``ci`` passes without the lock, and the next ``uv sync`` installs it);
-    - any change in ``[build-system]`` (``uv sync`` builds with that backend)
-      or in ``[tool.uv]`` (sources, indexes, overrides, constraints…).
+    - a requirement whose name, extras or direct URL are new (with ``uv run
+      --frozen``, ``ci`` passes without the lock, and the next ``uv sync``
+      installs it);
+    - a change in ``[build-system]`` (``uv sync`` builds with that backend) or
+      in ``[tool.uv]`` (sources, indexes, overrides, constraints…) that is
+      still there at the head: taking one away adds nothing.
 
     And a package of a ``uv.lock`` whose name or source is new, and a
     ``uv.toml`` of the own diff that exists at the head.
@@ -446,11 +486,12 @@ def python_uv(root: Path, base: str, head: str, files: list[str]) -> list[str]:
             add(name)
     for path in _named(files, "pyproject.toml"):
         old, new = _toml(root, base, path), _toml(root, head, path)
-        for name, _ in sorted(_requirements(new) - _requirements(old)):
+        for name, _, _ in sorted(_requirements(new) - _requirements(old)):
             add(name)
         folder = path.removesuffix("pyproject.toml")
         for key in (("build-system",), ("tool", "uv")):
-            if _dig(old or {}, *key) != _dig(new or {}, *key):
+            now = _dig(new or {}, *key)
+            if now is not None and _dig(old or {}, *key) != now:
                 add(f"[{folder}{'.'.join(key)}]")
     for path in _named(files, "uv.toml")[1:] + (
         ["uv.toml"] if "uv.toml" in files else []
@@ -464,45 +505,61 @@ def base_template(root: Path, base: str, head: str, files: list[str]) -> list[st
     """New dependencies of the ``base`` template, in ``.pre-commit-config.yaml``.
 
     Its hooks are downloaded and run on Pedro's machine: a new ``repo``, a new
-    name in a hook's ``additional_dependencies``, or a new hook of ``local``
-    or ``meta`` (its ``id``, ``language`` and ``entry``). A new ``rev`` is a
-    new version, not a new dependency.
+    requirement (name, extras or URL) in the ``additional_dependencies`` of a
+    hook, by its repo, ``id`` and ``language``, or a new hook of ``local`` or
+    ``meta`` (``id``, ``language`` and ``entry``), shown as ``local/<id>``. A
+    value that is not text is unreadable. A new ``rev`` is a new version, not
+    a new dependency.
     """
     del files
     path = ".pre-commit-config.yaml"
 
-    def entries(commit: str) -> set[str]:
+    def text(value: Any) -> str:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise _Unreadable(path)
+        return value
+
+    def entries(commit: str) -> dict[str, str]:
+        """Each thing that brings code, as a key, with what the check shows."""
         document = _parsed(root, commit, path)
         if document is None:
-            return set()
+            return {}
         items = document.get("repos") if isinstance(document, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         if not isinstance(items, list):
             raise _Unreadable(path)
-        found: set[str] = set()
+        found: dict[str, str] = {}
         for item in items:  # pyright: ignore[reportUnknownVariableType]
             if not isinstance(item, dict):
                 raise _Unreadable(path)
-            repo = str(item.get("repo"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-            found.add(repo)
+            repo = text(item.get("repo"))  # pyright: ignore[reportUnknownMemberType]
+            found[repo] = repo
             hooks = item.get("hooks") or []  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             if not isinstance(hooks, list):
                 raise _Unreadable(path)
             for hook in hooks:  # pyright: ignore[reportUnknownVariableType]
                 if not isinstance(hook, dict):
                     raise _Unreadable(path)
+                ident = text(hook.get("id"))  # pyright: ignore[reportUnknownMemberType]
+                language = text(hook.get("language"))  # pyright: ignore[reportUnknownMemberType]
+                where = f"{repo}\0{ident}\0{language}"
                 if repo in ("local", "meta"):
-                    found.add(
-                        f"{repo}/{hook.get('id')}/{hook.get('language')}/{hook.get('entry')}"  # pyright: ignore[reportUnknownMemberType]
-                    )
+                    entry = text(hook.get("entry"))  # pyright: ignore[reportUnknownMemberType]
+                    found[f"{where}\0{entry}"] = f"{repo}/{ident}"
                 extra = hook.get("additional_dependencies") or []  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
                 if not isinstance(extra, list):
                     raise _Unreadable(path)
                 for dependency in extra:  # pyright: ignore[reportUnknownVariableType]
-                    requirement = _requirement(dependency)
-                    found.add(requirement[0] if requirement else str(dependency))  # pyright: ignore[reportUnknownArgumentType]
+                    name = text(dependency)
+                    requirement = _requirement(name)
+                    key = "\0".join(requirement) if requirement else name
+                    found[f"{where}\0{key}"] = requirement[0] if requirement else name
         return found
 
-    return sorted(entries(head) - entries(base))
+    old = entries(base)
+    new = entries(head)
+    return sorted({shown for key, shown in new.items() if key not in old})
 
 
 READERS: dict[str, _Reader] = {"base": base_template, "python-uv": python_uv}

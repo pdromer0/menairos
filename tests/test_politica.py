@@ -170,6 +170,38 @@ def test_las_reglas_con_punto_o_glob(
     assert (otro.decide().action == "retener") is retiene
 
 
+@pytest.mark.parametrize(
+    ("regla", "fichero"),
+    [
+        ("paquetes/*/secretos", "paquetes/a/secretos/k.txt"),
+        ("**/pyproject.toml", "pyproject.toml"),
+        ("**/pyproject.toml", "paquetes/a/pyproject.toml"),
+    ],
+)
+def test_un_glob_protege_tambien_lo_que_cuelga_de_el(
+    tmp_path: Path, doble_github: FakeGitHub, regla: str, fichero: str
+) -> None:
+    toml = _con_autonomia(
+        f'rutas_protegidas = ["{regla}"]\ndependencias_nuevas_pasan_por_pedro = false'
+    )
+    otro = _otro(tmp_path, doble_github, toml=toml)
+    otro.cambia({fichero: "[project]\nname = 'x'\n"})
+    assert otro.decide().paths == (fichero,)
+
+
+def test_una_ruta_de_dependencias_que_no_es_utf8_es_ilegible(
+    proyecto: Proyecto,
+) -> None:
+    found = pr_policy.new_dependencies(
+        proyecto.raiz,
+        ["python-uv"],
+        proyecto.main,
+        proyecto.cabeza,
+        ["pa\ufffdq/pyproject.toml"],
+    )
+    assert found.reasons == ["dependencias-ilegibles"]
+
+
 def test_un_renombrado_cuenta_por_sus_dos_lados(proyecto: Proyecto) -> None:
     proyecto.renombra("AGENTS.md", "docs/reglas.md")
     decision = proyecto.decide()
@@ -283,7 +315,41 @@ NUEVO_PAQUETE = LOCK + (
                 + "  - repo: local\n    hooks:\n      - id: x\n"
                 "        language: python\n        entry: x\n"
             },
-            ("local", "local/x/python/x"),
+            ("local", "local/x"),
+        ),
+        (
+            {
+                "pyproject.toml": PYPROJECT.replace(
+                    '"jsonschema>=4"', '"jsonschema[format]>=4"'
+                )
+            },
+            ("jsonschema",),
+        ),
+        (
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT.replace(
+                    '"foo==1"', '"foo[malo]==1"'
+                )
+            },
+            ("foo",),
+        ),
+        (
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT.replace(
+                    '"foo==1"', '"foo @ git+https://e/foo"'
+                )
+            },
+            ("foo",),
+        ),
+        (
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT.replace(
+                    "      - id: trailing-whitespace\n",
+                    "      - id: trailing-whitespace\n        language: node\n"
+                    '        additional_dependencies: ["foo==1"]\n',
+                )
+            },
+            ("foo",),
         ),
     ],
 )
@@ -303,6 +369,9 @@ def test_una_dependencia_nueva_se_retiene(
         {"pyproject.toml": PYPROJECT.replace('"jsonschema>=4"', '"jsonschema>=4.26"')},
         {".pre-commit-config.yaml": PRE_COMMIT.replace("v6.0.0", "v6.1.0")},
         {"uv.lock": None},
+        {".pre-commit-config.yaml": PRE_COMMIT.replace('"foo==1"', '"foo==2"')},
+        {"pyproject.toml": PYPROJECT.split("[build-system]")[0]},
+        {"pyproject.toml": None},
     ],
 )
 def test_una_subida_de_version_o_quitar_no_es_dependencia_nueva(
@@ -321,6 +390,12 @@ def test_una_subida_de_version_o_quitar_no_es_dependencia_nueva(
         (".pre-commit-config.yaml", "repos: 3\n"),
         ("pyproject.toml", "a = " + "[" * 5000 + "]" * 5000 + "\n"),
         (".pre-commit-config.yaml", "repos: " + "[" * 5000 + "]" * 5000 + "\n"),
+        (".pre-commit-config.yaml", "a: &a [x, x]\nb: &b [*a, *a]\nrepos: []\n"),
+        (
+            ".pre-commit-config.yaml",
+            "repos:\n  - repo: local\n    hooks:\n      - id: x\n"
+            "        additional_dependencies: [3]\n",
+        ),
     ],
 )
 def test_un_fichero_de_dependencias_ilegible_retiene(

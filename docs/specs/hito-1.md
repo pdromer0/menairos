@@ -1853,7 +1853,7 @@ nuevos.
 
 **Versiones incorrectas**
 
-59, repetidas tras la revisión: 58 cazadas. La 9 (tomar un `branch_deletion` como cabeza) es
+58, repetidas tras las dos revisiones: 57 cazadas. La 9 (tomar un `branch_deletion` como cabeza) es
 equivalente: GitHub da ceros en su `after`, que no es un commit del repo, así que retiene igual.
 
 Se arreglaron dos tests que no cazaban la suya: el de la paginación (la etiqueta ausente ya
@@ -1866,8 +1866,10 @@ retenía) y el del push forzado, inestable (un cherry-pick en el mismo segundo r
   que instalan sin pasar por el lock; los `additional_dependencies` y los hooks `local`.
 - **Menores (3):** mayúsculas del check, reglas con `./` o glob, y nombres en español en la CLI.
 
-Las correcciones pasaron de 100 líneas, así que hubo una segunda revisión ligera
-(`/code-review low` del commit de correcciones): sin hallazgos, aunque fue breve.
+Las correcciones pasaron de 100 líneas. La revisión ligera (`/code-review low`) no dio nada, pero
+fue breve, y Pedro pidió otra `high` de esas correcciones: 8 hallazgos, todos corregidos (D12). Los
+importantes, globs que no protegían una carpeta y `additional_dependencies` comparados solo por
+nombre; ya existía, un extra nuevo en `pyproject.toml`; y 5 menores (alias de YAML incluidos).
 
 **Pendiente**
 

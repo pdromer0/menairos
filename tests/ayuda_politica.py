@@ -64,6 +64,12 @@ PRE_COMMIT = """repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.0
+    hooks:
+      - id: ruff
+        language: python
+        additional_dependencies: ["foo==1"]
 """
 CREADA = "2026-12-05T09:00:00Z"
 """Cuando la App crea la rama del PR."""
