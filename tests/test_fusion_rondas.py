@@ -6,6 +6,7 @@ ejecución a la vez. «Simultáneos» son dos decisiones leídas antes de que
 ninguna escriba.
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -537,3 +538,94 @@ def test_un_comentario_de_revision_con_cambios_tambien_lanza_la_correccion(
 ) -> None:
     revisa(proyecto, proyecto.cabeza, "cambios")
     assert decide(proyecto).action == "corregir"
+
+
+# ── Huecos que encontraron las versiones incorrectas ────────────────────────
+
+
+def _escalado_de_la_app(p: Proyecto) -> dict[str, Any]:
+    marca = ac.Mark("escalado", 1, "T-05", "fusion", 1, 9, "0123456789abcdef")
+    texto = pr_rounds.escalation_text(p.pr, p.cabeza, "cambios")
+    return p.doble.add_comment(1, ac.escalation_comment(marca, texto), APP_BOT)
+
+
+def test_un_unlabeled_de_pedro_anterior_al_escalado_no_lo_responde(
+    proyecto: Proyecto,
+) -> None:
+    proyecto.doble.add_label("necesita-pedro")
+    proyecto.doble.add_event(
+        1, "unlabeled", "necesita-pedro", created_at="2025-06-01T00:00:00Z"
+    )
+    _escalado_de_la_app(proyecto)  # 2026-01-02, después del unlabeled
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("escalar", "escalado-sin-etiqueta")
+
+
+def test_un_escalado_con_la_etiqueta_puesta_de_nuevo_no_esta_respondido(
+    proyecto: Proyecto,
+) -> None:
+    comentario = _escalado_de_la_app(proyecto)
+    proyecto.doble.add_event(1, "labeled", "necesita-pedro")
+    proyecto.doble.add_event(1, "unlabeled", "necesita-pedro")
+    proyecto.doble.add_event(1, "labeled", "necesita-pedro", actor=COLABORADORA)
+    dueno = {
+        "login": "ejemplo",
+        "type": "User",
+        "id": proyecto.pull["base"]["repo"]["owner"]["id"],
+    }
+    lectura = pr_rounds.escalation(
+        GitHub(proyecto.doble, read_only=True), REPO, 1, dueno
+    )
+    assert lectura == (comentario["id"], False)
+
+
+def test_una_reserva_de_la_app_con_ronda_3_es_un_error(proyecto: Proyecto) -> None:
+    tercera = pr_rounds.reservation_comment(
+        1, "T-05", Reservation(proyecto.cabeza, 3, 0, "cambios", 1, 9), "x"
+    )
+    proyecto.doble.add_comment(proyecto.pr, tercera, APP_BOT)
+    with pytest.raises(pr_rounds.RoundsError, match="ronda 3"):
+        decide(proyecto)
+
+
+def test_dos_escalados_simultaneos_dejan_un_solo_comentario(
+    proyecto: Proyecto,
+) -> None:
+    _ronda(proyecto, 101)
+    publica(proyecto, 101)
+    _ronda(proyecto, 102)
+    publica(proyecto, 102)
+    uno, dos = decide(proyecto), decide(proyecto)
+    assert uno.action == dos.action == "escalar"
+    aplica(proyecto, uno, 103)
+    aplica(proyecto, dos, 104)
+    escalados = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    assert len(escalados) == 1
+
+
+def test_relanzar_no_va_con_aplicar_aunque_la_decision_se_lea(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    fichero = tmp_path / "decision.json"
+    fichero.write_text(json.dumps(decide(proyecto).as_json()), encoding="utf-8")
+    argv = [
+        "fusion",
+        str(proyecto.pr),
+        "--repo",
+        REPO,
+        "--raiz",
+        str(proyecto.raiz),
+        "--aplicar",
+        str(fichero),
+        "--ejecucion",
+        "5",
+    ]
+    proyecto.doble.calls.clear()
+    assert cli.main([*argv, "--relanzar"]) == 2
+    assert cli.main([*argv, "--evento", "workflow_run"]) == 2
+    assert proyecto.doble.calls == []
+    capsys.readouterr()
