@@ -829,3 +829,16 @@ def test_sin_politica_la_capa_no_sale_en_verde(
     politica = _capa(raiz).steps[-1]
     assert (politica.name, politica.state) == ("politica-pull-request-target", "manual")
     assert all(c.method == "GET" for c in proyecto_doble.calls)
+
+
+def test_la_politica_de_solo_revisar_no_cubre_el_fino_de_politica(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """T-09: la capa exige la política también para politica.yml."""
+    [proyecto_doble] = [r for r in menairos.other_repos if r.repo == PROYECTO]
+    proyecto_doble.actions_policies.clear()
+    proyecto_doble.add_policy(include=[REVISAR])
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
+    politica = _capa(raiz).steps[-1]
+    assert (politica.name, politica.state) == ("politica-pull-request-target", "manual")
+    assert POLITICA in politica.detail
