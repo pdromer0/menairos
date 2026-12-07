@@ -230,9 +230,10 @@ def test_los_ajustes_los_genera_la_cli_fuera_del_proyecto() -> None:
     orden = _paso("Ajustes de la sesión (la barrera)")["run"]
     temporal = "$RUNNER_TEMP/menairos-ajustes.json"
     assert (
-        f'"$MENAIROS_CLI" sesion ajustes --raiz "$GITHUB_WORKSPACE" '
+        f'"$MENAIROS_CLI" sesion ajustes --papel "$papel" --raiz "$GITHUB_WORKSPACE" '
         f'--salida "{temporal}"'
     ) in orden
+    assert 'if [ "$ENTRADA_PAPEL" = revisar ]; then papel=revisar; fi' in orden
     assert f'sudo install -o root -g root -m 644 "{temporal}" {AJUSTES}' in orden
     assert orden.strip().endswith(f'rm "{temporal}"')
 
@@ -476,6 +477,8 @@ def _entradas_validas(**cambios: str) -> dict[str, str]:
         "ENTRADA_RAMA": "feat/h2-saludo",
         "ENTRADA_MAIN": "0123456789abcdef0123456789abcdef01234567",
         "ENTRADA_ARTEFACTO": "sesion-1-1",
+        "ENTRADA_SHA": "",
+        "ENTRADA_PR": "0",
     }
     return entorno | cambios
 
@@ -504,10 +507,10 @@ def test_ninguna_sesion_pasa_de_high(esfuerzo: str, codigo: int) -> None:
 
 
 def test_con_papel_hacen_falta_todas_sus_entradas() -> None:
-    """Solo implementar por ahora (revisar necesita revision.sha, T-08), y con
-    papel, la tarea, el intento, la rama, main, el artefacto y el issue."""
+    """implementar y revisar (T-08), y con papel, la tarea, el intento, la rama
+    (solo implementar), main, el artefacto y el issue."""
     orden = _paso("Entradas")["run"]
-    assert '"$ENTRADA_PAPEL" =~ ^(|implementar)$' in orden
+    assert '"$ENTRADA_PAPEL" =~ ^(|implementar|revisar)$' in orden
     bloque = orden[orden.index('if [ -n "$ENTRADA_PAPEL" ]') :]
     for mensaje in (
         "falta la tarea",
@@ -518,3 +521,116 @@ def test_con_papel_hacen_falta_todas_sus_entradas() -> None:
         "falta el issue",
     ):
         assert mensaje in bloque, mensaje
+
+
+# ── revisar (T-08) ──────────────────────────────────────────────────────────
+
+SHA = "89abcdef0123456789abcdef0123456789abcdef"
+
+
+def _entradas(**cambios: str) -> subprocess.CompletedProcess[str]:
+    """El paso «Entradas», ejecutado con bash."""
+    orden = _paso("Entradas")["run"]
+    bash = shutil.which("bash") or "/bin/bash"
+    return subprocess.run(
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", orden],
+        env={
+            "PATH": f"{Path(bash).parent}:/usr/bin:/bin",
+            **_entradas_validas(**cambios),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+REVISAR = {
+    "ENTRADA_SKILL": "revisar",
+    "ENTRADA_PAPEL": "revisar",
+    "ENTRADA_RAMA": "",
+    "ENTRADA_SHA": SHA,
+    "ENTRADA_PR": "22",
+}
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({}, None),
+        ({"ENTRADA_TAREA": "cierre"}, None),
+        ({"ENTRADA_SHA": ""}, "falta el sha revisado"),
+        ({"ENTRADA_SHA": SHA[:39]}, "falta el sha revisado"),
+        ({"ENTRADA_PR": "0"}, "falta el PR"),
+        ({"ENTRADA_RAMA": "feat/h2-saludo"}, "revisar no lleva rama"),
+        ({"ENTRADA_TAREA": "T-1"}, "falta la tarea"),
+    ],
+)
+def test_revisar_necesita_su_sha_y_su_pr_y_no_lleva_rama(
+    cambios: dict[str, str], mensaje: str | None
+) -> None:
+    hecho = _entradas(**(REVISAR | cambios))
+    assert hecho.returncode == (1 if mensaje else 0), hecho.stdout
+    if mensaje:
+        assert mensaje in hecho.stdout
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({"ENTRADA_SHA": SHA}, "el sha solo va con revisar"),
+        ({"ENTRADA_PR": "22"}, "el PR solo va con revisar"),
+        ({"ENTRADA_TAREA": "cierre"}, "falta la tarea"),
+    ],
+)
+def test_implementar_no_lleva_sha_ni_pr_ni_cierre(
+    cambios: dict[str, str], mensaje: str
+) -> None:
+    hecho = _entradas(**cambios)
+    assert hecho.returncode == 1 and mensaje in hecho.stdout
+
+
+def test_con_revisar_no_hay_uv_sync_del_proyecto() -> None:
+    """Nada de la rama que escribió el modelo se ejecuta fuera del sandbox (nota 1)."""
+    paso = _paso("Dependencias del proyecto (antes de la sesión, que no tiene red)")
+    assert paso["if"] == "inputs.papel != 'revisar'"
+    for otro in _pasos():
+        if otro["name"] == paso["name"]:
+            continue
+        orden = str(otro.get("run", ""))
+        assert "uv sync" not in orden or "--directory /usr/local/lib/menairos" in orden
+        assert "scripts/" not in orden and "uv run" not in orden, otro["name"]
+
+
+def test_ningun_checkout_saca_la_cabeza_del_pr() -> None:
+    """La sesión trabaja en ref (main) y lee el PR por git (T-08-D10)."""
+    [proyecto] = [p for p in _de("actions/checkout") if "repository" not in p["with"]]
+    assert proyecto["with"]["ref"] == "${{ inputs.ref }}"
+    assert proyecto["with"]["fetch-depth"] == 0
+
+
+def test_la_cabeza_revisada_tiene_que_estar_antes_de_la_sesion() -> None:
+    paso = _paso("La cabeza revisada está en el repositorio")
+    assert paso["if"] == "inputs.papel == 'revisar'"
+    assert paso["env"]["ENTRADA_SHA"] == "${{ inputs.sha }}"
+    assert (
+        'git -c core.hooksPath=/dev/null cat-file -e "$ENTRADA_SHA^{commit}"'
+        in paso["run"]
+    )
+    pasos = _pasos()
+    assert pasos.index(paso) < pasos.index(_sesion())
+
+
+def test_entradas_json_lleva_el_sha_y_el_pr() -> None:
+    orden = _junta_lineas(_paso("Entradas de la sesión")["run"])
+    assert "sha: $sha" in orden and "pr: $pr" in orden
+
+
+def test_completar_escribe_el_sha_solo_con_revisar() -> None:
+    completar = _paso(COMPLETAR)
+    assert completar["env"]["ENTRADA_SHA"] == "${{ inputs.sha }}"
+    orden = completar["run"]
+    assert (
+        'if [ "$ENTRADA_PAPEL" = revisar ]; then opciones=(--sha "$ENTRADA_SHA"); fi'
+        in orden
+    )
+    assert orden.rstrip().endswith('"${opciones[@]}"')

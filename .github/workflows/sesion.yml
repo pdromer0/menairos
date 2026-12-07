@@ -21,6 +21,12 @@
 #   el salida.json final (menairos salida completar) y la rama en un bundle
 #   (menairos sesion bundle), en una carpeta nueva fuera del proyecto. Es lo
 #   único que sube (anexo de T-05).
+# - Con revisar (T-08) la sesión trabaja en el main que fijó la puerta (ref) y
+#   lee el PR solo como objetos de git (sha): no hay árbol del PR en el disco ni
+#   uv sync del proyecto, así que nada de la rama que escribió el modelo se
+#   ejecuta fuera del sandbox, y su CLAUDE.md o sus skills no llegan como
+#   instrucciones. Los ajustes son de solo lectura, sin bundle, y completar
+#   escribe revision.sha con ese sha, nunca el modelo.
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
 #   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
 #   menairos sesion init): sin plugin, la sesión acaba en verde igual.
@@ -80,10 +86,20 @@ on:
         type: boolean
         default: false
       papel:
-        description: implementar (corregir, revisar y cerrar llegan con T-08 y T-18); vacío, sin artefacto (el arnés)
+        description: implementar o revisar (corregir y cerrar llegan después); vacío, sin artefacto (el arnés)
         required: false
         type: string
         default: ""
+      sha:
+        description: Con revisar, la cabeza del PR que se revisa (revision.sha); vacío con los demás
+        required: false
+        type: string
+        default: ""
+      pr:
+        description: Con revisar, el número del PR; 0 con los demás
+        required: false
+        type: number
+        default: 0
       tarea:
         description: La tarea (T-xx), para entradas.json
         required: false
@@ -156,19 +172,32 @@ jobs:
           ENTRADA_RAMA: ${{ inputs.rama }}
           ENTRADA_MAIN: ${{ inputs.main }}
           ENTRADA_ARTEFACTO: ${{ inputs.artefacto }}
+          ENTRADA_SHA: ${{ inputs.sha }}
+          ENTRADA_PR: ${{ inputs.pr }}
         run: |
           fallo=0
-          # Solo implementar, por ahora: revisar necesita revision.sha (T-08) y
-          # cerrar, su identidad de cierre (T-18).
-          [[ "$ENTRADA_PAPEL" =~ ^(|implementar)$ ]] || { echo "papel no válido"; fallo=1; }
+          # implementar y revisar; cerrar, con su identidad de cierre, llega en T-18.
+          [[ "$ENTRADA_PAPEL" =~ ^(|implementar|revisar)$ ]] || { echo "papel no válido"; fallo=1; }
           if [ -n "$ENTRADA_PAPEL" ]; then
             # Con papel, el artefacto necesita todas sus entradas.
-            [[ "$ENTRADA_TAREA" =~ ^T-[0-9]{2,3}$ ]] || { echo "falta la tarea"; fallo=1; }
             [[ "$ENTRADA_INTENTO" =~ ^[1-9][0-9]*$ ]] || { echo "falta el intento"; fallo=1; }
-            [ -n "$ENTRADA_RAMA" ] || { echo "falta la rama"; fallo=1; }
             [ -n "$ENTRADA_MAIN" ] || { echo "falta main"; fallo=1; }
             [ -n "$ENTRADA_ARTEFACTO" ] || { echo "falta el artefacto"; fallo=1; }
             [ "$ENTRADA_ISSUE" -gt 0 ] || { echo "falta el issue"; fallo=1; }
+          fi
+          if [ "$ENTRADA_PAPEL" = revisar ]; then
+            # Sin rama (no hay bundle); la tarea, o cierre en el PR de cierre.
+            [[ "$ENTRADA_TAREA" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo "falta la tarea"; fallo=1; }
+            [[ "$ENTRADA_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "falta el sha revisado"; fallo=1; }
+            [ "$ENTRADA_PR" -gt 0 ] || { echo "falta el PR"; fallo=1; }
+            [ -z "$ENTRADA_RAMA" ] || { echo "revisar no lleva rama"; fallo=1; }
+          else
+            [ -z "$ENTRADA_SHA" ] || { echo "el sha solo va con revisar"; fallo=1; }
+            [ "$ENTRADA_PR" -eq 0 ] || { echo "el PR solo va con revisar"; fallo=1; }
+          fi
+          if [ "$ENTRADA_PAPEL" = implementar ]; then
+            [[ "$ENTRADA_TAREA" =~ ^T-[0-9]{2,3}$ ]] || { echo "falta la tarea"; fallo=1; }
+            [ -n "$ENTRADA_RAMA" ] || { echo "falta la rama"; fallo=1; }
           fi
           [[ -z "$ENTRADA_TAREA" || "$ENTRADA_TAREA" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo "tarea no válida"; fallo=1; }
           [[ -z "$ENTRADA_RAMA" || "$ENTRADA_RAMA" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; fallo=1; }
@@ -268,7 +297,9 @@ jobs:
           fi
           exit "$codigo"
 
+      # Con revisar no: el proyecto es main, y la revisión no ejecuta nada.
       - name: Dependencias del proyecto (antes de la sesión, que no tiene red)
+        if: inputs.papel != 'revisar'
         env:
           UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
         run: |
@@ -276,9 +307,22 @@ jobs:
             uv sync --frozen
           fi
 
-      - name: Ajustes de la sesión (la barrera)
+      # Con revisar trae su objeto: el checkout es de main con todas sus ramas,
+      # y la sesión lo lee por git (git diff MAIN...SHA, git show SHA:ruta).
+      - name: La cabeza revisada está en el repositorio
+        if: inputs.papel == 'revisar'
+        env:
+          ENTRADA_SHA: ${{ inputs.sha }}
         run: |
-          "$MENAIROS_CLI" sesion ajustes --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
+          git -c core.hooksPath=/dev/null cat-file -e "$ENTRADA_SHA^{commit}"
+
+      - name: Ajustes de la sesión (la barrera)
+        env:
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+        run: |
+          papel=implementar
+          if [ "$ENTRADA_PAPEL" = revisar ]; then papel=revisar; fi
+          "$MENAIROS_CLI" sesion ajustes --papel "$papel" --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
           sudo install -o root -g root -m 644 "$RUNNER_TEMP/menairos-ajustes.json" /usr/local/lib/menairos/ajustes.json
           rm "$RUNNER_TEMP/menairos-ajustes.json"
 
@@ -305,13 +349,16 @@ jobs:
           ENTRADA_INTENTO: ${{ inputs.intento }}
           ENTRADA_RAMA: ${{ inputs.rama }}
           ENTRADA_MAIN: ${{ inputs.main }}
+          ENTRADA_SHA: ${{ inputs.sha }}
+          ENTRADA_PR: ${{ inputs.pr }}
         run: |
           mkdir -p .cache/menairos/sesion
           jq -n \
             --argjson issue "$ENTRADA_ISSUE" --arg tarea "$ENTRADA_TAREA" \
             --arg papel "$ENTRADA_PAPEL" --argjson intento "$ENTRADA_INTENTO" \
             --arg rama "$ENTRADA_RAMA" --arg main "$ENTRADA_MAIN" \
-            '{issue: $issue, tarea: $tarea, papel: $papel, intento: $intento, rama: $rama, main: $main}' \
+            --arg sha "$ENTRADA_SHA" --argjson pr "$ENTRADA_PR" \
+            '{issue: $issue, tarea: $tarea, papel: $papel, intento: $intento, rama: $rama, main: $main, sha: $sha, pr: $pr}' \
             > .cache/menairos/sesion/entradas.json
 
       # La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts): si
@@ -383,10 +430,15 @@ jobs:
           PYTHONNOUSERSITE: "1"
           EJECUCION: ${{ steps.claude.outputs.execution_file }}
           CARPETA: ${{ steps.artefacto.outputs.carpeta }}
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+          ENTRADA_SHA: ${{ inputs.sha }}
         run: |
           export PATH=/usr/bin:/bin
           fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
-          /usr/local/lib/menairos/repo/.venv/bin/menairos salida completar "$GITHUB_WORKSPACE/.cache/menairos/sesion/salida.json" --ejecucion "$fichero" --destino "$CARPETA" --raiz "$GITHUB_WORKSPACE"
+          # Con revisar, revision.sha es la cabeza que sacó el workflow (T-08).
+          opciones=()
+          if [ "$ENTRADA_PAPEL" = revisar ]; then opciones=(--sha "$ENTRADA_SHA"); fi
+          /usr/local/lib/menairos/repo/.venv/bin/menairos salida completar "$GITHUB_WORKSPACE/.cache/menairos/sesion/salida.json" --ejecucion "$fichero" --destino "$CARPETA" --raiz "$GITHUB_WORKSPACE" "${opciones[@]}"
 
       - name: La rama, en un bundle
         if: always() && steps.artefacto.outcome == 'success' && inputs.rama != ''
