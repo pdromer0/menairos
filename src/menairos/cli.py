@@ -2587,7 +2587,10 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
     for layer in report.layers:
         print(f"\nCapa {layer.name}", file=out)
         for item in layer.steps:
-            print(f"  {item.state:<7}{item.name:<18}{item.detail}".rstrip(), file=out)
+            print(
+                f"  {item.state:<7}{item.name + ' ':<18}{item.detail}".rstrip(),
+                file=out,
+            )
             for name, values in item.lists.items():
                 print(f"{'':9}{name.replace('_', ' ')}:", file=out)
                 for value in values:

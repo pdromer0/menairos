@@ -1,0 +1,46 @@
+# El check politica de cada PR de la App (hito-1.md 2.2, T-09): un job que llama,
+# fijado por el commit de Menairos, al workflow reutilizable calcular-politica.
+# Decide si el PR necesita a Pedro (tarea crítica, rutas protegidas, dependencia
+# nueva o PR de cierre) y si tiene su aprobado-pedro vigente para la cabeza, y
+# la App escribe el check politica y, si lo retiene, se lo asigna a Pedro.
+#
+# Se recalcula con cada cabeza nueva del PR y cuando se pone o se quita
+# aprobado-pedro (las demás etiquetas no lanzan nada). pull_request_target lee
+# este fichero de la rama por defecto, no del PR: una rama del modelo no cambia
+# lo que se ejecuta. Solo los PR de la App (su login y el id de su bot), desde
+# este repositorio y contra la rama por defecto. Un cálculo por PR a la vez, sin
+# cortar el que corre: cada uno lee el estado entero, y el pendiente más nuevo
+# sustituye al anterior. La concurrencia va en el job, después de su if, para
+# que una etiqueta ajena no entre en el grupo.
+
+name: politica
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  calcular:
+    if: >-
+      github.event.pull_request.user.login == 'menairos-agente[bot]'
+      && github.event.pull_request.user.id == 362780672
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.base.ref == github.event.repository.default_branch
+      && ((github.event.action != 'labeled' && github.event.action != 'unlabeled')
+      || github.event.label.name == 'aprobado-pedro')
+    concurrency:
+      group: politica-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/calcular-politica.yml@SHA
+    with:
+      pr: ${{ github.event.pull_request.number }}
+      sha: ${{ github.event.pull_request.head.sha }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

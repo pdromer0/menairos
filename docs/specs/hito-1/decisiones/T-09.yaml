@@ -127,3 +127,54 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Solo retiene más o sale como ilegible, salvo quitar una tabla, que no puede traer nada nuevo; ninguna regla de Pedro cambia
     agente: claude-opus-5-5
+
+  - id: T-09-D13
+    decision: politica se lanza con pull_request_target (opened, synchronize, reopened, labeled y unlabeled), como revisar. La política de Actions de cada proyecto automático y público permite ese evento solo a revisar.yml y politica.yml (en menairos-prueba, la 25418 editada por Pedro con los dos ficheros), y la comprobación de T-08-D19 da verde con una política o dos que cubran cada fino que se comprueba y rojo con algo más ancho; el paso pasa a llamarse politica-pull-request-target
+    motivo: El changelog del 2026-12-02 solo bloquea pull_request_target en los repos públicos, y ese evento lee el workflow de la rama por defecto; con pull_request, el fino saldría del merge con la rama del PR, y para el check que decide la fusión la única barrera sería que la App no tiene workflows. workflow_path.include es una lista y restrict_action_events filtra por evento, no por tipo de actividad (nota 1, P1)
+    alternativas:
+      - pull_request
+      - Meter politica como un job más de revisar.yml, que habría compartido su concurrencia con las sesiones de revisión
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D14
+    decision: El token de la App de politica solo tiene checks y pull_requests en escritura. En menairos-prueba (A0, ejecución 47827188192), asignar un PR con solo issues dio 403 y con solo checks también; con solo pull_requests, 201 y la asignación leída después. La fila de politica de §1.5 y diseno.md quedan con esos dos permisos
+    motivo: El criterio pide el mínimo, verificado en real y leído por la API después (nota 3, P2)
+    alternativas:
+      - checks, pull_requests e issues, como decía §1.5
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D15
+    decision: El workflow calcular-politica.yml decide con github.token (contents, issues y pull-requests en lectura) y escribe con el token de la App pedido al final; con la salida 2 de menairos politica escribe failure con --fallo en la cabeza del evento y deja el job en rojo, y con la 1 lo deja en rojo sin escribir. El fino lleva la concurrencia por PR en el job, después de su if, sin cancelar
+    motivo: El token de escritura no llega a nada que lea del PR; un success viejo no se queda en una cabeza que no se pudo calcular; en el job, una etiqueta ajena no entra en el grupo ni cancela la ejecución pendiente (hallazgo 1 de revisor-plan; la página «Reusing workflow configurations» admite concurrency en el job que llama, y no documenta si un job saltado por su if entra en el grupo)
+    alternativas:
+      - Un solo paso con el token de la App
+      - La concurrencia a nivel de workflow, como revisar
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-09-D16
+    decision: El job del reutilizable se llama calcular, y el del fino también, para que ningún check de GitHub Actions se llame politica
+    motivo: El ruleset de T-10 exige politica de la App; un check de Actions con el mismo nombre en el PR confundiría a quien lo mire, aunque no cuente
+    alternativas:
+      - Llamarlo politica
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo es el nombre de un job; no cambia qué se decide ni quién escribe
+    agente: claude-opus-5-5
+
+  - id: T-09-D17
+    decision: En calcular-politica.yml, el token de la App y --fallo corren también si falla cualquier paso anterior o el propio --aplicar (failure()), salvo con un PR rechazado (salida 1, marcada con rechazado); si falla la instalación de la CLI no hay con qué escribir, y lo cubre el recálculo de la fusión antes del PUT (T-10, R-25). El fino filtra además la rama base
+    motivo: Con solo la salida 2, un fallo de la versión, de uv sync o de una escritura dejaba en la cabeza el success de una aprobación ya retirada (hallazgo importante de /code-review); un PR de la App contra otra rama dejaba el job en rojo en cada evento
+    alternativas:
+      - Escribir el failure con gh api, sin la CLI, también cuando falla su instalación
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Solo hace que falle cerrado en más casos y que no corra con PR que ya se rechazaban; no cambia ninguna regla aprobada
+    agente: claude-opus-5-5

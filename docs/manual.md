@@ -144,6 +144,27 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Qué te pide:** nada. Las decisiones que marca el revisor salen en el informe del hito con su
   veredicto pendiente.
 
+### El check `politica`
+
+- **Para qué:** decidir qué PR de la App necesita tu aprobación antes de fusionarse. No es una
+  skill: lo calcula el workflow fino `politica`, sin modelo, con cada cabeza nueva del PR y cada vez
+  que pones o quitas `aprobado-pedro`.
+- **Qué esperar:** retiene el PR (check `failure` de la App) y te lo asigna si:
+  - es el PR de cierre (siempre);
+  - su tarea es crítica;
+  - toca una ruta de `autonomia.rutas_protegidas`;
+  - añade una dependencia nueva;
+  - no se reconoce su tarea.
+
+  Si no, o con tu aprobación vigente, el check es `success`.
+- **Qué te pide:** con el PR retenido, revisa su cabeza y pon `aprobado-pedro`. Solo cuenta si la
+  pone tu cuenta, y solo para esa cabeza: un push nuevo lo vuelve a retener. Una actualización con
+  `main` que no cambia el diff propio no lo retiene. Un agente nunca pone ni quita esa etiqueta con
+  tu `gh`.
+- **En un repo público,** GitHub solo lanza `revisar` y `politica` con una política de Actions que
+  permita `pull_request_target` a esos dos ficheros. La creas tú en la web, y `/preparar-entorno`
+  te da los pasos.
+
 ### /sincronizar
 
 - **Para qué:** después de fusionar un PR. Comprueba por REST que está fusionado, pone `main` al día, borra la rama local si su contenido ya está dentro, quita `en-curso` y te dice qué tareas quedan desbloqueadas.
@@ -172,6 +193,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos decisiones validar [T-xx]` | Valida los ficheros de decisiones | Tras editarlos a mano |
 | `menairos contexto N [--modo]` | El issue, sus secciones y el modelo y esfuerzo que tocan, con los comentarios filtrados | Para ver la orden con que lanzar una tarea |
 | `menairos entorno [capa] [--comprobar]` | Capas local, repo, github, nube y actions; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
+| `menairos politica PR --repo R` | Decide el check `politica` de un PR de la App; con `--aplicar`, lo escribe con el token de la App (lo hace el workflow) | Para ver por qué un PR está retenido |
 | `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |

@@ -69,7 +69,14 @@ def test_cada_orden_de_la_tabla_existe_en_la_cli() -> None:
             continue
         quitadas = re.sub(r"\[[^\]]*\]", "", orden)
         palabras = [
-            {"N": "1", "NOMBRE": "x", "RUTA": "x", "T-xx": "T-01", "PR": "1"}.get(p, p)
+            {
+                "N": "1",
+                "NOMBRE": "x",
+                "RUTA": "x",
+                "T-xx": "T-01",
+                "PR": "1",
+                "R": "ejemplo/ejemplo",
+            }.get(p, p)
             for p in shlex.split(quitadas)[1:]
             if p != "…"
         ]

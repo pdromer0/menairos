@@ -43,8 +43,10 @@ REUTILIZABLES = [
     "preparar-revision.yml",
     "sesion.yml",
     "publicar.yml",
+    "calcular-politica.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
+POLITICA = ".github/workflows/politica.yml"
 DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
@@ -480,7 +482,9 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    assert despues.pop(REVISAR) and despues == antes  # el de revisar faltaba
+    faltaban = {REVISAR, POLITICA}
+    assert faltaban <= set(despues)
+    assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
 
 def test_con_un_conflicto_no_avisa_de_un_commit_que_no_se_fija(
@@ -585,10 +589,13 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    paso, revisar, politica = capa["pasos"]
+    paso, revisar, fino_politica, politica = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    assert revisar["estado"] == "hecho"
-    assert (politica["paso"], politica["estado"]) == ("politica-revisar", "ok")
+    assert revisar["estado"] == fino_politica["estado"] == "hecho"
+    assert (politica["paso"], politica["estado"]) == (
+        "politica-pull-request-target",
+        "ok",
+    )
     assert actions.pinned_commits(_fino(raiz)) == {RAMA}
     assert main([*argumentos[:2], "--comprobar", "--raiz", str(raiz)]) == 0
     assert "aviso: Menairos 3.1.0-dev no tiene etiqueta" in capsys.readouterr().out
@@ -797,7 +804,7 @@ def test_los_numeros_de_revisar_van_con_fromjson() -> None:
                 assert valor.startswith("${{ fromJSON("), (job, clave)
 
 
-def test_la_politica_solo_se_comprueba_con_el_fino_de_revisar(
+def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """T-08-D19: un proyecto manual sin finos no tiene el paso; uno automático sí."""
@@ -805,10 +812,11 @@ def test_la_politica_solo_se_comprueba_con_el_fino_de_revisar(
     assert [p.name for p in _capa(manual, comprobar=True).steps] == [
         "implementar",
         "revisar",
+        "politica",
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps
-    assert [p.name for p in pasos][-1] == "politica-revisar"
+    assert [p.name for p in pasos][-1] == "politica-pull-request-target"
     assert pasos[-1].state == "ok"
 
 
@@ -819,5 +827,18 @@ def test_sin_politica_la_capa_no_sale_en_verde(
     proyecto_doble.actions_policies.clear()
     raiz = proyecto(doble_sistema, version=PUBLICADA)
     politica = _capa(raiz).steps[-1]
-    assert (politica.name, politica.state) == ("politica-revisar", "manual")
+    assert (politica.name, politica.state) == ("politica-pull-request-target", "manual")
     assert all(c.method == "GET" for c in proyecto_doble.calls)
+
+
+def test_la_politica_de_solo_revisar_no_cubre_el_fino_de_politica(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """T-09: la capa exige la política también para politica.yml."""
+    [proyecto_doble] = [r for r in menairos.other_repos if r.repo == PROYECTO]
+    proyecto_doble.actions_policies.clear()
+    proyecto_doble.add_policy(include=[REVISAR])
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
+    politica = _capa(raiz).steps[-1]
+    assert (politica.name, politica.state) == ("politica-pull-request-target", "manual")
+    assert POLITICA in politica.detail

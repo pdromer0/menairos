@@ -92,11 +92,15 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
         "revisar.yml.plantilla",
         ("preparar-revision.yml", "sesion.yml", "publicar.yml"),
     ),
+    ThinWorkflow(
+        "politica",
+        ".github/workflows/politica.yml",
+        "politica.yml.plantilla",
+        ("calcular-politica.yml",),
+    ),
 )
 """The thin workflows; the merge (T-10), orquestador (T-11), repaso (T-13) and
 cerrar (T-18) add theirs."""
-REVIEW = "revisar"
-"""The thin workflow that needs its Actions policy (actions_policy)."""
 
 
 class _Stop(Exception):
@@ -222,9 +226,11 @@ def actions_layer(
             steps[workflow.name] = thin_workflow_step(
                 where, workflow, pins, check_only, rerun, templates
             )
-        # revisar runs on pull_request_target: its Actions policy (T-08-D19).
-        if any(workflow.name == REVIEW for workflow in checked):
-            policy = actions_policy.policy_step(where, config, pins.client)
+        # revisar and politica run on pull_request_target: their Actions policy
+        # (T-08-D19, T-09).
+        needed = [w.path for w in checked if w.path in actions_policy.WORKFLOWS]
+        if needed:
+            policy = actions_policy.policy_step(where, config, pins.client, needed)
     ordered = [steps[workflow.name] for workflow in thin_workflows]
     return Layer(LAYER, ordered if policy is None else [*ordered, policy])
 

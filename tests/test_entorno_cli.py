@@ -393,3 +393,16 @@ def test_el_doble_pasa_el_entorno_pedido_a_git(doble_sistema: FakeSystem) -> Non
     )
     assert hecho.out.strip() == pedido["GIT_OBJECT_DIRECTORY"]
     assert doble_sistema.envs[-1] == pedido
+
+
+def test_un_paso_de_nombre_largo_no_se_pega_a_su_detalle(tmp_path: Path) -> None:
+    """politica-pull-request-target pasa de la columna (T-09)."""
+    import io
+
+    from menairos import cli
+
+    paso_largo = core.maker("actions", "politica-pull-request-target")("ok", "bien")
+    informe = core.Report(tmp_path, True, [core.Layer("actions", [paso_largo])])
+    salida = io.StringIO()
+    cli._print_environment(informe, salida)  # pyright: ignore[reportPrivateUsage]
+    assert "  ok     politica-pull-request-target bien" in salida.getvalue()
