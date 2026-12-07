@@ -34,7 +34,8 @@ apartados 2 a 5.
 2. Lee `AGENTS.md`, `docs/proceso/lecciones.md`, la especificación de la tarea (las secciones con
    `texto` a null, por sus `rangos`) y el código que toca.
 3. Apunta la base: el `main` de `entradas.json` (es el `HEAD` del checkout). Todo diff y toda
-   revisión van contra esa base, nunca contra `origin/main`.
+   revisión van contra esa base, nunca contra `origin/main`. Con `papel: corregir`, la base es la
+   `cabeza` de `entradas.json` («Corregir»).
 
 ## 2. Plan
 

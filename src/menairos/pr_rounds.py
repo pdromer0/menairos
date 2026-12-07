@@ -25,8 +25,9 @@ round, the escalation, the reason and the attempt; the run is the mark's
 
 :func:`plan` decides: a reservation for the head that is alive, or dead without
 ``relaunch``, waits; dead with ``relaunch`` (the repaso, T-13) is another
-attempt of the **same** round, which spends no round; without one, a new round
-if fewer than two are spent, and if not, escalation.
+attempt of the **same** round, which spends no round, once (:data:`ATTEMPTS`)
+and then escalation; without one, a new round if fewer than two are spent, and
+if not, escalation.
 """
 
 import re
@@ -42,6 +43,11 @@ from menairos.task_context import is_app
 
 ROUNDS = 2
 """Rounds of correction at most; the third escalates (hito-1.md 2.3)."""
+ATTEMPTS = 2
+"""Attempts of one round at most: one relaunch, and escalation at the second
+failure, as the policy of T-16 that the repaso runs (§3.3)."""
+ANSWERED, PENDING, FOREIGN, CUT = "respondido", "pendiente", "ajeno", "cortado"
+"""How the escalation in force stands (:func:`escalation`)."""
 NEEDS_PEDRO = "necesita-pedro"
 CHANGES, CONFLICT = "cambios", "conflicto"
 REASONS = (CHANGES, CONFLICT)
@@ -146,13 +152,15 @@ def _parse(mark: ac.Mark, body: str) -> Reservation:
 
 def escalation(
     client: GitHub, repo: str, issue: int, owner: Mapping[str, Any]
-) -> tuple[int, bool]:
-    """The escalation in force in the task's issue, and whether Pedro answered it.
+) -> tuple[int, str]:
+    """The escalation in force in the task's issue, and how it stands.
 
     It is the newest comment of the App with the mark ``escalado`` (0 if there
-    is none, which is «answered»). Answered: ``necesita-pedro`` is not on the
-    issue and, after the comment, the owner's account (login, ``User`` and id)
-    took it off (P14): taken off by another account, it is not an answer.
+    is none: :data:`ANSWERED`). With ``necesita-pedro`` on the issue,
+    :data:`PENDING`. Without it: :data:`ANSWERED` if, after the comment, the
+    owner's account (login, ``User`` and id) took it off (P14);
+    :data:`FOREIGN` if only another account did (not an answer); :data:`CUT`
+    if nobody did: the escalation was cut between its comment and its label.
     """
     comments = [
         comment
@@ -166,26 +174,28 @@ def escalation(
             if newest is None or _int(comment.get("id")) > _int(newest.get("id")):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
                 newest = comment  # pyright: ignore[reportUnknownVariableType]
     if newest is None:
-        return 0, True
+        return 0, ANSWERED
     ident = _int(newest.get("id"))
     labels = _dig(client.get(f"repos/{repo}/issues/{issue}"), "labels")
     if isinstance(labels, list) and any(
         _dig(label, "name") == NEEDS_PEDRO
         for label in labels  # pyright: ignore[reportUnknownVariableType]
     ):
-        return ident, False
+        return ident, PENDING
     since = _when(newest.get("created_at"))
+    state = CUT
     for event in client.get_all(f"repos/{repo}/issues/{issue}/events"):
         if (
             _dig(event, "event") == "unlabeled"
             and _dig(event, "label", "name") == NEEDS_PEDRO
-            and _is_owner(_dig(event, "actor"), owner)
             and since is not None
             and (moment := _when(_dig(event, "created_at"))) is not None
             and moment >= since
         ):
-            return ident, True
-    return ident, False
+            if _is_owner(_dig(event, "actor"), owner):
+                return ident, ANSWERED
+            state = FOREIGN
+    return ident, state
 
 
 def alive(client: GitHub, repo: str, run: int) -> bool:
@@ -219,6 +229,8 @@ def plan(
             return Plan(WAIT, "correccion-viva", last.round, last.attempt)
         if not relaunch:
             return Plan(WAIT, "correccion-muerta", last.round, last.attempt)
+        if last.attempt >= ATTEMPTS:
+            return Plan(ESCALATE, "intentos-agotados", last.round, last.attempt)
         return Plan(LAUNCH, "otro-intento", last.round, last.attempt + 1)
     spent = max((r.round for r in current), default=0)
     if spent >= ROUNDS:
@@ -261,18 +273,25 @@ def reservation_comment(
     )
 
 
-def escalation_text(number: int, head: str, reason: str) -> dict[str, Any]:
-    """The escalation of the third round, with fixed text (T-14 widens it)."""
+def escalation_text(
+    number: int, head: str, reason: str, *, attempts: bool = False
+) -> dict[str, Any]:
+    """The escalation of the third round, or of a round whose correction died
+    :data:`ATTEMPTS` times, with fixed text (T-14 widens it)."""
     why = (
         "la revisión sigue pidiendo cambios"
         if reason == CHANGES
         else "la rama tiene un conflicto con main"
     )
+    context = (
+        f"La corrección automática del PR #{number} murió {ATTEMPTS} veces sin "
+        f"publicar en la cabeza {head}, y {why}."
+        if attempts
+        else f"El PR #{number} ya gastó sus {ROUNDS} rondas de corrección "
+        f"automática y {why} en la cabeza {head}."
+    )
     return {
-        "contexto": (
-            f"El PR #{number} ya gastó sus {ROUNDS} rondas de corrección automática "
-            f"y {why} en la cabeza {head}."
-        ),
+        "contexto": context,
         "pregunta": "¿Cómo sigue la tarea?",
         "opciones": [
             {

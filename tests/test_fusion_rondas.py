@@ -350,10 +350,17 @@ def test_la_etiqueta_quitada_por_otra_cuenta_no_es_una_respuesta(
     _escalado(proyecto)
     proyecto.doble.add_event(1, "unlabeled", "necesita-pedro", actor=COLABORADORA)
     decision = decide(proyecto)
-    assert (decision.action, decision.reason) == ("escalar", "escalado-sin-etiqueta")
+    # Ni corrige ni vuelve a poner la etiqueta contra esa cuenta: espera a Pedro.
+    assert (decision.action, decision.reason) == ("nada", "escalado-sin-respuesta")
     aplica(proyecto, decision, 104)
-    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+    assert "necesita-pedro" not in {
+        e["name"] for e in proyecto.doble.issues[1]["labels"]
+    }
     assert len(reservas(proyecto)) == 2
+    # Cuando Pedro la pone y la quita, es su respuesta.
+    proyecto.doble.add_event(1, "labeled", "necesita-pedro")
+    proyecto.doble.add_event(1, "unlabeled", "necesita-pedro")
+    assert decide(proyecto).action == "corregir"
 
 
 # ── El conflicto ────────────────────────────────────────────────────────────
@@ -576,7 +583,7 @@ def test_un_escalado_con_la_etiqueta_puesta_de_nuevo_no_esta_respondido(
     lectura = pr_rounds.escalation(
         GitHub(proyecto.doble, read_only=True), REPO, 1, dueno
     )
-    assert lectura == (comentario["id"], False)
+    assert lectura == (comentario["id"], "pendiente")
 
 
 def test_una_reserva_de_la_app_con_ronda_3_es_un_error(proyecto: Proyecto) -> None:
@@ -629,3 +636,65 @@ def test_relanzar_no_va_con_aplicar_aunque_la_decision_se_lea(
     assert cli.main([*argv, "--evento", "workflow_run"]) == 2
     assert proyecto.doble.calls == []
     capsys.readouterr()
+
+
+# ── Hallazgos de /code-review de la parte 2 ─────────────────────────────────
+
+
+def test_una_correccion_que_muere_dos_veces_escala(proyecto: Proyecto) -> None:
+    """Un relanzamiento por ronda (la política de T-16) y, al segundo fallo, escala."""
+    _muerta(proyecto)
+    aplica(proyecto, decide(proyecto, relanzar=True), 201)
+    proyecto.doble.runs[201] = "completed"
+    decision = decide(proyecto, relanzar=True)
+    assert (decision.action, decision.reason) == ("escalar", "intentos-agotados")
+    assert aplica(proyecto, decision, 301).result == "escalado"
+    (escalado,) = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    assert "murió 2 veces sin publicar" in escalado["body"]
+    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+
+
+@pytest.mark.parametrize("desfasada", [False, True])
+def test_no_se_fusiona_ni_actualiza_con_una_correccion_viva(
+    proyecto: Proyecto, desfasada: bool
+) -> None:
+    """La revisión se repite y aprueba mientras la corrección de esa cabeza corre."""
+    aplica(proyecto, decide(proyecto), 101)  # corrección viva de la cabeza
+    verdes(proyecto)  # revision en verde, más nueva
+    if desfasada:
+        proyecto.avanza_main()
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("nada", "correccion-viva")
+    proyecto.doble.runs[101] = "completed"
+    assert decide(proyecto).action == ("actualizar" if desfasada else "fusionar")
+
+
+def test_una_ronda_que_no_casa_con_el_motivo_no_se_acepta(
+    proyecto: Proyecto,
+) -> None:
+    datos = decide(proyecto).as_json()
+    for cambio in (
+        {
+            "ronda": {
+                "plan": "esperar",
+                "motivo": "ronda-nueva",
+                "ronda": 1,
+                "intento": 1,
+            }
+        },
+        {"accion": "escalar", "motivo": "rondas-agotadas"},
+        {
+            "ronda": {
+                "plan": "lanzar",
+                "motivo": "correccion-viva",
+                "ronda": 1,
+                "intento": 1,
+            }
+        },
+    ):
+        with pytest.raises(pr_merge.MergeError):
+            pr_merge.checked(datos | cambio)

@@ -37,13 +37,18 @@ def requested_changes(
     """The verdict, report and marked decisions of the review of ``head``."""
     if not pr_diff.SHA.fullmatch(head):
         raise UsageError(f"--cabeza «{head}» no es el SHA completo de un commit")
+    # The newest revision of the head is the one the merge job decided on
+    # (read_checks); only if it is a kept one does the review come from before.
     reviewed = head
-    for check in pr_diff.app_review_checks(client, repo, head):
-        external = str(check.get("external_id") or "")
-        if external.startswith(KEPT_PREFIX):
-            reviewed = external.removeprefix(KEPT_PREFIX)
-    if not pr_diff.SHA.fullmatch(reviewed):
-        raise NoReview(f"el revision conservado de {head[:7]} no dice de qué cabeza")
+    checks = pr_diff.app_review_checks(client, repo, head)
+    newest_check = max(checks, key=lambda c: _int(c.get("id")), default=None)
+    external = str((newest_check or {}).get("external_id") or "")
+    if external.startswith(KEPT_PREFIX):
+        reviewed = external.removeprefix(KEPT_PREFIX)
+        if not pr_diff.SHA.fullmatch(reviewed):
+            raise UsageError(
+                f"el revision conservado de {head[:7]} no dice de qué cabeza"
+            )
     newest: tuple[tuple[int, int], str] | None = None
     for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
         if not isinstance(comment, dict) or not is_app(comment):
@@ -61,7 +66,7 @@ def requested_changes(
             newest = (order, body)
     if newest is None:
         raise NoReview(f"no hay una revisión de la App de {reviewed[:7]} en #{number}")
-    body = newest[1]
+    body = newest[1].replace("\r\n", "\n")
     lines = body.split("\n")
     found = _VERDICT.fullmatch(lines[1]) if len(lines) > 1 else None
     verdict = found[1] if found else None
@@ -76,3 +81,7 @@ def requested_changes(
         "informe": ac.texts(body).get("informe", ""),
         "decisiones": list(decisions or ()),
     }
+
+
+def _int(value: Any) -> int:
+    return value if type(value) is int else -1

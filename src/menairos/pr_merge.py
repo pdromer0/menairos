@@ -98,6 +98,13 @@ REASONS = {
         "lanza el evento de revisar que lo sigue"
     ),
     "rondas-agotadas": "se gastaron las dos rondas de corrección",
+    "intentos-agotados": (
+        "la corrección de esta ronda murió dos veces sin publicar: escala"
+    ),
+    "escalado-sin-respuesta": (
+        f"otra cuenta quitó «{NEEDS_PEDRO}»: no es la respuesta de Pedro, y no "
+        "se corrige hasta que él responda"
+    ),
 }
 """Why the job decides what it decides, in the order it looks."""
 KEPT_PREFIX = "conservado-"
@@ -248,15 +255,20 @@ def decide(
     if not pr_diff.has_commit(root, sha):
         return stop("cabeza-nueva", **found)
     owner = _dig(pull, "base", "repo", "owner")
-    escalation, answered = pr_rounds.escalation(
+    escalation, standing = pr_rounds.escalation(
         reader, repo, issue, owner if isinstance(owner, dict) else {}
     )
-    held = NEEDS_PEDRO in _labels(reader.get(f"repos/{repo}/issues/{issue}"))
-    if held:
+    if standing == pr_rounds.PENDING:
         return stop(NEEDS_PEDRO, **found)
-    if not answered:
-        # The comment is there and the label is not: the escalation was cut
-        # between its two writes, or another account took the label off (P14).
+    if NEEDS_PEDRO in _labels(reader.get(f"repos/{repo}/issues/{issue}")):
+        return stop(NEEDS_PEDRO, **found)  # put by hand, with no escalation
+    if standing == pr_rounds.FOREIGN:
+        # Another account took the label off: no answer (P14), and the label is
+        # not put back against that account.
+        return stop("escalado-sin-respuesta", **found)
+    if standing == pr_rounds.CUT:
+        # The comment is there and nobody ever took the label off: the
+        # escalation was cut between its two writes; only the label is left.
         return Decision(
             ESCALATE, "escalado-sin-etiqueta", number, sha, main, **_ids(found)
         )
@@ -285,7 +297,7 @@ def decide(
     if states[REVIEW_CHECK] == CHANGES:
         due = correction()
         if due.kind == pr_rounds.ESCALATE:
-            action, reason = ESCALATE, "rondas-agotadas"
+            action, reason = ESCALATE, due.reason
         elif due.kind == pr_rounds.WAIT:
             action, reason = NOTHING, due.reason
         elif session:
@@ -310,6 +322,10 @@ def decide(
         reason = "checks-en-rojo"
     elif any(state in (MISSING, RUNNING) for state in states.values()):
         reason = "esperando"
+    elif (due := correction()).reason == "correccion-viva":
+        # A correction of this head is still running: neither merge nor update
+        # under it (its publisher needs the head as it reserved it).
+        reason = "correccion-viva"
     elif not pr_diff.is_ancestor(root, main, sha):
         # The plan a conflict would need, read now (only this token sees runs).
         return Decision(
@@ -320,7 +336,7 @@ def decide(
             main,
             checks=checks,
             kept=kept,
-            round=correction(),
+            round=due,
             **more,
             **_ids(found),
         )
@@ -475,13 +491,18 @@ def checked(data: Any) -> Decision:
     if type(session) is not bool:
         raise bad("sesion")
     due = _round(get("ronda"), bad)
-    needs_round = action in (CORRECT, UPDATE) or reason == "rondas-agotadas"
+    needs_round = action in (CORRECT, UPDATE) or reason in (
+        "rondas-agotadas",
+        "intentos-agotados",
+    )
     if needs_round and due is None:
         raise bad("falta la ronda")
     if action == CORRECT and (
         due is None or due.kind != pr_rounds.LAUNCH or not session
     ):
         raise bad("corregir sin una ronda que lanzar o sin sesión")
+    if due is not None and reason in _ROUND_KINDS and due.reason != reason:
+        raise bad("la ronda no casa con el motivo")
     return Decision(
         action,
         reason,
@@ -503,7 +524,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     MERGE: ("lista",),
     UPDATE: ("desfasada",),
     CORRECT: ("cambios-pedidos",),
-    ESCALATE: ("rondas-agotadas", "escalado-sin-etiqueta"),
+    ESCALATE: ("rondas-agotadas", "intentos-agotados", "escalado-sin-etiqueta"),
     NOTHING: (
         "esperando",
         "revision-fallida",
@@ -511,16 +532,19 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "correccion-viva",
         "correccion-muerta",
         "corregir-pendiente",
+        "escalado-sin-respuesta",
     ),
 }
 """The reasons each action can come with, besides a «nothing» without a head."""
-_ROUND_REASONS = (
-    "ronda-nueva",
-    "otro-intento",
-    "correccion-viva",
-    "correccion-muerta",
-    "rondas-agotadas",
-)
+_ROUND_KINDS = {
+    "ronda-nueva": "lanzar",
+    "otro-intento": "lanzar",
+    "correccion-viva": "esperar",
+    "correccion-muerta": "esperar",
+    "rondas-agotadas": "escalar",
+    "intentos-agotados": "escalar",
+}
+"""The plan each reason of a round comes with."""
 
 
 def _round(raw: Any, bad: Callable[[str], MergeError]) -> pr_rounds.Plan | None:
@@ -534,7 +558,7 @@ def _round(raw: Any, bad: Callable[[str], MergeError]) -> pr_rounds.Plan | None:
     attempt = raw.get("intento")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     if kind not in (pr_rounds.LAUNCH, pr_rounds.WAIT, pr_rounds.ESCALATE):
         raise bad("ronda.plan")
-    if reason not in _ROUND_REASONS:
+    if _ROUND_KINDS.get(str(reason)) != kind:  # pyright: ignore[reportUnknownArgumentType]
         raise bad("ronda.motivo")
     if type(number) is not int or not 0 <= number <= pr_rounds.ROUNDS:
         raise bad("ronda.ronda")
@@ -725,7 +749,7 @@ def escalate(
             "fusion",
             1,
             run,
-            ac.output_digest(f"rondas-agotadas {spent}".encode()),
+            ac.output_digest(f"{decision.reason} {spent}".encode()),
         )
         posted = any(
             (found := ac.read_mark(_dig(comment, "body"))) is not None
@@ -735,7 +759,12 @@ def escalate(
             if is_app(comment)
         )
         if not posted:
-            text = pr_rounds.escalation_text(decision.pull, sha, reason)
+            text = pr_rounds.escalation_text(
+                decision.pull,
+                sha,
+                reason,
+                attempts=decision.reason == "intentos-agotados",
+            )
             body = ac.escalation_comment(mark, text)
             client.post(f"repos/{repo}/issues/{issue}/comments", {"body": body})
     if NEEDS_PEDRO not in _labels(client.get(f"repos/{repo}/issues/{issue}")):

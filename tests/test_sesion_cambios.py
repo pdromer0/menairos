@@ -108,3 +108,48 @@ def test_la_orden_da_el_json_o_sale_con_1(
     assert cli.main([*argv, "--cabeza", proyecto.cabeza]) == 0
     assert json.loads(capsys.readouterr().out)["informe"] == "Bien."
     assert cli.main([*argv, "--cabeza", "abc"]) == 2
+
+
+# ── Hallazgos de /code-review de la parte 2 ─────────────────────────────────
+
+
+def test_una_revision_nueva_de_la_cabeza_gana_al_veredicto_conservado(
+    proyecto: Proyecto,
+) -> None:
+    anterior = proyecto.cabeza
+    revisa(proyecto, anterior, "aprobado")
+    proyecto.avanza_main()
+    proyecto.actualiza()
+    proyecto.doble.add_check(
+        "revision",
+        "success",
+        sha=proyecto.cabeza,
+        app=LA_APP,
+        external_id=f"conservado-{anterior}",
+    )
+    revisa(proyecto, proyecto.cabeza, "cambios", ejecucion=700)  # más nueva
+    resultado = cambios(proyecto)
+    assert resultado["revisada"] == proyecto.cabeza
+    assert resultado["veredicto"] == "cambios"
+
+
+def test_un_comentario_con_crlf_se_lee(proyecto: Proyecto) -> None:
+    revisa(proyecto, proyecto.cabeza, "cambios")
+    (comentario,) = proyecto.doble.comments[proyecto.pr]
+    comentario["body"] = comentario["body"].replace("\n", "\r\n")
+    assert cambios(proyecto)["veredicto"] == "cambios"
+
+
+def test_un_conservado_sin_sha_sale_con_2(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proyecto.doble.add_check(
+        "revision",
+        "failure",
+        sha=proyecto.cabeza,
+        app=LA_APP,
+        external_id="conservado-roto",
+    )
+    argv = ["sesion", "cambios", "--repo", REPO, "--pr", str(proyecto.pr)]
+    assert cli.main([*argv, "--cabeza", proyecto.cabeza]) == 2
+    assert "no dice de qué cabeza" in capsys.readouterr().err

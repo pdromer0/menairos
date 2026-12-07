@@ -216,7 +216,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-10-D23
-    decision: 'El escalado del job escribe primero el comentario y después la etiqueta, como el publicador. Con un escalado sin responder y sin la etiqueta, el siguiente evento solo pone la etiqueta (escalado-sin-etiqueta); también si otra cuenta la quitó'
+    decision: 'El escalado del job escribe primero el comentario y después la etiqueta, como el publicador. Con un escalado sin la etiqueta que nadie quitó después (el corte entre las dos escrituras), el siguiente evento solo pone la etiqueta (escalado-sin-etiqueta); si la quitó otra cuenta, no la vuelve a poner: espera la respuesta de Pedro (escalado-sin-respuesta)'
     motivo: El plan decía primero la etiqueta; con T-10-D22 el orden ya no puede reiniciar las rondas, y con la etiqueta primero el job no distinguiría su escalado cortado del del publicador para completar el comentario. Con el comentario primero, completar es poner la etiqueta, sin adivinar
     alternativas:
       - Primero la etiqueta y después el comentario, como el plan
@@ -257,4 +257,27 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Concreta cómo se lee lo que decidió Pedro en T-10-D18, fallando cerrado
+    agente: claude-opus-5-5
+
+  - id: T-10-D27
+    decision: 'Una ronda admite como mucho dos intentos: con --relanzar, una corrección que muere dos veces sin publicar escala (intentos-agotados), con un escalado de texto fijo y necesita-pedro'
+    motivo: Sin tope, el repaso relanzaría para siempre una corrección que siempre muere (hallazgo de /code-review); es la política de T-16 que dice §3.3, relanza una vez y escala al segundo fallo
+    alternativas:
+      - Dejar el tope a T-16
+      - Contar cada muerte como una ronda
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Aplica la política de T-16 que ya fija la especificación; T-16 la puede afinar sin cambiar la reserva
+    agente: claude-opus-5-5
+
+  - id: T-10-D28
+    decision: Con una corrección viva para la cabeza, el job no fusiona ni actualiza la rama aunque los cuatro checks estén en verde (correccion-viva)
+    motivo: Su publicador necesita la cabeza tal como la reservó; una revisión repetida que aprueba no puede fusionar por debajo de la corrección (hallazgo de /code-review)
+    alternativas:
+      - Fusionar y dejar que el publicador falle
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo espera más en un caso raro; nunca fusiona nada que antes no fusionara
     agente: claude-opus-5-5
