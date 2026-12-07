@@ -183,12 +183,13 @@ def escalation(
     ):
         return ident, PENDING
     since = _when(newest.get("created_at"))
+    if since is None:
+        raise RoundsError("un escalado de la App no dice cuándo se escribió")
     state = CUT
     for event in client.get_all(f"repos/{repo}/issues/{issue}/events"):
         if (
             _dig(event, "event") == "unlabeled"
             and _dig(event, "label", "name") == NEEDS_PEDRO
-            and since is not None
             and (moment := _when(_dig(event, "created_at"))) is not None
             and moment >= since
         ):

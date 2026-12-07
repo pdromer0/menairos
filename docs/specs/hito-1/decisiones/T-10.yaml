@@ -216,15 +216,14 @@ decisiones:
     decidido_por: pedro
 
   - id: T-10-D23
-    decision: 'El escalado del job escribe primero el comentario y después la etiqueta, como el publicador. Con un escalado sin la etiqueta que nadie quitó después (el corte entre las dos escrituras), el siguiente evento solo pone la etiqueta (escalado-sin-etiqueta); si la quitó otra cuenta, no la vuelve a poner: espera la respuesta de Pedro (escalado-sin-respuesta)'
-    motivo: El plan decía primero la etiqueta; con T-10-D22 el orden ya no puede reiniciar las rondas, y con la etiqueta primero el job no distinguiría su escalado cortado del del publicador para completar el comentario. Con el comentario primero, completar es poner la etiqueta, sin adivinar
+    decision: 'El escalado del job escribe primero el comentario y después la etiqueta, como el publicador. Con un escalado sin la etiqueta que nadie quitó después (el corte entre las dos escrituras), el siguiente evento solo pone la etiqueta (escalado-sin-etiqueta); si la quitó otra cuenta, no la vuelve a poner: espera la respuesta de Pedro (escalado-sin-respuesta, con el aviso de T-10-D30)'
+    motivo: 'El plan decía primero la etiqueta; con T-10-D22 el orden ya no puede reiniciar las rondas, y con la etiqueta primero el job no distinguiría su escalado cortado del del publicador para completar el comentario. Volver a poner la etiqueta contra otra cuenta pelearía con ella en cada evento (hallazgo de /code-review). Pedro lo aceptó en la revisión del PR de la 2.ª parte'
     alternativas:
       - Primero la etiqueta y después el comentario, como el plan
+      - Volver a poner la etiqueta también si la quitó otra cuenta
     reversibilidad: reversible
     impacto: bajo
-    decidido_por: agente
-    por_que_no_escalo: No cambia lo que decidió Pedro (las rondas no se reinician sin su respuesta); solo el orden de dos escrituras, que el test del corte entre ellas prueba
-    agente: claude-opus-5-5
+    decidido_por: pedro
 
   - id: T-10-D24
     decision: La barrera de corregir es la de implementar más git merge, que hace falta para incorporar main en un conflicto; ninguna otra sesión la tiene
@@ -280,4 +279,27 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Solo espera más en un caso raro; nunca fusiona nada que antes no fusionara
+    agente: claude-opus-5-5
+
+  - id: T-10-D29
+    decision: Al fusionar o al actualizar, una reserva de la App que no se puede leer no frena el PR (el plan queda vacío, y un conflicto solo espera al repaso); con cambios pedidos sigue siendo un error (salida 2)
+    motivo: Solo la App escribe reservas, y una rota de otra cabeza no tiene que ver con fusionar esta; sin la excepción, un PR listo no se fusionaría nunca (2.ª /code-review)
+    alternativas:
+      - Fallar cerrado también al fusionar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Antes de T-10-D28 la fusión no leía las reservas; esto la deja como estaba ante una reserva rota, y las correcciones siguen fallando cerrado'
+    agente: claude-opus-5-5
+
+  - id: T-10-D30
+    decision: 'Si otra cuenta quita necesita-pedro tras un escalado, el job deja una vez, en el issue de la tarea, un aviso de texto fijo (marca tipo=fusion) que dice que no es una respuesta y cómo responder; un escalado de la App sin fecha legible es un error (salida 2), no un escalado cortado'
+    motivo: Sin aviso, el PR se quedaría parado sin etiqueta ni comentario que lo explique; sin fecha, el job volvería a poner la etiqueta sobre la respuesta de Pedro (2.ª /code-review)
+    alternativas:
+      - Volver a poner la etiqueta
+      - Esperar sin avisar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un comentario de texto fijo, una vez por escalado; no cambia qué cuenta como respuesta (T-10-D22)
     agente: claude-opus-5-5

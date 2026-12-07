@@ -60,8 +60,8 @@ from menairos.task_context import is_app
 
 NEEDS_PEDRO = "necesita-pedro"
 NOTHING, MERGE, UPDATE = "nada", "fusionar", "actualizar"
-CORRECT, ESCALATE = "corregir", "escalar"
-ACTIONS = (NOTHING, MERGE, UPDATE, CORRECT, ESCALATE)
+CORRECT, ESCALATE, NOTICE = "corregir", "escalar", "avisar"
+ACTIONS = (NOTHING, MERGE, UPDATE, CORRECT, ESCALATE, NOTICE)
 GREEN, MISSING, RUNNING, RED = "verde", "falta", "en-marcha", "rojo"
 CHANGES = "cambios"
 """``revision`` with ``failure``: the review asks for changes (a round, T-10)."""
@@ -263,9 +263,17 @@ def decide(
     if NEEDS_PEDRO in _labels(reader.get(f"repos/{repo}/issues/{issue}")):
         return stop(NEEDS_PEDRO, **found)  # put by hand, with no escalation
     if standing == pr_rounds.FOREIGN:
-        # Another account took the label off: no answer (P14), and the label is
-        # not put back against that account.
-        return stop("escalado-sin-respuesta", **found)
+        # Another account took the label off: no answer (P14). The label is not
+        # put back against that account; Pedro gets a notice, once.
+        return Decision(
+            NOTICE,
+            "escalado-sin-respuesta",
+            number,
+            sha,
+            main,
+            escalation=escalation,
+            **_ids(found),
+        )
     if standing == pr_rounds.CUT:
         # The comment is there and nobody ever took the label off: the
         # escalation was cut between its two writes; only the label is left.
@@ -295,7 +303,7 @@ def decide(
         )
 
     if states[REVIEW_CHECK] == CHANGES:
-        due = correction()
+        due = correction()  # an unreadable reservation fails closed here
         if due.kind == pr_rounds.ESCALATE:
             action, reason = ESCALATE, due.reason
         elif due.kind == pr_rounds.WAIT:
@@ -322,7 +330,7 @@ def decide(
         reason = "checks-en-rojo"
     elif any(state in (MISSING, RUNNING) for state in states.values()):
         reason = "esperando"
-    elif (due := correction()).reason == "correccion-viva":
+    elif (due := lenient(correction)) is not None and due.reason == "correccion-viva":
         # A correction of this head is still running: neither merge nor update
         # under it (its publisher needs the head as it reserved it).
         reason = "correccion-viva"
@@ -363,6 +371,21 @@ def decide(
         **more,
         **_ids(found),
     )
+
+
+def lenient(
+    correction: Callable[[], pr_rounds.Plan],
+) -> pr_rounds.Plan | None:
+    """The plan, or ``None`` if a reservation cannot be read (T-10-D29).
+
+    Merging or updating does not stop for a broken reservation: only the App
+    writes them, and one of another head has nothing to do with this one. With
+    ``None``, a conflict only waits (the repaso).
+    """
+    try:
+        return correction()
+    except pr_rounds.RoundsError:
+        return None
 
 
 def _ids(found: Mapping[str, Any]) -> dict[str, Any]:
@@ -491,7 +514,7 @@ def checked(data: Any) -> Decision:
     if type(session) is not bool:
         raise bad("sesion")
     due = _round(get("ronda"), bad)
-    needs_round = action in (CORRECT, UPDATE) or reason in (
+    needs_round = action == CORRECT or reason in (
         "rondas-agotadas",
         "intentos-agotados",
     )
@@ -525,6 +548,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     UPDATE: ("desfasada",),
     CORRECT: ("cambios-pedidos",),
     ESCALATE: ("rondas-agotadas", "intentos-agotados", "escalado-sin-etiqueta"),
+    NOTICE: ("escalado-sin-respuesta",),
     NOTHING: (
         "esperando",
         "revision-fallida",
@@ -532,7 +556,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "correccion-viva",
         "correccion-muerta",
         "corregir-pendiente",
-        "escalado-sin-respuesta",
     ),
 }
 """The reasons each action can come with, besides a «nothing» without a head."""
@@ -562,7 +585,7 @@ def _round(raw: Any, bad: Callable[[str], MergeError]) -> pr_rounds.Plan | None:
         raise bad("ronda.motivo")
     if type(number) is not int or not 0 <= number <= pr_rounds.ROUNDS:
         raise bad("ronda.ronda")
-    if type(attempt) is not int or attempt < 0:
+    if type(attempt) is not int or not 0 <= attempt <= pr_rounds.ATTEMPTS:
         raise bad("ronda.intento")
     if kind == pr_rounds.LAUNCH and (number < 1 or attempt < 1):
         raise bad("ronda que lanzar sin ronda o sin intento")
@@ -628,8 +651,11 @@ def apply(
         kept = keep_review(client, repo, sha, decision.kept, run)
     if decision.action == NOTHING:
         return Outcome(NOTHING, decision.reason, number, sha, kept)
+    if decision.action == NOTICE:
+        notify_foreign(client, repo, decision, run)
+        return Outcome("avisado", decision.reason, number, sha, kept)
     if decision.action == ESCALATE:
-        escalate(client, repo, decision, pr_rounds.CHANGES, run)
+        escalate(client, repo, decision, pr_rounds.CHANGES, run, decision.reason)
         return Outcome("escalado", decision.reason, number, sha, kept)
     # Escalated after deciding: no merge, update or correction (the publisher).
     if NEEDS_PEDRO in _labels(client.get(f"repos/{repo}/issues/{decision.issue}")):
@@ -655,8 +681,8 @@ def conflict(
     number, sha = decision.pull, decision.sha
     due = decision.round
     if due is not None and due.kind == pr_rounds.ESCALATE:
-        escalate(client, repo, decision, pr_rounds.CONFLICT, run)
-        return Outcome("escalado", "rondas-agotadas", number, sha, kept)
+        escalate(client, repo, decision, pr_rounds.CONFLICT, run, due.reason)
+        return Outcome("escalado", due.reason, number, sha, kept)
     if due is None or due.kind != pr_rounds.LAUNCH:
         reason = due.reason if due is not None else "conflicto"
         return Outcome("conflicto", reason, number, sha, kept)
@@ -728,19 +754,56 @@ def reserve(
     )
 
 
+FOREIGN_NOTICE = (
+    f"Otra cuenta quitó `{NEEDS_PEDRO}` después del escalado de esta tarea: no "
+    "cuenta como la respuesta de Pedro, así que no se corrige ni se fusiona nada "
+    "hasta que responda. Para responder, comenta con la cuenta del dueño del repo y "
+    f"quita la etiqueta desde ella (como ya no está, ponla y quítala)."
+)
+
+
+def notify_foreign(client: GitHub, repo: str, decision: Decision, run: int) -> None:
+    """:data:`FOREIGN_NOTICE` in the task's issue, once per escalation."""
+    issue = decision.issue or 0
+    mark = ac.Mark(
+        "fusion",
+        decision.milestone or 0,
+        decision.task or "",
+        "fusion",
+        1,
+        run,
+        ac.output_digest(f"sin-respuesta {decision.escalation}".encode()),
+    )
+    for comment in client.get_all(f"repos/{repo}/issues/{issue}/comments"):
+        found = ac.read_mark(_dig(comment, "body"))
+        if is_app(comment) and found is not None and found.digest == mark.digest:
+            return
+    body = "\n".join(
+        [mark.text, "### Fusión: el escalado sigue sin respuesta", "", FOREIGN_NOTICE]
+    )
+    client.post(f"repos/{repo}/issues/{issue}/comments", {"body": body})
+
+
 def escalate(
-    client: GitHub, repo: str, decision: Decision, reason: str, run: int
+    client: GitHub,
+    repo: str,
+    decision: Decision,
+    reason: str,
+    run: int,
+    why: str,
 ) -> None:
     """``necesita-pedro`` with an escalation of fixed text: first the comment.
 
     The comment first, once per head and escalation: if the job is cut before
     the label, the next look sees an escalation not answered without the label
     (``escalado-sin-etiqueta``) and only puts it. Rounds never start again
-    without Pedro's answer, whatever the order (P14).
+    without Pedro's answer, whatever the order (P14). ``why`` is the reason of
+    the plan (``rondas-agotadas`` or ``intentos-agotados``), or
+    ``escalado-sin-etiqueta`` to put only the label.
     """
     issue = decision.issue or 0
     sha = decision.sha or ""
-    if decision.reason != "escalado-sin-etiqueta":
+    if why != "escalado-sin-etiqueta":
         spent = pr_rounds.key(sha, pr_rounds.ROUNDS + 1, decision.escalation, reason)
         mark = ac.Mark(
             "escalado",
@@ -749,7 +812,7 @@ def escalate(
             "fusion",
             1,
             run,
-            ac.output_digest(f"{decision.reason} {spent}".encode()),
+            ac.output_digest(f"{why} {spent}".encode()),
         )
         posted = any(
             (found := ac.read_mark(_dig(comment, "body"))) is not None
@@ -763,7 +826,7 @@ def escalate(
                 decision.pull,
                 sha,
                 reason,
-                attempts=decision.reason == "intentos-agotados",
+                attempts=why == "intentos-agotados",
             )
             body = ac.escalation_comment(mark, text)
             client.post(f"repos/{repo}/issues/{issue}/comments", {"body": body})

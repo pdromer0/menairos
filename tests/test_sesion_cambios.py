@@ -153,3 +153,23 @@ def test_un_conservado_sin_sha_sale_con_2(
     argv = ["sesion", "cambios", "--repo", REPO, "--pr", str(proyecto.pr)]
     assert cli.main([*argv, "--cabeza", proyecto.cabeza]) == 2
     assert "no dice de qué cabeza" in capsys.readouterr().err
+
+
+def test_un_revision_en_marcha_no_tapa_el_veredicto_conservado(
+    proyecto: Proyecto,
+) -> None:
+    """revisar se repite en la cabeza mientras la corrección arranca."""
+    anterior = proyecto.cabeza
+    revisa(proyecto, anterior, "cambios")
+    proyecto.avanza_main()
+    proyecto.actualiza()
+    proyecto.doble.add_check(
+        "revision",
+        "failure",
+        sha=proyecto.cabeza,
+        app=LA_APP,
+        external_id=f"conservado-{anterior}",
+    )
+    proyecto.doble.add_check("revision", None, sha=proyecto.cabeza, app=LA_APP)
+    resultado = cambios(proyecto)
+    assert resultado["revisada"] == anterior

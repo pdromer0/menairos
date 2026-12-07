@@ -350,9 +350,15 @@ def test_la_etiqueta_quitada_por_otra_cuenta_no_es_una_respuesta(
     _escalado(proyecto)
     proyecto.doble.add_event(1, "unlabeled", "necesita-pedro", actor=COLABORADORA)
     decision = decide(proyecto)
-    # Ni corrige ni vuelve a poner la etiqueta contra esa cuenta: espera a Pedro.
-    assert (decision.action, decision.reason) == ("nada", "escalado-sin-respuesta")
-    aplica(proyecto, decision, 104)
+    # Ni corrige ni vuelve a poner la etiqueta contra esa cuenta: avisa y espera.
+    assert (decision.action, decision.reason) == ("avisar", "escalado-sin-respuesta")
+    assert aplica(proyecto, decision, 104).result == "avisado"
+    aplica(proyecto, decide(proyecto), 105)  # el aviso, una sola vez
+    avisos = [
+        c for c in proyecto.doble.comments[1] if pr_merge.FOREIGN_NOTICE in c["body"]
+    ]
+    assert len(avisos) == 1
+    assert ac.read_mark(avisos[0]["body"]) is not None
     assert "necesita-pedro" not in {
         e["name"] for e in proyecto.doble.issues[1]["labels"]
     }
@@ -698,3 +704,83 @@ def test_una_ronda_que_no_casa_con_el_motivo_no_se_acepta(
     ):
         with pytest.raises(pr_merge.MergeError):
             pr_merge.checked(datos | cambio)
+
+
+# ── Segunda /code-review (6ff80c2) ──────────────────────────────────────────
+
+
+def test_un_conflicto_que_murio_dos_veces_escala_por_intentos(
+    proyecto: Proyecto,
+) -> None:
+    verdes(proyecto)
+    proyecto.avanza_main()
+    proyecto.doble.update_refusal = "conflicto"
+    assert aplica(proyecto, decide(proyecto), 101).result == "corregir"
+    proyecto.doble.runs[101] = "completed"
+    assert aplica(proyecto, decide(proyecto, relanzar=True), 102).result == "corregir"
+    proyecto.doble.runs[102] = "completed"
+    decision = decide(proyecto, relanzar=True)
+    assert decision.round == Plan("escalar", "intentos-agotados", 1, 2)
+    resultado = aplica(proyecto, decision, 103)
+    assert (resultado.result, resultado.reason) == ("escalado", "intentos-agotados")
+    (escalado,) = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    assert "murió 2 veces sin publicar" in escalado["body"]
+    assert "conflicto con main" in escalado["body"]
+
+
+def _rota(p: Proyecto) -> None:
+    """Una reserva de la App ilegible, de una cabeza anterior."""
+    vieja = pr_rounds.reservation_comment(
+        1, "T-05", Reservation("d" * 40, 1, 0, "cambios", 1, 9), "x"
+    )
+    p.doble.add_comment(p.pr, vieja.replace("- Motivo: cambios\n", ""), APP_BOT)
+
+
+@pytest.mark.parametrize("desfasada", [False, True])
+def test_una_reserva_rota_no_frena_fusionar_ni_actualizar(
+    proyecto: Proyecto, desfasada: bool
+) -> None:
+    verdes(proyecto)
+    if desfasada:
+        proyecto.avanza_main()
+    _rota(proyecto)
+    decision = decide(proyecto)
+    assert decision.action == ("actualizar" if desfasada else "fusionar")
+    assert decision.round is None
+    assert pr_merge.checked(decision.as_json()).action == decision.action
+
+
+def test_con_cambios_pedidos_una_reserva_rota_sigue_siendo_un_error(
+    proyecto: Proyecto,
+) -> None:
+    _rota(proyecto)
+    with pytest.raises(pr_rounds.RoundsError):
+        decide(proyecto)
+
+
+def test_un_conflicto_sin_plan_legible_espera(proyecto: Proyecto) -> None:
+    verdes(proyecto)
+    proyecto.avanza_main()
+    proyecto.doble.update_refusal = "conflicto"
+    _rota(proyecto)
+    resultado = aplica(proyecto, decide(proyecto), 101)
+    assert (resultado.result, resultado.reason) == ("conflicto", "conflicto")
+
+
+def test_un_escalado_sin_fecha_es_un_error(proyecto: Proyecto) -> None:
+    comentario = _escalado_de_la_app(proyecto)
+    comentario["created_at"] = None
+    with pytest.raises(pr_rounds.RoundsError, match="cuándo"):
+        decide(proyecto)
+
+
+def test_un_intento_mayor_que_el_tope_no_se_acepta(proyecto: Proyecto) -> None:
+    datos = decide(proyecto).as_json() | {
+        "ronda": {"plan": "lanzar", "motivo": "otro-intento", "ronda": 1, "intento": 3}
+    }
+    with pytest.raises(pr_merge.MergeError):
+        pr_merge.checked(datos)

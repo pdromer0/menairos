@@ -37,11 +37,13 @@ def requested_changes(
     """The verdict, report and marked decisions of the review of ``head``."""
     if not pr_diff.SHA.fullmatch(head):
         raise UsageError(f"--cabeza «{head}» no es el SHA completo de un commit")
-    # The newest revision of the head is the one the merge job decided on
-    # (read_checks); only if it is a kept one does the review come from before.
+    # The newest completed revision of the head is the one the merge job decided
+    # on; only if it is a kept one does the review come from before. A run of
+    # revisar still going (repeated on the head) does not hide it.
     reviewed = head
     checks = pr_diff.app_review_checks(client, repo, head)
-    newest_check = max(checks, key=lambda c: _int(c.get("id")), default=None)
+    done = [c for c in checks if c.get("status") == "completed"]
+    newest_check = max(done, key=lambda c: _int(c.get("id")), default=None)
     external = str((newest_check or {}).get("external_id") or "")
     if external.startswith(KEPT_PREFIX):
         reviewed = external.removeprefix(KEPT_PREFIX)
