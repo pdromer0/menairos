@@ -2,7 +2,8 @@
 
 > **Estado:** v1 (2026-11-25); añadida la licencia al preparar T-01; puesta al día con T-26 en el
 > parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05), con los plazos pasados en
-> su T-02 y con el plugin en Actions cerrado en su T-06 (2026-12-06).
+> su T-02, con el plugin en Actions cerrado en su T-06 (2026-12-06) y con dos preguntas de `politica`
+> en su T-09 (2026-12-07).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -52,6 +53,24 @@ sale como de GitHub Actions, de modo que cualquier workflow con `checks: write` 
 ese nombre (crearlo con la App permitiría exigir su origen). **Aplazado** (tema 1 de
 `specs/hito-1-preparacion.md`): en el H1, Claude es el revisor bloqueante, y Codex como check se
 decide con el disparador de `hitos.md`, «Más adelante» («Codex como revisor bloqueante»).
+
+### ¿Cómo aprueba Pedro un PR en un repo de una organización?
+
+**Justificación:** `politica` (T-09) da por buena una aprobación solo si `aprobado-pedro` lo puso la
+cuenta del dueño del repo: login, tipo `User` e id iguales a los del dueño (`base.repo.owner` del
+PR). En un repo de una organización el dueño no es una persona, así que `politica` retendría siempre:
+falla cerrado. Se decide con el primer proyecto que viva en una organización: quién cuenta como
+Pedro (una cuenta fijada en `menairos.toml`, por id) y cómo se comprueba.
+
+### ¿Debe impedirse que una sesión local de agente ponga `aprobado-pedro`?
+
+**Justificación:** en local, los agentes usan el `gh` de Pedro (paso 3 de `AGENTS.md`), así que una
+sesión podría poner `aprobado-pedro` como Pedro, y `politica` la daría por buena: es su cuenta.
+Una regla `deny` o `ask` para `*aprobado-pedro*` en `.claude/settings.json` y en la plantilla `base`
+ayudaría, pero no es una frontera de seguridad (lección de T-25), y cambia la plantilla de todos
+los proyectos. Por ahora, la regla es de trabajo: un agente nunca pone ni quita esa etiqueta con el
+`gh` de Pedro (decisión de Pedro en el plan de T-09). Se decide **antes del piloto**, con las reglas
+de permisos de la plantilla.
 
 ## Repo de Menairos
 

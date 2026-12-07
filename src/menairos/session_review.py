@@ -161,7 +161,7 @@ def prepare(
             f"--repo «{repo}» no es el proyecto de «{CONFIG_FILE}» "
             f"(«{config['proyecto']['repo']}»)"
         )
-    main = (head_of or _head)(root)
+    main = (head_of or checked_out)(root)
     reader = client if client is not None else GitHub(read_only=True)
     pull = reader.get(f"repos/{repo}/pulls/{number}")
     if not isinstance(pull, dict):
@@ -189,7 +189,7 @@ def prepare(
         )
 
     branch = str(_dig(pull, "head", "ref"))
-    issue, task, milestone = _identity(reader, repo, root, pull, branch)
+    issue, task, milestone = identity(reader, repo, root, pull, branch)
     found: dict[str, Any] = {
         "issue": issue,
         "task": task,
@@ -237,7 +237,7 @@ def prepare(
     )
 
 
-def _identity(
+def identity(
     client: GitHub, repo: str, root: Path, pull: dict[str, Any], branch: str
 ) -> tuple[int, str, int]:
     """The issue, task and milestone of the pull request; see the module."""
@@ -276,7 +276,7 @@ def _identity(
     return number, marker.task, marker.milestone
 
 
-def _head(root: Path) -> str:
+def checked_out(root: Path) -> str:
     """The commit checked out at ``root``: the default branch's."""
     try:
         done = subprocess.run(

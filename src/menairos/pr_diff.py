@@ -114,15 +114,46 @@ def is_ancestor(repo: Path, before: str, after: str) -> bool:
 
 def own_patch(repo: Path, main: str, head: str) -> bytes:
     """The own diff of ``head`` against ``main``, without its ``index`` lines."""
+    base = merge_base(repo, main, head)
+    patch = _ok(repo, *DIFF, base, head)
+    lines = patch.split(b"\n")
+    return b"\n".join(line for line in lines if not _INDEX.fullmatch(line))
+
+
+def merge_base(repo: Path, main: str, head: str) -> str:
+    """The commit ``head`` forked from ``main``."""
     _check_sha(main, head)
     for sha in (main, head):
         if not has_commit(repo, sha):
             raise DiffError(f"el commit {sha[:7]} no está en el repositorio")
     base = _ok(repo, "merge-base", main, head).decode("ascii").strip()
     _check_sha(base)
-    patch = _ok(repo, *DIFF, base, head)
-    lines = patch.split(b"\n")
-    return b"\n".join(line for line in lines if not _INDEX.fullmatch(line))
+    return base
+
+
+def own_files(repo: Path, main: str, head: str) -> list[str]:
+    """Every path the own diff of ``head`` touches, both sides of a rename.
+
+    With ``--no-renames`` a rename is a deletion and an addition, so both
+    paths are listed. A name that is not UTF-8 keeps its other bytes as
+    replacement characters: it can only match a protected path that has them.
+    """
+    base = merge_base(repo, main, head)
+    names = _ok(repo, *DIFF, "--name-only", "-z", base, head)
+    return sorted(
+        {name.decode("utf-8", "replace") for name in names.split(b"\0") if name}
+    )
+
+
+def read_file(repo: Path, commit: str, path: str) -> bytes | None:
+    """The bytes of ``path`` at ``commit``, or ``None`` if it has no such file."""
+    _check_sha(commit)
+    spec = f"{commit}:{path}"
+    if _git(repo, "cat-file", "-e", spec).returncode != 0:
+        return None
+    if _ok(repo, "cat-file", "-t", spec).strip() != b"blob":
+        return None
+    return _ok(repo, "cat-file", "blob", spec)
 
 
 def own_fingerprint(repo: Path, main: str, head: str) -> str:
@@ -145,7 +176,12 @@ def same_own_diff(repo: Path, main: str, before: str, after: str) -> bool:
 
 
 def app_review_checks(client: GitHub, repo: str, sha: str) -> list[dict[str, Any]]:
-    """Every ``revision`` check of the App at ``sha``, page by page.
+    """Every ``revision`` check of the App at ``sha``, page by page."""
+    return app_checks(client, repo, sha, REVIEW_CHECK)
+
+
+def app_checks(client: GitHub, repo: str, sha: str, name: str) -> list[dict[str, Any]]:
+    """Every check called ``name`` of the App at ``sha``, page by page.
 
     The answer is an object with ``total_count``, not a list; a check of
     another App with the same name does not count.
@@ -156,7 +192,7 @@ def app_review_checks(client: GitHub, repo: str, sha: str) -> list[dict[str, Any
         answer = client.get(
             f"repos/{repo}/commits/{sha}/check-runs",
             {
-                "check_name": REVIEW_CHECK,
+                "check_name": name,
                 "app_id": APP_ID,
                 "filter": "all",
                 "per_page": 100,
@@ -174,7 +210,7 @@ def app_review_checks(client: GitHub, repo: str, sha: str) -> list[dict[str, Any
     return [
         check
         for check in found
-        if _dig(check, "app", "id") == APP_ID and check.get("name") == REVIEW_CHECK
+        if _dig(check, "app", "id") == APP_ID and check.get("name") == name
     ]
 
 
