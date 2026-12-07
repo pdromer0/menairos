@@ -60,7 +60,10 @@ puede.
       commit que el script de la nube. Un fino que ya existe sin la marca del generador es un
       conflicto que no se mezcla: enséñaselo a Pedro y, con su OK, bórralo y repite
       `menairos entorno actions` (el generado lleva la marca en su primera línea, y sin ella
-      `--comprobar` no sale en verde).
+      `--comprobar` no sale en verde). En un repo público, el paso `politica-revisar` queda en
+      `manual` hasta que Pedro crea en la web la política de Actions que deja lanzar `revisar`
+      (la CLI nunca la crea): no pares ahí, enséñale sus `pasos` y comprueba en el paso 6 que
+      sale `ok`.
 4. **Conflictos.** Si `entorno repo` lista `conflictos` (ficheros que ya existían y no coinciden con la
    plantilla), resuélvelos con Pedro **uno a uno**: enseña el suyo y el de la plantilla, y que elija
    dejar el suyo, tomar el de la plantilla o mezclarlos. Nunca sobrescribas sin su OK. Con conflictos

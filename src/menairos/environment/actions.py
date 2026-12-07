@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import __version__, menairos_ref, stacks
+from menairos.environment import actions_policy
 from menairos.environment.core import GREEN, Layer, Step, System, maker, write
 from menairos.environment.repo import CHANGED, placement_problem, replace, write_new
 from menairos.github import GitHub, GitHubError
@@ -94,6 +95,8 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
 )
 """The thin workflows; the merge (T-10), orquestador (T-11), repaso (T-13) and
 cerrar (T-18) add theirs."""
+REVIEW = "revisar"
+"""The thin workflow that needs its Actions policy (actions_policy)."""
 
 
 class _Stop(Exception):
@@ -200,6 +203,7 @@ def actions_layer(
     checked = [f for f in thin_workflows if f.name not in steps]
     if not checked:
         return Layer(LAYER, list(steps.values()))
+    policy: Step | None = None
     if not menairos_ref.is_prerelease(version) and version != CLI_VERSION:
         detail = (
             f"menairos.toml pide Menairos {version} y esta CLI es la {CLI_VERSION}: "
@@ -218,7 +222,11 @@ def actions_layer(
             steps[workflow.name] = thin_workflow_step(
                 where, workflow, pins, check_only, rerun, templates
             )
-    return Layer(LAYER, [steps[workflow.name] for workflow in thin_workflows])
+        # revisar runs on pull_request_target: its Actions policy (T-08-D19).
+        if any(workflow.name == REVIEW for workflow in checked):
+            policy = actions_policy.policy_step(where, config, pins.client)
+    ordered = [steps[workflow.name] for workflow in thin_workflows]
+    return Layer(LAYER, ordered if policy is None else [*ordered, policy])
 
 
 def _unused_reason(config: Mapping[str, Any]) -> str | None:

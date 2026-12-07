@@ -399,6 +399,7 @@ class FakeGitHub:
         )
         self.stale_reads = 0
         self.check_runs: list[dict[str, Any]] = []
+        self.actions_policies: list[dict[str, Any]] = []
         self.statuses: list[dict[str, Any]] = []
         self.required_checks: list[str] = ["ci"]
         self.behind_by = 0
@@ -855,6 +856,8 @@ class FakeGitHub:
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
+            ("actions/policies", {"GET": self._list_policies}),
+            ("actions/policies/([0-9]+)", {"GET": self._get_policy}),
             ("check-runs", {"POST": self._create_check}),
             ("commits/([0-9a-f]{40})/status", {"GET": self._status}),
             ("tags", {"GET": self._list_tags}),
@@ -1251,6 +1254,75 @@ class FakeGitHub:
     def _compare(self, call: Call, sha: str) -> Response:
         self._only(call)
         return Response(200, {}, {"behind_by": self.behind_by, "ahead_by": 1})
+
+    def add_policy(
+        self,
+        name: str = "revisar-pull-request-target",
+        *,
+        include: list[str] | None = None,
+        exclude: list[str] | None = None,
+        events: list[str] | None = None,
+        enforcement: str = "active",
+        rules: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Add an Actions policy of the repository (T-08), as GitHub gives it.
+
+        By default, the one of T-08-D18: active, only ``revisar.yml`` and only
+        ``pull_request_target``. ``rules`` replaces the rule of ``events``.
+        """
+        ident = next(self._ids)
+        policy: dict[str, Any] = {
+            "id": ident,
+            "name": name,
+            "target": "actions",
+            "source_type": "Repository",
+            "source": self.repo,
+            "enforcement": enforcement,
+            "conditions": {
+                "workflow_path": {
+                    "exclude": list(exclude or []),
+                    "include": list(
+                        [".github/workflows/revisar.yml"]
+                        if include is None
+                        else include
+                    ),
+                }
+            },
+            "rules": rules
+            if rules is not None
+            else [
+                {
+                    "type": "restrict_action_events",
+                    "parameters": {
+                        "allowed_events": list(
+                            ["pull_request_target"] if events is None else events
+                        )
+                    },
+                }
+            ],
+            "_links": {
+                "self": {"href": f"{API}/repos/{self.repo}/actions/policies/{ident}"}
+            },
+        }
+        self.actions_policies.append(policy)
+        return policy
+
+    def _list_policies(self, call: Call) -> Response:
+        """The list has no conditions nor rules, as on GitHub (T-08)."""
+        self._only(call, "has_parents")
+        short = [
+            {k: v for k, v in p.items() if k not in ("conditions", "rules")}
+            for p in self.actions_policies
+        ]
+        page = self._page(call, short)
+        data = {"total_count": len(short), "policies": page.data}
+        return Response(200, page.headers, data)
+
+    def _get_policy(self, call: Call, ident: str) -> Response:
+        for policy in self.actions_policies:
+            if str(policy["id"]) == ident:
+                return Response(200, {}, copy.deepcopy(policy))
+        raise _Reply(404)
 
     def _list_checks(self, call: Call, sha: str) -> Response:
         """The runs of a commit: the latest of each name and App, or ``filter=all``.

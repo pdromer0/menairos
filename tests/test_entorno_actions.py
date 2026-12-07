@@ -46,6 +46,8 @@ REUTILIZABLES = [
 ]
 REVISAR = ".github/workflows/revisar.yml"
 DEV = "3.1.0-dev"
+PROYECTO = "ejemplo/demo-proyecto"
+"""El repo de los proyectos de ayuda_entorno."""
 PUBLICADA = "3.4.5"
 """La versión publicada de los casos con etiqueta, que es también la de la CLI."""
 
@@ -69,6 +71,8 @@ def menairos(doble_github: FakeGitHub) -> FakeGitHub:
     for sha in (ETIQUETA, CABEZA, RAMA):
         repo.add_folder(sha, ".github/workflows", REUTILIZABLES)
     repo.add_folder(VIEJO, ".github/workflows", ["ci.yml"])
+    # El proyecto, con la política de Actions de revisar (T-08-D18).
+    doble_github.add_repo(PROYECTO).add_policy()
     return doble_github
 
 
@@ -87,7 +91,7 @@ def _capa(raiz: Path, *, comprobar: bool = False, ref: str | None = None) -> Lay
 
 def _unico(capa: Layer) -> Any:
     """El paso de implementar; el de revisar (T-08) tiene sus propios tests."""
-    implementar, revisar = capa.steps
+    implementar, revisar, *_ = capa.steps
     assert (implementar.name, revisar.name) == ("implementar", "revisar")
     return implementar
 
@@ -452,6 +456,7 @@ def test_menairos_prueba_exige_el_fino(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """3.1.0-dev y modo automático, como su menairos.toml tras T-07."""
+    menairos.add_repo("ejemplo/menairos-prueba").add_policy()
     raiz = proyecto(doble_sistema, nombre="menairos-prueba", version=DEV)
     comprobado = _unico(_capa(raiz, comprobar=True))
     assert (comprobado.state, comprobado.detail) == ("manual", f"{FINO}: falta")
@@ -580,9 +585,10 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    paso, revisar = capa["pasos"]
+    paso, revisar, politica = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
     assert revisar["estado"] == "hecho"
+    assert (politica["paso"], politica["estado"]) == ("politica-revisar", "ok")
     assert actions.pinned_commits(_fino(raiz)) == {RAMA}
     assert main([*argumentos[:2], "--comprobar", "--raiz", str(raiz)]) == 0
     assert "aviso: Menairos 3.1.0-dev no tiene etiqueta" in capsys.readouterr().out
@@ -661,7 +667,7 @@ def test_una_cli_dev_no_genera_para_una_version_publicada(
 
 
 def _paso_revisar(capa: Layer) -> Any:
-    _, revisar = capa.steps
+    _, revisar, *_ = capa.steps
     assert revisar.name == "revisar"
     return revisar
 
@@ -789,3 +795,29 @@ def test_los_numeros_de_revisar_van_con_fromjson() -> None:
             valor = jobs[job]["with"].get(clave)
             if valor is not None:
                 assert valor.startswith("${{ fromJSON("), (job, clave)
+
+
+def test_la_politica_solo_se_comprueba_con_el_fino_de_revisar(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """T-08-D19: un proyecto manual sin finos no tiene el paso; uno automático sí."""
+    manual = proyecto(doble_sistema, version=PUBLICADA, modo="manual")
+    assert [p.name for p in _capa(manual, comprobar=True).steps] == [
+        "implementar",
+        "revisar",
+    ]
+    automatico = proyecto(doble_sistema, version=PUBLICADA)
+    pasos = _capa(automatico, comprobar=True).steps
+    assert [p.name for p in pasos][-1] == "politica-revisar"
+    assert pasos[-1].state == "ok"
+
+
+def test_sin_politica_la_capa_no_sale_en_verde(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    [proyecto_doble] = [r for r in menairos.other_repos if r.repo == PROYECTO]
+    proyecto_doble.actions_policies.clear()
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
+    politica = _capa(raiz).steps[-1]
+    assert (politica.name, politica.state) == ("politica-revisar", "manual")
+    assert all(c.method == "GET" for c in proyecto_doble.calls)
