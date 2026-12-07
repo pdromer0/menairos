@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import pr_diff, pr_policy, session_review
+from menairos import pr_diff, pr_policy, pr_rounds, session_review
 from menairos.environment.github_ruleset import AUTOMATIC_CHECKS, REVIEW_CHECK
 from menairos.github import GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults
@@ -60,7 +60,8 @@ from menairos.task_context import is_app
 
 NEEDS_PEDRO = "necesita-pedro"
 NOTHING, MERGE, UPDATE = "nada", "fusionar", "actualizar"
-ACTIONS = (NOTHING, MERGE, UPDATE)
+CORRECT, ESCALATE = "corregir", "escalar"
+ACTIONS = (NOTHING, MERGE, UPDATE, CORRECT, ESCALATE)
 GREEN, MISSING, RUNNING, RED = "verde", "falta", "en-marcha", "rojo"
 CHANGES = "cambios"
 """``revision`` with ``failure``: the review asks for changes (a round, T-10)."""
@@ -84,6 +85,19 @@ REASONS = {
     "checks-en-rojo": "hay checks obligatorios en rojo",
     "desfasada": "los cuatro checks en verde y la rama va detrás de main",
     "lista": "los cuatro checks en verde y la rama al día",
+    "escalado-sin-etiqueta": (
+        f"hay un escalado sin responder y el issue no lleva «{NEEDS_PEDRO}»"
+    ),
+    "correccion-viva": "la corrección reservada para esta cabeza sigue en marcha",
+    "correccion-muerta": (
+        "la corrección reservada para esta cabeza acabó sin publicar: la relanza "
+        "el repaso"
+    ),
+    "corregir-pendiente": (
+        "toca corregir, pero este evento no admite una sesión (check_run): la "
+        "lanza el evento de revisar que lo sigue"
+    ),
+    "rondas-agotadas": "se gastaron las dos rondas de corrección",
 }
 """Why the job decides what it decides, in the order it looks."""
 KEPT_PREFIX = "conservado-"
@@ -123,6 +137,12 @@ class Decision:
     branch: str | None = None
     checks: tuple[tuple[str, str], ...] = ()
     kept: Kept | None = None
+    round: pr_rounds.Plan | None = None
+    """For a correction (or the one a conflict would need), its plan."""
+    escalation: int = 0
+    """The escalation in force that Pedro answered (0: none): part of the key."""
+    session: bool = False
+    """Whether the event of this run can start a ``corregir`` session."""
 
     def as_json(self) -> dict[str, Any]:
         """The keys ``menairos fusion`` prints, in Spanish, in this order."""
@@ -141,6 +161,16 @@ class Decision:
             "conservar": None
             if self.kept is None
             else {"desde": self.kept.reviewed, "conclusion": self.kept.conclusion},
+            "ronda": None
+            if self.round is None
+            else {
+                "plan": self.round.kind,
+                "motivo": self.round.reason,
+                "ronda": self.round.round,
+                "intento": self.round.attempt,
+            },
+            "escalado": self.escalation,
+            "sesion": self.session,
         }
 
 
@@ -158,12 +188,18 @@ def decide(
     *,
     client: GitHub | None = None,
     head_of: Callable[[Path], str] | None = None,
+    event: str | None = None,
+    relaunch: bool = False,
 ) -> Decision:
     """What the merge job does with pull request ``number`` at its head now.
 
     ``root`` is the default branch checked out, with every branch as git
-    objects. Raises :class:`UsageError`, :class:`~menairos.github.GitHubError`
-    or :class:`~menairos.pr_diff.DiffError` if it cannot decide (exit code 2).
+    objects. ``event`` is the event of the run: only one of
+    :data:`~menairos.pr_rounds.SESSION_EVENTS` starts a correction. With
+    ``relaunch`` (the repaso, T-13), a correction that died without publishing
+    gets another attempt of the same round. Raises :class:`UsageError`,
+    :class:`~menairos.github.GitHubError`, :class:`~menairos.pr_diff.DiffError`
+    or :class:`~menairos.pr_rounds.RoundsError` if it cannot decide (exit 2).
     """
     if number < 1:
         raise UsageError("el PR tiene que ser 1 o más")
@@ -211,8 +247,21 @@ def decide(
         return stop("pr-de-cierre", **found)
     if not pr_diff.has_commit(root, sha):
         return stop("cabeza-nueva", **found)
-    if NEEDS_PEDRO in _labels(reader.get(f"repos/{repo}/issues/{issue}")):
+    owner = _dig(pull, "base", "repo", "owner")
+    escalation, answered = pr_rounds.escalation(
+        reader, repo, issue, owner if isinstance(owner, dict) else {}
+    )
+    held = NEEDS_PEDRO in _labels(reader.get(f"repos/{repo}/issues/{issue}"))
+    if held:
         return stop(NEEDS_PEDRO, **found)
+    if not answered:
+        # The comment is there and the label is not: the escalation was cut
+        # between its two writes, or another account took the label off (P14).
+        return Decision(
+            ESCALATE, "escalado-sin-etiqueta", number, sha, main, **_ids(found)
+        )
+    session = event in pr_rounds.SESSION_EVENTS
+    more: dict[str, Any] = {"escalation": escalation, "session": session}
 
     states = read_checks(reader, repo, sha)
     kept = None
@@ -223,15 +272,46 @@ def decide(
                 kept.conclusion, RED
             )
     checks = tuple(states.items())
+
+    def correction() -> pr_rounds.Plan:
+        return pr_rounds.plan(
+            pr_rounds.reservations(reader, repo, number),
+            sha,
+            escalation,
+            lambda run: pr_rounds.alive(reader, repo, run),
+            relaunch=relaunch,
+        )
+
     if states[REVIEW_CHECK] == CHANGES:
-        reason = "cambios-pedidos"
-    elif states[REVIEW_CHECK] == RED:
+        due = correction()
+        if due.kind == pr_rounds.ESCALATE:
+            action, reason = ESCALATE, "rondas-agotadas"
+        elif due.kind == pr_rounds.WAIT:
+            action, reason = NOTHING, due.reason
+        elif session:
+            action, reason = CORRECT, "cambios-pedidos"
+        else:
+            action, reason = NOTHING, "corregir-pendiente"
+        return Decision(
+            action,
+            reason,
+            number,
+            sha,
+            main,
+            checks=checks,
+            kept=kept,
+            round=due,
+            **more,
+            **_ids(found),
+        )
+    if states[REVIEW_CHECK] == RED:
         reason = "revision-fallida"
     elif any(state == RED for state in states.values()):
         reason = "checks-en-rojo"
     elif any(state in (MISSING, RUNNING) for state in states.values()):
         reason = "esperando"
     elif not pr_diff.is_ancestor(root, main, sha):
+        # The plan a conflict would need, read now (only this token sees runs).
         return Decision(
             UPDATE,
             "desfasada",
@@ -240,14 +320,32 @@ def decide(
             main,
             checks=checks,
             kept=kept,
+            round=correction(),
+            **more,
             **_ids(found),
         )
     else:
         return Decision(
-            MERGE, "lista", number, sha, main, checks=checks, kept=kept, **_ids(found)
+            MERGE,
+            "lista",
+            number,
+            sha,
+            main,
+            checks=checks,
+            kept=kept,
+            **more,
+            **_ids(found),
         )
     return Decision(
-        NOTHING, reason, number, sha, main, checks=checks, kept=kept, **_ids(found)
+        NOTHING,
+        reason,
+        number,
+        sha,
+        main,
+        checks=checks,
+        kept=kept,
+        **more,
+        **_ids(found),
     )
 
 
@@ -369,15 +467,82 @@ def checked(data: Any) -> Decision:
         if conclusion not in ("success", "failure", "neutral"):
             raise bad("conservar.conclusion")
         kept = Kept(reviewed, str(conclusion))  # pyright: ignore[reportUnknownArgumentType]
-    expected = {MERGE: ("lista",), UPDATE: ("desfasada",)}.get(
-        action,
-        ("esperando", "cambios-pedidos", "revision-fallida", "checks-en-rojo"),
-    )
-    if reason not in expected:
+    if reason not in _EXPECTED[action]:
         raise bad("accion y motivo no casan")
+    escalation, session = get("escalado"), get("sesion")
+    if type(escalation) is not int or escalation < 0:
+        raise bad("escalado")
+    if type(session) is not bool:
+        raise bad("sesion")
+    due = _round(get("ronda"), bad)
+    needs_round = action in (CORRECT, UPDATE) or reason == "rondas-agotadas"
+    if needs_round and due is None:
+        raise bad("falta la ronda")
+    if action == CORRECT and (
+        due is None or due.kind != pr_rounds.LAUNCH or not session
+    ):
+        raise bad("corregir sin una ronda que lanzar o sin sesión")
     return Decision(
-        action, reason, pull, sha, main, issue, task, milestone, branch, kept=kept
+        action,
+        reason,
+        pull,
+        sha,
+        main,
+        issue,
+        task,
+        milestone,
+        branch,
+        kept=kept,
+        round=due,
+        escalation=escalation,
+        session=session,
     )
+
+
+_EXPECTED: dict[str, tuple[str, ...]] = {
+    MERGE: ("lista",),
+    UPDATE: ("desfasada",),
+    CORRECT: ("cambios-pedidos",),
+    ESCALATE: ("rondas-agotadas", "escalado-sin-etiqueta"),
+    NOTHING: (
+        "esperando",
+        "revision-fallida",
+        "checks-en-rojo",
+        "correccion-viva",
+        "correccion-muerta",
+        "corregir-pendiente",
+    ),
+}
+"""The reasons each action can come with, besides a «nothing» without a head."""
+_ROUND_REASONS = (
+    "ronda-nueva",
+    "otro-intento",
+    "correccion-viva",
+    "correccion-muerta",
+    "rondas-agotadas",
+)
+
+
+def _round(raw: Any, bad: Callable[[str], MergeError]) -> pr_rounds.Plan | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise bad("ronda")
+    kind = raw.get("plan")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    reason = raw.get("motivo")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    number = raw.get("ronda")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    attempt = raw.get("intento")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if kind not in (pr_rounds.LAUNCH, pr_rounds.WAIT, pr_rounds.ESCALATE):
+        raise bad("ronda.plan")
+    if reason not in _ROUND_REASONS:
+        raise bad("ronda.motivo")
+    if type(number) is not int or not 0 <= number <= pr_rounds.ROUNDS:
+        raise bad("ronda.ronda")
+    if type(attempt) is not int or attempt < 0:
+        raise bad("ronda.intento")
+    if kind == pr_rounds.LAUNCH and (number < 1 or attempt < 1):
+        raise bad("ronda que lanzar sin ronda o sin intento")
+    return pr_rounds.Plan(str(kind), str(reason), number, attempt)  # pyright: ignore[reportUnknownArgumentType]
 
 
 # ── Writing ─────────────────────────────────────────────────────────────────
@@ -392,6 +557,8 @@ class Outcome:
     pull: int
     sha: str | None
     kept: bool = False
+    correction: dict[str, Any] | None = None
+    """With ``corregir``: what the session needs (the reservation it holds)."""
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -400,6 +567,7 @@ class Outcome:
             "pr": self.pull,
             "sha": self.sha,
             "conservado": self.kept,
+            "correccion": self.correction,
         }
 
 
@@ -436,12 +604,142 @@ def apply(
         kept = keep_review(client, repo, sha, decision.kept, run)
     if decision.action == NOTHING:
         return Outcome(NOTHING, decision.reason, number, sha, kept)
-    # Escalated after deciding: no merge and no update (the publisher, T-14).
+    if decision.action == ESCALATE:
+        escalate(client, repo, decision, pr_rounds.CHANGES, run)
+        return Outcome("escalado", decision.reason, number, sha, kept)
+    # Escalated after deciding: no merge, update or correction (the publisher).
     if NEEDS_PEDRO in _labels(client.get(f"repos/{repo}/issues/{decision.issue}")):
         return Outcome(NOTHING, NEEDS_PEDRO, number, sha, kept)
+    if decision.action == CORRECT:
+        return reserve(client, repo, decision, pr_rounds.CHANGES, run, kept)
     if decision.action == UPDATE:
-        return update_branch(client, repo, decision, run, kept)
+        done = update_branch(client, repo, decision, run, kept)
+        if done.result != "conflicto":
+            return done
+        return conflict(client, repo, decision, run, kept)
     return merge(client, repo, root, decision, kept, head_of)
+
+
+def conflict(
+    client: GitHub, repo: str, decision: Decision, run: int, kept: bool
+) -> Outcome:
+    """A conflict when updating: a correction (a round), or escalation (R-04).
+
+    With the rounds spent, escalation; with a correction alive or dead for this
+    head, or an event that cannot start a session, nothing (the repaso).
+    """
+    number, sha = decision.pull, decision.sha
+    due = decision.round
+    if due is not None and due.kind == pr_rounds.ESCALATE:
+        escalate(client, repo, decision, pr_rounds.CONFLICT, run)
+        return Outcome("escalado", "rondas-agotadas", number, sha, kept)
+    if due is None or due.kind != pr_rounds.LAUNCH:
+        reason = due.reason if due is not None else "conflicto"
+        return Outcome("conflicto", reason, number, sha, kept)
+    if not decision.session:
+        return Outcome("conflicto", "corregir-pendiente", number, sha, kept)
+    return reserve(client, repo, decision, pr_rounds.CONFLICT, run, kept)
+
+
+def reserve(
+    client: GitHub,
+    repo: str,
+    decision: Decision,
+    reason: str,
+    run: int,
+    kept: bool,
+) -> Outcome:
+    """The reservation of the correction, read back before going on (§2.3).
+
+    Inside the concurrency group nobody else writes one; if one for this head
+    and escalation with that attempt (or a later one) is there already, a
+    repeated run of the job reserved it: nothing more.
+    """
+    number, sha = decision.pull, decision.sha or ""
+    due = decision.round
+    if due is None or due.kind != pr_rounds.LAUNCH:
+        raise MergeError("una corrección sin una ronda que lanzar")
+    wanted = pr_rounds.Reservation(
+        sha, due.round, decision.escalation, reason, due.attempt, run
+    )
+    for found in pr_rounds.reservations(client, repo, number):
+        if (
+            found.head == sha
+            and found.escalation == decision.escalation
+            and found.attempt >= due.attempt
+        ):
+            return Outcome(NOTHING, "ya-reservada", number, sha, kept)
+    body = pr_rounds.reservation_comment(
+        decision.milestone or 0, decision.task or "", wanted, _run_url(repo, run)
+    )
+    client.post(f"repos/{repo}/issues/{number}/comments", {"body": body})
+    seen = reread(
+        client,
+        lambda: pr_rounds.reservations(client, repo, number),
+        lambda listed: wanted in listed,
+    )
+    if wanted not in seen:
+        raise MergeError(
+            f"la reserva de #{number} no se ve tras escribirla: no se lanza la "
+            "corrección"
+        )
+    return Outcome(
+        CORRECT,
+        reason,
+        number,
+        sha,
+        kept,
+        correction={
+            "issue": decision.issue,
+            "tarea": decision.task,
+            "hito": decision.milestone,
+            "rama": decision.branch,
+            "cabeza": sha,
+            "main": decision.main,
+            "ronda": due.round,
+            "intento": due.attempt,
+            "motivo": reason,
+            "escalado": decision.escalation,
+        },
+    )
+
+
+def escalate(
+    client: GitHub, repo: str, decision: Decision, reason: str, run: int
+) -> None:
+    """``necesita-pedro`` with an escalation of fixed text: first the comment.
+
+    The comment first, once per head and escalation: if the job is cut before
+    the label, the next look sees an escalation not answered without the label
+    (``escalado-sin-etiqueta``) and only puts it. Rounds never start again
+    without Pedro's answer, whatever the order (P14).
+    """
+    issue = decision.issue or 0
+    sha = decision.sha or ""
+    if decision.reason != "escalado-sin-etiqueta":
+        spent = pr_rounds.key(sha, pr_rounds.ROUNDS + 1, decision.escalation, reason)
+        mark = ac.Mark(
+            "escalado",
+            decision.milestone or 0,
+            decision.task or "",
+            "fusion",
+            1,
+            run,
+            ac.output_digest(f"rondas-agotadas {spent}".encode()),
+        )
+        posted = any(
+            (found := ac.read_mark(_dig(comment, "body"))) is not None
+            and found.kind == "escalado"
+            and found.digest == mark.digest
+            for comment in client.get_all(f"repos/{repo}/issues/{issue}/comments")
+            if is_app(comment)
+        )
+        if not posted:
+            text = pr_rounds.escalation_text(decision.pull, sha, reason)
+            body = ac.escalation_comment(mark, text)
+            client.post(f"repos/{repo}/issues/{issue}/comments", {"body": body})
+    if NEEDS_PEDRO not in _labels(client.get(f"repos/{repo}/issues/{issue}")):
+        client.post(f"repos/{repo}/issues/{issue}/labels", {"labels": [NEEDS_PEDRO]})
 
 
 def keep_review(client: GitHub, repo: str, sha: str, kept: Kept, run: int) -> bool:

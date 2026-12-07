@@ -1,0 +1,539 @@
+"""Las rondas de corrección y su reserva (T-10), con el doble y git de verdad.
+
+El proyecto y los checks son los de ``test_fusion``. Las decisiones que se
+aplican una tras otra son lo que hace el grupo de concurrencia por PR: una
+ejecución a la vez. «Simultáneos» son dos decisiones leídas antes de que
+ninguna escriba.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from ayuda_politica import Proyecto
+from ayuda_publicar import REPO
+from doble_github import APP_BOT, Call, FakeGitHub
+from test_fusion import lector, revisa, verdes
+
+from menairos import app_comments as ac
+from menairos import cli, pr_merge, pr_rounds
+from menairos.github import GitHub, GitHubError
+from menairos.pr_merge import Decision
+from menairos.pr_rounds import Plan, Reservation
+
+EVENTO = "workflow_run"
+COLABORADORA: dict[str, Any] = {"login": "colaboradora", "type": "User", "id": 7}
+
+
+@pytest.fixture
+def proyecto(tmp_path: Path, doble_github: FakeGitHub) -> Proyecto:
+    p = Proyecto(tmp_path / "proyecto", doble_github)
+    verdes(p, revision="failure")
+    return p
+
+
+def decide(
+    p: Proyecto, evento: str | None = EVENTO, *, relanzar: bool = False
+) -> Decision:
+    return pr_merge.decide(
+        p.raiz, REPO, p.pr, client=lector(p), event=evento, relaunch=relanzar
+    )
+
+
+def aplica(p: Proyecto, decision: Decision, ejecucion: int) -> pr_merge.Outcome:
+    p.doble.writer = APP_BOT
+    cliente = GitHub(p.doble, allow_merge=True, allow_update_branch=True)
+    resultado = pr_merge.apply(decision, p.raiz, REPO, client=cliente, run=ejecucion)
+    if resultado.result == "corregir":
+        p.doble.runs[ejecucion] = "in_progress"  # la sesión, en esa ejecución
+    return resultado
+
+
+def reservas(p: Proyecto) -> list[Reservation]:
+    return pr_rounds.reservations(GitHub(p.doble, read_only=True), REPO, p.pr)
+
+
+def publica(p: Proyecto, ejecucion: int, veredicto: str = "cambios") -> None:
+    """La corrección de ``ejecucion`` sube su avance rápido y acaba; se revisa."""
+    p.cambia({"b.txt": f"corregido {ejecucion}\n"})
+    p.doble.runs[ejecucion] = "completed"
+    verdes(p, revision="failure" if veredicto == "cambios" else "success")
+
+
+# ── La función pura ─────────────────────────────────────────────────────────
+
+CABEZA = "a" * 40
+OTRA = "b" * 40
+
+
+def _r(
+    head: str = CABEZA,
+    ronda: int = 1,
+    escalado: int = 0,
+    intento: int = 1,
+    run: int = 1,
+) -> Reservation:
+    return Reservation(head, ronda, escalado, "cambios", intento, run)
+
+
+@pytest.mark.parametrize(
+    ("reservas_", "vivas", "relanzar", "esperado"),
+    [
+        ([], set[int](), False, Plan("lanzar", "ronda-nueva", 1, 1)),
+        ([_r()], {1}, False, Plan("esperar", "correccion-viva", 1, 1)),
+        ([_r()], set[int](), False, Plan("esperar", "correccion-muerta", 1, 1)),
+        ([_r()], set[int](), True, Plan("lanzar", "otro-intento", 1, 2)),
+        (
+            [_r(), _r(intento=2, run=2)],
+            {2},
+            True,
+            Plan("esperar", "correccion-viva", 1, 2),
+        ),
+        ([_r(OTRA)], set[int](), False, Plan("lanzar", "ronda-nueva", 2, 1)),
+        (
+            [_r(OTRA), _r("c" * 40, 2)],
+            set[int](),
+            False,
+            Plan("escalar", "rondas-agotadas", 2),
+        ),
+        (
+            [_r(OTRA), _r("c" * 40, 1, escalado=5)],
+            set[int](),
+            False,
+            Plan("lanzar", "ronda-nueva", 2, 1),
+        ),
+        (
+            [_r(OTRA, escalado=0), _r("c" * 40, 2)],
+            set[int](),
+            False,
+            Plan("escalar", "rondas-agotadas", 2),
+        ),
+    ],
+)
+def test_el_plan_de_cada_caso(
+    reservas_: list[Reservation], vivas: set[int], relanzar: bool, esperado: Plan
+) -> None:
+    escalado = 5 if any(r.escalation == 5 for r in reservas_) else 0
+    hecho = pr_rounds.plan(
+        reservas_, CABEZA, escalado, lambda run: run in vivas, relaunch=relanzar
+    )
+    assert hecho == esperado
+
+
+def test_tras_la_respuesta_de_pedro_vuelve_a_haber_dos_rondas() -> None:
+    gastadas = [_r(OTRA), _r("c" * 40, 2)]
+    assert pr_rounds.plan(gastadas, CABEZA, 99, lambda run: False) == Plan(
+        "lanzar", "ronda-nueva", 1, 1
+    )
+
+
+def test_la_huella_de_la_clave_es_una_linea_sin_salto() -> None:
+    """El valor a mano del plan: con espacio y sin salto final."""
+    sha = "1dbe565827fd73cfb1772ef06738261c15df953f"
+    assert pr_rounds.key(sha, 1, 0, "cambios") == (
+        f"cabeza={sha} ronda=1 escalado=0 motivo=cambios"
+    )
+    assert pr_rounds.digest(sha, 1, 0, "cambios") == "1794e0ed99eab13f"
+
+
+# ── Una corrección, una reserva ─────────────────────────────────────────────
+
+
+def test_con_cambios_pedidos_se_reserva_la_ronda_1(proyecto: Proyecto) -> None:
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("corregir", "cambios-pedidos")
+    resultado = aplica(proyecto, decision, 101)
+    assert resultado.result == "corregir"
+    assert resultado.correction == {
+        "issue": 1,
+        "tarea": "T-05",
+        "hito": 1,
+        "rama": proyecto.rama,
+        "cabeza": proyecto.cabeza,
+        "main": proyecto.main,
+        "ronda": 1,
+        "intento": 1,
+        "motivo": "cambios",
+        "escalado": 0,
+    }
+    assert reservas(proyecto) == [Reservation(proyecto.cabeza, 1, 0, "cambios", 1, 101)]
+    (comentario,) = proyecto.doble.comments[proyecto.pr]
+    marca = ac.read_mark(comentario["body"])
+    assert marca is not None
+    assert (marca.kind, marca.role, marca.attempt, marca.run) == (
+        "reserva",
+        "corregir",
+        1,
+        101,
+    )
+
+
+def test_el_mismo_evento_dos_veces_da_una_sola_correccion(proyecto: Proyecto) -> None:
+    assert aplica(proyecto, decide(proyecto), 101).result == "corregir"
+    segunda = decide(proyecto)
+    assert (segunda.action, segunda.reason) == ("nada", "correccion-viva")
+    assert aplica(proyecto, segunda, 102).result == "nada"
+    assert len(reservas(proyecto)) == 1
+
+
+def test_check_run_no_lanza_y_el_workflow_run_que_lo_sigue_si(
+    proyecto: Proyecto,
+) -> None:
+    """El check_run de revision y el workflow_run de revisar: una ronda."""
+    primera = decide(proyecto, "check_run")
+    assert (primera.action, primera.reason) == ("nada", "corregir-pendiente")
+    assert aplica(proyecto, primera, 101).result == "nada"
+    assert aplica(proyecto, decide(proyecto), 102).result == "corregir"
+    assert aplica(proyecto, decide(proyecto, "check_run"), 103).result == "nada"
+    assert [r.run for r in reservas(proyecto)] == [102]
+
+
+@pytest.mark.parametrize(
+    "evento", ["pull_request", "pull_request_target", "check_run", None]
+)
+def test_ningun_evento_de_pr_lanza_una_correccion(
+    proyecto: Proyecto, evento: str | None
+) -> None:
+    assert decide(proyecto, evento).action == "nada"
+
+
+@pytest.mark.parametrize("evento", sorted(pr_rounds.SESSION_EVENTS))
+def test_los_eventos_que_admite_la_accion_lanzan(
+    proyecto: Proyecto, evento: str
+) -> None:
+    assert decide(proyecto, evento).action == "corregir"
+
+
+def test_dos_simultaneos_sobre_la_misma_cabeza_dan_una_sola(proyecto: Proyecto) -> None:
+    """Las dos leyeron antes de escribir ninguna: la segunda relee y no reserva."""
+    uno, dos = decide(proyecto), decide(proyecto)
+    assert uno.action == dos.action == "corregir"
+    assert aplica(proyecto, uno, 101).result == "corregir"
+    resultado = aplica(proyecto, dos, 102)
+    assert (resultado.result, resultado.reason) == ("nada", "ya-reservada")
+    assert len(reservas(proyecto)) == 1
+    assert len(proyecto.doble.comments[proyecto.pr]) == 1
+
+
+# ── La reserva muerta ───────────────────────────────────────────────────────
+
+
+def _muerta(p: Proyecto) -> None:
+    aplica(p, decide(p), 101)
+    p.doble.runs[101] = "completed"  # acabó sin publicar: la cabeza es la misma
+
+
+def test_una_reserva_muerta_no_la_relanza_el_job_por_eventos(
+    proyecto: Proyecto,
+) -> None:
+    _muerta(proyecto)
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("nada", "correccion-muerta")
+
+
+def test_dos_disparos_sobre_una_reserva_muerta_dan_un_solo_intento_nuevo(
+    proyecto: Proyecto,
+) -> None:
+    """2.ª validación, R-22: otro intento de la misma ronda, sin gastar ronda."""
+    _muerta(proyecto)
+    uno = decide(proyecto, relanzar=True)
+    dos = decide(proyecto, relanzar=True)
+    assert uno.round == dos.round == Plan("lanzar", "otro-intento", 1, 2)
+    assert aplica(proyecto, uno, 201).result == "corregir"
+    assert aplica(proyecto, dos, 202).reason == "ya-reservada"
+    tercero = decide(proyecto, relanzar=True)
+    assert (tercero.action, tercero.reason) == ("nada", "correccion-viva")
+    assert [(r.round, r.attempt, r.run) for r in reservas(proyecto)] == [
+        (1, 1, 101),
+        (1, 2, 201),
+    ]
+
+
+def test_una_reejecucion_de_la_reservada_esta_viva(proyecto: Proyecto) -> None:
+    _muerta(proyecto)
+    proyecto.doble.runs[101] = "in_progress"  # «re-run failed jobs»
+    assert decide(proyecto, relanzar=True).reason == "correccion-viva"
+
+
+def test_una_ejecucion_que_github_ya_no_tiene_esta_muerta(proyecto: Proyecto) -> None:
+    _muerta(proyecto)
+    del proyecto.doble.runs[101]
+    assert decide(proyecto).reason == "correccion-muerta"
+
+
+# ── Las rondas y el escalado ────────────────────────────────────────────────
+
+
+def _ronda(p: Proyecto, ejecucion: int) -> pr_merge.Outcome:
+    resultado = aplica(p, decide(p), ejecucion)
+    assert resultado.result == "corregir"
+    return resultado
+
+
+def test_como_mucho_dos_rondas_y_a_la_tercera_necesita_pedro(
+    proyecto: Proyecto,
+) -> None:
+    assert _ronda(proyecto, 101).correction["ronda"] == 1  # type: ignore[index]
+    publica(proyecto, 101)
+    assert _ronda(proyecto, 102).correction["ronda"] == 2  # type: ignore[index]
+    publica(proyecto, 102)
+    tercera = decide(proyecto)
+    assert (tercera.action, tercera.reason) == ("escalar", "rondas-agotadas")
+    resultado = aplica(proyecto, tercera, 103)
+    assert resultado.result == "escalado"
+    issue = proyecto.doble.issues[1]
+    assert "necesita-pedro" in {e["name"] for e in issue["labels"]}
+    (escalado,) = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    assert "ya gastó sus 2 rondas" in escalado["body"]
+    assert len(reservas(proyecto)) == 2
+    # Con la etiqueta, nada más: ni otra corrección ni otro escalado.
+    assert decide(proyecto).reason == "necesita-pedro"
+
+
+def test_el_escalado_cortado_tras_el_comentario_solo_pone_la_etiqueta(
+    proyecto: Proyecto,
+) -> None:
+    _ronda(proyecto, 101)
+    publica(proyecto, 101)
+    _ronda(proyecto, 102)
+    publica(proyecto, 102)
+    proyecto.doble.fail(500, method="POST", path=f"repos/{REPO}/issues/1/labels")
+    with pytest.raises(GitHubError):
+        aplica(proyecto, decide(proyecto), 103)
+    # Sin etiqueta, el escalado sin responder no reinicia las rondas.
+    siguiente = decide(proyecto)
+    assert (siguiente.action, siguiente.reason) == ("escalar", "escalado-sin-etiqueta")
+    assert aplica(proyecto, siguiente, 104).result == "escalado"
+    escalados = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    assert len(escalados) == 1
+    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+
+
+def _escalado(p: Proyecto) -> None:
+    _ronda(p, 101)
+    publica(p, 101)
+    _ronda(p, 102)
+    publica(p, 102)
+    aplica(p, decide(p), 103)
+
+
+def test_la_respuesta_de_pedro_da_dos_rondas_nuevas_con_su_clave(
+    proyecto: Proyecto,
+) -> None:
+    _escalado(proyecto)
+    proyecto.doble.add_event(1, "unlabeled", "necesita-pedro")
+    (escalado,) = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    resultado = _ronda(proyecto, 104)
+    assert resultado.correction is not None
+    assert (resultado.correction["ronda"], resultado.correction["escalado"]) == (
+        1,
+        escalado["id"],
+    )
+
+
+def test_la_etiqueta_quitada_por_otra_cuenta_no_es_una_respuesta(
+    proyecto: Proyecto,
+) -> None:
+    _escalado(proyecto)
+    proyecto.doble.add_event(1, "unlabeled", "necesita-pedro", actor=COLABORADORA)
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("escalar", "escalado-sin-etiqueta")
+    aplica(proyecto, decision, 104)
+    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+    assert len(reservas(proyecto)) == 2
+
+
+# ── El conflicto ────────────────────────────────────────────────────────────
+
+
+def _desfasada(p: Proyecto) -> None:
+    verdes(p)  # revision en verde, más nueva que la de cambios del fixture
+    p.avanza_main()
+    p.doble.update_refusal = "conflicto"
+
+
+def test_un_conflicto_lanza_una_correccion_que_cuenta_como_ronda(
+    proyecto: Proyecto,
+) -> None:
+    _desfasada(proyecto)
+    decision = decide(proyecto)
+    assert decision.action == "actualizar"
+    resultado = aplica(proyecto, decision, 101)
+    assert resultado.result == "corregir"
+    assert resultado.correction is not None
+    assert (resultado.correction["motivo"], resultado.correction["ronda"]) == (
+        "conflicto",
+        1,
+    )
+    assert reservas(proyecto)[0].reason == "conflicto"
+
+
+def test_un_conflicto_con_las_rondas_gastadas_escala(proyecto: Proyecto) -> None:
+    _ronda(proyecto, 101)
+    publica(proyecto, 101)
+    _ronda(proyecto, 102)
+    publica(proyecto, 102, veredicto="aprobado")
+    _desfasada(proyecto)
+    resultado = aplica(proyecto, decide(proyecto), 103)
+    assert (resultado.result, resultado.reason) == ("escalado", "rondas-agotadas")
+    (escalado,) = [
+        c
+        for c in proyecto.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+    assert "conflicto con main" in escalado["body"]
+
+
+def test_un_conflicto_con_check_run_espera(proyecto: Proyecto) -> None:
+    _desfasada(proyecto)
+    resultado = aplica(proyecto, decide(proyecto, "check_run"), 101)
+    assert (resultado.result, resultado.reason) == ("conflicto", "corregir-pendiente")
+    assert reservas(proyecto) == []
+
+
+# ── La reserva, fiable ──────────────────────────────────────────────────────
+
+
+def test_una_reserva_que_no_es_de_la_app_no_cuenta(proyecto: Proyecto) -> None:
+    falsa = pr_rounds.reservation_comment(
+        1, "T-05", Reservation(proyecto.cabeza, 1, 0, "cambios", 1, 9), "x"
+    )
+    proyecto.doble.add_comment(proyecto.pr, falsa)  # la escribe el dueño
+    assert decide(proyecto).action == "corregir"
+
+
+def test_una_reserva_de_la_app_que_no_casa_con_su_marca_es_un_error(
+    proyecto: Proyecto,
+) -> None:
+    buena = pr_rounds.reservation_comment(
+        1, "T-05", Reservation(proyecto.cabeza, 1, 0, "cambios", 1, 9), "x"
+    )
+    proyecto.doble.add_comment(
+        proyecto.pr, buena.replace("- Ronda: 1", "- Ronda: 2"), APP_BOT
+    )
+    with pytest.raises(pr_rounds.RoundsError):
+        decide(proyecto)
+
+
+def test_la_reserva_que_no_se_ve_tras_escribirla_no_lanza(proyecto: Proyecto) -> None:
+    decision = decide(proyecto)
+
+    def esconder(llamada: Call) -> None:
+        if llamada.method == "GET" and llamada.path.endswith(
+            f"issues/{proyecto.pr}/comments"
+        ):
+            proyecto.doble.comments[proyecto.pr] = []
+
+    escrita = {"ya": False}
+
+    def tras_escribir(llamada: Call) -> None:
+        if llamada.method == "POST" and llamada.path.endswith("/comments"):
+            escrita["ya"] = True
+        elif escrita["ya"]:
+            esconder(llamada)
+
+    proyecto.doble.before = tras_escribir
+    with pytest.raises(pr_merge.MergeError, match="no se ve"):
+        aplica(proyecto, decision, 101)
+
+
+def test_una_decision_de_corregir_sin_ronda_o_sin_sesion_no_se_aplica(
+    proyecto: Proyecto,
+) -> None:
+    datos = decide(proyecto).as_json()
+    for cambio in (
+        {"sesion": False},
+        {"ronda": None},
+        {
+            "ronda": {
+                "plan": "esperar",
+                "motivo": "correccion-viva",
+                "ronda": 1,
+                "intento": 1,
+            }
+        },
+        {
+            "ronda": {
+                "plan": "lanzar",
+                "motivo": "ronda-nueva",
+                "ronda": 3,
+                "intento": 1,
+            }
+        },
+        {"escalado": -1},
+        {"sesion": "si"},
+    ):
+        with pytest.raises(pr_merge.MergeError):
+            pr_merge.checked(datos | cambio)
+    assert pr_merge.checked(datos).round == Plan("lanzar", "ronda-nueva", 1, 1)
+
+
+def test_el_pr_de_cierre_no_tiene_rondas(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    p = Proyecto(tmp_path / "cierre", doble_github, rama="chore/h1-cierre")
+    doble_github.issues[1]["body"] = "Seguimiento del hito 1."
+    verdes(p, revision="failure")
+    assert decide(p).reason == "pr-de-cierre"
+
+
+# ── La orden ────────────────────────────────────────────────────────────────
+
+
+def test_la_orden_decide_con_el_evento_y_relanzar(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["fusion", str(proyecto.pr), "--repo", REPO, "--raiz", str(proyecto.raiz)]
+    assert cli.main([*argv, "--evento", "check_run"]) == 0
+    assert '"motivo": "corregir-pendiente"' in capsys.readouterr().out
+    assert cli.main([*argv, "--evento", "workflow_run", "--relanzar"]) == 0
+    assert '"accion": "corregir"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--evento", "Check Run"],
+        ["--aplicar", "x.json", "--ejecucion", "1", "--relanzar"],
+    ],
+)
+def test_la_orden_rechaza_un_evento_raro_o_relanzar_al_aplicar(
+    doble_github: FakeGitHub, capsys: pytest.CaptureFixture[str], extra: list[str]
+) -> None:
+    assert cli.main(["fusion", "2", "--repo", REPO, *extra]) == 2
+    assert doble_github.calls == []
+    capsys.readouterr()
+
+
+def test_una_reserva_ilegible_sale_con_2(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proyecto.doble.add_comment(
+        proyecto.pr,
+        pr_rounds.reservation_comment(
+            1, "T-05", Reservation(proyecto.cabeza, 1, 0, "cambios", 1, 9), "x"
+        ).replace("- Motivo: cambios\n", ""),
+        APP_BOT,
+    )
+    argv = ["fusion", str(proyecto.pr), "--repo", REPO, "--raiz", str(proyecto.raiz)]
+    assert cli.main([*argv, "--evento", EVENTO]) == 2
+    assert "no tiene todas sus líneas" in capsys.readouterr().err
+
+
+def test_un_comentario_de_revision_con_cambios_tambien_lanza_la_correccion(
+    proyecto: Proyecto,
+) -> None:
+    revisa(proyecto, proyecto.cabeza, "cambios")
+    assert decide(proyecto).action == "corregir"

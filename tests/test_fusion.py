@@ -169,7 +169,8 @@ def test_un_check_que_no_es_success_no_fusiona(
 def test_con_cambios_pedidos_no_fusiona(proyecto: Proyecto) -> None:
     verdes(proyecto, revision="failure")
     decision = decide(proyecto)
-    assert (decision.action, decision.reason) == ("nada", "cambios-pedidos")
+    # Sin un evento que admita la sesión, la corrección queda para el siguiente.
+    assert (decision.action, decision.reason) == ("nada", "corregir-pendiente")
 
 
 def test_los_checks_de_otra_cabeza_no_valen(proyecto: Proyecto) -> None:
@@ -423,7 +424,7 @@ def test_un_conflicto_se_reconoce_por_mergeable(proyecto: Proyecto) -> None:
     proyecto.avanza_main()
     proyecto.doble.update_refusal = "conflicto"
     resultado = aplica(proyecto, decide(proyecto))
-    assert (resultado.result, resultado.reason) == ("conflicto", "conflicto")
+    assert (resultado.result, resultado.reason) == ("conflicto", "corregir-pendiente")
 
 
 def test_sin_saber_si_hay_conflicto_se_relee_y_espera(proyecto: Proyecto) -> None:
@@ -519,7 +520,7 @@ def test_se_conserva_tambien_un_veredicto_de_cambios(proyecto: Proyecto) -> None
     revisada = _actualizada(proyecto, "cambios")
     decision = decide(proyecto)
     assert decision.kept == Kept(revisada, "failure")
-    assert decision.reason == "cambios-pedidos"
+    assert decision.reason == "corregir-pendiente"
 
 
 def test_con_un_cambio_propio_no_se_conserva(proyecto: Proyecto) -> None:
@@ -677,6 +678,7 @@ def test_la_orden_aplica_una_decision_con_su_ejecucion(
         "pr": proyecto.pr,
         "sha": proyecto.cabeza,
         "conservado": True,
+        "correccion": None,
     }
     (conservado,) = [
         c
@@ -838,7 +840,7 @@ def test_un_revision_que_no_es_failure_no_son_cambios_pedidos(
 def test_revision_en_failure_son_cambios_pedidos(proyecto: Proyecto) -> None:
     verdes(proyecto, revision="failure", ci="failure")
     decision = decide(proyecto)
-    assert decision.reason == "cambios-pedidos"
+    assert decision.reason == "corregir-pendiente"
     assert dict(decision.checks)["revision"] == "cambios"
 
 

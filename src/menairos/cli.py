@@ -22,6 +22,7 @@ from menairos import (
     pr_diff,
     pr_merge,
     pr_policy,
+    pr_rounds,
     session_bundle,
     session_complete,
     session_init,
@@ -880,16 +881,18 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "El job de fusión (hito-1.md 2.3), en dos formas. Sin opciones, decide "
             "con un token de lectura: se lanza en la rama por defecto del proyecto, "
-            "con los commits del PR solo como objetos de git, y da en JSON qué "
-            "hacer con la cabeza del PR: fusionar (los cuatro checks obligatorios "
-            "en verde, con su origen, y la rama al día), actualizar la rama "
-            "(desfasada con main) o nada (con el motivo: esperando checks, cambios "
-            "pedidos, PR de cierre, PR ajeno…), y si hay que volver a crear "
-            "revision con el veredicto conservado. Con --aplicar, hace con el "
-            "token de la App lo que dice esa decisión, tras comprobar que la "
-            "cabeza sigue siendo esa: justo antes de fusionar recalcula politica "
-            "con los eventos del PR. Un 405 o un 409 al fusionar no son error. "
-            "Sale con 0 o, si no puede decidir o escribir, con 2."
+            "con los commits del PR solo como objetos de git, y da en JSON qué hacer "
+            "con la cabeza del PR: fusionar (los cuatro checks obligatorios en verde,"
+            " con su origen, y la rama al día), actualizar la rama (desfasada con "
+            "main) o nada (con el motivo: esperando checks, PR de cierre, PR ajeno…),"
+            " y si hay que volver a crear revision con el veredicto conservado. Con "
+            "cambios pedidos, lanza una corrección (como mucho dos rondas, cada una "
+            "reservada con la cabeza, la ronda y el escalado respondido) o, a la "
+            "tercera, escala. Con --aplicar, hace con el token de la App lo que dice "
+            "esa decisión, tras comprobar que la cabeza sigue siendo esa: justo antes"
+            " de fusionar recalcula politica con los eventos del PR. Un 405 o un 409 "
+            "al fusionar no son error. Sale con 0 o, si no puede decidir o escribir, "
+            "con 2."
         ),
     )
     merge.add_argument_group("argumentos").add_argument(
@@ -909,6 +912,22 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar="N",
         help="con --aplicar, el run_id del job, que va en lo que escribe",
+    )
+    merge.options.add_argument(
+        "--evento",
+        metavar="EVENTO",
+        help=(
+            "el evento del workflow (github.event_name): solo workflow_run, "
+            "workflow_dispatch, schedule o issues lanzan una corrección"
+        ),
+    )
+    merge.options.add_argument(
+        "--relanzar",
+        action="store_true",
+        help=(
+            "una corrección reservada que murió sin publicar tiene otro intento de "
+            "la misma ronda (el repaso)"
+        ),
     )
     _root_option(merge)
     merge.set_defaults(run=_merge)
@@ -1649,6 +1668,10 @@ def _merge(args: argparse.Namespace) -> int:
     run: int | None = args.ejecucion
     if (args.aplicar is None) != (run is None):
         return fail("--aplicar y --ejecucion van juntas")
+    if args.aplicar is not None and (args.evento is not None or args.relanzar):
+        return fail("--evento y --relanzar van al decidir, no con --aplicar")
+    if args.evento is not None and not re.fullmatch(r"[a-z_]{1,40}", args.evento):
+        return fail(f"--evento «{args.evento}» no es un evento de GitHub")
     if run is not None and run < 1:
         return fail("--ejecucion tiene que ser 1 o más")
     try:
@@ -1668,12 +1691,19 @@ def _merge(args: argparse.Namespace) -> int:
                 run=run,
             ).as_json()
         else:
-            answer = pr_merge.decide(args.raiz, args.repo, args.pr).as_json()
+            answer = pr_merge.decide(
+                args.raiz,
+                args.repo,
+                args.pr,
+                event=args.evento,
+                relaunch=args.relanzar,
+            ).as_json()
     except (
         UsageError,
         pr_diff.DiffError,
         ForbiddenRequest,
         pr_merge.MergeError,
+        pr_rounds.RoundsError,
         pr_policy.PolicyError,
     ) as error:
         return fail(str(error))
