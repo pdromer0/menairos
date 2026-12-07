@@ -20,6 +20,7 @@ from menairos import (
     hooks,
     menairos_ref,
     pr_diff,
+    pr_policy,
     session_bundle,
     session_complete,
     session_init,
@@ -831,6 +832,47 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, codigo, motivo, rama y pasos",
     )
     publish_parser.set_defaults(run=_publish)
+    politica: _Parser = commands.add_parser(
+        "politica",
+        help="el check politica de un PR de la App: lo calcula o lo escribe",
+        description=(
+            "El check politica (hito-1.md 2.2), en tres formas. Sin opciones, decide "
+            "con un token de lectura: se lanza en la rama por defecto del proyecto, "
+            "con los commits del PR solo como objetos de git, y da en JSON si lo "
+            "retiene (tarea crítica, rutas protegidas, dependencia nueva, PR de "
+            "cierre o tarea sin reconocer) o lo deja pasar (no necesita a Pedro, o "
+            "tiene su aprobado-pedro vigente para la cabeza, según los eventos). "
+            "Sale con 0, con 1 si el PR no es de la App, de este repositorio y "
+            "contra la rama por defecto, y con 2 si no puede decidirlo. Con "
+            "--aplicar, escribe con el token de la App lo que dice esa decisión: el "
+            "check politica en su cabeza y, si lo retiene, la asignación del PR al "
+            "dueño, que lee después. Con --fallo, deja politica en failure en --sha "
+            "porque no se pudo decidir."
+        ),
+    )
+    politica.add_argument_group("argumentos").add_argument(
+        "pr", type=int, metavar="PR", help="el número del PR"
+    )
+    politica.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
+    )
+    politica_how = politica.options.add_mutually_exclusive_group()
+    politica_how.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="la decisión (el JSON de la forma sin opciones) que se escribe",
+    )
+    politica_how.add_argument(
+        "--fallo",
+        action="store_true",
+        help="no se pudo decidir: politica en failure en --sha",
+    )
+    politica.options.add_argument(
+        "--sha", metavar="SHA", help="con --fallo, la cabeza del PR en su evento"
+    )
+    _root_option(politica)
+    politica.set_defaults(run=_politica)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -1499,6 +1541,58 @@ def _sesion_revisar(args: argparse.Namespace) -> int:
         print(f"menairos sesion revisar: error: {error.message}", file=sys.stderr)
         return 2
     print(json.dumps(gate.as_json(), ensure_ascii=False))
+    return 0
+
+
+def _politica(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos politica: error: {message}", file=sys.stderr)
+        return 2
+
+    if args.pr < 1:
+        return fail("el PR tiene que ser 1 o más")
+    if not _REPO.fullmatch(args.repo):
+        return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    if args.sha is not None and not args.fallo:
+        return fail("--sha solo va con --fallo")
+    try:
+        if args.fallo:
+            if args.sha is None or not menairos_ref.SHA.fullmatch(args.sha):
+                return fail("--fallo necesita --sha con el SHA completo de la cabeza")
+            done = pr_policy.write_check(
+                GitHub(), args.repo, args.sha, *pr_policy.UNKNOWN
+            )
+            answer = {"check": done, "conclusion": "failure"}
+        elif args.aplicar is not None:
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            if isinstance(data, dict) and data.get("pr") != args.pr:  # pyright: ignore[reportUnknownMemberType]
+                return fail(f"la decisión es de otro PR, no del #{args.pr}")
+            answer = pr_policy.apply(GitHub(), args.repo, data)
+        else:
+            try:
+                decision = pr_policy.decide(args.raiz, args.repo, args.pr)
+            except session_review.Refused as refused:
+                answer = {
+                    "accion": None,
+                    "motivo": refused.reason,
+                    "mensaje": str(refused),
+                }
+                print(json.dumps(answer, ensure_ascii=False))
+                return 1
+            answer = decision.as_json()
+    except (
+        UsageError,
+        pr_diff.DiffError,
+        ForbiddenRequest,
+        pr_policy.PolicyError,
+    ) as error:
+        return fail(str(error))
+    except GitHubError as error:
+        return fail(error.message)
+    print(json.dumps(answer, ensure_ascii=False))
     return 0
 
 
