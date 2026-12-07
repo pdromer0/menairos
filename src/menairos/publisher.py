@@ -12,8 +12,9 @@ trusted beyond what is checked here.
    request), the issue is the milestone's tracking issue, by a trusted author
    and with no task's mark, and the branch is ``closing_branch`` (R-03, R-25).
 2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
-   and ``intento`` equal to the inputs. Missing, unreadable, invalid or from
-   another run: a fixed failure comment, and exit code 1.
+   and ``intento`` equal to the inputs, and ``revision.sha`` equal to
+   ``--revisada``, the head the workflow fetched (T-08). Missing, unreadable,
+   invalid or from another run: a fixed failure comment, and exit code 1.
 3. **What goes up** (the table of 1.5). ``pr-listo`` of ``implementar``: a bundle
    with one ref, the task's branch, whose tip has the expected ``main`` (in the
    history of ``origin/main``) and at least one commit of its own; if the branch
@@ -106,6 +107,7 @@ class Inputs:
     run: int
     artifact: Path
     head: str | None = None
+    reviewed: str | None = None
 
     def check(self) -> None:
         """Raise :class:`UsageError` if an input is not well formed."""
@@ -143,6 +145,17 @@ class Inputs:
             )
         if self.role != "corregir" and self.head is not None:
             problems.append("--cabeza solo va con --papel corregir")
+        if self.role == "revisar" and self.reviewed is None:
+            problems.append(
+                "--revisada (la cabeza que el workflow sacó para la sesión) es "
+                "obligatoria"
+            )
+        elif self.reviewed is not None and not _SHA.fullmatch(self.reviewed):
+            problems.append(
+                "--revisada tiene que ser un commit (40 cifras hexadecimales)"
+            )
+        if self.role != "revisar" and self.reviewed is not None:
+            problems.append("--revisada solo va con --papel revisar")
         if problems:
             raise UsageError("; ".join(problems))
 
@@ -305,6 +318,9 @@ class _Publisher:
             for key, attribute in _IDENTITY
         ):
             raise _Rejected("otra-ejecucion")
+        review = document.get("revision")
+        if isinstance(review, dict) and review.get("sha") != self.inputs.reviewed:  # pyright: ignore[reportUnknownMemberType]
+            raise _Rejected("otra-cabeza")
         self.out.step("salida", DONE, f"válida, resultado «{document['resultado']}»")
         return document
 

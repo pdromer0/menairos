@@ -379,6 +379,7 @@ REASONS: Mapping[str, str] = {
     "otra-ejecucion": (
         "`salida.json` es de otra ejecución (issue, tarea, papel o intento)"
     ),
+    "otra-cabeza": "`salida.json` revisó otra cabeza que la que sacó el workflow",
     "sin-bundle": "falta el bundle de la rama",
     "bundle-invalido": "el bundle no se puede leer o no trae una sola rama",
     "rama-ajena": "la rama del bundle no es la de la tarea ni la de cierre",

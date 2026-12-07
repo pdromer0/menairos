@@ -278,11 +278,28 @@ class Escenario:
             "--ejecucion": str(EJECUCION),
             "--artefacto": str(self.artefacto),
         } | {f"--{k}": v for k, v in cambios.items()}
+        if papel == "revisar" and "revisada" not in cambios:
+            opciones["--revisada"] = self.revisada()
         argv = ["publicar", "--json"]
         for clave, valor in opciones.items():
             if valor is not None:
                 argv += [clave, valor]
         return argv
+
+    def revisada(self) -> str:
+        """La cabeza que sacó el workflow: la de ``salida.json``, o ``main``.
+
+        Lo que haría el workflow, que pasa el mismo ``sha`` a ``completar`` y a
+        ``publicar``; sin revisión en el fichero (un ``fallo``), cualquiera vale.
+        """
+        try:
+            documento = json.loads(
+                (self.artefacto / "salida.json").read_text(encoding="utf-8")
+            )
+            sha = documento["revision"]["sha"]
+        except OSError, ValueError, KeyError, TypeError:
+            return self.main
+        return sha if isinstance(sha, str) and len(sha) == 40 else self.main
 
     def publica(
         self,

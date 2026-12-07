@@ -754,6 +754,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="con corregir, la cabeza del PR de la que partió la sesión",
     )
     inputs_group.add_argument(
+        "--revisada",
+        metavar="SHA",
+        help=(
+            "con revisar, la cabeza que el workflow sacó para la sesión; "
+            "revision.sha tiene que ser esa"
+        ),
+    )
+    inputs_group.add_argument(
         "--ejecucion",
         required=True,
         type=_run_id,
@@ -1519,6 +1527,7 @@ def _publish(args: argparse.Namespace) -> int:
         run=args.ejecucion,
         artifact=args.artefacto,
         head=args.cabeza,
+        reviewed=args.revisada,
     )
     try:
         result = publish(inputs)
