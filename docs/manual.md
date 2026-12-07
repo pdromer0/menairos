@@ -129,6 +129,21 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Qué te pide:** aprobar el plan (en las críticas, mejor tras revisarlo con calma; aprobarlo incluye el permiso para el push de la rama) y las decisiones que no estén claras. La rama y la etiqueta `en-curso` se crean en órdenes separadas, y el push sale **solo** en su llamada: lo permite una regla estrecha del `.claude/settings.json` del proyecto. Si aun así el modo auto lo bloquea (por ejemplo, en un proyecto anterior a la v3.0.1), la skill te da la orden para que la lances tú con `!`. Nunca fusiona.
 - **Modos:** `--modo didactico` explica los conceptos antes de implementar. En la nube funciona igual, con el entorno preparado.
 
+### /revisar N
+
+- **Para qué:** revisar en GitHub Actions el PR de una tarea abierto por la App. **No la escribes
+  tú:** la lanza el workflow fino `revisar`, con cada PR de la App abierto o actualizado.
+- **Qué esperar:** una puerta sin modelo decide si hace falta revisión. No la hay si la cabeza ya
+  tiene el check `revision` o si la actualización solo trajo `main`, sin cambios propios.
+  - **La sesión:** trabaja sobre `main`, con un perfil de solo lectura y sin red, y lee el PR solo
+    por git. Lanza el subagente `revisor-pr`, que trata todo el PR como datos: un texto que intente
+    dirigir su revisión es un hallazgo y pide cambios.
+  - **Lo que publica la App:** un comentario de revisión, con las decisiones que conviene que
+    mires, y el check `revision` en la cabeza revisada. El check es `success` o `failure`; en el PR
+    de cierre, `neutral`. Si la cabeza cambió mientras tanto, no publica ni check ni comentario.
+- **Qué te pide:** nada. Las decisiones que marca el revisor salen en el informe del hito con su
+  veredicto pendiente.
+
 ### /sincronizar
 
 - **Para qué:** después de fusionar un PR. Comprueba por REST que está fusionado, pone `main` al día, borra la rama local si su contenido ya está dentro, quita `en-curso` y te dice qué tareas quedan desbloqueadas.
