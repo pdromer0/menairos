@@ -267,6 +267,12 @@ tareas a las que afecta.
 - **La criba de esa revisión a la contra va en una tabla** (hallazgo, qué se hace y por qué): Pedro
   ve de un vistazo qué entró en el plan y qué no. *Origen:* auditoría de T-08 (decisión de Pedro,
   2026-11-27). *Afecta a:* las tareas críticas hasta `revisor-plan` (T-22).
+- **El revisor del plan es de solo lectura, también en `.git`**: nada que escriba en un repositorio,
+  tampoco objetos sueltos. En T-08 del H1, `revisor-plan` lanzó `git merge-tree --write-tree` en la
+  copia de `menairos-prueba` para ver si un PR chocaba con `main`: no cambió ramas ni ficheros, pero
+  dejó objetos *tree* en `.git/objects` (con dos commits, `git merge-tree` escribe aunque no se le
+  pida). Para eso basta el `mergeable` del PR por la API, o preguntar. *Origen:* T-08 del H1 (decisión de Pedro, 2026-12-07). *Afecta a:* `revisor-plan` y
+  `revisor-spec`.
 - **Una defensa ante ediciones a mano simultáneas se pregunta, no se incorpora**: cada una suma
   código y casos, y es Pedro quien decide si el riesgo lo merece. *Origen:* auditoría de T-08
   (decisión de Pedro, 2026-11-27). *Afecta a:* T-19, T-23 y T-25.
