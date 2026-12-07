@@ -85,9 +85,15 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
         "implementar.yml.plantilla",
         ("preparar.yml", "sesion.yml", "publicar.yml"),
     ),
+    ThinWorkflow(
+        "revisar",
+        ".github/workflows/revisar.yml",
+        "revisar.yml.plantilla",
+        ("preparar-revision.yml", "sesion.yml", "publicar.yml"),
+    ),
 )
-"""The thin workflows; revisar (T-08), the merge (T-10), orquestador (T-11),
-repaso (T-13) and cerrar (T-18) add theirs."""
+"""The thin workflows; the merge (T-10), orquestador (T-11), repaso (T-13) and
+cerrar (T-18) add theirs."""
 
 
 class _Stop(Exception):

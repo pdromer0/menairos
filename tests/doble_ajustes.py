@@ -39,7 +39,13 @@ USER_ID = 1001
 CI = ".github/workflows/ci.yml"
 MENAIROS_SHA = "5e" * 20
 """El commit de la etiqueta de esta CLI en el Menairos del doble."""
-REUTILIZABLES = ("ci.yml", "preparar.yml", "sesion.yml", "publicar.yml")
+REUTILIZABLES = (
+    "ci.yml",
+    "preparar.yml",
+    "preparar-revision.yml",
+    "sesion.yml",
+    "publicar.yml",
+)
 SIN_PRO = "Upgrade to GitHub Pro or make this repository public to enable this feature."
 SIN_GHAS = "Advanced Security must be enabled for this repository to use code scanning."
 SIN_SECRETOS = "Secret scanning is not available for this repository."

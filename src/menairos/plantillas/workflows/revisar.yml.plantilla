@@ -1,0 +1,87 @@
+# La revisión de cada PR de la App (hito-1.md 2.1, T-08): tres jobs que llaman,
+# fijados por el mismo commit de Menairos, a sus tres workflows reutilizables.
+# preparar-revision es la puerta, sin modelo: decide si hay sesión (no la hay si
+# la cabeza ya tiene su revisión o si solo trajo main, R-08) y fija main, la
+# tarea y los topes. sesion es la del modelo, sin token de escritura, en main y
+# con el PR solo como objetos de git. publicar crea el comentario y el check
+# revision de la App en el sha revisado, si sigue siendo la cabeza.
+#
+# pull_request_target lee este fichero de la rama por defecto, no del PR: una
+# rama del modelo no cambia lo que se ejecuta. Solo los PR de la App (su login y
+# el id de su bot), desde este repositorio. Una revisión por PR a la vez, sin
+# cortar la que corre: si la cabeza cambió, solo publica las métricas.
+
+name: revisar
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: revisar-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    if: >-
+      github.event.pull_request.user.login == 'menairos-agente[bot]'
+      && github.event.pull_request.user.id == 362780672
+      && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+    uses: pdromer0/menairos/.github/workflows/preparar-revision.yml@SHA
+    with:
+      pr: ${{ github.event.pull_request.number }}
+      sha: ${{ github.event.pull_request.head.sha }}
+
+  sesion:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:revisar ${{ needs.preparar.outputs.issue }}
+      skill: revisar
+      issue: ${{ fromJSON(needs.preparar.outputs.issue) }}
+      ref: ${{ needs.preparar.outputs.main }}
+      modelo: ${{ needs.preparar.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
+      papel: revisar
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      intento: ${{ fromJSON(github.run_attempt) }}
+      main: ${{ needs.preparar.outputs.main }}
+      sha: ${{ needs.preparar.outputs.sha }}
+      pr: ${{ github.event.pull_request.number }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [preparar, sesion]
+    if: always() && needs.preparar.outputs.seguir == 'true'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.preparar.outputs.issue) }}
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      papel: revisar
+      intento: ${{ fromJSON(github.run_attempt) }}
+      hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
+      main: ${{ needs.preparar.outputs.main }}
+      revisada: ${{ needs.preparar.outputs.sha }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
