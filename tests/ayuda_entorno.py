@@ -1,7 +1,7 @@
 """Ayudas de los tests de ``menairos entorno`` (T-11).
 
 - ``proyecto``: una carpeta en el ``~/proyectos/`` del doble con un
-  ``menairos.toml`` sintético.
+  ``menairos.toml`` sintético (``modo``, su ``[modo] defecto``).
 - ``proyecto_con_commit``: lo mismo, con la capa repo ya hecha.
 - ``git``: una orden de git que tiene que salir bien.
 - ``estados``: los pasos de un informe como ``{(capa, paso): estado}``.
@@ -33,13 +33,16 @@ def menairos_toml(
     version: str = semver(__version__),
     repo: str | None = None,
     visibilidad: str = "publico",
+    modo: str | None = None,
 ) -> str:
+    """El ``menairos.toml``; sin ``modo``, sin ``[modo]`` (el manual por defecto)."""
+    tabla_modo = f'\n[modo]\ndefecto = "{modo}"\n' if modo is not None else ""
     listadas = ", ".join(f'"{p}"' for p in plantillas)
     return (
         f'[menairos]\nversion = "{version}"\n\n'
         f'[proyecto]\nnombre = "{nombre}"\nrepo = "{repo or f"ejemplo/{nombre}"}"\n'
         f'visibilidad = "{visibilidad}"\n\n'
-        f"[stack]\nplantillas = [{listadas}]\n{extra}"
+        f"[stack]\nplantillas = [{listadas}]\n{extra}{tabla_modo}"
     )
 
 
@@ -52,6 +55,7 @@ def proyecto(
     version: str = semver(__version__),
     repo: str | None = None,
     visibilidad: str = "publico",
+    modo: str | None = None,
 ) -> Path:
     raiz = sistema.home() / "proyectos" / nombre
     raiz.mkdir(parents=True, exist_ok=True)
@@ -62,6 +66,7 @@ def proyecto(
         version=version,
         repo=repo,
         visibilidad=visibilidad,
+        modo=modo,
     )
     (raiz / "menairos.toml").write_text(texto, encoding="utf-8")
     return raiz
@@ -74,10 +79,14 @@ def git(sistema: FakeSystem, raiz: Path, *argumentos: str) -> str:
 
 
 def proyecto_con_commit(
-    sistema: FakeSystem, *, repo: str | None = None, visibilidad: str = "publico"
+    sistema: FakeSystem,
+    *,
+    repo: str | None = None,
+    visibilidad: str = "publico",
+    modo: str | None = None,
 ) -> Path:
     """Un proyecto con la capa repo hecha: todo lo compuesto, en un commit de main."""
-    raiz = proyecto(sistema, repo=repo, visibilidad=visibilidad)
+    raiz = proyecto(sistema, repo=repo, visibilidad=visibilidad, modo=modo)
     assert run_environment(raiz, "repo", system=sistema).ok
     return raiz
 

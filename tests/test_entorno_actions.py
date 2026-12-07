@@ -2,8 +2,10 @@
 
 Cada fino llama a los reutilizables de Menairos fijados a un commit: el de la
 etiqueta ``v<versión>`` de ``menairos.toml``, resuelto por la API; con una
-versión ``-dev``, el de ``--ref`` o, sin ella, el de la cabeza de ``main``, con
-un aviso. Todo contra los dobles de GitHub y del sistema.
+versión ``-dev``, el de ``--ref``, el que ya tiene el fichero o, si falta, el de
+la cabeza de ``main``, con un aviso. Un fino que existe se comprueba siempre;
+uno que falta solo se exige con el modo automático en Actions (T-07-D19). Todo
+contra los dobles de GitHub y del sistema.
 """
 
 import json
@@ -13,7 +15,8 @@ from typing import Any
 
 import pytest
 import yaml
-from ayuda_entorno import foto, proyecto
+from ayuda_entorno import foto
+from ayuda_entorno import proyecto as proyecto_con_modo
 from doble_github import FakeGitHub
 from doble_sistema import FakeSystem
 
@@ -58,6 +61,12 @@ def menairos(doble_github: FakeGitHub) -> FakeGitHub:
         repo.add_folder(sha, ".github/workflows", REUTILIZABLES)
     repo.add_folder(VIEJO, ".github/workflows", ["ci.yml"])
     return doble_github
+
+
+def proyecto(sistema: FakeSystem, **opciones: Any) -> Path:
+    """Un proyecto en modo automático, como menairos-prueba, salvo otro ``modo``."""
+    opciones.setdefault("modo", "automatico")
+    return proyecto_con_modo(sistema, **opciones)
 
 
 def _capa(raiz: Path, *, comprobar: bool = False, ref: str | None = None) -> Layer:
@@ -224,13 +233,13 @@ def test_dev_sin_ref_al_comprobar_acepta_el_commit_del_fichero(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """La cabeza de main se mueve con cada fusión; el reutilizable acepta
-    cualquier commit con -dev (P3)."""
+    cualquier commit con -dev (P3, T-07-D18)."""
     raiz = proyecto(doble_sistema, version=DEV)
     _capa(raiz, ref="feat/h1-workflows-finos")
     menairos.calls.clear()
     paso = _unico(_capa(raiz, comprobar=True))
     assert paso.state == "ok"
-    assert f"va fijado a {RAMA} (el que ya tiene el fichero)" in paso.warnings[0]
+    assert f"va fijado a {RAMA} (el que ya tiene el fichero:" in paso.warnings[0]
     assert not any("heads/main" in c.path for c in menairos.calls)
     # con --ref sí se compara con ese commit
     assert _unico(_capa(raiz, comprobar=True, ref="main")).state == "manual"
@@ -259,14 +268,124 @@ def test_dev_al_comprobar_llamadas_a_commits_distintos_no_valen(
     assert "no van fijadas a un solo commit" in paso.detail
 
 
-def test_dev_sin_ref_regenera_a_la_nueva_cabeza_y_lo_dice(
+def test_dev_sin_ref_conserva_el_commit_del_fichero_al_escribir(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """Repetir entorno no deshace un --ref elegido a propósito (T-07-D18)."""
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz, ref="feat/h1-workflows-finos")
+    menairos.calls.clear()
+    paso = _unico(_capa(raiz))
+    assert paso.state == "ok"
+    assert actions.pinned_commits(_fino(raiz)) == {RAMA}
+    assert paso.warnings[0] == (
+        f"Menairos {DEV} no tiene etiqueta: {FINO} va fijado a {RAMA} (el que ya "
+        "tiene el fichero: se cambia con --ref), y el reutilizable lo acepta con "
+        "un aviso"
+    )
+    assert not any("heads/main" in c.path for c in menairos.calls)
+
+
+def test_dev_sin_ref_regenera_con_el_mismo_commit_si_cambio_el_resto(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     raiz = proyecto(doble_sistema, version=DEV)
     _capa(raiz, ref="feat/h1-workflows-finos")
+    with (raiz / FINO).open("a", encoding="utf-8") as fichero:
+        fichero.write("# mío\n")
     paso = _unico(_capa(raiz))
     assert (paso.state, paso.detail) == ("hecho", f"{FINO}, regenerado")
+    assert not any(a.startswith("de ") for a in paso.warnings)
+    assert _fino(raiz) == actions.render(actions.THIN_WORKFLOWS[0], DEV, RAMA)
+
+
+def test_dev_con_ref_cambia_el_commit_del_fichero_y_lo_dice(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz, ref="feat/h1-workflows-finos")
+    paso = _unico(_capa(raiz, ref="main"))
+    assert (paso.state, paso.detail) == ("hecho", f"{FINO}, regenerado")
     assert f"de {RAMA} a {CABEZA}" in paso.warnings
+    assert actions.pinned_commits(_fino(raiz)) == {CABEZA}
+
+
+def test_dev_sin_ref_con_llamadas_a_commits_distintos_no_escribe(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz)
+    texto = _fino(raiz).replace(f"sesion.yml@{CABEZA}", f"sesion.yml@{RAMA}")
+    (raiz / FINO).write_text(texto, encoding="utf-8")
+    paso = _unico(_capa(raiz))
+    assert paso.state == "manual" and "elige uno con --ref" in paso.detail
+    assert _fino(raiz) == texto
+
+
+# ── El modo del proyecto (T-07-D19) ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize("comprobar", [False, True])
+def test_un_proyecto_manual_sin_fino_no_aplica(
+    doble_sistema: FakeSystem, menairos: FakeGitHub, comprobar: bool
+) -> None:
+    """Como Menairos o menairos-demo: se construyen en manual."""
+    raiz = proyecto(doble_sistema, version=DEV, modo=None)
+    antes = foto(raiz)
+    paso = _unico(_capa(raiz, comprobar=comprobar))
+    assert paso.state == "ok" and paso.warnings == []
+    assert paso.detail.startswith(f"{FINO}: no aplica: falta, y el proyecto no usa")
+    assert "modo.defecto = «manual»" in paso.detail
+    assert menairos.calls == [] and foto(raiz) == antes
+
+
+def test_tareas_programadas_sin_fino_no_aplica(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    extra = '\n[entornos]\nautomatico = "tareas-programadas"\n'
+    raiz = proyecto(doble_sistema, version=PUBLICADA, extra=extra)
+    paso = _unico(_capa(raiz))
+    assert paso.state == "ok"
+    assert "entornos.automatico = «tareas-programadas»" in paso.detail
+    assert menairos.calls == [] and not (raiz / FINO).exists()
+
+
+def test_un_proyecto_manual_con_un_fino_a_mano_lo_comprueba(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """Puede mandar tareas sueltas al automático; un fino con un SHA malo es
+    el riesgo que cierra T-07."""
+    raiz = proyecto(doble_sistema, version=DEV, modo="manual")
+    (raiz / FINO).parent.mkdir(parents=True)
+    (raiz / FINO).write_text("name: implementar\n", encoding="utf-8")
+    paso = _unico(_capa(raiz, comprobar=True))
+    assert paso.state == "manual" and "sin la marca del generador" in paso.detail
+
+
+def test_un_proyecto_manual_con_un_fino_generado_lo_compara_y_regenera(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=PUBLICADA, modo="manual")
+    (raiz / FINO).parent.mkdir(parents=True)
+    viejo = actions.render(actions.THIN_WORKFLOWS[0], PUBLICADA, VIEJO)
+    (raiz / FINO).write_text(viejo, encoding="utf-8")
+    comprobado = _unico(_capa(raiz, comprobar=True))
+    assert (comprobado.state, comprobado.detail) == (
+        "manual",
+        f"{FINO}: no es el que se generaría",
+    )
+    assert _unico(_capa(raiz)).state == "hecho"
+    assert actions.pinned_commits(_fino(raiz)) == {ETIQUETA}
+
+
+def test_menairos_prueba_exige_el_fino(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """3.1.0-dev y modo automático, como su menairos.toml tras T-07."""
+    raiz = proyecto(doble_sistema, nombre="menairos-prueba", version=DEV)
+    comprobado = _unico(_capa(raiz, comprobar=True))
+    assert (comprobado.state, comprobado.detail) == ("manual", f"{FINO}: falta")
+    assert _unico(_capa(raiz)).state == "hecho"
     assert actions.pinned_commits(_fino(raiz)) == {CABEZA}
 
 

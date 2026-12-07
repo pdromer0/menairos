@@ -7,11 +7,19 @@ API. A version with no tag (a prerelease, ``3.1.0-dev``) takes the commit of
 :data:`THIN_WORKFLOWS` is the common mechanism: each workflow task adds its own
 entry and template.
 
+A thin workflow that exists is always checked, whatever the mode of the
+project: a manual project can send single tasks to the automatic mode, and a
+thin workflow with a wrong commit is the risk T-07 closes. The mode only
+decides a missing one (T-07-D19): with the automatic mode in Actions
+(``modo.defecto`` and ``entornos.automatico``) it is written; otherwise the
+step is ``ok`` with «no aplica», and nothing is read from GitHub.
+
 A file is written if it is missing and regenerated if it carries the mark of
 the generator; one without the mark that differs is a conflict, never touched.
-With ``--comprobar`` nothing is written: a prerelease without ``--ref``
-accepts the commit the file already has, as the reusable workflow does, and
-compares the rest. The reusable workflows have to exist at that commit.
+With ``--comprobar`` nothing is written. A prerelease without ``--ref`` keeps
+the commit the file already has (T-07-D18): only ``--ref`` moves it, and a
+missing file takes the head of ``main``. The reusable workflows have to exist
+at that commit.
 """
 
 import re
@@ -26,6 +34,7 @@ from menairos import __version__, menairos_ref, stacks
 from menairos.environment.core import GREEN, Layer, Step, System, maker, write
 from menairos.environment.repo import CHANGED, placement_problem, replace, write_new
 from menairos.github import GitHub, GitHubError
+from menairos.schemas import apply_defaults
 
 LAYER = "actions"
 RERUN = "menairos entorno actions"
@@ -52,6 +61,8 @@ def _semver(version: str) -> str:
 CLI_VERSION = _semver(__version__)
 """The version of this CLI, as menairos.toml writes it: its templates are the
 ones of that tag."""
+KEPT = "el que ya tiene el fichero"
+"""Where the commit comes from when a prerelease keeps the one of the file."""
 _USES = re.compile(r"^\s*uses:\s*\S+@(\S+)", re.MULTILINE)
 
 
@@ -168,6 +179,17 @@ def actions_layer(
     where = system.resolve(root)
     version = str(config["menairos"]["version"])
     rerun = RERUN + (f" --ref {ref}" if ref is not None else "")
+    unused = _unused_reason(config)
+    steps = {
+        workflow.name: maker(LAYER, workflow.name)(
+            "ok", f"{workflow.path}: no aplica: {unused}"
+        )
+        for workflow in thin_workflows
+        if unused is not None and not _present(where, workflow.path)
+    }
+    checked = [f for f in thin_workflows if f.name not in steps]
+    if not checked:
+        return Layer(LAYER, list(steps.values()))
     if not menairos_ref.is_prerelease(version) and version != CLI_VERSION:
         detail = (
             f"menairos.toml pide Menairos {version} y esta CLI es la {CLI_VERSION}: "
@@ -178,16 +200,38 @@ def actions_layer(
             "uv tool install --reinstall "
             f"git+https://github.com/{MENAIROS}@{menairos_ref.tag_of(version)}"
         )
-        return Layer(
-            LAYER,
-            [maker(LAYER, f.name)("manual", detail, order) for f in thin_workflows],
-        )
-    pins = _Pins(client or GitHub(read_only=check_only), version, ref)
-    steps = [
-        thin_workflow_step(where, workflow, pins, check_only, rerun, templates)
-        for workflow in thin_workflows
-    ]
-    return Layer(LAYER, steps)
+        for workflow in checked:
+            steps[workflow.name] = maker(LAYER, workflow.name)("manual", detail, order)
+    else:
+        pins = _Pins(client or GitHub(read_only=check_only), version, ref)
+        for workflow in checked:
+            steps[workflow.name] = thin_workflow_step(
+                where, workflow, pins, check_only, rerun, templates
+            )
+    return Layer(LAYER, [steps[workflow.name] for workflow in thin_workflows])
+
+
+def _unused_reason(config: Mapping[str, Any]) -> str | None:
+    """Why the project does not use the automatic mode in Actions, if it does not.
+
+    ``modo.defecto`` is the mode of the project, as ``/preparar-entorno`` and
+    the rule A03 read it; ``entornos.automatico`` says where that mode runs.
+    """
+    settings = apply_defaults("menairos", config)
+    mode = settings["modo"]["defecto"]
+    where = settings["entornos"]["automatico"]
+    if mode == "automatico" and where == "actions":
+        return None
+    return (
+        "falta, y el proyecto no usa el modo automático en Actions "
+        f"(modo.defecto = «{mode}», entornos.automatico = «{where}»); si manda "
+        'tareas al automático, pon modo.defecto = "automatico" y repite'
+    )
+
+
+def _present(root: Path, path: str) -> bool:
+    """Whether something is at ``path``: a file, a link or a folder."""
+    return placement_problem(root, path, stacks.StackFile("", False)) != "falta"
 
 
 def thin_workflow_step(
@@ -203,11 +247,13 @@ def thin_workflow_step(
     warnings: list[str] = []
     try:
         seen = _existing(root, workflow.path)
-        sha, source = _commit_for(pins, check_only, seen)
+        sha, source = _commit_for(pins, seen)
         if pins.dev:
+            moved = ": se cambia con --ref" if source == KEPT else ""
             warnings.append(
                 f"Menairos {pins.version} no tiene etiqueta: {workflow.path} va "
-                f"fijado a {sha} ({source}), y el reutilizable lo acepta con un aviso"
+                f"fijado a {sha} ({source}{moved}), y el reutilizable lo acepta con "
+                "un aviso"
             )
             if not pins.on_main(sha):
                 warnings.append(
@@ -249,22 +295,23 @@ def _marked(seen: bytes) -> bool:
     return seen.startswith(MARK.encode("utf-8"))
 
 
-def _commit_for(pins: _Pins, check_only: bool, seen: bytes | None) -> tuple[str, str]:
+def _commit_for(pins: _Pins, seen: bytes | None) -> tuple[str, str]:
     """The commit to compare or write.
 
-    Checking a prerelease without ``--ref``, the one the generated file has
-    (P3 of T-07): the reusable workflow accepts any commit, and comparing with
-    the head of ``main`` would turn red at every merge in Menairos.
+    A prerelease without ``--ref`` keeps the one the generated file has, also
+    when writing (T-07-D18): ``menairos entorno`` is repeatable and does not
+    undo a ``--ref`` chosen on purpose, and comparing with the head of
+    ``main`` would turn ``--comprobar`` red at every merge in Menairos.
     """
-    if pins.dev and pins.ref is None and check_only and seen and _marked(seen):
+    if pins.dev and pins.ref is None and seen and _marked(seen):
         found = pinned_commits(seen.decode("utf-8", errors="replace"))
         if len(found) != 1 or not menairos_ref.SHA.fullmatch(next(iter(found))):
             raise _Stop(
                 "manual",
                 "sus llamadas no van fijadas a un solo commit "
-                f"({', '.join(sorted(found))})",
+                f"({', '.join(sorted(found))}): elige uno con --ref",
             )
-        return next(iter(found)), "el que ya tiene el fichero"
+        return next(iter(found)), KEPT
     return pins.resolve()
 
 

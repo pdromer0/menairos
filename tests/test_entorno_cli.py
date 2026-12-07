@@ -157,7 +157,7 @@ def test_con_comprobar_github_nube_y_actions_corren_siempre(
     doble_sistema: FakeSystem, doble_ajustes: FakeSettingsGitHub
 ) -> None:
     doble_ajustes.load_real()
-    raiz = proyecto_con_commit(doble_sistema)
+    raiz = proyecto_con_commit(doble_sistema, modo="automatico")
     git(doble_sistema, raiz, "remote", "add", "origin", URL)
     (raiz / "AGENTS.md").write_text("mío\n", encoding="utf-8")
     doble_sistema.remove("claude")
