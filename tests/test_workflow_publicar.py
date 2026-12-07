@@ -79,6 +79,7 @@ def test_solo_lo_llama_otro_workflow() -> None:
         "hito",
         "main",
         "cabeza",
+        "revisada",
         "artefacto",
         "app-client-id",
     }
@@ -198,12 +199,14 @@ def test_las_opciones_que_pasa_existen_en_publicar_y_estan_todas(
         "--ejecucion",
         "--artefacto",
     }
-    assert pasadas == obligatorias | {"--cabeza"}
+    assert pasadas == obligatorias | {"--cabeza", "--revisada"}
     assert 'if [ -n "$ENTRADA_CABEZA" ]' in publicar
+    assert 'if [ -n "$ENTRADA_REVISADA" ]' in publicar
 
 
 @pytest.mark.parametrize(
-    "entrada", ["issue", "tarea", "papel", "intento", "hito", "main", "cabeza"]
+    "entrada",
+    ["issue", "tarea", "papel", "intento", "hito", "main", "cabeza", "revisada"],
 )
 def test_cada_entrada_llega_por_env(entrada: str) -> None:
     publicar = _pasos()[-1]

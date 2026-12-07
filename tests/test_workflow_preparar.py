@@ -229,7 +229,7 @@ def test_el_publicador_recibe_lo_de_preparar_y_la_app() -> None:
     assert con["papel"] == "implementar"
     assert con["intento"] == "${{ fromJSON(inputs.intento) }}"
     assert con["app-client-id"] == "${{ vars.MENAIROS_APP_CLIENT_ID }}"
-    assert set(con) == set(_entradas("publicar.yml")) - {"cabeza"}
+    assert set(con) == set(_entradas("publicar.yml")) - {"cabeza", "revisada"}
 
 
 def test_cada_salida_de_preparar_la_escribe_un_paso() -> None:

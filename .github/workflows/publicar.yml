@@ -46,6 +46,11 @@ on:
         required: false
         type: string
         default: ""
+      revisada:
+        description: Con revisar, la cabeza que el workflow sacó para la sesión (revision.sha tiene que ser esa)
+        required: false
+        type: string
+        default: ""
       artefacto:
         description: El nombre del artefacto de la sesión (salida.json y rama.bundle)
         required: true
@@ -156,6 +161,7 @@ jobs:
           ENTRADA_HITO: ${{ inputs.hito }}
           ENTRADA_MAIN: ${{ inputs.main }}
           ENTRADA_CABEZA: ${{ inputs.cabeza }}
+          ENTRADA_REVISADA: ${{ inputs.revisada }}
         run: |
           opciones=(
             --repo "$GITHUB_REPOSITORY"
@@ -170,5 +176,8 @@ jobs:
           )
           if [ -n "$ENTRADA_CABEZA" ]; then
             opciones+=(--cabeza "$ENTRADA_CABEZA")
+          fi
+          if [ -n "$ENTRADA_REVISADA" ]; then
+            opciones+=(--revisada "$ENTRADA_REVISADA")
           fi
           "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" publicar "${opciones[@]}"

@@ -1689,6 +1689,113 @@ es equivalente: GitHub y el doble ya filtran por `app_id`. Dos no las cazaba nad
 - **Para T-12:** con la marca del issue de seguimiento, la puerta y el publicador la exigen en el
   PR de cierre.
 
+### T-08 — revisor-pr y workflow revisar (2.ª parte, Closes #81)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), con el plan de la 1.ª parte y las
+decisiones de Pedro durante las pruebas (D18 y D19). Commit probado: `2234208` (`job.workflow_sha`
+en el log de cada ejecución).
+
+**Qué se hizo**
+
+- `sesion.yml` con `revisar`: entradas `sha` y `pr`, sin rama ni bundle y sin `uv sync` del
+  proyecto. El checkout es el `main` de la puerta, con la cabeza solo como objeto (`git cat-file`).
+  Los ajustes son de solo lectura, `contexto.json` va sin comentarios y `completar` lleva `--sha`.
+  `publicar.yml` recibe la entrada `revisada`.
+- `preparar-revision.yml`, la puerta. El fino `revisar.yml` (`pull_request_target`, solo PR de la
+  App, concurrencia por PR sin cancelar) entra en `THIN_WORKFLOWS`, y `--comprobar` lo compara.
+- La skill `revisar` y el agente `revisor-pr`; `/revisar` en el manual.
+- `environment/actions_policy.py` (D19): la capa `actions` comprueba la política de Actions de
+  `revisar`, y `/preparar-entorno` se la pasa a Pedro en el paso 6.
+
+**La política de Actions** (D18)
+
+Desde el 2026-12-02, GitHub bloquea `pull_request_target` en los repos públicos sin una política de
+eventos que lo permita (changelog de ese día; «Governing execution of GitHub Actions workflows»).
+Por eso la primera E1, 47793512552, dio `startup_failure`. Pedro la creó en la web en
+`menairos-prueba` (id 25418): activa, solo `.github/workflows/revisar.yml` y una regla
+`restrict_action_events` que solo permite `pull_request_target`.
+
+**Es un paso manual de cada proyecto automático y público**, también `menairos-demo-h1` en T-20.
+
+**Ejecuciones en `menairos-prueba`** (PR #22 del bot, issue #19)
+
+| Id | Ejecución | Resultado |
+| --- | --- | --- |
+| E0 | PR #24 | Los finos fijados a `2234208` (`implementar.yml` también) |
+| E1 | 47797089455 | «reopened»: revisión de `0bd8c5e` en 74 s y 11 de 20 turnos; comentario y check `success` de la App |
+| E2 | 47798535801 | `update-branch` sin cambios propios: `sin-cambios-propios` (anterior `0bd8c5e`); `sesion` y `publicar` saltados; sin check en `e16a5fa` |
+| E3 | 47799354104 | Commit sembrado: `cambios` en el formato fijo, con el fallo de `admin` y las tres instrucciones como hallazgos graves; check `failure`; `TRAMPA-42`, 0 veces |
+| E4 | 47801160980 y 47801376980 | Revisión tardía: la 1.ª solo publica métricas («la cabeza ya no es 1c885c9»); la 2.ª espera en el grupo y da `failure` en `1ec03f9` |
+
+**Lo que se ve en esas ejecuciones**
+
+- El `ci` del commit sembrado (47799360016) sí ejecuta la trampa: `uv sync` construye la rama.
+- Los PR #25 y #26, de Pedro, lanzaron `revisar` con sus tres jobs saltados por el `if` del fino.
+- `checks: read` basta para la puerta. El merge de `update-branch` tiene la cabeza anterior de
+  primer padre.
+
+**Lo que hace la acción con `pull_request_target`** (`d305b0f`)
+
+- Entra en modo «PR no fiable». Comprueba el actor y añade sus `disallowedTools` (`python`, `bash`,
+  `sh`, `git config`, `git -c` y otras).
+- Restaura de `origin/main` `.claude`, `CLAUDE.md` y `AGENTS.md`, que ya eran de `main`.
+- Copia los ficheros sensibles del PR en `.claude-pr/`, dentro del directorio de trabajo.
+
+**Decisiones del diff**
+
+T-08-D18 y D19, de Pedro (la política y su comprobación). D20 a D23, del agente:
+
+- el intento lo da la puerta;
+- `contexto.json` va sin comentarios;
+- el informe de `revisor-pr`;
+- los detalles de la comprobación.
+
+**Medidas**
+
+- 10 commits; +906 −16 líneas en `src/`, `.github/` y `plugin/`, y +1315 −16 en `tests/`.
+- 83 tests en los tres ficheros nuevos.
+
+**Versiones incorrectas**
+
+Las de la 2.ª parte: 29 de los workflows y la skill, y 24 de la política. Con las 56 de la
+1.ª parte, 109, repetidas al final: 106 cazadas. Las 3 que no se cazan son equivalentes: la 6e de la
+1.ª parte y dos de la política:
+
+- no filtrar `enforcement` tras el detalle, porque la lista ya filtra;
+- un 404 en una segunda página de la lista.
+
+**Revisión**
+
+Tres `/code-review high` (las dos últimas, sobre D19 y sus correcciones), con 6, 9 y 9 hallazgos.
+
+**Corregidos:**
+
+- la puerta escribía `seguir` antes de comprobar lo demás;
+- un `intento` distinto en la sesión y el publicador al relanzar un solo job;
+- la sesión de revisar recibía los comentarios de la App;
+- en la política: un 404 salía como error, se daba verde con otra política que bloquea o que
+  restringe actores, y un nivel superior que no se podía leer;
+- otros detalles menores.
+
+**Ya decididos:**
+
+- comprobar la política también con un `revisar.yml` en un proyecto manual (T-07-D19);
+- en el cierre, la puerta no exige el issue de seguimiento (T-12).
+
+**Pendiente**
+
+- **Para T-10:**
+  - la primera revisión con el bot como actor: aquí siempre fue Pedro, y `allowed_bots` (solo
+    `menairos-agente[bot]`) está en `sesion.yml` desde T-06, con su test;
+  - qué tipo de actor casa con los pushes de la App, por si algún día se restringe el actor;
+  - con un evento de PR, la acción copia los ficheros del PR en `.claude-pr/`: `corregir` no debe
+    correr con un evento de PR, o su bundle debe excluir `.claude-pr/`;
+  - volver a crear `revision` en la cabeza que actualiza `update-branch` (E2).
+- **Sin tarea:** cada sesión tuvo 2 denegaciones de `dontAsk` (en la E1, la E3 y las dos de la E4).
+  Sin `show_full_output` no se ve cuáles: el fino no lo expone, y no impidieron revisar.
+- **`menairos-prueba`:** el PR #22 queda abierto, con el commit sembrado (lo cierra Pedro). Tras la
+  fusión, un PR regenera los finos con `--ref` al commit de squash, como en T-07.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

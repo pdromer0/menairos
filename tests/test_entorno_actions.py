@@ -24,6 +24,8 @@ from menairos import stacks
 from menairos.cli import main
 from menairos.environment import UsageError, actions, run_environment
 from menairos.environment.core import Layer
+from menairos.environment.github_settings import APP_BOT_ID
+from menairos.task_context import APP_LOGIN
 
 MENAIROS = stacks.MARKETPLACE_REPO
 ETIQUETA = "e7" * 20
@@ -35,8 +37,17 @@ RAMA = "b5" * 20
 VIEJO = "0a" * 20
 """Un commit de main sin los reutilizables (como v3.0.1)."""
 FINO = ".github/workflows/implementar.yml"
-REUTILIZABLES = ["ci.yml", "preparar.yml", "sesion.yml", "publicar.yml"]
+REUTILIZABLES = [
+    "ci.yml",
+    "preparar.yml",
+    "preparar-revision.yml",
+    "sesion.yml",
+    "publicar.yml",
+]
+REVISAR = ".github/workflows/revisar.yml"
 DEV = "3.1.0-dev"
+PROYECTO = "ejemplo/demo-proyecto"
+"""El repo de los proyectos de ayuda_entorno."""
 PUBLICADA = "3.4.5"
 """La versión publicada de los casos con etiqueta, que es también la de la CLI."""
 
@@ -60,6 +71,8 @@ def menairos(doble_github: FakeGitHub) -> FakeGitHub:
     for sha in (ETIQUETA, CABEZA, RAMA):
         repo.add_folder(sha, ".github/workflows", REUTILIZABLES)
     repo.add_folder(VIEJO, ".github/workflows", ["ci.yml"])
+    # El proyecto, con la política de Actions de revisar (T-08-D18).
+    doble_github.add_repo(PROYECTO).add_policy()
     return doble_github
 
 
@@ -77,9 +90,10 @@ def _capa(raiz: Path, *, comprobar: bool = False, ref: str | None = None) -> Lay
 
 
 def _unico(capa: Layer) -> Any:
-    [paso] = capa.steps
-    assert paso.name == "implementar"
-    return paso
+    """El paso de implementar; el de revisar (T-08) tiene sus propios tests."""
+    implementar, revisar, *_ = capa.steps
+    assert (implementar.name, revisar.name) == ("implementar", "revisar")
+    return implementar
 
 
 def _fino(raiz: Path) -> str:
@@ -442,6 +456,7 @@ def test_menairos_prueba_exige_el_fino(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """3.1.0-dev y modo automático, como su menairos.toml tras T-07."""
+    menairos.add_repo("ejemplo/menairos-prueba").add_policy()
     raiz = proyecto(doble_sistema, nombre="menairos-prueba", version=DEV)
     comprobado = _unico(_capa(raiz, comprobar=True))
     assert (comprobado.state, comprobado.detail) == ("manual", f"{FINO}: falta")
@@ -460,11 +475,12 @@ def test_un_fino_sin_la_marca_no_se_toca(
     (raiz / FINO).parent.mkdir(parents=True)
     (raiz / FINO).write_text("name: implementar\n", encoding="utf-8")
     antes = foto(raiz)
-    for comprobar in (False, True):
+    for comprobar in (True, False):
         paso = _unico(_capa(raiz, comprobar=comprobar))
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
-    assert foto(raiz) == antes
+    despues = foto(raiz)
+    assert despues.pop(REVISAR) and despues == antes  # el de revisar faltaba
 
 
 def test_con_un_conflicto_no_avisa_de_un_commit_que_no_se_fija(
@@ -569,8 +585,10 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    [paso] = capa["pasos"]
+    paso, revisar, politica = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
+    assert revisar["estado"] == "hecho"
+    assert (politica["paso"], politica["estado"]) == ("politica-revisar", "ok")
     assert actions.pinned_commits(_fino(raiz)) == {RAMA}
     assert main([*argumentos[:2], "--comprobar", "--raiz", str(raiz)]) == 0
     assert "aviso: Menairos 3.1.0-dev no tiene etiqueta" in capsys.readouterr().out
@@ -643,3 +661,163 @@ def test_una_cli_dev_no_genera_para_una_version_publicada(
     paso = _unico(_capa(proyecto(doble_sistema, version=PUBLICADA)))
     assert paso.state == "manual" and f"esta CLI es la {PUBLICADA}-dev" in paso.detail
     assert menairos.calls == []
+
+
+# ── El fino de revisar (T-08) ───────────────────────────────────────────────
+
+
+def _paso_revisar(capa: Layer) -> Any:
+    _, revisar, *_ = capa.steps
+    assert revisar.name == "revisar"
+    return revisar
+
+
+def _revisar(raiz: Path) -> str:
+    return (raiz / REVISAR).read_text(encoding="utf-8")
+
+
+def test_el_generador_escribe_el_fino_de_revisar(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
+    paso = _paso_revisar(_capa(raiz))
+    assert (paso.state, paso.detail) == ("hecho", REVISAR)
+    texto = _revisar(raiz)
+    assert texto == actions.render(actions.THIN_WORKFLOWS[1], PUBLICADA, ETIQUETA)
+    assert actions.pinned_commits(texto) == {ETIQUETA}
+    assert _paso_revisar(_capa(raiz, comprobar=True)).state == "ok"
+
+
+def test_comprobar_compara_el_fino_de_revisar(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
+    _capa(raiz)
+    faltante = raiz / REVISAR
+    faltante.unlink()
+    assert _paso_revisar(_capa(raiz, comprobar=True)).detail == f"{REVISAR}: falta"
+    viejo = actions.render(actions.THIN_WORKFLOWS[1], PUBLICADA, VIEJO)
+    faltante.write_text(viejo, encoding="utf-8")
+    comprobado = _paso_revisar(_capa(raiz, comprobar=True))
+    assert (comprobado.state, comprobado.detail) == (
+        "manual",
+        f"{REVISAR}: no es el que se generaría",
+    )
+    editado = actions.render(actions.THIN_WORKFLOWS[1], PUBLICADA, ETIQUETA)
+    faltante.write_text(
+        editado.replace("cancel-in-progress: false", "cancel-in-progress: true"),
+        encoding="utf-8",
+    )
+    comprobado = _paso_revisar(_capa(raiz, comprobar=True))
+    assert comprobado.state == "manual"
+    assert _paso_revisar(_capa(raiz)).state == "hecho"
+    assert _revisar(raiz) == editado
+
+
+def _fino_revisar() -> dict[Any, Any]:
+    return yaml.safe_load(actions.render(actions.THIN_WORKFLOWS[1], DEV, RAMA))
+
+
+def test_revisar_se_dispara_con_pull_request_target_y_solo_para_la_app() -> None:
+    """La definición sale de la rama por defecto, no del PR (T-08-D11)."""
+    fino = _fino_revisar()
+    assert fino[True] == {
+        "pull_request_target": {"types": ["opened", "synchronize", "reopened"]}
+    }
+    condicion = fino["jobs"]["preparar"]["if"]
+    assert f"github.event.pull_request.user.login == '{APP_LOGIN}'" in condicion
+    assert f"github.event.pull_request.user.id == {APP_BOT_ID}" in condicion
+    assert (
+        "github.event.pull_request.head.repo.full_name == github.repository"
+        in condicion
+    )
+    assert condicion.count("&&") == 2 and "||" not in condicion
+
+
+def test_revisar_va_de_uno_en_uno_por_pr_sin_cortar_el_que_corre() -> None:
+    assert _fino_revisar()["concurrency"] == {
+        "group": "revisar-pr-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": False,
+    }
+
+
+def test_revisar_solo_lee_hasta_el_publicador() -> None:
+    jobs = _fino_revisar()["jobs"]
+    lectura = {"contents": "read", "issues": "read", "pull-requests": "read"}
+    assert jobs["preparar"]["permissions"] == lectura | {"checks": "read"}
+    assert jobs["sesion"]["permissions"] == lectura
+    assert jobs["publicar"]["permissions"] == {"contents": "read"}
+    assert set(jobs["sesion"]["secrets"]) == {"CLAUDE_CODE_OAUTH_TOKEN"}
+    assert set(jobs["publicar"]["secrets"]) == {"MENAIROS_APP_PRIVATE_KEY"}
+    assert "secrets" not in jobs["preparar"]
+
+
+def test_sin_sesion_no_hay_publicador_y_con_ella_publica_aunque_falle() -> None:
+    jobs = _fino_revisar()["jobs"]
+    assert jobs["sesion"]["if"] == "needs.preparar.outputs.seguir == 'true'"
+    assert (
+        jobs["publicar"]["if"] == "always() && needs.preparar.result == 'success' "
+        "&& needs.preparar.outputs.seguir == 'true'"
+    )
+    assert jobs["publicar"]["needs"] == ["preparar", "sesion"]
+
+
+def test_la_sesion_revisa_el_sha_de_la_puerta_sobre_main() -> None:
+    jobs = _fino_revisar()["jobs"]
+    con = jobs["sesion"]["with"]
+    assert (con["papel"], con["skill"]) == ("revisar", "revisar")
+    assert con["prompt"] == "/menairos:revisar ${{ needs.preparar.outputs.issue }}"
+    assert con["ref"] == con["main"] == "${{ needs.preparar.outputs.main }}"
+    assert con["sha"] == "${{ needs.preparar.outputs.sha }}"
+    assert "rama" not in con
+    # El mismo intento en los dos, aunque se relance uno solo de los jobs.
+    assert con["intento"] == "${{ fromJSON(needs.preparar.outputs.intento) }}"
+    publicar = jobs["publicar"]["with"]
+    assert publicar["papel"] == "revisar"
+    assert publicar["revisada"] == "${{ needs.preparar.outputs.sha }}"
+    assert publicar["intento"] == con["intento"]
+    assert jobs["preparar"]["with"] == {
+        "pr": "${{ github.event.pull_request.number }}",
+        "sha": "${{ github.event.pull_request.head.sha }}",
+    }
+
+
+def test_los_numeros_de_revisar_van_con_fromjson() -> None:
+    jobs = _fino_revisar()["jobs"]
+    for job in ("sesion", "publicar"):
+        for clave in (
+            "issue",
+            "hito",
+            "timeout_min",
+            "timeout_sesion_min",
+            "max_turnos",
+        ):
+            valor = jobs[job]["with"].get(clave)
+            if valor is not None:
+                assert valor.startswith("${{ fromJSON("), (job, clave)
+
+
+def test_la_politica_solo_se_comprueba_con_el_fino_de_revisar(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """T-08-D19: un proyecto manual sin finos no tiene el paso; uno automático sí."""
+    manual = proyecto(doble_sistema, version=PUBLICADA, modo="manual")
+    assert [p.name for p in _capa(manual, comprobar=True).steps] == [
+        "implementar",
+        "revisar",
+    ]
+    automatico = proyecto(doble_sistema, version=PUBLICADA)
+    pasos = _capa(automatico, comprobar=True).steps
+    assert [p.name for p in pasos][-1] == "politica-revisar"
+    assert pasos[-1].state == "ok"
+
+
+def test_sin_politica_la_capa_no_sale_en_verde(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    [proyecto_doble] = [r for r in menairos.other_repos if r.repo == PROYECTO]
+    proyecto_doble.actions_policies.clear()
+    raiz = proyecto(doble_sistema, version=PUBLICADA)
+    politica = _capa(raiz).steps[-1]
+    assert (politica.name, politica.state) == ("politica-revisar", "manual")
+    assert all(c.method == "GET" for c in proyecto_doble.calls)
