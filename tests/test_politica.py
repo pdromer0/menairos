@@ -152,6 +152,24 @@ def test_lo_que_solo_se_parece_a_una_ruta_protegida_pasa(
     assert proyecto.decide().action == "pasar"
 
 
+@pytest.mark.parametrize(
+    ("regla", "fichero", "retiene"),
+    [
+        ("./.claude/", ".claude/a.json", True),
+        (".github/workflows/*.yml", ".github/workflows/x.yml", True),
+        (".github/workflows/*.yml", ".github/workflows/x.yaml", False),
+        ("/", "b.txt", False),
+    ],
+)
+def test_las_reglas_con_punto_o_glob(
+    tmp_path: Path, doble_github: FakeGitHub, regla: str, fichero: str, retiene: bool
+) -> None:
+    toml = _con_autonomia(f'rutas_protegidas = ["{regla}"]')
+    otro = _otro(tmp_path, doble_github, toml=toml)
+    otro.cambia({fichero: "x\n"})
+    assert (otro.decide().action == "retener") is retiene
+
+
 def test_un_renombrado_cuenta_por_sus_dos_lados(proyecto: Proyecto) -> None:
     proyecto.renombra("AGENTS.md", "docs/reglas.md")
     decision = proyecto.decide()
@@ -221,7 +239,7 @@ NUEVO_PAQUETE = LOCK + (
                 "pyproject.toml": PYPROJECT
                 + '\n[tool.uv.sources]\njsonschema = { git = "https://x" }\n'
             },
-            ("[tool.uv.sources]",),
+            ("[tool.uv]",),
         ),
         (
             {
@@ -232,6 +250,40 @@ NUEVO_PAQUETE = LOCK + (
                 )
             },
             ("https://example.org/hooks",),
+        ),
+        (
+            {
+                "pyproject.toml": PYPROJECT
+                + '\n[tool.uv]\noverride-dependencies = ["x @ https://e/x.whl"]\n'
+            },
+            ("[tool.uv]",),
+        ),
+        ({"uv.toml": 'index-url = "https://otro.example/simple"\n'}, ("[uv.toml]",)),
+        (
+            {
+                "paquetes/sub/pyproject.toml": (
+                    '[project]\nname = "sub"\ndependencies = ["malo"]\n'
+                )
+            },
+            ("malo",),
+        ),
+        (
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT.replace(
+                    "      - id: trailing-whitespace\n",
+                    "      - id: trailing-whitespace\n"
+                    "        additional_dependencies: [Paquete-Malo==1]\n",
+                )
+            },
+            ("paquete-malo",),
+        ),
+        (
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT
+                + "  - repo: local\n    hooks:\n      - id: x\n"
+                "        language: python\n        entry: x\n"
+            },
+            ("local", "local/x/python/x"),
         ),
     ],
 )
@@ -267,6 +319,8 @@ def test_una_subida_de_version_o_quitar_no_es_dependencia_nueva(
         ("pyproject.toml", "[project\n"),
         (".pre-commit-config.yaml", "repos: [\n"),
         (".pre-commit-config.yaml", "repos: 3\n"),
+        ("pyproject.toml", "a = " + "[" * 5000 + "]" * 5000 + "\n"),
+        (".pre-commit-config.yaml", "repos: " + "[" * 5000 + "]" * 5000 + "\n"),
     ],
 )
 def test_un_fichero_de_dependencias_ilegible_retiene(

@@ -184,6 +184,22 @@ def test_una_ruta_rara_no_llega_tal_cual_al_check(valor: str) -> None:
     assert "(nombre con caracteres no admitidos)" in resumen
 
 
+def test_los_motivos_conservan_sus_mayusculas() -> None:
+    decision = {
+        "accion": "retener",
+        "pr": 1,
+        "sha": "b" * 40,
+        "main": "a" * 40,
+        "motivos": ["cierre"],
+        "rutas": [],
+        "dependencias": [],
+        "identidad": None,
+        "aprobacion": None,
+    }
+    _, _, resumen = pr_policy.report(pr_policy.checked(decision))
+    assert "- Es el PR de cierre del hito: siempre pasa por Pedro." in resumen
+
+
 def test_el_check_lista_como_mucho_diez_rutas() -> None:
     rutas = [f".claude/r{n}.json" for n in range(13)]
     decision = {
@@ -361,6 +377,20 @@ def test_la_orden_sale_con_2_si_la_asignacion_se_ignora(
     )
     assert codigo == 2
     assert "ignoró la asignación" in error
+
+
+def test_un_error_inesperado_sale_con_2_y_nunca_con_1(
+    proyecto: Proyecto,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def revienta(*_: Any, **__: Any) -> Any:
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(pr_policy, "decide", revienta)
+    codigo, salida, error = _orden(capsys, str(proyecto.pr), "--repo", REPO)
+    assert (codigo, salida) == (2, "")
+    assert "error inesperado: RecursionError" in error
 
 
 @pytest.mark.parametrize(

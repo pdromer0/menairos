@@ -832,7 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="salida en JSON: ok, codigo, motivo, rama y pasos",
     )
     publish_parser.set_defaults(run=_publish)
-    politica: _Parser = commands.add_parser(
+    policy: _Parser = commands.add_parser(
         "politica",
         help="el check politica de un PR de la App: lo calcula o lo escribe",
         description=(
@@ -850,29 +850,29 @@ def build_parser() -> argparse.ArgumentParser:
             "porque no se pudo decidir."
         ),
     )
-    politica.add_argument_group("argumentos").add_argument(
+    policy.add_argument_group("argumentos").add_argument(
         "pr", type=int, metavar="PR", help="el número del PR"
     )
-    politica.options.add_argument(
+    policy.options.add_argument(
         "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
     )
-    politica_how = politica.options.add_mutually_exclusive_group()
-    politica_how.add_argument(
+    policy_how = policy.options.add_mutually_exclusive_group()
+    policy_how.add_argument(
         "--aplicar",
         type=Path,
         metavar="FICHERO",
         help="la decisión (el JSON de la forma sin opciones) que se escribe",
     )
-    politica_how.add_argument(
+    policy_how.add_argument(
         "--fallo",
         action="store_true",
         help="no se pudo decidir: politica en failure en --sha",
     )
-    politica.options.add_argument(
+    policy.options.add_argument(
         "--sha", metavar="SHA", help="con --fallo, la cabeza del PR en su evento"
     )
-    _root_option(politica)
-    politica.set_defaults(run=_politica)
+    _root_option(policy)
+    policy.set_defaults(run=_policy)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -1544,7 +1544,7 @@ def _sesion_revisar(args: argparse.Namespace) -> int:
     return 0
 
 
-def _politica(args: argparse.Namespace) -> int:
+def _policy(args: argparse.Namespace) -> int:
     def fail(message: str) -> int:
         print(f"menairos politica: error: {message}", file=sys.stderr)
         return 2
@@ -1592,6 +1592,8 @@ def _politica(args: argparse.Namespace) -> int:
         return fail(str(error))
     except GitHubError as error:
         return fail(error.message)
+    except Exception as error:  # exit 1 means «not an App PR»: never by accident
+        return fail(f"error inesperado: {type(error).__name__}: {error}")
     print(json.dumps(answer, ensure_ascii=False))
     return 0
 

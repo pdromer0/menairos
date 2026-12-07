@@ -72,14 +72,14 @@ decisiones:
     decidido_por: pedro
 
   - id: T-09-D8
-    decision: Cada cambio de [build-system] o de tool.uv.sources sale en la lista de dependencias como su tabla entre corchetes («[build-system]»), y también cuenta un cambio en tool.uv.index
-    motivo: Un índice nuevo trae un paquete del mismo nombre de otro sitio, como un source; el check tiene que decir qué tabla cambió, no solo que hay una dependencia nueva
+    decision: El lector de python-uv cuenta además cualquier cambio en [tool.uv] (sources, índices, overrides, constraints), un uv.toml del diff propio que existe en la cabeza y las dependencias de todo pyproject.toml y uv.lock del diff propio, no solo los de la raíz; cada tabla cambiada sale en la lista entre corchetes («[build-system]», «[tool.uv]», «[uv.toml]»)
+    motivo: Con uv run --frozen, ci pasa y el siguiente uv sync instala lo que traigan un índice, un override o un miembro del workspace (hallazgo de /code-review). Retiene también con una subida de versión dentro de [tool.uv], que es lo seguro
     alternativas:
-      - Un motivo propio por cada tabla
+      - Solo tool.uv.sources y tool.uv.index de la raíz
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
-    por_que_no_escalo: Solo amplía lo que ya retiene la definición de P3 a una tabla más de la misma clase y cambia un texto; nunca deja pasar nada que antes retuviera
+    por_que_no_escalo: Solo amplía lo que ya retiene la definición de P3 a ajustes de la misma clase; nunca deja pasar nada que antes retuviera
     agente: claude-opus-5-5
 
   - id: T-09-D9
@@ -91,4 +91,27 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es una comprobación más antes de escribir; no cambia ninguna decisión de politica
+    agente: claude-opus-5-5
+
+  - id: T-09-D10
+    decision: El lector de base cuenta, además de un repo nuevo de pre-commit, un nombre nuevo en additional_dependencies de cualquier hook y un hook nuevo de local o meta (id, language y entry); un rev nuevo no cuenta
+    motivo: Los tres descargan y ejecutan código nuevo en la máquina de Pedro (hallazgo de /code-review); el rev es una versión nueva, como en uv.lock (P3)
+    alternativas:
+      - Contar también el rev
+      - Solo el repo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Amplía lo que retiene con la misma razón que dio P3; no deja pasar nada nuevo
+    agente: claude-opus-5-5
+
+  - id: T-09-D11
+    decision: Una regla de rutas_protegidas pierde su ./ inicial y admite globs (*, ?, [) contra la ruta entera; una regla que solo es / no protege nada. Cualquier error al leer un fichero de dependencias (también un RecursionError con un anidamiento profundo) es dependencias-ilegibles, y menairos politica convierte un error inesperado en la salida 2, nunca en la 1
+    motivo: Una regla con ./ o con un glob se aceptaba y no protegía nada, sin avisar; la salida 1 significa «no es un PR de la App» y el workflow no escribe nada con ella (hallazgos de /code-review)
+    alternativas:
+      - Rechazar esas reglas en el esquema de menairos.toml
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo puede retener más o salir en rojo; no cambia ninguna regla aprobada
     agente: claude-opus-5-5
