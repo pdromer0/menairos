@@ -53,9 +53,9 @@ from typing import Any
 from menairos import app_comments as ac
 from menairos import labels
 from menairos.environment import core
-from menairos.environment.github_settings import APP_ID
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_closing import closing_branch
+from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import load_text
 from menairos.session_output import (
@@ -74,8 +74,6 @@ OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
 ROLES = ("implementar", "corregir", "revisar", "cerrar")
 """The roles of a session."""
-REVIEW_CHECK = "revision"
-"""The check of ``revisar``, which the ruleset requires from the App."""
 NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
@@ -591,9 +589,7 @@ class _Publisher:
         external = f"{self.inputs.run}.{self.inputs.attempt}.{self.digest}"
         order = (self.inputs.run, self.inputs.attempt)
         mine = later = False
-        for check in self._check_runs(sha):
-            if _dig(check, "app", "id") != APP_ID:
-                continue
+        for check in app_review_checks(self.client, self.inputs.repo, sha):
             value = check.get("external_id")
             mine = mine or value == external
             found = _EXTERNAL.fullmatch(value) if isinstance(value, str) else None
@@ -627,33 +623,6 @@ class _Publisher:
             },
         )
         self.out.step("check", DONE, f"«{REVIEW_CHECK}» {conclusion} en {sha[:7]}")
-
-    def _check_runs(self, sha: str) -> list[dict[str, Any]]:
-        """Every run of the App's ``revision`` at ``sha``, page by page.
-
-        The answer is an object with ``total_count``, not a list.
-        """
-        found: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            answer = self.client.get(
-                f"repos/{self.inputs.repo}/commits/{sha}/check-runs",
-                {
-                    "check_name": REVIEW_CHECK,
-                    "app_id": APP_ID,
-                    "filter": "all",
-                    "per_page": 100,
-                    "page": page,
-                },
-            )
-            runs = _dig(answer, "check_runs")
-            if not isinstance(runs, list) or not runs:
-                return found
-            found.extend(run for run in runs if isinstance(run, dict))  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-            total = _dig(answer, "total_count")
-            if not isinstance(total, int) or len(found) >= total:
-                return found
-            page += 1
 
     # ── 4.4: the labels ─────────────────────────────────────────────────
 
