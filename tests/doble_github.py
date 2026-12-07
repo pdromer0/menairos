@@ -279,6 +279,8 @@ APP_BOT: dict[str, Any] = {
     "id": 362780672,
 }
 """The App's bot user, with its id (seen in T-26)."""
+OWNER_ID = 70000001
+"""The id of the owner of the double's repository (a synthetic one)."""
 IMPOSTOR_APP_ID = 1234567
 """The id of another App that took the App's name after it was deleted."""
 IMPOSTOR_BOT: dict[str, Any] = {
@@ -373,6 +375,18 @@ class FakeGitHub:
     ``app_id`` and ``filter`` (``latest``, by name and App, or ``all``), and each
     run carries ``app`` and ``external_id``.
 
+    For ``politica`` (T-09, from GitHub's documentation and what T-09 read in
+    the test repository): ``GET issues/{n}/events`` lists the events added with
+    ``add_event``, oldest first; ``GET activity`` lists those of ``add_activity``
+    for one ``ref`` (``refs/heads/X`` or ``X``), newest first, like GitHub;
+    ``PATCH check-runs/{id}`` changes a run's conclusion and output; ``POST
+    issues/{n}/assignees`` adds the assignees in ``assignable`` (by default the
+    owner) and ignores the others in silence, as documented, and all of them
+    with ``ignore_assignees`` (an App token without the permission). Issues
+    carry ``assignees``, and the base of a pull request its ``owner`` with
+    ``OWNER_ID``. ``assignee_lag`` is how many reads of an issue still miss a
+    new assignee.
+
     Past ``limit`` calls it raises ``RunawayLoop``, and keeps raising it: the
     count only grows.
     """
@@ -399,6 +413,11 @@ class FakeGitHub:
         )
         self.stale_reads = 0
         self.check_runs: list[dict[str, Any]] = []
+        self.events: dict[int, list[dict[str, Any]]] = {}
+        self.activity: list[dict[str, Any]] = []
+        self.assignable: set[str] = {repo.split("/")[0]}
+        self.ignore_assignees = False
+        self.assignee_lag = 0
         self.actions_policies: list[dict[str, Any]] = []
         self.statuses: list[dict[str, Any]] = []
         self.required_checks: list[str] = ["ci"]
@@ -501,6 +520,7 @@ class FakeGitHub:
             else _performed_via(author),
             "state": state,
             "labels": [self._label(name) for name in labels],
+            "assignees": [],
             "milestone": self._milestone(milestone),
             "url": f"{API}/repos/{self.repo}/issues/{number}",
             "repository_url": f"{API}/repos/{self.repo}",
@@ -603,7 +623,15 @@ class FakeGitHub:
             },
             "base": {
                 "ref": base,
-                "repo": {"full_name": self.repo, "default_branch": "main"},
+                "repo": {
+                    "full_name": self.repo,
+                    "default_branch": "main",
+                    "owner": {
+                        "login": self.repo.split("/")[0],
+                        "type": "User",
+                        "id": OWNER_ID,
+                    },
+                },
             },
         }
         self.pulls[number] = pull
@@ -671,6 +699,62 @@ class FakeGitHub:
         other.session = self.session
         self.other_repos.append(other)
         return other
+
+    def add_event(
+        self,
+        number: int,
+        event: str,
+        label: str = "aprobado-pedro",
+        *,
+        actor: dict[str, Any] | None = OWNER,
+        created_at: str = NOW,
+    ) -> dict[str, Any]:
+        """Add an event of issue ``number`` (``labeled``, ``unlabeled``…).
+
+        ``labeled`` and ``unlabeled`` also put the label on the issue or take it
+        off, as GitHub does; the label is created if the double lacks it.
+        """
+        if actor is OWNER:
+            actor = {**user(self.repo.split("/")[0]), "id": OWNER_ID}
+        item: dict[str, Any] = {
+            "id": next(self._ids),
+            "event": event,
+            "actor": copy.deepcopy(actor),
+            "created_at": created_at,
+        }
+        if event in ("labeled", "unlabeled"):
+            item["label"] = {"name": label, "color": "0e8a16"}
+            if not self._has_label(label):
+                self.add_label(label)
+            issue = self.issues[number]
+            issue["labels"] = [x for x in issue["labels"] if x["name"] != label]
+            if event == "labeled":
+                issue["labels"].append(self._label(label))
+        self.events.setdefault(number, []).append(item)
+        return item
+
+    def add_activity(
+        self,
+        branch: str,
+        activity_type: str,
+        after: str,
+        timestamp: str,
+        *,
+        before: str = "0" * 40,
+        actor: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Add an activity of ``branch`` (a push, its creation…)."""
+        item: dict[str, Any] = {
+            "id": next(self._ids),
+            "ref": f"refs/heads/{branch}",
+            "activity_type": activity_type,
+            "before": before,
+            "after": after,
+            "timestamp": timestamp,
+            "actor": copy.deepcopy(actor),
+        }
+        self.activity.append(item)
+        return item
 
     def add_review(
         self,
@@ -859,6 +943,10 @@ class FakeGitHub:
             ("actions/policies", {"GET": self._list_policies}),
             ("actions/policies/([0-9]+)", {"GET": self._get_policy}),
             ("check-runs", {"POST": self._create_check}),
+            ("check-runs/([0-9]+)", {"PATCH": self._update_check}),
+            ("issues/([0-9]+)/events", {"GET": self._list_events}),
+            ("issues/([0-9]+)/assignees", {"POST": self._add_assignees}),
+            ("activity", {"GET": self._list_activity}),
             ("commits/([0-9a-f]{40})/status", {"GET": self._status}),
             ("tags", {"GET": self._list_tags}),
             ("git/ref/tags/([^/]+)", {"GET": self._get_tag_ref}),
@@ -1050,7 +1138,38 @@ class FakeGitHub:
 
     def _get_issue(self, call: Call, number: str) -> Response:
         self._only(call)
-        return Response(200, {}, copy.deepcopy(self._issue(int(number))))
+        issue = copy.deepcopy(self._issue(int(number)))
+        if self.assignee_lag > 0 and issue["assignees"]:
+            self.assignee_lag -= 1
+            issue["assignees"] = issue["assignees"][:-1]
+        return Response(200, {}, issue)
+
+    def _list_events(self, call: Call, number: str) -> Response:
+        self._only(call)
+        self._issue(int(number))
+        return self._page(call, self.events.get(int(number), []))
+
+    def _list_activity(self, call: Call) -> Response:
+        self._only(call, "ref")
+        ref = call.query.get("ref", "")
+        wanted = ref if ref.startswith("refs/") else f"refs/heads/{ref}"
+        found = [a for a in self.activity if not ref or a["ref"] == wanted]
+        found.sort(key=lambda a: (a["timestamp"], a["id"]), reverse=True)
+        return self._page(call, found)
+
+    def _add_assignees(self, call: Call, number: str) -> Response:
+        self._only(call)
+        body = self._body(call, "assignees")
+        issue = self._issue(int(number))
+        names = body.get("assignees")
+        if not isinstance(names, list):
+            raise _invalid("Issue", "assignees")
+        for name in names:  # pyright: ignore[reportUnknownVariableType]
+            if self.ignore_assignees or name not in self.assignable:
+                continue
+            if all(a["login"] != name for a in issue["assignees"]):
+                issue["assignees"].append(user(str(name)))  # pyright: ignore[reportUnknownArgumentType]
+        return self._created(issue)
 
     def _update_issue(self, call: Call, number: str) -> Response:
         issue = self._issue(int(number))
@@ -1410,6 +1529,25 @@ class FakeGitHub:
         check["output"] = copy.deepcopy(output)
         check["details_url"] = body.get("details_url")
         return self._created(check)
+
+    def _update_check(self, call: Call, ident: str) -> Response:
+        """``PATCH check-runs/{id}``: the App that created it changes it."""
+        self._only(call)
+        body = self._body(call, "status", "conclusion", "output", "completed_at")
+        check = next((c for c in self.check_runs if c["id"] == int(ident)), None)
+        if check is None:
+            raise _Reply(404)
+        writer = _performed_via(self._writer())
+        if writer is None or writer["id"] != (check.get("app") or {}).get("id"):
+            raise _Reply(403)
+        conclusion = body.get("conclusion")
+        if conclusion is not None:
+            if conclusion not in CHECK_CONCLUSIONS:
+                raise _invalid("CheckRun", "conclusion")
+            check |= {"status": "completed", "conclusion": conclusion}
+        if "output" in body:
+            check["output"] = copy.deepcopy(body["output"])
+        return Response(200, {}, copy.deepcopy(check))
 
     def _status(self, call: Call, sha: str) -> Response:
         self._only(call)
