@@ -737,8 +737,11 @@ def build_parser() -> argparse.ArgumentParser:
             "tokens), y escribe un git bundle con esa sola ref. Rechaza una rama "
             "que no parte de main o cuyos commits traen lo que Claude Code crea en "
             "el proyecto (los ficheros del sandbox, package.json, los .env…), salvo "
-            "lo que ya está en main. Sale con 0 si escribe el bundle o no hay rama, "
-            "1 con los motivos si la rechaza y 2 si no puede hacerlo."
+            "lo que ya está en main, y los ficheros que la acción copia en "
+            ".claude-pr/. Con --cabeza (corregir), la rama tiene que avanzar desde "
+            "esa cabeza del PR, aunque vaya detrás de main. Sale con 0 si escribe el "
+            "bundle o no hay rama, 1 con los motivos si la rechaza y 2 si no puede "
+            "hacerlo."
         ),
     )
     paquete.options.add_argument(
@@ -755,6 +758,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     paquete.options.add_argument(
         "--salida", type=Path, required=True, metavar="FICHERO", help="el bundle"
+    )
+    paquete.options.add_argument(
+        "--cabeza",
+        metavar="SHA",
+        help="con corregir, la cabeza del PR de la que partió la sesión",
     )
     paquete.set_defaults(run=_sesion_bundle)
     publish_parser: _Parser = commands.add_parser(
@@ -1555,7 +1563,9 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
 
 def _sesion_bundle(args: argparse.Namespace) -> int:
     try:
-        done = session_bundle.bundle(args.proyecto, args.rama, args.main, args.salida)
+        done = session_bundle.bundle(
+            args.proyecto, args.rama, args.main, args.salida, args.cabeza
+        )
     except session_bundle.BundleError as error:
         print(f"menairos sesion bundle: error: {error}", file=sys.stderr)
         return 2
