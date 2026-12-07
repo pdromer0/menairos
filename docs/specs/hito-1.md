@@ -1796,6 +1796,90 @@ Tres `/code-review high` (las dos últimas, sobre D19 y sus correcciones), con 6
 - **`menairos-prueba`:** el PR #22 queda abierto, con el commit sembrado (lo cierra Pedro). Tras la
   fusión, un PR regenera los finos con `--ref` al commit de squash, como en T-07.
 
+### T-09 — Check politica (1.ª parte)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan`: 12 hallazgos y 4 interpretaciones. Los hallazgos entraron en el plan; las
+interpretaciones pasaron a preguntas (P6 a P9). Pedro lo aprobó con P1 a P9 y tres añadidos:
+- ningún agente pone ni quita `aprobado-pedro` con su `gh`;
+- un repo de una organización retiene siempre;
+- `t09-asignar.yml` solo lo lanza el dueño.
+
+Va en dos PR en la misma rama (T-09-D1). Esta parte trae la CLI, sin workflows.
+
+**Qué se hizo**
+
+- `pr_policy.decide`, la función común con T-10 (antes del `PUT`) y T-19 (`--aprobar`). Retiene
+  por cinco motivos:
+  - el PR de cierre, siempre;
+  - una tarea sin reconocer;
+  - una tarea crítica;
+  - una ruta protegida del diff propio;
+  - una dependencia nueva.
+
+  `menairos.toml` y el YAML de tareas se leen de `main`, nunca de la cabeza (D2 y D3).
+- **La aprobación (D4 y D5)**, de los eventos del PR:
+  - de los eventos `labeled` y `unlabeled` de `aprobado-pedro`, el último tiene que ser un
+    `labeled` del dueño (login, `User` e id);
+  - la cabeza en ese momento sale de la actividad de la rama (`GET repos/R/activity`): los
+    eventos del PR no dan los push normales;
+  - vale si esa cabeza es la actual, o una antecesora con el mismo diff propio (`same_own_diff`
+    de T-08).
+- `menairos politica PR` decide con un token de lectura:
+  - `--aplicar` escribe con el de la App el check `politica`, uno por cabeza (con `PATCH` si ya
+    hay uno), y, al retener, la asignación al dueño, que relee;
+  - `--fallo` deja `failure` en la cabeza si no se pudo decidir.
+- `pr_diff` gana `own_files`, `read_file` y `app_checks`. `session_review.identity` pasa a ser
+  pública.
+- Dos preguntas en `abiertas.md`: el repo de una organización y `aprobado-pedro` en local.
+
+**Valores a mano:** la actividad real de `feat/h2-saludo` en `menairos-prueba` da `0bd8c5e` para
+un `labeled` del mismo segundo que el push de `e16a5fa`; el update-branch conserva el diff propio
+(`7195484204ef…`); `uv.lock` de T-05 (`9b1f887`) da 5 paquetes nuevos y las subidas de versión,
+ninguno.
+
+**Decisiones del diff**
+
+T-09-D1 a D7, de Pedro (el plan). D8 a D11, del agente:
+- `[tool.uv]` entero, `uv.toml` y los miembros del workspace;
+- la decisión tiene que ser del mismo PR;
+- los hooks de pre-commit;
+- las reglas con `./` o un glob, y el error inesperado sale con 2.
+
+**Medidas**
+
+7 commits; +980 −10 líneas en `src/` y +1405 −4 en `tests/`; 139 tests en los dos ficheros
+nuevos.
+
+**Versiones incorrectas**
+
+59, repetidas tras la revisión: 58 cazadas. La 9 (tomar un `branch_deletion` como cabeza) es
+equivalente: GitHub da ceros en su `after`, que no es un commit del repo, así que retiene igual.
+
+Se arreglaron dos tests que no cazaban la suya: el de la paginación (la etiqueta ausente ya
+retenía) y el del push forzado, inestable (un cherry-pick en el mismo segundo rehacía el commit).
+
+**Revisión**
+
+`/code-review high`, 6 hallazgos, todos corregidos.
+- **Importantes (3):** un TOML anidado en exceso salía con 1 («no es de la App»); ajustes de uv
+  que instalan sin pasar por el lock; los `additional_dependencies` y los hooks `local`.
+- **Menores (3):** mayúsculas del check, reglas con `./` o glob, y nombres en español en la CLI.
+
+Las correcciones pasaron de 100 líneas, así que hubo una segunda revisión ligera
+(`/code-review low` del commit de correcciones): sin hallazgos, aunque fue breve.
+
+**Pendiente**
+
+- **Para la 2.ª parte:**
+  - el workflow `calcular-politica.yml` y el fino `politica.yml`, con su política de Actions y la
+    comprobación ampliada (P1);
+  - el permiso de la asignación, medido en A0 (`menairos-prueba` #28, P2);
+  - si `PATCH` cambia la conclusión de un check ya completado (E2 y E3);
+  - si la actividad llega a tiempo (E1 a E5).
+- **Para T-10:** llamar a `pr_policy.decide` justo antes del `PUT`. Los PR que no son de la App no
+  reciben `politica`.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
