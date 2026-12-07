@@ -530,7 +530,7 @@ def test_un_push_forzado_con_el_mismo_parche_no_la_conserva(
     aprobada = retenido.cabeza
     retenido.aprueba(hora(10))
     git(retenido.raiz, "switch", "-q", "--detach", retenido.main)
-    git(retenido.raiz, "cherry-pick", aprobada)
+    git(retenido.raiz, "cherry-pick", "-x", f"{retenido.main}..{aprobada}")
     git(retenido.raiz, "commit", "-q", "--allow-empty", "-m", "vacío")
     otra = git(retenido.raiz, "rev-parse", "HEAD").strip()
     git(retenido.raiz, "switch", "-q", "main")
@@ -579,25 +579,24 @@ def test_la_actividad_es_de_la_rama_del_pr(retenido: Proyecto) -> None:
 
 
 def test_se_leen_todas_las_paginas_de_eventos(retenido: Proyecto) -> None:
-    retenido.aprueba(hora(10))
+    """Los de otras etiquetas llenan las primeras páginas; el de Pedro va el último."""
     for segundo in range(110):
         retenido.doble.add_event(
-            retenido.pr, "labeled", "otra", created_at=hora(11, segundo % 60)
-        )
-    retenido.quita(hora(40))
-    assert retenido.decide().action == "retener"
-
-
-def test_se_lee_toda_la_actividad(retenido: Proyecto) -> None:
-    for minuto in range(110):
-        retenido.doble.add_activity(
-            "otra-rama",
-            "push",
-            "e" * 40,
-            f"2026-12-04T{minuto // 60:02d}:{minuto % 60:02d}:00Z",
+            retenido.pr, "labeled", "otra", created_at=hora(9, segundo % 60)
         )
     retenido.aprueba(hora(10))
     assert retenido.decide().action == "pasar"
+
+
+def test_se_lee_toda_la_actividad(retenido: Proyecto) -> None:
+    """31 actualizaciones tras la aprobación: su cabeza sale en la 2.ª página."""
+    retenido.aprueba(hora(10))
+    for numero in range(31):
+        retenido.avanza_main(f"c{numero}.txt")
+        retenido.actualiza(hora(11, numero))
+    decision = retenido.decide()
+    assert decision.action == "pasar"
+    assert decision.approval is not None and decision.approval.kept
 
 
 def test_en_un_repo_de_organizacion_siempre_retiene(retenido: Proyecto) -> None:
