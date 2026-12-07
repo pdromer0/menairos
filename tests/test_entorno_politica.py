@@ -93,7 +93,10 @@ def test_lo_que_no_permite_el_evento_a_revisar_es_que_falta(
     doble.add_policy(**politica)
     paso = _paso(raiz, doble)
     assert paso.state == "manual"
-    assert "falta la política" in paso.detail or "más que" in paso.detail
+    assert any(
+        texto in paso.detail
+        for texto in ("falta la política", "más que", "restringe los eventos")
+    )
 
 
 @pytest.mark.parametrize(
@@ -118,11 +121,94 @@ def test_una_ancha_no_la_tapa_otra_buena(raiz: Path) -> None:
     assert _paso(raiz, doble).state == "manual"
 
 
-def test_una_ancha_que_no_permite_el_evento_no_cuenta(raiz: Path) -> None:
+def test_otra_que_restringe_los_eventos_de_revisar_sin_el_queda_en_manual(
+    raiz: Path,
+) -> None:
+    """Sin documentar cómo se combinan, gana la más estricta (/code-review)."""
     doble = FakeGitHub(REPO)
     doble.add_policy()
     doble.add_policy("solo-push", include=["~ALL"], events=["push"])
+    paso = _paso(raiz, doble)
+    assert paso.state == "manual"
+    assert "«solo-push» restringe los eventos" in paso.detail
+
+
+def test_una_desactivada_que_restringe_no_cuenta(raiz: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    doble.add_policy("vieja", include=["~ALL"], events=["push"], enforcement="disabled")
     assert _paso(raiz, doble).state == "ok"
+
+
+def test_una_restriccion_de_actores_queda_en_manual(raiz: Path) -> None:
+    """T-08-D18: sin Restrict actors."""
+    doble = FakeGitHub(REPO)
+    actores = {
+        "type": "restrict_actions_actors",
+        "parameters": {"allowed_actors": [{"id": 115772852, "type": "User"}]},
+    }
+    eventos = {
+        "type": "restrict_action_events",
+        "parameters": {"allowed_events": ["pull_request_target"]},
+    }
+    doble.add_policy(rules=[eventos, actores])
+    paso = _paso(raiz, doble)
+    assert paso.state == "manual"
+    assert "restringe los actores" in paso.detail
+
+
+def test_un_404_es_que_falta_no_un_error(raiz: Path) -> None:
+    """El repo aún no existe, o el token no ve sus políticas."""
+    doble = FakeGitHub(REPO)
+    doble.fail(404, method="GET")
+    paso = _paso(raiz, doble)
+    assert paso.state == "manual"
+    assert "falta la política" in paso.detail and "(404)" in paso.detail
+    assert paso.lists["pasos"]
+
+
+def _de_la_organizacion(
+    doble: FakeGitHub, legible: bool, href: str | None = None
+) -> None:
+    politica = doble.add_policy("de-la-org", include=["~ALL"], events=["push"])
+    politica["source_type"] = "Organization"
+    politica["source"] = "ejemplo"
+    if href is not None:
+        politica["_links"]["self"]["href"] = href
+    elif not legible:
+        politica["_links"]["self"]["href"] = (
+            "https://api.github.com/orgs/ejemplo/actions/policies/1"
+        )
+        doble.fail(403, method="GET", path="orgs/ejemplo/actions/policies/1")
+
+
+def test_una_de_nivel_superior_ilegible_queda_en_manual(raiz: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    _de_la_organizacion(doble, legible=False)
+    paso = _paso(raiz, doble)
+    assert paso.state == "manual"
+    assert "«de-la-org» (ejemplo)" in paso.detail
+
+
+@pytest.mark.parametrize(
+    "href",
+    ["https://api.github.com/repos/x/y/actions/policies/5{?z}", "http://x/y", ""],
+)
+def test_un_enlace_raro_no_rompe_la_orden(raiz: Path, href: str) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    _de_la_organizacion(doble, legible=False, href=href)
+    assert _paso(raiz, doble).state == "manual"
+
+
+def test_una_de_nivel_superior_legible_cuenta(raiz: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    _de_la_organizacion(doble, legible=True)
+    paso = _paso(raiz, doble)
+    assert paso.state == "manual"  # restringe a push: gana la más estricta
+    assert "«de-la-org» restringe los eventos" in paso.detail
 
 
 @pytest.mark.parametrize("fichero", ["otro.yml", "otro.yaml"])
@@ -178,11 +264,36 @@ def test_preparar_entorno_nombra_el_paso_y_no_para_en_el() -> None:
 
 
 def test_solo_cuenta_la_regla_de_eventos(raiz: Path) -> None:
-    """Una regla de actores con allowed_events no permite el evento."""
+    """Otra regla con allowed_events (aquí, la del lockfile) no permite el evento."""
     doble = FakeGitHub(REPO)
     regla = {
-        "type": "restrict_actions_actors",
+        "type": "require_lockfile",
         "parameters": {"allowed_events": ["pull_request_target"]},
     }
     doble.add_policy(rules=[regla])
     assert _paso(raiz, doble).state == "manual"
+
+
+@pytest.mark.parametrize(
+    ("texto", "cuenta"),
+    [
+        ("on: pull_request_target\n", True),
+        ("on: [push, pull_request_target]\n", True),
+        ("on:\n  pull_request_target:\n    types: [opened]\n", True),
+        ("# no usamos pull_request_target\non: [push]\n", False),
+        (
+            "on: [pull_request]\njobs:\n  x:\n"
+            "    if: github.event_name != 'pull_request_target'\n",
+            False,
+        ),
+        ("on: [pull_request_target\n", True),  # no se lee: cuenta
+    ],
+    ids=["texto", "lista", "mapa", "comentario", "if", "roto"],
+)
+def test_solo_cuentan_los_disparadores_de_otro_workflow(
+    raiz: Path, texto: str, cuenta: bool
+) -> None:
+    (raiz / ".github" / "workflows" / "otro.yml").write_text(texto, encoding="utf-8")
+    doble = FakeGitHub(REPO)
+    doble.add_policy()
+    assert (_paso(raiz, doble).state == "manual") is cuenta

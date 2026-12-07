@@ -39,7 +39,7 @@ puede.
    como `conflictos` en el paso 4.
 3. **Con su OK, prepara y publica.** Pide permiso una vez, diciendo qué se escribirá en GitHub
    (repo `proyecto.repo`, su visibilidad, ruleset, ajustes, etiquetas y CodeQL). Con el OK, por este
-   orden y parando en el primer `error`, o `manual` con `pasos[].verificable` en true (los que tienen false son de Pedro: siguen al paso 6):
+   orden y parando en el primer `error`, o `manual` con `pasos[].verificable` en true (los que tienen false, y `politica-revisar`, son de Pedro: siguen al paso 6):
    1. `menairos entorno repo`: escribe las plantillas sin sobrescribir, hace `uv sync` y
       `pre-commit install` y, si el repo es nuevo, el primer commit en `main` (la primera vez gitleaks
       se compila: tarda minutos; dilo).
@@ -62,8 +62,7 @@ puede.
       `menairos entorno actions` (el generado lleva la marca en su primera línea, y sin ella
       `--comprobar` no sale en verde). En un repo público, el paso `politica-revisar` queda en
       `manual` hasta que Pedro crea en la web la política de Actions que deja lanzar `revisar`
-      (la CLI nunca la crea): no pares ahí, enséñale sus `pasos` y comprueba en el paso 6 que
-      sale `ok`.
+      (la CLI nunca la crea): no pares ahí; es del paso 6.
 4. **Conflictos.** Si `entorno repo` lista `conflictos` (ficheros que ya existían y no coinciden con la
    plantilla), resuélvelos con Pedro **uno a uno**: enseña el suyo y el de la plantilla, y que elija
    dejar el suyo, tomar el de la plantilla o mezclarlos. Nunca sobrescribas sin su OK. Con conflictos
@@ -72,8 +71,8 @@ puede.
 5. **Comprobaciones deliberadas.** `menairos entorno comprobaciones --json`: prueba `HEAD` en una
    copia temporal y no toca el árbol. Lánzala una vez, con repo y github en verde y los cambios en
    commits. Si alguna falla, explica cuál y por qué y para.
-6. **Pasos manuales de Pedro.** Enseña los `manual` con `pasos[].verificable` en false, uno por uno, con sus
-   `pasos` y lo que hay que mirar (`que_mirar`): la GitHub App `menairos-agente`, **dar acceso al repo
+6. **Pasos manuales de Pedro.** Enseña los `manual` con `pasos[].verificable` en false, y
+   `politica-revisar` si sigue en `manual`, uno por uno, con sus `pasos` y lo que hay que mirar (`que_mirar`): la GitHub App `menairos-agente`, **dar acceso al repo
    a la app de Claude** (sin él, la nube da 403 al hacer push y al poner etiquetas), el script en el
    entorno de la nube de Claude Code y, si lo usa, Codex. Pídele que te diga cuándo los ha hecho y, si
    quiere medir el tiempo, cuánto tardó cada uno. Después ejecuta `menairos entorno --comprobar --json`

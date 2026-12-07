@@ -14,20 +14,34 @@ Policies), that:
 
 The step only reads (``GET repos/R/actions/policies?has_parents=true`` and each
 policy, since the list has no conditions nor rules): it never creates one, and
-a missing one is ``manual`` with the steps on the web. A policy that allows the
-event to more than ``revisar.yml`` (``~ALL``, a glob or another file), or
-another workflow of the repository that runs on ``pull_request_target``, is
-``manual`` too: either would open the event to code that is not the review. A
-private repository is not affected, and nothing is read.
+a missing one is ``manual`` with the steps on the web, and so is a 404 (the
+repository is not created yet, or the token cannot see its policies). Also
+``manual``, since none of these can be green:
+
+- a policy that allows the event to more than ``revisar.yml`` (``~ALL``, a glob
+  or another file), or another workflow of the repository that runs on
+  ``pull_request_target``: either would open the event to code that is not the
+  review;
+- another active policy that covers ``revisar.yml`` and restricts its events
+  without ``pull_request_target``, or that restricts its actors (T-08-D18: no
+  actor rule, since a wrong actor type would block the App's reviews in
+  silence). How GitHub combines several policies is not documented: the safe
+  reading is that the strictest one wins;
+- a policy of a higher level (an organisation) that cannot be read.
+
+A private repository is not affected, and nothing is read.
 """
 
 import fnmatch
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from menairos.environment.core import Step, maker
-from menairos.github import GitHub, GitHubError
+from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.schemas import apply_defaults
 
 LAYER = "actions"
@@ -35,6 +49,8 @@ NAME = "politica-revisar"
 EVENT = "pull_request_target"
 WORKFLOW = ".github/workflows/revisar.yml"
 ALL = "~ALL"
+EVENTS = "restrict_action_events"
+ACTORS = "restrict_actions_actors"
 WORKFLOWS_DIR = ".github/workflows"
 _PAGE = 100
 
@@ -67,29 +83,77 @@ def policy_step(
             f"{WORKFLOW}, que no ejecuta nada de la rama del PR",
         )
     try:
-        policies = _policies(client or GitHub(read_only=True), repo)
+        read = _policies(client or GitHub(read_only=True), repo)
     except GitHubError as error:
+        if error.status == 404:
+            return _missing(make, repo, "GitHub no da sus políticas (404)")
         return make("error", f"no se pudieron leer las políticas de Actions: {error}")
-    wide = [p for p in policies if _allows_event(p) and _wider(p)]
-    if wide:
-        names = ", ".join(f"«{p.get('name')}»" for p in wide)
+    if read.unreadable:
         return make(
             "manual",
-            f"la política {names} permite {EVENT} a más que {WORKFLOW}: déjala solo "
-            "con ese fichero",
+            f"no se pudieron leer las políticas {', '.join(read.unreadable)} de un "
+            f"nivel superior: no se puede comprobar si dejan lanzar {EVENT} a "
+            f"{WORKFLOW}",
         )
-    if any(_allows_event(p) and _covers(p) for p in policies):
+    policies = [p for p in read.policies if p.get("enforcement") == "active"]
+    wide = [p for p in policies if _allows_event(p) and _wider(p)]
+    if wide:
+        return make(
+            "manual",
+            f"la política {_names(wide)} permite {EVENT} a más que {WORKFLOW}: déjala "
+            "solo con ese fichero",
+        )
+    covering = [p for p in policies if _covers(p)]
+    actors = [p for p in covering if _has_rule(p, ACTORS)]
+    if actors:
+        return make(
+            "manual",
+            f"la política {_names(actors)} restringe los actores de {WORKFLOW}: quita "
+            "Restrict actors (T-08-D18), o bloquearía en silencio las revisiones de "
+            "la App",
+        )
+    blocking = [p for p in covering if _has_rule(p, EVENTS) and not _allows_event(p)]
+    if blocking:
+        return make(
+            "manual",
+            f"la política {_names(blocking)} restringe los eventos de {WORKFLOW} sin "
+            f"{EVENT}: GitHub no lanzaría revisar",
+        )
+    if any(_allows_event(p) for p in covering):
         return make("ok", f"una política activa permite {EVENT} solo a {WORKFLOW}")
-    return make(
+    return _missing(make, repo, "")
+
+
+def _missing(make: Any, repo: str, why: str) -> Step:
+    reason = f" ({why})" if why else ""
+    step: Step = make(
         "manual",
-        f"falta la política de Actions que permite {EVENT} a {WORKFLOW}: sin ella, "
-        "GitHub no lanza revisar en un repo público (T-08-D18)",
+        f"falta la política de Actions que permite {EVENT} a {WORKFLOW}{reason}: "
+        "sin ella, GitHub no lanza revisar en un repo público (T-08-D18)",
         lists={"pasos": web_steps(repo)},
     )
+    return step
 
 
-def _policies(client: GitHub, repo: str) -> list[dict[str, Any]]:
-    """Every policy that applies to ``repo``, each with its conditions and rules."""
+def _names(policies: list[dict[str, Any]]) -> str:
+    return ", ".join(f"«{p.get('name')}»" for p in policies)
+
+
+@dataclass
+class _Read:
+    """The policies read in full, and the higher ones that could not be read."""
+
+    policies: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    unreadable: list[str] = field(default_factory=list[str])
+
+
+def _policies(client: GitHub, repo: str) -> _Read:
+    """Every policy that applies to ``repo``, each with its conditions and rules.
+
+    The list has neither. A policy of the repository is read at
+    ``repos/R/actions/policies/ID``; one of a higher level, at its own link, and
+    if it cannot be read it is listed as unreadable, not an error of the step.
+    """
     listed: list[dict[str, Any]] = []
     page = 1
     while True:
@@ -105,21 +169,32 @@ def _policies(client: GitHub, repo: str) -> list[dict[str, Any]]:
         if not isinstance(total, int) or len(listed) >= total:
             break
         page += 1
-    full: list[dict[str, Any]] = []
+    read = _Read()
     for item in listed:
-        link = _dig(item, "_links", "self", "href")
         ident = item.get("id")
         if not isinstance(ident, int) or isinstance(ident, bool):
             continue
-        path = (
-            link.removeprefix("https://api.github.com/")
-            if isinstance(link, str) and link.startswith("https://api.github.com/")
-            else f"repos/{repo}/actions/policies/{ident}"
-        )
-        detail = client.get(path)
+        if item.get("source_type") == "Repository":
+            read.policies.append(client.get(f"repos/{repo}/actions/policies/{ident}"))
+            continue
+        link = _dig(item, "_links", "self", "href")
+        prefix = "https://api.github.com/"
+        try:
+            if not isinstance(link, str) or not link.startswith(prefix):
+                raise ForbiddenRequest("sin enlace a la API")
+            detail = client.get(link.removeprefix(prefix))
+        except GitHubError, ForbiddenRequest:
+            read.unreadable.append(f"«{item.get('name')}» ({item.get('source')})")
+            continue
         if isinstance(detail, dict):
-            full.append(detail)  # pyright: ignore[reportUnknownArgumentType]
-    return full
+            read.policies.append(detail)  # pyright: ignore[reportUnknownArgumentType]
+    read.policies = [p for p in read.policies if isinstance(p, dict)]  # pyright: ignore[reportUnnecessaryIsInstance]
+    return read
+
+
+def _has_rule(policy: Mapping[str, Any], kind: str) -> bool:
+    rules = policy.get("rules")
+    return isinstance(rules, list) and any(_dig(r, "type") == kind for r in rules)  # pyright: ignore[reportUnknownVariableType]
 
 
 def _allows_event(policy: Mapping[str, Any]) -> bool:
@@ -130,7 +205,7 @@ def _allows_event(policy: Mapping[str, Any]) -> bool:
     if not isinstance(rules, list):
         return False
     for rule in rules:  # pyright: ignore[reportUnknownVariableType]
-        if _dig(rule, "type") != "restrict_action_events":
+        if _dig(rule, "type") != EVENTS:
             continue
         events = _dig(rule, "parameters", "allowed_events")
         if isinstance(events, list) and EVENT in events:
@@ -158,7 +233,12 @@ def _wider(policy: Mapping[str, Any]) -> bool:
 
 
 def _other_workflows(root: Path) -> list[str]:
-    """Workflows of the project, other than ``revisar.yml``, that name the event."""
+    """Workflows of the project, other than ``revisar.yml``, triggered by the event.
+
+    The triggers are the keys of ``on:`` (YAML 1.1 reads it as ``True``): a
+    string, a list or a mapping. A comment or an ``if:`` that names the event
+    does not count; a file that cannot be read as YAML and names it does.
+    """
     folder = root / WORKFLOWS_DIR
     found: list[str] = []
     try:
@@ -173,9 +253,24 @@ def _other_workflows(root: Path) -> list[str]:
             text = entry.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if EVENT in text:
+        if EVENT in text and _triggered(text):
             found.append(relative)
     return found
+
+
+def _triggered(text: str) -> bool:
+    try:
+        document = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return True
+    if not isinstance(document, dict):
+        return False
+    triggers = document.get(True, document.get("on"))  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if isinstance(triggers, str):
+        return triggers == EVENT
+    if isinstance(triggers, (list, dict)):
+        return EVENT in triggers
+    return False
 
 
 def _dig(value: Any, *keys: str) -> Any:
