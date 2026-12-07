@@ -1,0 +1,138 @@
+# Registro de decisiones de T-10 (ruleset, fusión automática y rondas). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que
+# el agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-10
+decisiones:
+  - id: T-10-D1
+    decision: T-10 va en tres PR en la rama feat/h1-fusion-automatica, cada parte desde origin/main tras fusionarse la anterior. La 1.ª («Parte 1 de #83», sin palabras de cierre) trae el ruleset por modo y menairos fusion (fusionar, actualizar, conservar); la 2.ª (sin palabras de cierre), las rondas, la reserva y corregir en la CLI y la skill; la 3.ª (Closes #83), los workflows, el fino, el manual, las pruebas reales en menairos-prueba y el anexo
+    motivo: Quince criterios, tres bloques con estados concurrentes y pruebas reales con sesiones no caben con holgura en un PR (nota 7, P1)
+    alternativas:
+      - Un solo PR
+      - Dos PR (CLI y workflows)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D2
+    decision: El ruleset depende del modo. Un proyecto en automático en Actions (modo.defecto = "automatico" y entornos.automatico = "actions", la condición de T-07-D19) exige ci de GitHub Actions (15368), revision y politica de la App (5980951) y CodeQL de GitHub Advanced Security (57789), cada uno con su integration_id; uno manual sigue con el del H0 (ci de cualquier origen). Los ids son constantes con su test (github_apps.py), verificados con GET /apps/github-actions y /apps/github-advanced-security
+    motivo: R-32 y R-33 exigen el origen de cada check en el modo automático; cambiar el ruleset de los manuales (Menairos en el H1) no lo pide nadie y pondría su --comprobar en rojo (P4)
+    alternativas:
+      - Los cuatro checks con origen en todos los proyectos
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D3
+    decision: CodeQL obligatorio es el check CodeQL de GitHub Advanced Security (integration_id 57789) en required_status_checks, no la regla code_scanning del ruleset
+    motivo: El job de fusión mira el mismo check que exige el ruleset, con el mismo modelo de origen que los otros tres (P3)
+    alternativas:
+      - La regla code_scanning con sus umbrales
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D4
+    decision: menairos entorno refuerza con un PUT de rulesets/{id} un ruleset «Proteger main» existente al que solo le faltan checks obligatorios o su origen (un check sin integration_id); el cuerpo es el ruleset leído con solo la lista de checks cambiada, que conserva los checks de más y los campos que añade GitHub. Con cualquier otra diferencia, un check de otra App o repetido, sigue siendo manual; --comprobar nunca escribe
+    motivo: Sin el refuerzo, menairos-prueba y los repos del piloto necesitarían el cambio a mano; el refuerzo solo añade exigencias (P2)
+    alternativas:
+      - Dejar manual cualquier ruleset distinto
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D5
+    decision: Si el ajuste CodeQL no puede quedar en ok en el modo automático (repo privado sin el plan), su paso sale manual con el motivo «el modo automático exige el check CodeQL»; en manual sigue siendo un aviso. El plan lo ponía en el paso del ruleset; va en el de CodeQL, que es el que sabe si está disponible y corre después, con el mismo efecto (--comprobar no da verde)
+    motivo: Exigir CodeQL sin CodeQL deja todos los PR de la App sin fusionar; mejor parado y visible (P15, hallazgo E del revisor)
+    alternativas:
+      - Seguir con un aviso
+      - No exigir CodeQL en ese caso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D6
+    decision: Pedro fusiona sus propios PR (finos, triviales) como la única excepción del ruleset, en modo pull_request, en la web y tras ver ci y CodeQL en verde; la App no es excepción y el job de fusión ignora los PR que no son de la App y fusiona con PUT pulls/N/merge, al que GitHub aplica el ruleset entero
+    motivo: Los PR de Pedro no reciben revision ni politica; la excepción ya existe desde el H0 y el job no puede saltarse nada (nota 2)
+    alternativas:
+      - Un segundo ruleset para los PR de Pedro
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D7
+    decision: El job de fusión fusiona solo con ci, revision, politica y CodeQL en verde para la cabeza actual, cada uno el más reciente con su nombre y de su App (status completed y conclusion success; neutral no cuenta); justo antes del PUT recalcula politica con pr_policy.decide; PUT con merge_method squash y sha de la cabeza; un 405 o un 409 no hacen nada; el PR de cierre, uno ajeno, uno sin tarea reconocida o con necesita-pedro en su issue no se tocan
+    motivo: 'Criterios 3, 5, 6 y 8 de T-10 (R-25 y R-36)'
+    alternativas:
+      - Fiarse del check politica verde
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D8
+    decision: Una rama desfasada (el main del checkout no es antecesor de la cabeza) se actualiza con update-branch y expected_head_sha solo con los cuatro checks en verde. El 422 se aclara releyendo el PR (con reread si mergeable es null) cabeza distinta, nada; mergeable false, conflicto; null, nada (lo recoge el repaso); cualquier otro 422 o un 403, error
+    motivo: Con revision ya en la cabeza no hay carrera con revisar; la documentación da el mismo 422 a una cabeza distinta y a un conflicto (P11, interpretación 12)
+    alternativas:
+      - Actualizar en cuanto la rama va detrás
+      - Distinguir el conflicto por el texto del 422
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D9
+    decision: Si GitHub rechaza la actualización porque main cambió un workflow (la App no tiene el permiso workflows), el job no reintenta ni pide el permiso, asigna el PR a Pedro y deja un comentario de texto fijo, con la marca tipo=fusion y una vez por cabeza, para que Pedro pulse «Update branch», que conserva revision y la aprobación por el diff propio
+    motivo: El permiso workflows es lo que impide que una rama del modelo cambie ci.yml (añadido 1 de Pedro al aprobar el plan)
+    alternativas:
+      - Dar el permiso workflows a la App
+      - Reintentar en cada evento
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D10
+    decision: El veredicto conservado lo vuelve a crear el job de fusión, en cuanto ve una cabeza sin revision de la App cuya última revisión es un antecesor con el mismo diff propio contra este main (same_own_diff de T-08), con la conclusión del check de esa revisión y external_id conservado-<sha revisado>, que no tiene la forma ejecucion.intento.huella del publicador
+    motivo: La puerta de revisar hace la misma comparación, así que da igual el orden de llegada (R-08); el external_id no tapa ni sigue a una revisión del publicador (pendiente de T-05)
+    alternativas:
+      - Que lo cree la puerta de revisar, sin token de escritura
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D11
+    decision: 'El título del squash es «<prefijo de la rama>: <título de la tarea en el YAML de main> (<T-xx>) (#N)», y «<T-xx> (#N)» si lleva una palabra de cierre; commit_message vacío, como cierre --aprobar'
+    motivo: 'Ni el título del PR ni los commits los escribe Pedro: una palabra de cierre del modelo no puede llegar a main (pendiente de T-05)'
+    alternativas:
+      - El título del PR, neutralizado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D12
+    decision: Un PR en verde que se queda atrás porque otro llega a main no recibe ningún evento; lo recoge la red de seguridad del repaso (T-13), y lo mismo un conflicto que aparece con el check_run de CodeQL como último evento o con mergeable null
+    motivo: Vigilar los PR abiertos con el ci de main sería diseño nuevo; la especificación pone esos casos en el repaso (P13, hallazgos C e I del revisor)
+    alternativas:
+      - Que el job de fusión mire los PR abiertos de la App con el ci de main
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D13
+    decision: Los comentarios del job de fusión llevan la marca de app_comments con los tipos nuevos reserva y fusion, y el papel nuevo fusion para lo que escribe el job sin sesión
+    motivo: Así contexto y la reserva reconocen lo que escribe la App, y nada del modelo puede pasar por ello
+    alternativas:
+      - Comentarios sin marca
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: La marca y sus tipos ya existen; solo se amplían las listas, y una marca de otro tipo sigue siendo de la App
+    agente: claude-opus-5-5
+
+  - id: T-10-D14
+    decision: El veredicto conservado se escribe aunque la acción sea «nada» (un check aún en marcha); la decisión en JSON lleva entonces la cabeza y la conservación
+    motivo: Si se esperase a fusionar, revisar podría ver la cabeza sin revision y el ruleset no la vería hasta el último check; con los tests de los dos órdenes salió el caso
+    alternativas:
+      - Conservar solo al fusionar o al actualizar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la interpretación 9 del plan aplicada a un caso que el plan no separaba; no cambia qué veredicto vale
+    agente: claude-opus-5-5

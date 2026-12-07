@@ -194,6 +194,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos contexto N [--modo]` | El issue, sus secciones y el modelo y esfuerzo que tocan, con los comentarios filtrados | Para ver la orden con que lanzar una tarea |
 | `menairos entorno [capa] [--comprobar]` | Capas local, repo, github, nube y actions; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
 | `menairos politica PR --repo R` | Decide el check `politica` de un PR de la App; con `--aplicar`, lo escribe con el token de la App (lo hace el workflow) | Para ver por qué un PR está retenido |
+| `menairos fusion PR --repo R` | Decide qué hace el job de fusión con un PR de la App: fusionar, actualizar la rama o nada (con el motivo); con `--aplicar`, lo hace con el token de la App (lo hace el workflow) | Para ver por qué un PR de la App no se fusiona |
 | `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
