@@ -1882,6 +1882,87 @@ nombre; ya existía, un extra nuevo en `pyproject.toml`; y 5 menores (alias de Y
 - **Para T-10:** llamar a `pr_policy.decide` justo antes del `PUT`. Los PR que no son de la App no
   reciben `politica`.
 
+### T-09 — Check politica (2.ª parte, Closes #82)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), con el plan de la 1.ª parte. El
+commit probado es `f8a7f0f` (`job.workflow_sha` en el log de cada ejecución).
+
+**Qué se hizo**
+
+- **`calcular-politica.yml`** (D15 y D17):
+  - decide con `github.token` de solo lectura y no ejecuta nada del proyecto: su rama por
+    defecto, el PR como objetos de git y `core.hooksPath` vacío;
+  - pide el token de la App al final, con `checks` y `pull_requests` (D14);
+  - si algo falla antes de escribir, deja `failure` con `--fallo`.
+- **El fino `politica.yml`**, que entra en `THIN_WORKFLOWS`:
+  - `pull_request_target` con `opened`, `synchronize`, `reopened`, `labeled` y `unlabeled`;
+  - el `if` de la App, la rama base y `aprobado-pedro`;
+  - la concurrencia por PR en el job, después del `if`.
+- **La política de Actions (D13):** la comprobación de T-08-D19 admite el evento solo a
+  `revisar.yml` y `politica.yml`, y el paso pasa a llamarse `politica-pull-request-target`.
+  Pedro editó la 25418 de `menairos-prueba` con los dos ficheros.
+- §1.5 y `diseno.md` con el mínimo; el manual explica el check.
+
+**Verificado en la documentación:**
+- el changelog del 2026-12-02 bloquea solo `pull_request_target`;
+- «Events that trigger workflows»: ese evento admite `labeled` y `unlabeled`;
+- en el esquema REST de las políticas, `workflow_path.include` es una lista;
+- «Reusing workflow configurations»: el job que llama admite `concurrency` e `if`.
+
+No está documentado si un job saltado por su `if` entra en el grupo.
+
+**Ejecuciones en `menairos-prueba`** (PR #30 de la App, issue #19, tarea crítica)
+
+| Id | Ejecución | Resultado |
+| --- | --- | --- |
+| A0 | 47827188192 | Asignar un PR al dueño: solo `issues`, 403; solo `checks`, 403; solo `pull_requests`, 201 y leído después |
+| E0 | PR #29 | Los tres finos a `f8a7f0f`; política 25418 con los dos ficheros; `entorno actions --comprobar` en verde |
+| E1 | 47834775512 y 47836748212 | `implementar` abre el #30 en `ceca816`; `politica`, `failure` de la App («La tarea es crítica») y el PR asignado a `pdromer0` |
+| E2 | 47837138423 | La App pone `aprobado-pedro` (evento 38493069342, `Bot`): el mismo check, en `failure`; Pedro la quita (47840161744), sigue en `failure` |
+| E3 | 47840584622 | Pedro la pone (evento 38495111285): el mismo check, con `PATCH`, pasa a `success`; la cabeza aprobada, `ceca816`, sale del `branch_creation` |
+| E4 | 47841190381 y 47841190430 | `update-branch` a `79c620c`: `politica` en `success` con la aprobación conservada; `revisar`, `sin-cambios-propios` y sin sesión |
+| E5 | 47841506134 | Un push propio, `1dbe565`: `politica` en `failure` y `ya-asignado`; `revisar` hace su sesión |
+
+**Lo que se ve en esas ejecuciones:**
+- **El check:** `PATCH` cambia la conclusión de un check ya completado. GitHub no ignoró la
+  asignación sin permiso: dio 403.
+- **La actividad:** llega a tiempo y registra el update-branch como `push`. Lo leyó
+  `github.token`, con `contents: read`.
+
+**Decisiones del diff**
+
+T-09-D13 a D15, de Pedro (el plan y A0). D16 y D17, del agente: el job se llama `calcular`, y el
+fallo cerrado ante cualquier error antes de escribir.
+
+**Medidas:** 6 commits; +351 −67 líneas en `src/`, `.github/` y `plugin/`, y +501 −15 en `tests/`;
+27 tests en el fichero nuevo.
+
+**Versiones incorrectas:** 26 de los workflows, la política y la salida de `entorno`, todas
+cazadas tras la revisión. La 70 (no comprobar la política con el fino de `politica`) no la
+cazaba ningún test, y ahora sí.
+
+**Revisión:** `/code-review high`, 5 hallazgos.
+- **Corregidos (4):**
+  - un `success` viejo se quedaba si fallaba un paso antes de escribir (importante);
+  - la rama base en el `if`;
+  - el anexo;
+  - el nombre de un test.
+- **Diseño (1):** la comprobación permite siempre los dos ficheros, también cuando solo existe
+  `revisar.yml`. Uno que no existe no abre nada.
+
+**Pendiente**
+
+- **Para T-10:**
+  - el ruleset exige `politica` de la App, y `pr_policy.decide` se llama justo antes del `PUT`;
+  - los PR que no son de la App no reciben `politica`;
+  - si falla la instalación de la CLI, el job no puede escribir el `failure`.
+- **Sin probar en real:** el camino de `--fallo` y el filtro de la rama base, que llegaron con la
+  revisión, después de `f8a7f0f`.
+- **`menairos-prueba`:**
+  - el PR #30 queda abierto, y lo cierra Pedro;
+  - tras la fusión, un PR regenera los finos con `--ref` al commit de squash y quita
+    `t09-asignar.yml`.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
