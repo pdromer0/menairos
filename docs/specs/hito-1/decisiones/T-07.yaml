@@ -24,7 +24,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-07-D3
-    decision: Con una versión -dev, sin --ref y con --comprobar, se acepta el commit que ya tiene el fichero (las tres llamadas, al mismo) y se compara el resto, con un aviso; sin --comprobar, se fija a la cabeza de main
+    decision: Con una versión -dev, sin --ref y con --comprobar, se acepta el commit que ya tiene el fichero (las tres llamadas, al mismo) y se compara el resto, con un aviso; sin --comprobar, se fija a la cabeza de main. La parte «sin --comprobar» la sustituye T-07-D18
     motivo: El reutilizable acepta cualquier commit con -dev; comparar con la cabeza de main pondría en rojo el --comprobar de cada proyecto -dev con cada fusión en Menairos (P3)
     alternativas:
       - Comparar con la cabeza de main
@@ -166,3 +166,23 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es formato de un comentario, sin efecto en lo que ejecuta el fino
     agente: claude-opus-5-5
+
+  - id: T-07-D18
+    decision: Con una versión -dev y sin --ref, menairos entorno conserva el commit que ya tiene el fino generado, también al escribir; solo lo cambia un --ref explícito. Si el fichero no existe, usa la cabeza de main, con su aviso. Sustituye la parte «sin --comprobar» de T-07-D3
+    motivo: Que entorno sea repetible y no deshaga un --ref elegido a propósito, como el de menairos-prueba (decisión de Pedro en la revisión del PR)
+    alternativas:
+      - Re-fijar a la cabeza de main al escribir (T-07-D3, P3)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-07-D19
+    decision: Un fino que existe se comprueba siempre, sea cual sea el modo del proyecto. El modo solo decide qué pasa si falta, con modo.defecto = "automatico" y entornos.automatico = "actions" (las dos); con ellas es un fallo y entorno lo genera; sin ellas, el paso es ok con «no aplica», como información, sin llamadas a GitHub
+    motivo: Menairos, menairos-demo y cualquier proyecto manual no necesitan el fino, y hoy saldrían en rojo para siempre. Pero un proyecto manual puede mandar tareas sueltas al automático por la etiqueta o el campo modo, y un fino con un SHA malo es el riesgo que T-07 cierra. modo.defecto es el modo del proyecto, como lo leen /preparar-entorno y la regla A03; entornos.automatico dice dónde corre (con tareas-programadas no hay workflows). modulos.orquestador no sirve (aún no existe y menairos-prueba lanza implementar sin él), ni el modo de las tareas, que cambia con cada hito (decisión de Pedro en la revisión del PR)
+    alternativas:
+      - Exigir siempre el fino
+      - Mirar solo el modo, también con un fino que existe
+      - modulos.orquestador, o el modo de las tareas de la especificación
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

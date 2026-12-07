@@ -112,7 +112,7 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos informe N` | Informe del hito: métricas, decisiones marcadas, validación funcional, disparadores | `/cerrar-hito`, `cerrar` |
 | `menairos cierre N --aprobar` | Los pasos deterministas del cierre (issues, ADRs, `menairos.toml`, etiqueta, Release y, en el H1, el N.1) | `/cerrar-hito --aprobar`, siempre lanzado por Pedro |
 | `menairos consumo …` | Registra y agrega el consumo; el presupuesto se cuenta en sesiones y el tope diario se comprueba antes de cada sesión, sin escribir nunca `MENAIROS_PAUSA` | Workflows, hooks |
-| `menairos entorno [--comprobar] [--ref]` | Las cinco capas de `/preparar-entorno`: local, repo, github, nube y, desde el H1, `actions`, con los workflows finos fijados al SHA de la etiqueta (con `-dev`, al de `--ref` o la cabeza de `main`; T-07) | `/preparar-entorno` |
+| `menairos entorno [--comprobar] [--ref]` | Las cinco capas de `/preparar-entorno`: local, repo, github, nube y, desde el H1, `actions`, con los workflows finos fijados al SHA de la etiqueta (con `-dev`, al de `--ref`, al que ya tienen o, si faltan, a la cabeza de `main`; T-07). Solo exige el que falta con el modo automático en Actions | `/preparar-entorno` |
 | `menairos migrar` | Migraciones entre versiones | `/actualizar-menairos` |
 
 - **GitHub siempre por REST, a través de `gh api`** **[aceptada]**: reutiliza la autenticación
@@ -149,9 +149,11 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
 Los workflows viven en el repo de Menairos como *reusable workflows*; el proyecto solo tiene
 ficheros finos que los llaman, fijados por SHA (punto 18, ADR 0030). `menairos entorno actions`
 genera esos ficheros con el SHA de la etiqueta `v<versión>` de `menairos.toml`, resuelto por la API;
-cambiar de versión es regenerarlos (T-07). Con una versión `-dev`, el SHA de `--ref` o de la cabeza
-de `main`, con un aviso. Regenera solo un fichero con su marca en la primera línea; uno sin ella es
-un conflicto. **Un solo commit de Menairos para todo:** el workflow clona Menairos en
+cambiar de versión es regenerarlos (T-07). Con una versión `-dev`, el SHA de `--ref`; sin ella, el
+que ya tiene el fichero o, si falta, el de la cabeza de `main`, con un aviso. Regenera solo un
+fichero con su marca en la primera línea; uno sin ella es un conflicto. Un fino que existe se
+comprueba siempre; uno que falta solo se exige si el proyecto usa el modo automático en Actions
+(`modo.defecto = "automatico"` y `entornos.automatico = "actions"`): si no, «no aplica». **Un solo commit de Menairos para todo:** el workflow clona Menairos en
 `job.workflow_sha`, instala la CLI desde esa copia, pasa la carpeta como marketplace local y, antes
 de nada del proyecto, comprueba con `menairos sesion version` que ese SHA es el de la etiqueta de la
 versión; si no, falla (con una versión `-dev`, acepta cualquier SHA y avisa). La comprobación va en

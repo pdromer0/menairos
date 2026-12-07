@@ -157,7 +157,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos decisiones validar [T-xx]` | Valida los ficheros de decisiones | Tras editarlos a mano |
 | `menairos contexto N [--modo]` | El issue, sus secciones y el modelo y esfuerzo que tocan, con los comentarios filtrados | Para ver la orden con que lanzar una tarea |
 | `menairos entorno [capa] [--comprobar]` | Capas local, repo, github, nube y actions; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
-| `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF` o la cabeza de `main` | Tras cambiar la versión de `menairos.toml` |
+| `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
 | `menairos informe N` | Escribe el informe del hito y ejecuta las ✅ | La lanza `/cerrar-hito` |
