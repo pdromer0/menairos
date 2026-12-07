@@ -186,3 +186,15 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+
+  - id: T-07-D20
+    decision: Con una versión -dev y sin --ref, si el fino con el commit que conserva (T-07-D18) no es el que generaría esta CLI, no se regenera con ese commit; el paso es manual y pide el commit con --ref
+    motivo: La plantilla de esta CLI puede no casar con los reutilizables de un commit viejo (una entrada nueva haría fallar el workflow en Actions); es la razón de T-07-D4 aplicada a -dev. Lo vio /code-review en el ajuste de D18
+    alternativas:
+      - Regenerar con el commit conservado
+      - Volver a la cabeza de main si el resto cambia (deshace D18)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No toca lo que decidió Pedro (el commit solo cambia con --ref); en vez de escribir una mezcla, para y pide --ref, y se deshace quitando una condición
+    agente: claude-opus-5-5

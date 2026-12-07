@@ -1565,13 +1565,14 @@ Menairos, que es manual y no tiene fino, `entorno actions --comprobar` da «no a
 T-07-D1 a D14, de Pedro (plan). D15 a D17, del agente: la versión de los proyectos de los tests,
 `github.sha` en R2 y la cabecera en tres líneas. D18 y D19, de Pedro en la revisión del PR: con
 `-dev`, conservar el commit del fino (sustituye la parte «sin `--comprobar`» de D3), y exigir solo en
-automático el fino que falta.
+automático el fino que falta. D20, del agente: un commit conservado no se mezcla con una plantilla
+que cambió; pide `--ref`.
 
 **Medidas**
 
 9 commits; +888 −20 líneas en `src/`, `.github/` y `plugin/`, y +1187 −107 en `tests/`. 63 tests
 en los tres ficheros nuevos. 40 versiones incorrectas (las 30 del plan y 10 más), todas cazadas
-también tras la revisión; 8 más con D18 y D19, cazadas. Una viva al principio, la comparación por prefijo, cazada con un SHA que
+también tras la revisión; 14 más con D18, D19 y su revisión, cazadas. Una viva al principio, la comparación por prefijo, cazada con un SHA que
 comparte el principio; y la versión 10, que el `.pyc` rancio daba por cazada: el script de
 mutantes borra ahora los `__pycache__`.
 
@@ -1581,7 +1582,11 @@ mutantes borra ahora los `__pycache__`.
 un conflicto; la versión PEP 440 de la CLI (`3.1.0.dev0`); la skill, que proponía mezclar un fino
 sin marca. **Ya decididos (2):** con `-dev` y sin `--ref`, escribir re-fija a la cabeza de `main`
 (P3 y §1.7; Pedro lo cambió en D18); `publicar` falla si la API no responde (nota 3).
-**Falso positivo (1):** `tests/data/fino-implementar.yml` ya no existe.
+**Falso positivo (1):** `tests/data/fino-implementar.yml` ya no existe. **Del ajuste (D18 y D19),
+7:** corregidos 6 (D20; `lstat` en vez de leer el fino fuera del `try`; pedir `--ref` con un commit
+conservado sin reutilizables; el consejo de «no aplica» según la condición que falla; `--ref` que
+no se usa; un `.github` enlazado sin fino); falso positivo 1 (D18 y D19 son de Pedro, dadas en la
+sesión).
 
 **Pendiente**
 

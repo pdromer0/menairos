@@ -253,7 +253,11 @@ def test_dev_al_comprobar_un_fichero_editado_no_casa(
     with (raiz / FINO).open("a", encoding="utf-8") as fichero:
         fichero.write("# mío\n")
     paso = _unico(_capa(raiz, comprobar=True))
-    assert (paso.state, paso.detail) == ("manual", f"{FINO}: no es el que se generaría")
+    assert paso.state == "manual"
+    assert paso.detail.startswith(
+        f"{FINO}: no es el que se generaría con el commit que ya tiene ({CABEZA})"
+    )
+    assert paso.detail.endswith("Elige el commit con --ref (main, una rama o un SHA)")
 
 
 def test_dev_al_comprobar_llamadas_a_commits_distintos_no_valen(
@@ -286,17 +290,34 @@ def test_dev_sin_ref_conserva_el_commit_del_fichero_al_escribir(
     assert not any("heads/main" in c.path for c in menairos.calls)
 
 
-def test_dev_sin_ref_regenera_con_el_mismo_commit_si_cambio_el_resto(
+def test_dev_sin_ref_no_mezcla_el_commit_del_fichero_con_otra_plantilla(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """Las plantillas de esta CLI pueden no casar con los reutilizables de ese
+    commit (T-07-D20, como D4): sin --ref no se regenera."""
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz, ref="feat/h1-workflows-finos")
+    texto = _fino(raiz).replace("timeout", "timeout-viejo", 1)
+    (raiz / FINO).write_text(texto, encoding="utf-8")
+    paso = _unico(_capa(raiz))
+    assert paso.state == "manual" and "Elige el commit con --ref" in paso.detail
+    assert _fino(raiz) == texto
+    assert _unico(_capa(raiz, ref="feat/h1-workflows-finos")).state == "hecho"
+    assert _fino(raiz) == actions.render(actions.THIN_WORKFLOWS[0], DEV, RAMA)
+
+
+def test_dev_sin_ref_con_un_commit_sin_reutilizables_pide_ref(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     raiz = proyecto(doble_sistema, version=DEV)
-    _capa(raiz, ref="feat/h1-workflows-finos")
-    with (raiz / FINO).open("a", encoding="utf-8") as fichero:
-        fichero.write("# mío\n")
+    (raiz / FINO).parent.mkdir(parents=True)
+    viejo = actions.render(actions.THIN_WORKFLOWS[0], DEV, VIEJO)
+    (raiz / FINO).write_text(viejo, encoding="utf-8")
     paso = _unico(_capa(raiz))
-    assert (paso.state, paso.detail) == ("hecho", f"{FINO}, regenerado")
-    assert not any(a.startswith("de ") for a in paso.warnings)
-    assert _fino(raiz) == actions.render(actions.THIN_WORKFLOWS[0], DEV, RAMA)
+    assert paso.state == "manual"
+    assert f"en {VIEJO} (el que ya tiene el fichero) Menairos no tiene" in paso.detail
+    assert paso.detail.endswith("Elige el commit con --ref (main, una rama o un SHA)")
+    assert _fino(raiz) == viejo
 
 
 def test_dev_con_ref_cambia_el_commit_del_fichero_y_lo_dice(
@@ -347,7 +368,46 @@ def test_tareas_programadas_sin_fino_no_aplica(
     paso = _unico(_capa(raiz))
     assert paso.state == "ok"
     assert "entornos.automatico = «tareas-programadas»" in paso.detail
+    assert paso.detail.endswith('pon entornos.automatico = "actions" y repite')
     assert menairos.calls == [] and not (raiz / FINO).exists()
+
+
+def test_un_proyecto_manual_dice_que_ref_no_se_usa(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV, modo="manual")
+    paso = _unico(_capa(raiz, ref="main"))
+    assert paso.state == "ok"
+    assert paso.detail.endswith(
+        'pon modo.defecto = "automatico" y repite; --ref main no se usa'
+    )
+    assert menairos.calls == [] and not (raiz / FINO).exists()
+
+
+def test_un_proyecto_manual_con_github_enlazado_y_sin_fino_no_aplica(
+    doble_sistema: FakeSystem, menairos: FakeGitHub, tmp_path: Path
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV, modo="manual")
+    fuera = tmp_path / "fuera"
+    fuera.mkdir()
+    (raiz / ".github").symlink_to(fuera)
+    paso = _unico(_capa(raiz, comprobar=True))
+    assert paso.state == "ok" and "no aplica" in paso.detail
+    assert menairos.calls == []
+
+
+def test_un_proyecto_manual_con_un_fino_que_no_se_lee_da_un_error(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV, modo="manual")
+    (raiz / FINO).parent.mkdir(parents=True)
+    (raiz / FINO).write_text("name: implementar\n", encoding="utf-8")
+    (raiz / FINO).chmod(0)
+    try:
+        paso = _unico(_capa(raiz, comprobar=True))
+    finally:
+        (raiz / FINO).chmod(0o644)
+    assert paso.state == "error" and "no aplica" not in paso.detail
 
 
 def test_un_proyecto_manual_con_un_fino_a_mano_lo_comprueba(

@@ -18,8 +18,9 @@ A file is written if it is missing and regenerated if it carries the mark of
 the generator; one without the mark that differs is a conflict, never touched.
 With ``--comprobar`` nothing is written. A prerelease without ``--ref`` keeps
 the commit the file already has (T-07-D18): only ``--ref`` moves it, and a
-missing file takes the head of ``main``. The reusable workflows have to exist
-at that commit.
+missing file takes the head of ``main``. A kept commit is never combined with
+a template that changed (T-07-D20): that asks for ``--ref``. The reusable
+workflows have to exist at that commit.
 """
 
 import re
@@ -63,6 +64,7 @@ CLI_VERSION = _semver(__version__)
 ones of that tag."""
 KEPT = "el que ya tiene el fichero"
 """Where the commit comes from when a prerelease keeps the one of the file."""
+CHOOSE = ". Elige el commit con --ref (main, una rama o un SHA)"
 _USES = re.compile(r"^\s*uses:\s*\S+@(\S+)", re.MULTILINE)
 
 
@@ -180,6 +182,8 @@ def actions_layer(
     version = str(config["menairos"]["version"])
     rerun = RERUN + (f" --ref {ref}" if ref is not None else "")
     unused = _unused_reason(config)
+    if unused is not None and ref is not None:
+        unused += f"; --ref {ref} no se usa"
     steps = {
         workflow.name: maker(LAYER, workflow.name)(
             "ok", f"{workflow.path}: no aplica: {unused}"
@@ -222,16 +226,34 @@ def _unused_reason(config: Mapping[str, Any]) -> str | None:
     where = settings["entornos"]["automatico"]
     if mode == "automatico" and where == "actions":
         return None
+    change = [
+        f'{key} = "{value}"'
+        for key, value, now in (
+            ("modo.defecto", "automatico", mode),
+            ("entornos.automatico", "actions", where),
+        )
+        if now != value
+    ]
     return (
         "falta, y el proyecto no usa el modo automático en Actions "
         f"(modo.defecto = «{mode}», entornos.automatico = «{where}»); si manda "
-        'tareas al automático, pon modo.defecto = "automatico" y repite'
+        f"tareas al automático en Actions, pon {' y '.join(change)} y repite"
     )
 
 
 def _present(root: Path, path: str) -> bool:
-    """Whether something is at ``path``: a file, a link or a folder."""
-    return placement_problem(root, path, stacks.StackFile("", False)) != "falta"
+    """Whether something is at ``path`` itself: a file, a link or a folder.
+
+    Only ``lstat``, without reading it: a file that cannot be read counts as
+    present, and the step reports it.
+    """
+    try:
+        (root / path).lstat()
+    except FileNotFoundError, NotADirectoryError:
+        return False
+    except OSError:
+        return True
+    return True
 
 
 def thin_workflow_step(
@@ -266,9 +288,17 @@ def thin_workflow_step(
             raise _Stop(
                 "manual",
                 f"en {sha} ({source}) Menairos no tiene {', '.join(missing)}: esa "
-                "versión no trae los workflows reutilizables",
+                "versión no trae los workflows reutilizables"
+                + (CHOOSE if source == KEPT else ""),
             )
         wanted = render(workflow, pins.version, sha, templates)
+        if source == KEPT and seen != wanted.encode("utf-8"):
+            raise _Stop(
+                "manual",
+                f"no es el que se generaría con el commit que ya tiene ({sha}), y "
+                "no se regenera con él: la plantilla de esta CLI puede no casar "
+                "con sus reutilizables (T-07-D20)" + CHOOSE,
+            )
         step = _place(root, workflow, wanted, seen, check_only, make, rerun)
     except _Stop as stop:
         step = make(stop.state, f"{workflow.path}: {stop.detail}")
