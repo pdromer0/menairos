@@ -67,6 +67,9 @@ LOCAL_GIT = (
 cycle needs, not a wall: ``uv run *`` runs any program, ``git`` included. The
 wall is the sandbox (no network, ``.git/config`` read-only), as topic 5 decided
 (T-06-D16)."""
+CORRECT_GIT = ("merge",)
+"""What ``corregir`` adds (T-10): bringing ``main`` into the branch to solve a
+conflict, a local order like the others."""
 
 SESSION_MARGIN_MIN = 15
 """Minutes of the job left after the session's step, to prepare and to close."""
@@ -134,11 +137,12 @@ def build(
         extra_deny: list[str] = list(REVIEW_DENY)
     else:
         domains = _unique([*ALWAYS_DOMAINS, *(d for t in stack for d in t.doc_domains)])
+        local = [*LOCAL_GIT, *(CORRECT_GIT if role == "corregir" else ())]
         allow = [
             *_order_rules(stack),
             *(rule for t in stack if t.kind == "lenguaje" for rule in t.allow),
-            *(f"Bash(git {order})" for order in LOCAL_GIT),
-            *(f"Bash(git {order} *)" for order in LOCAL_GIT),
+            *(f"Bash(git {order})" for order in local),
+            *(f"Bash(git {order} *)" for order in local),
             "Bash(menairos *)",
             "Edit(./**)",
             "Write(./**)",

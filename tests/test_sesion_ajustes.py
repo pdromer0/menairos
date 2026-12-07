@@ -496,8 +496,18 @@ def test_los_topes_de_corregir_salen_de_implementacion(
     }
 
 
-def test_corregir_lleva_la_barrera_de_implementar(proyecto: Path) -> None:
+def test_corregir_lleva_la_barrera_de_implementar_mas_git_merge(
+    proyecto: Path,
+) -> None:
     pila = _stack(proyecto)
-    assert session_settings.build(pila, proyecto, "corregir") == (
-        session_settings.build(pila, proyecto, "implementar")
+    corregir = session_settings.build(pila, proyecto, "corregir")
+    implementar = session_settings.build(pila, proyecto, "implementar")
+    extra = ["Bash(git merge)", "Bash(git merge *)"]
+    assert [r for r in corregir["permissions"]["allow"] if r not in extra] == (
+        implementar["permissions"]["allow"]
     )
+    assert set(extra) <= set(corregir["permissions"]["allow"])
+    assert "Bash(git merge)" not in implementar["permissions"]["allow"]
+    sin_allow = {k: v for k, v in corregir.items() if k != "permissions"}
+    assert sin_allow == {k: v for k, v in implementar.items() if k != "permissions"}
+    assert corregir["permissions"]["deny"] == implementar["permissions"]["deny"]

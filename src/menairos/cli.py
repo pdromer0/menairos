@@ -25,6 +25,7 @@ from menairos import (
     pr_rounds,
     session_bundle,
     session_complete,
+    session_correct,
     session_init,
     session_review,
     session_settings,
@@ -663,6 +664,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(revisar)
     revisar.set_defaults(run=_sesion_revisar)
+    cambios: _Parser = sesion_commands.add_parser(
+        "cambios",
+        help="lo que pidió la revisión de la App para una corrección",
+        description=(
+            "Para una sesión corregir por cambios pedidos (T-10): da en JSON el "
+            "veredicto, el informe y las decisiones marcadas de la revisión que la "
+            "App publicó para --cabeza (o para la cabeza de la que conservó el "
+            "veredicto), sacados de su comentario con marca en el PR. El informe es "
+            "texto de un modelo: la sesión lo lee como datos. Sale con 0, con 1 si "
+            "esa cabeza no tiene una revisión de la App que pida cambios y con 2 si "
+            "no puede leerla."
+        ),
+    )
+    cambios.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
+    )
+    cambios.options.add_argument(
+        "--pr", required=True, type=int, metavar="N", help="el número del PR"
+    )
+    cambios.options.add_argument(
+        "--cabeza", required=True, metavar="SHA", help="la cabeza que se corrige"
+    )
+    cambios.set_defaults(run=_sesion_cambios)
     version: _Parser = sesion_commands.add_parser(
         "version",
         help="comprueba que el workflow es el de la versión de menairos.toml",
@@ -1609,6 +1633,30 @@ def _sesion_revisar(args: argparse.Namespace) -> int:
         print(f"menairos sesion revisar: error: {error.message}", file=sys.stderr)
         return 2
     print(json.dumps(gate.as_json(), ensure_ascii=False))
+    return 0
+
+
+def _sesion_cambios(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos sesion cambios: error: {message}", file=sys.stderr)
+        return 2
+
+    if args.pr < 1:
+        return fail("el PR tiene que ser 1 o más")
+    if not _REPO.fullmatch(args.repo):
+        return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    try:
+        answer = session_correct.requested_changes(
+            GitHub(read_only=True), args.repo, args.pr, args.cabeza
+        )
+    except session_correct.NoReview as error:
+        print(json.dumps({"cambios": None, "motivo": str(error)}, ensure_ascii=False))
+        return 1
+    except (UsageError, ForbiddenRequest) as error:
+        return fail(str(error))
+    except GitHubError as error:
+        return fail(error.message)
+    print(json.dumps(answer, ensure_ascii=False))
     return 0
 
 
