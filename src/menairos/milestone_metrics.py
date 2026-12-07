@@ -19,9 +19,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from menairos import app_comments as ac
 from menairos import markdown
 from menairos.github import GitHub
-from menairos.task_context import is_trusted
+from menairos.task_context import is_app, is_trusted
 
 NO_DATA = "sin dato"
 UNREADABLE = "ilegible"
@@ -93,6 +94,62 @@ def collect_metrics(
             )
         )
     return Metrics(tuple(collected), ignored)
+
+
+def reviewer_marks(
+    client: GitHub, repo: str, tasks: Iterable[tuple[str, str]]
+) -> dict[str, tuple[str, ...]]:
+    """The decisions the reviewer marked, by task (hito-1.md 2.1, T-08).
+
+    For each merged pull request of the task's branch (by a trusted author, from
+    this repository), its last review comment of the App for that task (by run
+    and attempt of its mark): with rounds, the review of the head that was
+    merged. The marks of every merged pull request of the task are joined (a
+    task may go in two). Only ids of the task count. They are read from the
+    comment, not written in the decisions file: that would need a commit in the
+    branch, which would start the review again (topic 7.2).
+    """
+    owner = repo.split("/")[0]
+    found: dict[str, tuple[str, ...]] = {}
+    for task, branch in tasks:
+        listed = client.get_all(
+            f"repos/{repo}/pulls", {"head": f"{owner}:{branch}", "state": "all"}
+        )
+        marked: set[str] = set()
+        for pull in listed:
+            if not _is_own(pull, repo, branch) or not _dig(pull, "merged_at"):
+                continue
+            marked.update(_last_marks(client, repo, task, pull["number"]))
+        if marked:
+            found[task] = tuple(sorted(marked, key=_decision_order))
+    return found
+
+
+def _last_marks(client: GitHub, repo: str, task: str, number: int) -> tuple[str, ...]:
+    latest: tuple[tuple[int, int], tuple[str, ...]] | None = None
+    for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
+        if not isinstance(comment, dict) or not is_app(comment):
+            continue
+        body = comment.get("body")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if not isinstance(body, str):
+            continue
+        mark = ac.read_mark(body)
+        if mark is None or mark.kind != "revision" or mark.task != task:
+            continue
+        decisions = ac.review_decisions(body)
+        if decisions is None:
+            continue
+        key = (mark.run, mark.attempt)
+        if latest is None or key >= latest[0]:
+            latest = (key, decisions)
+    if latest is None:
+        return ()
+    return tuple(d for d in latest[1] if d.startswith(f"{task}-D"))
+
+
+def _decision_order(decision: str) -> tuple[str, int]:
+    task, number = decision.rsplit("-D", 1)
+    return task, int(number)
 
 
 def _is_own(pull: Any, repo: str, branch: str) -> bool:

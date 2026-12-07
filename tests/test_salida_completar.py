@@ -343,3 +343,63 @@ def test_un_execution_file_plantado_no_se_sigue_ni_bloquea(
         os.mkfifo(caso.ejecucion)
     assert caso.lanza() == 0
     assert caso.final()["metricas"] is None
+
+
+# ── revision.sha (T-08) ─────────────────────────────────────────────────────
+
+REVISADA = "a1" * 20
+REVISION: dict[str, Any] = {
+    "version": 1,
+    "tarea": "T-01",
+    "issue": 3,
+    "papel": "revisar",
+    "intento": 1,
+    "resultado": "revisado",
+    "revision": {
+        "veredicto": "aprobado",
+        "informe": "Cumple los criterios.",
+        "decisiones": ["T-01-D2"],
+    },
+}
+
+
+def test_una_revision_lleva_el_sha_que_saco_el_workflow(caso: Caso) -> None:
+    caso.escribe(REVISION)
+    assert caso.lanza("--sha", REVISADA) == 0
+    final = caso.final()
+    assert final["revision"] == {**REVISION["revision"], "sha": REVISADA}
+    assert cli.main(["salida", "validar", str(caso.destino / "salida.json")]) == 0
+
+
+def test_el_sha_del_modelo_se_rechaza_aunque_coincida(caso: Caso) -> None:
+    """``--sesion`` no deja que el modelo escriba ``revision.sha``."""
+    revision = {**REVISION["revision"], "sha": REVISADA}
+    caso.escribe({**REVISION, "revision": revision})
+    assert caso.lanza("--sha", REVISADA) == 1
+    assert not (caso.destino / "salida.json").exists()
+
+
+def test_una_revision_sin_sha_del_workflow_no_valida(
+    caso: Caso, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caso.escribe(REVISION)
+    assert caso.lanza() == 1
+    assert not (caso.destino / "salida.json").exists()
+    assert "revision/sha" in capsys.readouterr().out.replace(".", "/")
+
+
+@pytest.mark.parametrize("sha", ["a1" * 19, "A1" * 20, "rama", ""])
+def test_un_sha_mal_formado_sale_con_2(caso: Caso, sha: str) -> None:
+    caso.escribe(REVISION)
+    assert caso.lanza("--sha", sha) == 2
+    assert not (caso.destino / "salida.json").exists()
+
+
+def test_sin_revision_el_sha_no_se_anade(caso: Caso) -> None:
+    """Un ``fallo`` de ``revisar`` no lleva ``revision``: el ``--sha`` no la crea."""
+    fallo = {
+        k: v for k, v in REVISION.items() if k not in ("revision", "resultado")
+    } | {"resultado": "fallo", "motivo": "La revisión no terminó."}
+    caso.escribe(fallo)
+    assert caso.lanza("--sha", REVISADA) == 0
+    assert "revision" not in caso.final()

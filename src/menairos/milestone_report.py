@@ -37,7 +37,7 @@ from menairos import markdown
 from menairos.decision_validation import validate_decisions
 from menairos.environment import core
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
-from menairos.milestone_metrics import Metrics, collect_metrics
+from menairos.milestone_metrics import Metrics, collect_metrics, reviewer_marks
 from menairos.schemas import apply_defaults, is_marked
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -109,16 +109,21 @@ class MarkedDecision:
     impact: str
     decided_by: str
     verdict: str
+    by_reviewer: bool = False
 
 
 @dataclass(frozen=True)
 class DecisionsSummary:
-    """How many decisions the milestone has, and the marked ones in full."""
+    """How many decisions the milestone has, and the marked ones in full.
+
+    ``unknown`` are ids the reviewer marked that no decisions file has.
+    """
 
     total: int
     by_pedro: int
     by_agent: int
     marked: tuple[MarkedDecision, ...]
+    unknown: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -208,8 +213,6 @@ def build_report(
 
     decisions, errors = read_decisions(root, milestone)
     errors += check_functional_section(root, spec_file)
-    if not errors:
-        errors += _marks_lost(root, file, decisions)
     modules = _modules(config)
     nothing = Metrics((), 0)
     if errors:
@@ -221,6 +224,7 @@ def build_report(
     try:
         reader = client if client is not None else GitHub(read_only=True)
         metrics = collect_metrics(reader, config["proyecto"]["repo"], pairs)
+        marks = reviewer_marks(reader, config["proyecto"]["repo"], pairs)
     except GitHubError as error:
         found = Finding("I02", error.message, "", "")
         return MilestoneReport(
@@ -233,6 +237,12 @@ def build_report(
             milestone, file, decisions, (), nothing, (), modules, (found,)
         )
 
+    decisions, errors = read_decisions(root, milestone, marks)
+    errors += _marks_lost(root, file, decisions)
+    if errors:
+        return MilestoneReport(
+            milestone, file, decisions, (), nothing, (), modules, tuple(errors)
+        )
     document = read_markdown(root / spec_file)
     assert isinstance(document, markdown.Document)  # check_functional_section read it
     checks = _run_checks(root, document, runner)
@@ -254,17 +264,28 @@ def write_report(root: Path, report: MilestoneReport) -> Path:
 
 
 def read_decisions(
-    root: Path, milestone: int
+    root: Path,
+    milestone: int,
+    reviewer: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[DecisionsSummary, list[Finding]]:
-    """The marked decisions of the milestone, or what ``decisiones validar`` says."""
+    """The marked decisions of the milestone, or what ``decisiones validar`` says.
+
+    A decision is marked if it is hard to revert or of high impact, or if the
+    reviewer marked it: ``reviewer`` has those ids by task
+    (:func:`menairos.milestone_metrics.reviewer_marks`, T-08).
+    """
     validated = validate_decisions(root, milestone)
     if not validated.ok:
         return DecisionsSummary(0, 0, 0, ()), list(validated.errors)
+    flagged = {d for ids in (reviewer or {}).values() for d in ids}
+    seen: set[str] = set()
     marked: list[MarkedDecision] = []
     for summary in validated.files:
         document = load_required(root, summary.file, "decisiones")
         for item in document["decisiones"]:
-            if not is_marked(item):
+            seen.add(item["id"])
+            by_reviewer = item["id"] in flagged
+            if not is_marked(item) and not by_reviewer:
                 continue
             marked.append(
                 MarkedDecision(
@@ -277,10 +298,15 @@ def read_decisions(
                     impact=item["impacto"],
                     decided_by=item["decidido_por"],
                     verdict=item.get("revision", PENDING),
+                    by_reviewer=by_reviewer,
                 )
             )
     summary_of = DecisionsSummary(
-        validated.total, validated.by_pedro, validated.by_agent, tuple(marked)
+        validated.total,
+        validated.by_pedro,
+        validated.by_agent,
+        tuple(marked),
+        tuple(sorted(flagged - seen)),
     )
     return summary_of, []
 
@@ -469,14 +495,23 @@ def _quote(text: str) -> list[str]:
 
 
 def _decisions_section(decisions: DecisionsSummary) -> list[str]:
+    flagged = sum(1 for d in decisions.marked if d.by_reviewer)
     out = [
         "## Decisiones marcadas",
         "",
         f"{decisions.total} decisiones en el hito ({decisions.by_pedro} de Pedro, "
         f"{decisions.by_agent} del agente); {len(decisions.marked)} marcadas, "
-        "difíciles de revertir o de impacto alto.",
+        "difíciles de revertir o de impacto alto"
+        + (f" o señaladas por el revisor ({flagged})" if flagged else "")
+        + ".",
         "",
     ]
+    if decisions.unknown:
+        unknown = ", ".join(f"`{d}`" for d in decisions.unknown)
+        out += [
+            f"El revisor marcó decisiones que no están en los ficheros: {unknown}.",
+            "",
+        ]
     if not decisions.marked:
         return [*out, "Ninguna decisión marcada.", ""]
     out += [
@@ -489,7 +524,8 @@ def _decisions_section(decisions: DecisionsSummary) -> list[str]:
             f"### {item.id}",
             "",
             f"- Tarea: {item.task} · Decidida por: {item.decided_by} · "
-            f"Reversibilidad: {item.reversibility} · Impacto: {item.impact}",
+            f"Reversibilidad: {item.reversibility} · Impacto: {item.impact}"
+            + (" · Marcada por el revisor" if item.by_reviewer else ""),
             "",
             *_quote(f"**Decisión:** {item.decision}"),
             ">",

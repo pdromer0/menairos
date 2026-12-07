@@ -331,3 +331,137 @@ def test_el_paso_de_la_sesion_tiene_al_menos_un_minuto(
 
 def test_topes_sin_menairos_toml_sale_con_2(tmp_path: Path) -> None:
     assert cli.main(["sesion", "topes", "--raiz", str(tmp_path)]) == 2
+
+
+# ── revisar: solo lectura (T-08) ────────────────────────────────────────────
+
+
+def _revision(raiz: Path) -> dict[str, Any]:
+    return session_settings.build(_stack(raiz), raiz, "revisar")
+
+
+def test_revisar_permite_solo_leer_y_escribir_su_salida(proyecto: Path) -> None:
+    permitido = _revision(proyecto)["permissions"]["allow"]
+    git = {r for r in permitido if r.startswith("Bash(git ")}
+    assert git == {
+        f"Bash(git {orden}{resto})"
+        for orden in (
+            "diff",
+            "show",
+            "log",
+            "merge-base",
+            "rev-parse",
+            "ls-tree",
+        )
+        for resto in ("", " *")
+    }
+    assert set(permitido) - git == {
+        "Bash(menairos salida validar *)",
+        "Edit(./.cache/menairos/sesion/**)",
+        "Write(./.cache/menairos/sesion/**)",
+        *session_settings.TOOLS,
+    }
+
+
+def test_revisar_no_niega_edit_sin_ruta(proyecto: Path) -> None:
+    """Las reglas Edit valen para toda herramienta que edita, Write incluida:
+    un deny de Edit sin ruta impediría escribir salida.json (/code-review)."""
+    denegado = _revision(proyecto)["permissions"]["deny"]
+    assert not [
+        r for r in denegado if r.split("(")[0] in ("Edit", "Write") and "(" not in r
+    ]
+    assert not [r for r in denegado if ".cache/menairos/sesion" in r]
+
+
+@pytest.mark.parametrize(
+    "regla",
+    [
+        "Edit(./**)",
+        "Write(./**)",
+        "Bash(menairos *)",
+        "Bash(scripts/n1.sh)",
+        "Bash(scripts/n3.sh)",
+        "Bash(git commit *)",
+        "Bash(git add *)",
+        "Bash(git status)",
+        "Read",
+        "Read(./**)",
+    ],
+)
+def test_revisar_no_edita_ni_ejecuta_nada_del_proyecto(
+    proyecto: Path, regla: str
+) -> None:
+    assert regla not in _revision(proyecto)["permissions"]["allow"]
+    permitido = " ".join(_revision(proyecto)["permissions"]["allow"])
+    assert "uv " not in permitido and "scripts/" not in permitido
+
+
+def test_revisar_no_tiene_red_ni_escribe_con_git(proyecto: Path) -> None:
+    ajustes = _revision(proyecto)
+    permitido = ajustes["permissions"]["allow"]
+    assert not [r for r in permitido if r.startswith("WebFetch")]
+    denegado = ajustes["permissions"]["deny"]
+    for regla in ("WebSearch", "WebFetch", "Bash(git * --output*)"):
+        assert regla in denegado
+    assert "network" not in ajustes["sandbox"]
+
+
+def test_revisar_tiene_la_misma_barrera_que_implementar(proyecto: Path) -> None:
+    revision, implementar = _revision(proyecto), _ajustes(proyecto)
+    assert revision["sandbox"] == implementar["sandbox"]
+    assert revision["env"] == implementar["env"]
+    assert set(implementar["permissions"]["deny"]) - {"WebSearch"} <= set(
+        revision["permissions"]["deny"]
+    )
+
+
+def test_un_papel_sin_ajustes_es_un_error(proyecto: Path) -> None:
+    with pytest.raises(ValueError, match="sin ajustes propios"):
+        session_settings.build(_stack(proyecto), proyecto, "corregir")
+
+
+def test_la_orden_escribe_los_ajustes_de_revisar(
+    proyecto: Path, tmp_path: Path
+) -> None:
+    salida = tmp_path / "ajustes.json"
+    argv = ["sesion", "ajustes", "--raiz", str(proyecto), "--salida", str(salida)]
+    assert cli.main([*argv, "--papel", "revisar"]) == 0
+    escrito = json.loads(salida.read_text(encoding="utf-8"))
+    assert escrito == _revision(proyecto)
+
+
+def _topes_de(
+    raiz: Path, capsys: pytest.CaptureFixture[str], papel: str
+) -> dict[str, int]:
+    argv = ["sesion", "topes", "--raiz", str(raiz), "--papel", papel]
+    assert cli.main(argv) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_los_topes_de_revisar_por_defecto(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La sesión tiene timeout_min.revision (20) y el job 15 más (decisión de Pedro)."""
+    assert _topes_de(proyecto, capsys, "revisar") == {
+        "timeout_min": 35,
+        "timeout_sesion_min": 20,
+        "max_turnos": 20,
+    }
+
+
+def test_los_topes_de_revisar_salen_de_revision(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (proyecto / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(
+            "\n[guardarrailes.timeout_min]\nplan = 30\nimplementacion = 60\n"
+            "revision = 12\n"
+            "\n[guardarrailes.max_turnos]\nplan = 10\nimplementacion = 40\n"
+            "revision = 7\n"
+        )
+    assert _topes_de(proyecto, capsys, "revisar") == {
+        "timeout_min": 27,
+        "timeout_sesion_min": 12,
+        "max_turnos": 7,
+    }
+    assert _topes_de(proyecto, capsys, "implementar")["timeout_min"] == 90

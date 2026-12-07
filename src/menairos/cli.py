@@ -19,9 +19,11 @@ from menairos import (
     environment,
     hooks,
     menairos_ref,
+    pr_diff,
     session_bundle,
     session_complete,
     session_init,
+    session_review,
     session_settings,
     session_version,
     spec_new,
@@ -558,6 +560,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CARPETA",
         help="la carpeta del artefacto, fuera del proyecto",
     )
+    completar.options.add_argument(
+        "--sha",
+        metavar="SHA",
+        help=(
+            "en una revisión, la cabeza que el workflow sacó para la sesión: va en "
+            "revision.sha (nunca la escribe el modelo)"
+        ),
+    )
     _root_option(completar)
     completar.set_defaults(run=_salida_completar)
     sesion = commands.add_parser(
@@ -588,20 +598,68 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FICHERO",
         help="dónde escribirlo, fuera del proyecto",
     )
+    ajustes.options.add_argument(
+        "--papel",
+        choices=session_settings.ROLES,
+        default="implementar",
+        help=(
+            "implementar (por defecto) o revisar, que es de solo lectura: git que "
+            "solo lee, escribir salida.json y nada de red"
+        ),
+    )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
     topes: _Parser = sesion_commands.add_parser(
         "topes",
-        help="los topes de la sesión de implementar, de menairos.toml",
+        help="los topes de la sesión, de menairos.toml",
         description=(
-            "Da en JSON los topes de una sesión de implementar, de guardarrailes: "
+            "Da en JSON los topes de una sesión, de guardarrailes. Con implementar: "
             "timeout_min (plan + implementacion), timeout_sesion_min (15 minutos "
-            "menos, como poco 1) y max_turnos (plan + implementacion). Solo lee "
-            "menairos.toml. Sale con 0, o con 2 si no lo puede leer."
+            "menos, como poco 1) y max_turnos (plan + implementacion). Con revisar: "
+            "timeout_sesion_min (revision), timeout_min (15 minutos más) y "
+            "max_turnos (revision). Solo lee menairos.toml. Sale con 0, o con 2 si "
+            "no lo puede leer."
         ),
+    )
+    topes.options.add_argument(
+        "--papel",
+        choices=session_settings.ROLES,
+        default="implementar",
+        help="implementar (por defecto) o revisar",
     )
     _root_option(topes)
     topes.set_defaults(run=_sesion_topes)
+    revisar: _Parser = sesion_commands.add_parser(
+        "revisar",
+        help="decide si un PR de la App tiene sesión de revisión (la puerta)",
+        description=(
+            "La puerta del workflow revisar, sin modelo y con un token de lectura. "
+            "Se lanza en la rama por defecto del proyecto, con los commits del PR "
+            "solo como objetos de git. Comprueba que el PR está abierto, es de la "
+            "App, de este repositorio y contra la rama por defecto, y que su cabeza "
+            "sigue siendo --sha; saca su issue de la línea «## Closes #N» y lo "
+            "contrasta con la marca de la tarea y su rama (o con la rama de "
+            "cierre). No lanza sesión si la cabeza ya tiene el check revision de la "
+            "App o si solo trajo main sobre la última revisión, sin cambios propios. "
+            "Da en JSON seguir, motivo y lo que necesita la sesión. Sale con 0 "
+            "(siga o no), 1 si el PR no es uno que se revise y 2 si no puede "
+            "decidirlo."
+        ),
+    )
+    revisar.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
+    )
+    revisar.options.add_argument(
+        "--pr", required=True, type=int, metavar="N", help="el número del PR"
+    )
+    revisar.options.add_argument(
+        "--sha",
+        required=True,
+        metavar="SHA",
+        help="la cabeza del PR en su evento",
+    )
+    _root_option(revisar)
+    revisar.set_defaults(run=_sesion_revisar)
     version: _Parser = sesion_commands.add_parser(
         "version",
         help="comprueba que el workflow es el de la versión de menairos.toml",
@@ -744,6 +802,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--cabeza",
         metavar="SHA",
         help="con corregir, la cabeza del PR de la que partió la sesión",
+    )
+    inputs_group.add_argument(
+        "--revisada",
+        metavar="SHA",
+        help=(
+            "con revisar, la cabeza que el workflow sacó para la sesión; "
+            "revision.sha tiene que ser esa"
+        ),
     )
     inputs_group.add_argument(
         "--ejecucion",
@@ -1314,7 +1380,9 @@ def _salida_completar(args: argparse.Namespace) -> int:
         )
         return 2
     try:
-        done = session_complete.complete(args.fichero, args.ejecucion, destination)
+        done = session_complete.complete(
+            args.fichero, args.ejecucion, destination, args.sha
+        )
     except session_complete.CompletionError as error:
         print(f"menairos salida completar: error: {error}", file=sys.stderr)
         return 2
@@ -1368,7 +1436,7 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
                 f"«{target}» está dentro del proyecto: los ajustes van fuera, donde "
                 "la sesión no los puede cambiar"
             )
-        settings = session_settings.build(stack, root)
+        settings = session_settings.build(stack, root, args.papel)
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
     except (UsageError, stacks.StackError, OSError) as error:
@@ -1413,7 +1481,24 @@ def _sesion_topes(args: argparse.Namespace) -> int:
     except UsageError as error:
         print(f"menairos sesion topes: error: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(session_settings.limits(config)))
+    print(json.dumps(session_settings.limits(config, args.papel)))
+    return 0
+
+
+def _sesion_revisar(args: argparse.Namespace) -> int:
+    try:
+        gate = session_review.prepare(args.raiz, args.repo, args.pr, args.sha)
+    except session_review.Refused as refused:
+        answer = {"seguir": False, "motivo": refused.reason, "mensaje": str(refused)}
+        print(json.dumps(answer, ensure_ascii=False))
+        return 1
+    except (UsageError, pr_diff.DiffError, ForbiddenRequest) as error:
+        print(f"menairos sesion revisar: error: {error}", file=sys.stderr)
+        return 2
+    except GitHubError as error:
+        print(f"menairos sesion revisar: error: {error.message}", file=sys.stderr)
+        return 2
+    print(json.dumps(gate.as_json(), ensure_ascii=False))
     return 0
 
 
@@ -1509,6 +1594,7 @@ def _publish(args: argparse.Namespace) -> int:
         run=args.ejecucion,
         artifact=args.artefacto,
         head=args.cabeza,
+        reviewed=args.revisada,
     )
     try:
         result = publish(inputs)

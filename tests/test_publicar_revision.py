@@ -4,6 +4,7 @@ El comentario de revisión va en el PR y el check ``revision`` en el ``sha``
 revisado, solo si la cabeza del PR sigue siendo ese ``sha``. Datos sintéticos.
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,8 @@ from ayuda_publicar import (
 from doble_github import APP_BOT, APP_ID, IMPOSTOR_APP_ID, FakeGitHub, user
 
 from menairos import app_comments as ac
-from menairos import cli
+from menairos import cli, pr_diff
+from menairos.github import GitHub
 
 RUN_URL = f"https://github.com/{REPO}/actions/runs/{EJECUCION}"
 ISSUE_PATH = f"repos/{REPO}/issues/{ISSUE}"
@@ -395,3 +397,75 @@ def test_un_veredicto_posterior_de_otra_app_no_cuenta(
     )
     assert esc.publica(capsys, papel="revisar")[0] == 0
     assert len(_checks(esc)) == 2
+
+
+# ── La cabeza revisada la pone el workflow (T-08, criterio 3) ───────────────
+
+
+def test_un_sha_revisado_distinto_del_del_workflow_es_un_fallo(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cabeza, numero = _con_pr(esc)
+    otra = esc.commit(cabeza, "b.txt", rama="otra")
+    esc.escribe(salida_revision(otra))
+    codigo, informe, _ = esc.publica(capsys, papel="revisar", revisada=cabeza)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "otra-cabeza"
+    assert _checks(esc) == []
+    assert _del_pr(esc, numero) == []
+    assert _tipos(esc.comentarios()) == ["fallo"]
+
+
+@pytest.mark.parametrize(
+    ("papel", "revisada", "mensaje"),
+    [
+        ("revisar", None, "--revisada (la cabeza"),
+        ("revisar", "a1" * 19, "--revisada tiene que ser un commit"),
+        ("implementar", "a1" * 20, "--revisada solo va con --papel revisar"),
+    ],
+)
+def test_revisada_obligatoria_solo_con_revisar(
+    esc: Escenario,
+    capsys: pytest.CaptureFixture[str],
+    papel: str,
+    revisada: str | None,
+    mensaje: str,
+) -> None:
+    argv = esc.argv(papel, revisada=revisada)  # pyright: ignore[reportArgumentType]
+    assert cli.main(argv) == 2
+    assert mensaje in capsys.readouterr().err
+    assert _escrituras(esc.doble) == []
+
+
+def test_una_revision_tardia_no_habilita_la_cabeza_posterior(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """El workflow sacó ``cabeza``; durante la sesión llegó ``nueva``.
+
+    ``completar`` pone en ``revision.sha`` la cabeza que sacó el workflow, el
+    publicador no crea ni check ni comentario, y ``nueva`` sigue sin ``revision``
+    de la App: su propia revisión es la única que puede habilitar su fusión.
+    """
+    cabeza, numero = _con_pr(esc)
+    proyecto = tmp_path / "proyecto"
+    sesion = proyecto / ".cache" / "menairos" / "sesion" / "salida.json"
+    sesion.parent.mkdir(parents=True)
+    documento = salida_revision(cabeza, "aprobado")
+    del documento["revision"]["sha"], documento["metricas"]
+    sesion.write_text(json.dumps(documento), encoding="utf-8")
+    ejecucion = tmp_path / "ejecucion.json"
+    ejecucion.write_text("[]", encoding="utf-8")
+    argv = ["salida", "completar", str(sesion), "--ejecucion", str(ejecucion)]
+    argv += ["--destino", str(esc.artefacto), "--raiz", str(proyecto)]
+    assert cli.main([*argv, "--sha", cabeza]) == 0
+    capsys.readouterr()
+    nueva = esc.commit(cabeza, "b.txt")
+    esc.sube(RAMA, nueva)
+    esc.doble.pulls[numero]["head"]["sha"] = nueva
+    codigo, informe, _ = esc.publica(capsys, papel="revisar", revisada=cabeza)
+    assert codigo == 0 and informe is not None
+    assert _checks(esc) == []
+    assert _del_pr(esc, numero) == []
+    assert _tipos(esc.comentarios()) == ["metricas"]
+    cliente = GitHub(esc.doble, read_only=True)
+    assert pr_diff.app_review_checks(cliente, REPO, nueva) == []

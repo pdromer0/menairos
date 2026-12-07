@@ -600,7 +600,10 @@ class FakeGitHub:
                 "label": f"{source.split('/')[0]}:{branch}",
                 "repo": {"full_name": source, "owner": user(source.split("/")[0])},
             },
-            "base": {"ref": base, "repo": {"full_name": self.repo}},
+            "base": {
+                "ref": base,
+                "repo": {"full_name": self.repo, "default_branch": "main"},
+            },
         }
         self.pulls[number] = pull
         return pull

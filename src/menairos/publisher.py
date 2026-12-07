@@ -12,8 +12,9 @@ trusted beyond what is checked here.
    request), the issue is the milestone's tracking issue, by a trusted author
    and with no task's mark, and the branch is ``closing_branch`` (R-03, R-25).
 2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
-   and ``intento`` equal to the inputs. Missing, unreadable, invalid or from
-   another run: a fixed failure comment, and exit code 1.
+   and ``intento`` equal to the inputs, and ``revision.sha`` equal to
+   ``--revisada``, the head the workflow fetched (T-08). Missing, unreadable,
+   invalid or from another run: a fixed failure comment, and exit code 1.
 3. **What goes up** (the table of 1.5). ``pr-listo`` of ``implementar``: a bundle
    with one ref, the task's branch, whose tip has the expected ``main`` (in the
    history of ``origin/main``) and at least one commit of its own; if the branch
@@ -53,9 +54,9 @@ from typing import Any
 from menairos import app_comments as ac
 from menairos import labels
 from menairos.environment import core
-from menairos.environment.github_settings import APP_ID
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_closing import closing_branch
+from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import load_text
 from menairos.session_output import (
@@ -74,8 +75,6 @@ OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
 ROLES = ("implementar", "corregir", "revisar", "cerrar")
 """The roles of a session."""
-REVIEW_CHECK = "revision"
-"""The check of ``revisar``, which the ruleset requires from the App."""
 NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
@@ -108,6 +107,7 @@ class Inputs:
     run: int
     artifact: Path
     head: str | None = None
+    reviewed: str | None = None
 
     def check(self) -> None:
         """Raise :class:`UsageError` if an input is not well formed."""
@@ -145,6 +145,17 @@ class Inputs:
             )
         if self.role != "corregir" and self.head is not None:
             problems.append("--cabeza solo va con --papel corregir")
+        if self.role == "revisar" and self.reviewed is None:
+            problems.append(
+                "--revisada (la cabeza que el workflow sacó para la sesión) es "
+                "obligatoria"
+            )
+        elif self.reviewed is not None and not _SHA.fullmatch(self.reviewed):
+            problems.append(
+                "--revisada tiene que ser un commit (40 cifras hexadecimales)"
+            )
+        if self.role != "revisar" and self.reviewed is not None:
+            problems.append("--revisada solo va con --papel revisar")
         if problems:
             raise UsageError("; ".join(problems))
 
@@ -307,6 +318,9 @@ class _Publisher:
             for key, attribute in _IDENTITY
         ):
             raise _Rejected("otra-ejecucion")
+        review = document.get("revision")
+        if isinstance(review, dict) and review.get("sha") != self.inputs.reviewed:  # pyright: ignore[reportUnknownMemberType]
+            raise _Rejected("otra-cabeza")
         self.out.step("salida", DONE, f"válida, resultado «{document['resultado']}»")
         return document
 
@@ -591,9 +605,7 @@ class _Publisher:
         external = f"{self.inputs.run}.{self.inputs.attempt}.{self.digest}"
         order = (self.inputs.run, self.inputs.attempt)
         mine = later = False
-        for check in self._check_runs(sha):
-            if _dig(check, "app", "id") != APP_ID:
-                continue
+        for check in app_review_checks(self.client, self.inputs.repo, sha):
             value = check.get("external_id")
             mine = mine or value == external
             found = _EXTERNAL.fullmatch(value) if isinstance(value, str) else None
@@ -627,33 +639,6 @@ class _Publisher:
             },
         )
         self.out.step("check", DONE, f"«{REVIEW_CHECK}» {conclusion} en {sha[:7]}")
-
-    def _check_runs(self, sha: str) -> list[dict[str, Any]]:
-        """Every run of the App's ``revision`` at ``sha``, page by page.
-
-        The answer is an object with ``total_count``, not a list.
-        """
-        found: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            answer = self.client.get(
-                f"repos/{self.inputs.repo}/commits/{sha}/check-runs",
-                {
-                    "check_name": REVIEW_CHECK,
-                    "app_id": APP_ID,
-                    "filter": "all",
-                    "per_page": 100,
-                    "page": page,
-                },
-            )
-            runs = _dig(answer, "check_runs")
-            if not isinstance(runs, list) or not runs:
-                return found
-            found.extend(run for run in runs if isinstance(run, dict))  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-            total = _dig(answer, "total_count")
-            if not isinstance(total, int) or len(found) >= total:
-                return found
-            page += 1
 
     # ── 4.4: the labels ─────────────────────────────────────────────────
 
