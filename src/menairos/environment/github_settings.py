@@ -16,11 +16,16 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from menairos.environment.core import Step, maker
+from menairos.environment.github_apps import APP_BOT_ID as APP_BOT_ID
+from menairos.environment.github_apps import APP_ID as APP_ID
+from menairos.environment.github_apps import APP_NAME as APP_NAME
 from menairos.environment.github_ruleset import (
     CHECK,
+    CODEQL_CHECK,
     RULESET,
     ruleset_body,
     ruleset_differences,
+    strengthened,
 )
 from menairos.github import (
     ForbiddenRequest,
@@ -34,15 +39,6 @@ from menairos.labels import BASE_LABELS
 LAYER = "github"
 RERUN = "menairos entorno github"
 APP = "GitHub App"
-APP_NAME = "menairos-agente"
-APP_ID = 5980951
-"""The App's id: ``performed_via_github_app.id`` of what it writes (seen in T-26)."""
-APP_BOT_ID = 362780672
-"""The id of the App's bot user, ``menairos-agente[bot]`` (seen in T-26).
-
-Both ids are constants, never a parameter or a setting (hito-1.md 1.3): a name
-of a deleted App can be taken by another one, whose bot has the same login.
-"""
 
 OK = "ok"
 MISSING = "falta"
@@ -73,6 +69,8 @@ class Target:
     user_id: int
     private: bool
     check_only: bool
+    automatic: bool = False
+    """The project uses the automatic mode in Actions: the ruleset of T-10."""
 
     @property
     def base(self) -> str:
@@ -263,7 +261,12 @@ def secrets_refused(target: Target, error: GitHubError) -> Reading | None:
 
 
 def read_ruleset(target: Target) -> Reading:
-    wanted = ruleset_body(target.user_id)
+    """The ruleset of Menairos, in the mode of the project.
+
+    One that only lacks required checks, or their origin, can be written: a
+    ``PUT`` of the ruleset as read, with only its checks changed (T-10).
+    """
+    wanted = ruleset_body(target.user_id, target.automatic)
     listed = target.client.get_all(
         f"{target.base}/rulesets", {"includes_parents": False}
     )
@@ -272,14 +275,24 @@ def read_ruleset(target: Target) -> Reading:
         return Reading(MISSING, f"no existe el ruleset «{RULESET}»", body=wanted)
     if len(ours) > 1:
         return Reading("manual", f"hay {len(ours)} rulesets «{RULESET}»: deja uno")
-    current = target.client.get(f"{target.base}/rulesets/{ours[0]['id']}")
+    number = ours[0]["id"]
+    current = target.client.get(f"{target.base}/rulesets/{number}")
     differences, notes = ruleset_differences(current, wanted)
     if differences:
+        body = strengthened(current, wanted)
+        if body is not None:
+            return Reading(
+                MISSING,
+                f"a «{RULESET}» le faltan checks obligatorios o su origen: se "
+                "añaden sin cambiar nada más",
+                lists={"diferencias": differences},
+                body=(number, body),
+            )
         return Reading(
             "manual",
             f"«{RULESET}» es distinto del de Menairos, y menairos no lo reescribe: "
             "cámbialo en https://github.com/"
-            f"{target.repo}/settings/rules/{ours[0]['id']}",
+            f"{target.repo}/settings/rules/{number}",
             lists={"diferencias": differences},
         )
     if not has_ci(target):
@@ -301,6 +314,11 @@ def has_ci(target: Target) -> bool:
 
 
 def write_ruleset(target: Target, reading: Reading) -> None:
+    """A new ruleset, or the ``PUT`` that strengthens ours (``(id, body)``)."""
+    if isinstance(reading.body, tuple):
+        number, body = cast(tuple[int, dict[str, Any]], reading.body)
+        target.client.put(f"{target.base}/rulesets/{number}", body)
+        return
     target.client.post(f"{target.base}/rulesets", reading.body)
 
 
@@ -457,9 +475,22 @@ def write_codeql(target: Target, reading: Reading) -> None:
 
 
 def codeql_refused(target: Target, error: GitHubError) -> Reading | None:
+    """A plan limit is a warning, except in the automatic mode (T-10, P15).
+
+    There the ruleset requires the check ``CodeQL``: without CodeQL no pull
+    request of the App is ever merged, so the step is ``manual``.
+    """
     if error.method == "PATCH" and error.status in (409, 422):
         return _codeql_wait(f"GitHub aún no puede activarlo («{said(error)}»)")
-    return plan_limit(target, error, (403,), "/code-scanning/default-setup")
+    limit = plan_limit(target, error, (403,), "/code-scanning/default-setup")
+    if limit is not None and target.automatic:
+        return Reading(
+            "manual",
+            f"no está disponible en este repo privado, y el modo automático exige el "
+            f"check «{CODEQL_CHECK}»: sin él ningún PR de la App se fusiona. Activa "
+            "GitHub Code Security o usa el modo manual",
+        )
+    return limit
 
 
 def codeql_unsaved(target: Target, reading: Reading) -> Reading | None:

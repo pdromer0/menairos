@@ -165,7 +165,10 @@ def test_con_comprobar_github_nube_y_actions_corren_siempre(
     informe = run_environment(raiz, check_only=True)
     assert not informe.ok
     assert paso(informe, "repo", "repo").state == "manual"
-    assert paso(informe, "github", "ruleset").state == "ok"
+    # Automático: al ruleset del H0 le faltan los checks de T-10, que no se escriben.
+    ruleset = paso(informe, "github", "ruleset")
+    assert ruleset.state == "manual"
+    assert "faltan checks obligatorios" in ruleset.detail
     assert paso(informe, "nube", "script").state == "ok"
     fino = paso(informe, "actions", "implementar")
     assert fino.detail == ".github/workflows/implementar.yml: falta"

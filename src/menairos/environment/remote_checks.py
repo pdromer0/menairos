@@ -15,8 +15,8 @@ from menairos import github
 from menairos.environment import local
 from menairos.environment.core import GREEN, Step, System, maker
 from menairos.environment.github_ruleset import (
-    CHECK,
     RULESET,
+    required_checks,
     ruleset_body,
     ruleset_differences,
 )
@@ -31,7 +31,8 @@ DIRECT_PUSH_RULES = ("pull_request", "non_fast_forward", "deletion")
 """The rules that, together, reject a push to ``main``: a PR, no force, no delete."""
 
 Ruleset = Mapping[str, Any]
-Verify = Callable[[Ruleset], str | None]
+Verify = Callable[[Ruleset, bool], str | None]
+"""What a remote check reads in the ruleset; the flag is the automatic mode."""
 
 
 @dataclass(frozen=True)
@@ -59,12 +60,19 @@ def reader() -> GitHub:
 
 
 def remote_steps(
-    repo: str, pending: Sequence[Check], system: System, client: GitHub
+    repo: str,
+    pending: Sequence[Check],
+    system: System,
+    client: GitHub,
+    automatic: bool = False,
 ) -> list[Step]:
-    """One step per remote check, all from the same reading of the ruleset."""
+    """One step per remote check, all from the same reading of the ruleset.
+
+    ``automatic``: the ruleset is the one of the automatic mode (T-10).
+    """
     if not pending:
         return []
-    found = _read(repo, system, client)
+    found = _read(repo, system, client, automatic)
     steps: list[Step] = []
     for check in pending:
         make = maker(LAYER, check.name)
@@ -81,13 +89,16 @@ def remote_steps(
                 make("error", f"no sé verificar «{check.name}» leyendo GitHub")
             )
             continue
-        problem = _applies(found.ruleset, found.default_branch) or verify(found.ruleset)
+        problem = _applies(found.ruleset, found.default_branch) or verify(
+            found.ruleset, automatic
+        )
         if problem is not None:
             steps.append(make("error", problem, RERUN))
             continue
         step = make(
             "ok",
-            f"leído, no provocado: {DONE[check.name]} (si se provocara, GitHub diría "
+            f"leído, no provocado: {_done(check.name, automatic)} (si se provocara, "
+            "GitHub diría "
             f"«{check.message}»)",
         )
         if found.differences:
@@ -99,7 +110,9 @@ def remote_steps(
     return steps
 
 
-def _read(repo: str, system: System, client: GitHub) -> Reading | Problem:
+def _read(
+    repo: str, system: System, client: GitHub, automatic: bool
+) -> Reading | Problem:
     """The ruleset «Proteger main» of ``repo``, or why it cannot be had."""
     if system.which(github.PROGRAM) is None:
         return Problem("manual", "falta la CLI de GitHub (lo dice la capa local)")
@@ -124,7 +137,7 @@ def _read(repo: str, system: System, client: GitHub) -> Reading | Problem:
                 "error", f"hay {len(ours)} rulesets «{RULESET}»: deja uno", RERUN
             )
         current = client.get(f"{base}/rulesets/{ours[0]['id']}")
-        wanted = ruleset_body(_user_id(client))
+        wanted = ruleset_body(_user_id(client), automatic)
     except GitHubError as error:
         return _problem(error, Target(client, repo, 0, private, True))
     hidden = [k for k in ("rules", "conditions", "bypass_actors") if k not in current]
@@ -184,24 +197,32 @@ def _rules(ruleset: Ruleset, kind: str) -> list[Mapping[str, Any]]:
     return [r for r in ruleset.get("rules") or [] if r.get("type") == kind]
 
 
-def requires_check(ruleset: Ruleset) -> str | None:
-    """Why ``ci`` is not a required check, or ``None``."""
+def requires_check(ruleset: Ruleset, automatic: bool = False) -> str | None:
+    """Why the required checks are not the ones of the mode, or ``None``.
+
+    Manual: ``ci``, from any origin. Automatic (T-10): ``ci``, ``revision``,
+    ``politica`` and ``CodeQL``, each one once and from its App.
+    """
     rules = _rules(ruleset, "required_status_checks")
     if len(rules) != 1:
         return f"hay {len(rules)} reglas required_status_checks y tiene que haber una"
     checks = (rules[0].get("parameters") or {}).get("required_status_checks") or []
-    ours = [c for c in checks if c.get("context") == CHECK]
-    if len(ours) != 1:
-        return f"el check «{CHECK}»: {'falta' if not ours else 'está repetido'}"
-    if ours[0].get("integration_id") is not None:
-        return (
-            f"el check «{CHECK}» solo vale si lo da la app {ours[0]['integration_id']}"
-        )
+    for want in required_checks(automatic):
+        name, origin = want["context"], want.get("integration_id")
+        ours = [c for c in checks if c.get("context") == name]
+        if len(ours) != 1:
+            return f"el check «{name}»: {'falta' if not ours else 'está repetido'}"
+        found = ours[0].get("integration_id")
+        if origin is None and found is not None:
+            return f"el check «{name}» solo vale si lo da la app {found}"
+        if found != origin:
+            return f"el check «{name}» tiene que darlo la app {origin}"
     return None
 
 
-def rejects_direct_push(ruleset: Ruleset) -> str | None:
+def rejects_direct_push(ruleset: Ruleset, automatic: bool = False) -> str | None:
     """Why a push straight to ``main`` would not be rejected, or ``None``."""
+    del automatic  # the same rules in both modes
     for kind in DIRECT_PUSH_RULES:
         count = len(_rules(ruleset, kind))
         if count != 1:
@@ -228,3 +249,13 @@ DONE = {
         "admite fuerza ni borrado, y las excepciones solo se lo saltan vía PR)"
     ),
 }
+DONE_AUTOMATIC = (
+    "el ruleset exige en la rama por defecto «ci» de GitHub Actions, «revision» y "
+    "«politica» de la App y «CodeQL» de GitHub Advanced Security"
+)
+
+
+def _done(name: str, automatic: bool) -> str:
+    if automatic and name == "check-obligatorio":
+        return DONE_AUTOMATIC
+    return DONE[name]

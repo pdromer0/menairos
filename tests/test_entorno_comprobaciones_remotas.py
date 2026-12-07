@@ -94,9 +94,15 @@ def test_el_cliente_que_usan_las_remotas_no_puede_escribir(
     vistos: list[github.GitHub] = []
     original = deliberate.remote_steps
 
-    def espiar(repo: str, pendientes: Any, sistema: Any, cliente: github.GitHub) -> Any:
+    def espiar(
+        repo: str,
+        pendientes: Any,
+        sistema: Any,
+        cliente: github.GitHub,
+        automatico: bool = False,
+    ) -> Any:
         vistos.append(cliente)
-        return original(repo, pendientes, sistema, cliente)
+        return original(repo, pendientes, sistema, cliente, automatico)
 
     monkeypatch.setattr(deliberate, "remote_steps", espiar)
     _correr(raiz, doble_sistema, temporal)

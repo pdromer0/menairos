@@ -777,10 +777,6 @@ DISTINTOS: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         _checks(do_not_enforce_on_create=True),
         "required_status_checks.do_not_enforce_on_create",
     ),
-    "sin-ci": (
-        _checks(required_status_checks=[{"context": "otro"}]),
-        "el check «ci»: falta",
-    ),
     "ci-de-una-app": (
         _checks(required_status_checks=[{"context": "ci", "integration_id": 9}]),
         "solo vale el de la app 9",
