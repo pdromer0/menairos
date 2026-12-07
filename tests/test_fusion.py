@@ -17,7 +17,7 @@ from ayuda_publicar import REPO, TAREAS
 from doble_github import APP_BOT, IMPOSTOR_BOT, Call, FakeGitHub
 
 from menairos import app_comments as ac
-from menairos import cli, pr_merge
+from menairos import cli, pr_merge, pr_policy
 from menairos.environment.github_apps import (
     ACTIONS_APP_ID,
     APP_ID,
@@ -783,5 +783,78 @@ def test_una_accion_desconocida_no_se_acepta_ni_con_un_motivo_valido(
 ) -> None:
     verdes(proyecto, CodeQL=None)
     datos = decide(proyecto).as_json() | {"accion": "borrar", "sha": proyecto.cabeza}
+    with pytest.raises(pr_merge.MergeError):
+        pr_merge.checked(datos)
+
+
+# ── Hallazgos de /code-review ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("ramal", ["fusionar", "actualizar"])
+def test_un_necesita_pedro_puesto_tras_decidir_para_la_escritura(
+    proyecto: Proyecto, ramal: str
+) -> None:
+    verdes(proyecto)
+    if ramal == "actualizar":
+        proyecto.avanza_main()
+    decision = decide(proyecto)
+    assert decision.action == ramal
+    proyecto.doble.issues[1]["labels"].append({"name": "necesita-pedro"})
+    resultado = aplica(proyecto, decision)
+    assert (resultado.result, resultado.reason) == ("nada", "necesita-pedro")
+    assert fusiones(proyecto.doble) == [] and actualizaciones(proyecto.doble) == []
+
+
+def test_un_pr_cerrado_al_actualizar_no_es_un_error(proyecto: Proyecto) -> None:
+    verdes(proyecto)
+    proyecto.avanza_main()
+    decision = decide(proyecto)
+
+    def cerrar(llamada: Call) -> None:
+        if llamada.method == "PUT":
+            proyecto.doble.before = None
+            proyecto.pull["state"] = "closed"
+
+    proyecto.doble.before = cerrar
+    resultado = aplica(proyecto, decision)
+    assert (resultado.result, resultado.reason) == ("nada", "pr-cerrado")
+
+
+def test_un_check_en_rojo_no_se_esconde_tras_la_espera(proyecto: Proyecto) -> None:
+    verdes(proyecto, ci="failure", CodeQL=None)
+    assert decide(proyecto).reason == "checks-en-rojo"
+
+
+@pytest.mark.parametrize("conclusion", ["cancelled", "timed_out", "neutral"])
+def test_un_revision_que_no_es_failure_no_son_cambios_pedidos(
+    proyecto: Proyecto, conclusion: str
+) -> None:
+    verdes(proyecto, revision=conclusion)
+    decision = decide(proyecto)
+    assert decision.reason == "revision-fallida"
+    assert dict(decision.checks)["revision"] == "rojo"
+
+
+def test_revision_en_failure_son_cambios_pedidos(proyecto: Proyecto) -> None:
+    verdes(proyecto, revision="failure", ci="failure")
+    decision = decide(proyecto)
+    assert decision.reason == "cambios-pedidos"
+    assert dict(decision.checks)["revision"] == "cambios"
+
+
+def test_el_aviso_llega_aunque_falle_la_asignacion(proyecto: Proyecto) -> None:
+    verdes(proyecto)
+    proyecto.avanza_main()
+    proyecto.doble.update_refusal = "workflow"
+    proyecto.doble.ignore_assignees = True
+    with pytest.raises(pr_policy.PolicyError):
+        aplica(proyecto, decide(proyecto))
+    (aviso,) = proyecto.doble.comments[2]
+    assert pr_merge.MANUAL_UPDATE in aviso["body"]
+
+
+def test_una_tarea_que_la_marca_no_relee_no_se_acepta(proyecto: Proyecto) -> None:
+    verdes(proyecto)
+    datos = decide(proyecto).as_json() | {"tarea": "T-010"}
     with pytest.raises(pr_merge.MergeError):
         pr_merge.checked(datos)

@@ -64,7 +64,9 @@ KINDS: tuple[str, ...] = (
 the merge job's (T-10): the reservation of a correction and its notices."""
 ROLES: tuple[str, ...] = ("implementar", "corregir", "revisar", "cerrar", "fusion")
 """Who writes: a session's role, or the merge job (``fusion``, with no model)."""
-_TASK = r"T-(?:[0-9]{2}|[1-9][0-9]{2})|cierre"
+TASK_ID = r"T-(?:[0-9]{2}|[1-9][0-9]{2})"
+"""A task's id, as the mark reads it (T-05, T-104; not T-010)."""
+_TASK = rf"{TASK_ID}|cierre"
 _PREFIX = "<!-- menairos:comentario "
 _MARK = re.compile(
     re.escape(_PREFIX)

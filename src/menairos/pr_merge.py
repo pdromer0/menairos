@@ -62,6 +62,8 @@ NEEDS_PEDRO = "necesita-pedro"
 NOTHING, MERGE, UPDATE = "nada", "fusionar", "actualizar"
 ACTIONS = (NOTHING, MERGE, UPDATE)
 GREEN, MISSING, RUNNING, RED = "verde", "falta", "en-marcha", "rojo"
+CHANGES = "cambios"
+"""``revision`` with ``failure``: the review asks for changes (a round, T-10)."""
 
 REASONS = {
     "pr-cerrado": "el PR no está abierto",
@@ -76,6 +78,9 @@ REASONS = {
     NEEDS_PEDRO: f"el issue de la tarea lleva «{NEEDS_PEDRO}»",
     "esperando": "faltan checks obligatorios o siguen en marcha",
     "cambios-pedidos": "la revisión pide cambios",
+    "revision-fallida": (
+        "el check revision no acabó en success ni en failure (cancelado, agotado…)"
+    ),
     "checks-en-rojo": "hay checks obligatorios en rojo",
     "desfasada": "los cuatro checks en verde y la rama va detrás de main",
     "lista": "los cuatro checks en verde y la rama al día",
@@ -214,14 +219,18 @@ def decide(
     if states[REVIEW_CHECK] == MISSING:
         kept = kept_verdict(reader, repo, root, number, main, sha)
         if kept is not None:
-            states[REVIEW_CHECK] = GREEN if kept.conclusion == "success" else RED
+            states[REVIEW_CHECK] = {"success": GREEN, "failure": CHANGES}.get(
+                kept.conclusion, RED
+            )
     checks = tuple(states.items())
-    if states[REVIEW_CHECK] == RED:
+    if states[REVIEW_CHECK] == CHANGES:
         reason = "cambios-pedidos"
-    elif any(state in (MISSING, RUNNING) for state in states.values()):
-        reason = "esperando"
+    elif states[REVIEW_CHECK] == RED:
+        reason = "revision-fallida"
     elif any(state == RED for state in states.values()):
         reason = "checks-en-rojo"
+    elif any(state in (MISSING, RUNNING) for state in states.values()):
+        reason = "esperando"
     elif not pr_diff.is_ancestor(root, main, sha):
         return Decision(
             UPDATE,
@@ -273,6 +282,8 @@ def read_checks(client: GitHub, repo: str, sha: str) -> dict[str, str]:
             states[name] = RUNNING
         elif newest.get("conclusion") == "success":
             states[name] = GREEN
+        elif name == REVIEW_CHECK and newest.get("conclusion") == "failure":
+            states[name] = CHANGES
         else:
             states[name] = RED
     return states
@@ -340,7 +351,7 @@ def checked(data: Any) -> Decision:
         raise bad("issue")
     if not isinstance(milestone, int) or isinstance(milestone, bool) or milestone < 0:
         raise bad("hito")
-    if not isinstance(task, str) or not re.fullmatch(r"T-[0-9]{2,3}", task):
+    if not isinstance(task, str) or not re.fullmatch(ac.TASK_ID, task):
         raise bad("tarea")
     if not isinstance(branch, str) or not re.fullmatch(
         r"[a-z]+/[A-Za-z0-9._/-]+", branch
@@ -359,7 +370,8 @@ def checked(data: Any) -> Decision:
             raise bad("conservar.conclusion")
         kept = Kept(reviewed, str(conclusion))  # pyright: ignore[reportUnknownArgumentType]
     expected = {MERGE: ("lista",), UPDATE: ("desfasada",)}.get(
-        action, ("esperando", "cambios-pedidos", "checks-en-rojo")
+        action,
+        ("esperando", "cambios-pedidos", "revision-fallida", "checks-en-rojo"),
     )
     if reason not in expected:
         raise bad("accion y motivo no casan")
@@ -424,6 +436,9 @@ def apply(
         kept = keep_review(client, repo, sha, decision.kept, run)
     if decision.action == NOTHING:
         return Outcome(NOTHING, decision.reason, number, sha, kept)
+    # Escalated after deciding: no merge and no update (the publisher, T-14).
+    if NEEDS_PEDRO in _labels(client.get(f"repos/{repo}/issues/{decision.issue}")):
+        return Outcome(NOTHING, NEEDS_PEDRO, number, sha, kept)
     if decision.action == UPDATE:
         return update_branch(client, repo, decision, run, kept)
     return merge(client, repo, root, decision, kept, head_of)
@@ -527,8 +542,14 @@ def update_branch(
         pull = reread(
             client,
             lambda: client.get(path),
-            lambda p: _dig(p, "head", "sha") != sha or _dig(p, "mergeable") is not None,
+            lambda p: (
+                _dig(p, "state") != "open"
+                or _dig(p, "head", "sha") != sha
+                or _dig(p, "mergeable") is not None
+            ),
         )
+        if _dig(pull, "state") != "open":
+            return Outcome(NOTHING, "pr-cerrado", number, sha, kept)
         if _dig(pull, "head", "sha") != sha:
             return Outcome(NOTHING, "cabeza-cambiada", number, sha, kept)
         if _dig(pull, "mergeable") is False:
@@ -554,13 +575,13 @@ def hand_over(client: GitHub, repo: str, decision: Decision, run: int) -> None:
         run,
         ac.output_digest(f"rama-a-mano {sha}".encode()),
     )
-    pr_policy.assign_owner(client, repo, number)
+    posted = False
     for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
         if not is_app(comment):
             continue
         found = ac.read_mark(_dig(comment, "body"))
         if found is not None and found.kind == "fusion" and found.digest == mark.digest:
-            return
+            posted = True
     body = "\n".join(
         [
             mark.text,
@@ -571,7 +592,10 @@ def hand_over(client: GitHub, repo: str, decision: Decision, run: int) -> None:
             f"Cabeza: `{sha}`. Ejecución: {_run_url(repo, run)}",
         ]
     )
-    client.post(f"repos/{repo}/issues/{number}/comments", {"body": body})
+    if not posted:
+        client.post(f"repos/{repo}/issues/{number}/comments", {"body": body})
+    # After the comment: if the assignment fails, the notice is already there.
+    pr_policy.assign_owner(client, repo, number)
 
 
 # ── Small helpers ───────────────────────────────────────────────────────────

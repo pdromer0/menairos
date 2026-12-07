@@ -41,7 +41,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-10-D5
-    decision: Si el ajuste CodeQL no puede quedar en ok en el modo automático (repo privado sin el plan), su paso sale manual con el motivo «el modo automático exige el check CodeQL»; en manual sigue siendo un aviso. El plan lo ponía en el paso del ruleset; va en el de CodeQL, que es el que sabe si está disponible y corre después, con el mismo efecto (--comprobar no da verde)
+    decision: Si el ajuste CodeQL no puede quedar en ok en el modo automático (repo privado sin el plan), --comprobar sale manual con el motivo «el modo automático exige el check CodeQL»; en manual sigue siendo un aviso (dónde va, en T-10-D16)
     motivo: Exigir CodeQL sin CodeQL deja todos los PR de la App sin fusionar; mejor parado y visible (P15, hallazgo E del revisor)
     alternativas:
       - Seguir con un aviso
@@ -135,4 +135,26 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es la interpretación 9 del plan aplicada a un caso que el plan no separaba; no cambia qué veredicto vale
+    agente: claude-opus-5-5
+
+  - id: T-10-D15
+    decision: Un revision que no acaba en success ni en failure (cancelado, agotado, neutral) es «revision-fallida» y no cambios pedidos; solo failure son cambios, la causa de una ronda de corrección
+    motivo: Una revisión cortada no pide cambios; tomarla por cambios gastaría una ronda en nada (hallazgo de /code-review)
+    alternativas:
+      - Cualquier revision en rojo son cambios pedidos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo separa un motivo; nada se fusiona en ninguno de los dos casos
+    agente: claude-opus-5-5
+
+  - id: T-10-D16
+    decision: 'El motivo de T-10-D5 lo da el paso CodeQL de menairos entorno, no el del ruleset: es el que sabe si CodeQL está disponible y corre después'
+    motivo: El plan lo ponía en el paso del ruleset, que se escribe antes que CodeQL y daría error tras escribirlo; el efecto es el mismo, --comprobar no da verde (hallazgo de /code-review sobre el registro)
+    alternativas:
+      - En el paso del ruleset, con un caso propio tras la escritura
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No cambia lo que decidió Pedro (parado y visible con su motivo), solo en qué paso sale
     agente: claude-opus-5-5
