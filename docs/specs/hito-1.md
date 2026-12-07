@@ -196,7 +196,7 @@ permisos de escritura:
 | Job (tarea) | Qué escribe | Permisos de la App en escritura |
 | --- | --- | --- |
 | Publicador (T-05) | Lo que produce una sesión: rama, PR, comentarios, etiquetas y su check | `contents`, `pull_requests`, `issues` y `checks` |
-| `politica` (T-09) | El check `politica` y la asignación del PR a Pedro | `checks`, `pull_requests` e `issues` (la asignación va por la API de issues; T-09 verifica si basta uno de los dos) |
+| `politica` (T-09) | El check `politica` y la asignación del PR a Pedro | `checks` y `pull_requests` (la asignación va por la API de issues, pero en un PR basta `pull_requests`; con solo `issues`, GitHub da 403: A0 de T-09) |
 | Fusión (T-10) | La fusión, la actualización de la rama, `revision` conservado y `necesita-pedro` a la tercera ronda | `contents`, `pull_requests`, `checks` e `issues` |
 | Orquestador (T-11) | `en-curso`, la asignación de las tareas locales y los avisos | `issues` |
 | Seguimiento (T-12) | El issue de seguimiento y su tabla | `issues` |

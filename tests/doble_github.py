@@ -1376,7 +1376,7 @@ class FakeGitHub:
 
     def add_policy(
         self,
-        name: str = "revisar-pull-request-target",
+        name: str = "pull-request-target",
         *,
         include: list[str] | None = None,
         exclude: list[str] | None = None,
@@ -1386,8 +1386,9 @@ class FakeGitHub:
     ) -> dict[str, Any]:
         """Add an Actions policy of the repository (T-08), as GitHub gives it.
 
-        By default, the one of T-08-D18: active, only ``revisar.yml`` and only
-        ``pull_request_target``. ``rules`` replaces the rule of ``events``.
+        By default, the one of T-08-D18 widened by T-09: active, only
+        ``revisar.yml`` and ``politica.yml`` and only ``pull_request_target``.
+        ``rules`` replaces the rule of ``events``.
         """
         ident = next(self._ids)
         policy: dict[str, Any] = {
@@ -1401,7 +1402,10 @@ class FakeGitHub:
                 "workflow_path": {
                     "exclude": list(exclude or []),
                     "include": list(
-                        [".github/workflows/revisar.yml"]
+                        [
+                            ".github/workflows/revisar.yml",
+                            ".github/workflows/politica.yml",
+                        ]
                         if include is None
                         else include
                     ),

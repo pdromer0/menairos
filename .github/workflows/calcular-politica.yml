@@ -1,0 +1,195 @@
+# El check politica de un PR de la App, sin modelo (hito-1.md 2.2, T-09): decide
+# con menairos politica si el PR necesita a Pedro y si tiene su aprobado-pedro
+# vigente para la cabeza, y escribe con el token de la App el check politica y,
+# si lo retiene, la asignación del PR al dueño.
+#
+# - No ejecuta nada del repo (§1.5, 2.ª validación, R-15 y R-16): el proyecto se
+#   saca en su rama por defecto, con todas sus ramas (fetch-depth: 0), así que
+#   los commits del PR solo llegan como objetos de git; ni su uv sync, ni sus
+#   scripts, ni sus hooks (core.hooksPath vacío). La CLI sale del commit de este
+#   workflow (job.workflow_sha), con su uv.lock.
+# - Decide con github.token, de solo lectura. El token de la App se pide al
+#   final, solo con checks y pull_requests en escritura: pull_requests basta para
+#   asignar un PR, y con solo issues GitHub da 403 (A0 de T-09, menairos-prueba).
+# - Si no se pudo decidir (salida 2), deja politica en failure en la cabeza del
+#   evento y el job en rojo. Con un PR que no es de la App (salida 1), el job
+#   falla sin escribir nada: el if del fino ya los filtra.
+#
+# El workflow fino politica.yml de cada proyecto lo llama por @SHA (T-06-D11).
+# Lo genera `menairos entorno actions`, con la plantilla
+# src/menairos/plantillas/workflows/politica.yml.plantilla.
+# `test_workflow_calcular_politica.py` lo comprueba.
+
+name: calcular-politica
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: El número del PR
+        required: true
+        type: number
+      sha:
+        description: La cabeza del PR en su evento (donde va el failure si no se puede decidir)
+        required: true
+        type: string
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  calcular:
+    name: calcular
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_PR: ${{ inputs.pr }}
+          ENTRADA_SHA: ${{ inputs.sha }}
+        run: |
+          fallo=0
+          [[ "$ENTRADA_PR" =~ ^[1-9][0-9]*$ ]] || { echo "PR no válido"; fallo=1; }
+          [[ "$ENTRADA_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha no válido"; fallo=1; }
+          exit "$fallo"
+
+      # La rama por defecto, con todas las ramas: la del PR, solo como objetos.
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: proyecto
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07).
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      # Decide con el token de lectura. accion se escribe la última, con lo demás
+      # comprobado; con 2, fallo=true y el failure lo escribe el último paso.
+      - name: Decidir (menairos politica)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_PR: ${{ inputs.pr }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" politica "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --raiz proyecto > "$datos"
+          codigo=$?
+          set -e
+          echo "menairos politica salió con $codigo"
+          if [ "$codigo" -eq 2 ]; then
+            echo "- **politica:** no se pudo decidir" >> "$GITHUB_STEP_SUMMARY"
+            echo "fallo=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Con 1, el PR no es de la App, de este repositorio y contra main.
+          if [ "$codigo" -ne 0 ]; then
+            jq -r '.mensaje' "$datos" || true
+            exit 1
+          fi
+          accion="$(jq -r '.accion' "$datos")"
+          [[ "$accion" =~ ^(retener|pasar|nada)$ ]]
+          [ "$(jq -r '.pr' "$datos")" = "$ENTRADA_PR" ]
+          motivos="$(jq -r '.motivos | join(", ")' "$datos")"
+          patron='^[a-z, -]*$'
+          [[ "$motivos" =~ $patron ]]
+          echo "#$ENTRADA_PR: $accion (${motivos:-sin motivos})"
+          echo "- **politica:** \`$accion\` (${motivos:-sin motivos})" >> "$GITHUB_STEP_SUMMARY"
+          echo "accion=$accion" >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.fallo == 'true' || steps.decidir.outputs.accion == 'retener' || steps.decidir.outputs.accion == 'pasar'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-checks: write
+          permission-pull-requests: write
+
+      - name: Escribir (menairos politica --aplicar)
+        if: steps.decidir.outputs.accion == 'retener' || steps.decidir.outputs.accion == 'pasar'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ENTRADA_PR: ${{ inputs.pr }}
+        run: |
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" politica "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --aplicar "$RUNNER_TEMP/decision.json"
+
+      - name: Sin decisión (menairos politica --fallo)
+        if: steps.decidir.outputs.fallo == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ENTRADA_PR: ${{ inputs.pr }}
+          ENTRADA_SHA: ${{ inputs.sha }}
+        run: |
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" politica "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --fallo --sha "$ENTRADA_SHA"
+          echo "politica no pudo decidir: el PR queda retenido"
+          exit 1

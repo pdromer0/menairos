@@ -46,11 +46,11 @@ def _paso(raiz: Path, doble: FakeGitHub, visibilidad: str = "publico") -> Step:
     return actions_policy.policy_step(raiz, _config(visibilidad), cliente)
 
 
-def test_la_politica_de_t08_d18_da_verde(raiz: Path) -> None:
+def test_la_politica_de_t08_d18_da_verde_solo_con_revisar(raiz: Path) -> None:
     doble = FakeGitHub(REPO)
-    doble.add_policy()
+    doble.add_policy(include=[REVISAR])
     paso = _paso(raiz, doble)
-    assert (paso.name, paso.state) == ("politica-revisar", "ok")
+    assert (paso.name, paso.state) == ("politica-pull-request-target", "ok")
     assert {c.method for c in doble.calls} == {"GET"}
 
 
@@ -368,3 +368,80 @@ def test_un_detalle_de_arriba_que_no_es_un_objeto_es_ilegible(raiz: Path) -> Non
     )
     paso = _paso(raiz, doble)
     assert paso.state == "manual" and "«lista» (ejemplo)" in paso.detail
+
+
+# ── Con politica.yml (T-09) ─────────────────────────────────────────────────
+
+POLITICA = ".github/workflows/politica.yml"
+LOS_DOS = [REVISAR, POLITICA]
+
+
+def _paso_de(raiz: Path, doble: FakeGitHub, necesarios: list[str]) -> Step:
+    cliente = GitHub(doble, sleep=doble.sleeps.append, read_only=True)
+    return actions_policy.policy_step(raiz, _config(), cliente, necesarios)
+
+
+@pytest.fixture
+def con_politica(raiz: Path) -> Path:
+    (raiz / POLITICA).write_text(
+        "on:\n  pull_request_target:\n    types: [labeled]\n", encoding="utf-8"
+    )
+    return raiz
+
+
+def test_una_politica_con_los_dos_ficheros_da_verde(con_politica: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy(include=LOS_DOS)
+    paso = _paso_de(con_politica, doble, LOS_DOS)
+    assert paso.state == "ok"
+    assert POLITICA in paso.detail
+
+
+def test_una_politica_para_cada_fichero_tambien(con_politica: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy("revisar", include=[REVISAR])
+    doble.add_policy("politica", include=[POLITICA])
+    assert _paso_de(con_politica, doble, LOS_DOS).state == "ok"
+
+
+def test_la_de_t08_sola_no_cubre_politica(con_politica: Path) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy(include=[REVISAR])
+    paso = _paso_de(con_politica, doble, LOS_DOS)
+    assert paso.state == "manual"
+    assert f"permite pull_request_target a {POLITICA}" in paso.detail
+    assert any(REVISAR in p and POLITICA in p for p in paso.lists["pasos"])
+
+
+@pytest.mark.parametrize(
+    "incluye",
+    [[*LOS_DOS, ".github/workflows/ci.yml"], [".github/workflows/*.yml"], ["~ALL"]],
+    ids=["un-tercero", "glob", "todos"],
+)
+def test_mas_alla_de_los_dos_ficheros_queda_en_manual(
+    con_politica: Path, incluye: list[str]
+) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy(include=incluye)
+    paso = _paso_de(con_politica, doble, LOS_DOS)
+    assert paso.state == "manual"
+    assert f"a más que {REVISAR} y {POLITICA}" in paso.detail
+
+
+def test_politica_yml_no_cuenta_como_otro_workflow_con_el_evento(
+    con_politica: Path,
+) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy(include=LOS_DOS)
+    assert _paso_de(con_politica, doble, [REVISAR]).state == "ok"
+
+
+def test_una_que_restringe_los_eventos_de_politica_queda_en_manual(
+    con_politica: Path,
+) -> None:
+    doble = FakeGitHub(REPO)
+    doble.add_policy(include=LOS_DOS)
+    doble.add_policy("solo-push", include=[POLITICA], events=["push"])
+    paso = _paso_de(con_politica, doble, LOS_DOS)
+    assert paso.state == "manual"
+    assert f"restringe los eventos de {POLITICA}" in paso.detail
