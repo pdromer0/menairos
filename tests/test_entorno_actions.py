@@ -804,7 +804,7 @@ def test_los_numeros_de_revisar_van_con_fromjson() -> None:
                 assert valor.startswith("${{ fromJSON("), (job, clave)
 
 
-def test_la_politica_solo_se_comprueba_con_el_fino_de_revisar(
+def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
     doble_sistema: FakeSystem, menairos: FakeGitHub
 ) -> None:
     """T-08-D19: un proyecto manual sin finos no tiene el paso; uno automático sí."""

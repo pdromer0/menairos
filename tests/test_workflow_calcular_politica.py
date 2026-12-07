@@ -165,8 +165,19 @@ def test_escribir_y_el_token_dependen_de_la_decision() -> None:
     assert "steps.decidir.outputs.accion == 'retener'" in _paso(ESCRIBIR)["if"]
     assert "steps.decidir.outputs.accion == 'pasar'" in _paso(ESCRIBIR)["if"]
     assert "nada" not in _paso(ESCRIBIR)["if"] and "nada" not in _paso(TOKEN)["if"]
-    assert _paso(FALLO)["if"] == "steps.decidir.outputs.fallo == 'true'"
     assert "steps.decidir.outputs.fallo == 'true'" in _paso(TOKEN)["if"]
+    assert "steps.decidir.outputs.fallo == 'true'" in _paso(FALLO)["if"]
+
+
+def test_cualquier_fallo_antes_de_escribir_deja_politica_en_failure() -> None:
+    """Un success viejo no se queda en la cabeza (/code-review de T-09)."""
+    for nombre in (TOKEN, FALLO):
+        condicion = _paso(nombre)["if"]
+        assert condicion.startswith("always() && ")
+        assert "failure()" in condicion
+        assert "steps.decidir.outputs.rechazado != 'true'" in condicion
+    assert "steps.token.outcome == 'success'" in _paso(FALLO)["if"]
+    assert "always()" not in _paso(ESCRIBIR).get("if", "")
 
 
 def _opciones(capsys: pytest.CaptureFixture[str], *orden: str) -> set[str]:
@@ -201,6 +212,10 @@ def test_el_fino_solo_corre_para_la_app_y_con_aprobado_pedro() -> None:
     assert "github.event.pull_request.user.id == 362780672" in condicion
     assert (
         "github.event.pull_request.head.repo.full_name == github.repository"
+        in condicion
+    )
+    assert (
+        "github.event.pull_request.base.ref == github.event.repository.default_branch"
         in condicion
     )
     assert "github.event.label.name == 'aprobado-pedro'" in condicion
@@ -327,7 +342,7 @@ def test_un_pr_que_no_es_de_la_app_pone_el_job_en_rojo_sin_escribir(
 ) -> None:
     datos = {"accion": None, "motivo": "autor", "mensaje": "el PR no es de la App"}
     codigo, salidas, salida = _decidir(tmp_path, datos, codigo=1)
-    assert codigo != 0 and salidas == {}
+    assert codigo != 0 and salidas == {"rechazado": "true"}
     assert "el PR no es de la App" in salida
 
 

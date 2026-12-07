@@ -11,9 +11,12 @@
 # - Decide con github.token, de solo lectura. El token de la App se pide al
 #   final, solo con checks y pull_requests en escritura: pull_requests basta para
 #   asignar un PR, y con solo issues GitHub da 403 (A0 de T-09, menairos-prueba).
-# - Si no se pudo decidir (salida 2), deja politica en failure en la cabeza del
-#   evento y el job en rojo. Con un PR que no es de la App (salida 1), el job
-#   falla sin escribir nada: el if del fino ya los filtra.
+# - Si no se pudo decidir (salida 2) o falla cualquier paso antes de escribir (o
+#   al escribir), deja politica en failure en la cabeza del evento y el job en
+#   rojo. Si lo que falla es la instalación de la CLI, no hay con qué escribirlo:
+#   lo cubre el recálculo de la fusión antes del PUT (T-10, R-25). Con un PR que
+#   no es de la App, de este repositorio y contra la rama por defecto (salida 1),
+#   el job falla sin escribir nada: el if del fino ya los filtra.
 #
 # El workflow fino politica.yml de cada proyecto lo llama por @SHA (T-06-D11).
 # Lo genera `menairos entorno actions`, con la plantilla
@@ -150,8 +153,10 @@ jobs:
             echo "fallo=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Con 1, el PR no es de la App, de este repositorio y contra main.
+          # Con 1, el PR no es de la App, de este repositorio y contra main: el job
+          # falla sin escribir nada.
           if [ "$codigo" -ne 0 ]; then
+            echo "rechazado=true" >> "$GITHUB_OUTPUT"
             jq -r '.mensaje' "$datos" || true
             exit 1
           fi
@@ -165,9 +170,12 @@ jobs:
           echo "- **politica:** \`$accion\` (${motivos:-sin motivos})" >> "$GITHUB_STEP_SUMMARY"
           echo "accion=$accion" >> "$GITHUB_OUTPUT"
 
+      # Si algo falla antes de escribir (la versión, la CLI, una decisión rara o
+      # el propio --aplicar), politica queda en failure: un success viejo no se
+      # queda en la cabeza. Con un PR rechazado (salida 1), nada.
       - name: Token de la App
         id: token
-        if: steps.decidir.outputs.fallo == 'true' || steps.decidir.outputs.accion == 'retener' || steps.decidir.outputs.accion == 'pasar'
+        if: always() && steps.decidir.outputs.rechazado != 'true' && (failure() || steps.decidir.outputs.fallo == 'true' || steps.decidir.outputs.accion == 'retener' || steps.decidir.outputs.accion == 'pasar')
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.app-client-id }}
@@ -184,7 +192,7 @@ jobs:
           "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" politica "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --aplicar "$RUNNER_TEMP/decision.json"
 
       - name: Sin decisión (menairos politica --fallo)
-        if: steps.decidir.outputs.fallo == 'true'
+        if: always() && steps.decidir.outputs.rechazado != 'true' && steps.token.outcome == 'success' && (failure() || steps.decidir.outputs.fallo == 'true')
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           ENTRADA_PR: ${{ inputs.pr }}

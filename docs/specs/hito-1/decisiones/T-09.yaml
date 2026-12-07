@@ -167,3 +167,14 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Solo es el nombre de un job; no cambia qué se decide ni quién escribe
     agente: claude-opus-5-5
+
+  - id: T-09-D17
+    decision: En calcular-politica.yml, el token de la App y --fallo corren también si falla cualquier paso anterior o el propio --aplicar (failure()), salvo con un PR rechazado (salida 1, marcada con rechazado); si falla la instalación de la CLI no hay con qué escribir, y lo cubre el recálculo de la fusión antes del PUT (T-10, R-25). El fino filtra además la rama base
+    motivo: Con solo la salida 2, un fallo de la versión, de uv sync o de una escritura dejaba en la cabeza el success de una aprobación ya retirada (hallazgo importante de /code-review); un PR de la App contra otra rama dejaba el job en rojo en cada evento
+    alternativas:
+      - Escribir el failure con gh api, sin la CLI, también cuando falla su instalación
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Solo hace que falle cerrado en más casos y que no corra con PR que ya se rechazaban; no cambia ninguna regla aprobada
+    agente: claude-opus-5-5
