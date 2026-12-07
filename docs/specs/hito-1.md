@@ -1598,6 +1598,97 @@ sesión).
 - **Sin probar en Actions:** «versión publicada y SHA igual», hasta la v3.1.0.
 - **Sin tarea:** `milestone_closing._tag_commit` repite lo que ahora hace `menairos_ref.tag_commit`.
 
+### T-08 — revisor-pr y workflow revisar (1.ª parte)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (14 hallazgos, 1 bloqueante: `Read` sin ruta en el perfil de `revisar`; todos
+aplicados, y 4 interpretaciones que pasaron a preguntas) y lo aprobó Pedro con P1 a P12 y dos
+añadidos. Va en dos PR en la misma rama (T-08-D1): esta parte trae la CLI, sin sesiones.
+
+**Qué se hizo**
+
+- `pr_diff.py`, común con T-10: el diff propio (`merge-base` a la cabeza, `--binary`, sin las
+  líneas `index`), `same_own_diff` (con antecesor), `last_review` (comentario de la App con su
+  check) y `app_review_checks`, que ahora usa el publicador.
+- `menairos sesion revisar` (`session_review.py`), la puerta: el PR es de la App, del repo, contra
+  la rama por defecto y con la cabeza del evento. La identidad sale de su `## Closes #N`,
+  contrastada con la marca y la rama de la tarea (o con la de cierre). No hay sesión con
+  `ya-revisada` ni con `sin-cambios-propios`.
+- `salida completar --sha` escribe `revision.sha`, y `publicar --revisada` lo contrasta
+  (`otra-cabeza`).
+- `sesion ajustes --papel revisar` (solo lectura, sin red) y `sesion topes --papel revisar` (20 / 35
+  / 20).
+- `informe` y `cierre --aprobar` recogen con `reviewer_marks` las decisiones que marca el revisor.
+- Un test fija que el `ci.yml` generado es de solo lectura y sin secretos, y una lección: el revisor
+  del plan no escribe en `.git` (añadidos de Pedro).
+
+**Verificado antes del código**
+
+- **La App no tiene el permiso `workflows`.** Lo verificó Pedro en la configuración de la App
+  (2026-12-07): Workflows = No access. Los demás permisos de esa pantalla no se apuntaron: la API
+  no deja leerlos con la sesión de `gh`.
+- **`pull_request_target`**, según la documentación: corre en el contexto de la rama por defecto
+  de la base (`GITHUB_SHA` es su último commit), y por defecto con `opened`, `synchronize` y
+  `reopened`. Avisa de no ejecutar código del PR.
+- **Un PR creado con el token de la App lanza workflows:** el #22 de `menairos-prueba` lanzó `ci`
+  (ejecución 47691447234).
+- La página de los checks no dice el permiso fino de `GET commits/{ref}/check-runs`: queda para la
+  E1.
+
+**Decisiones del diff**
+
+T-08-D1 a D14, de Pedro (plan y añadidos). D15 a D17, del agente: los códigos de salida de la
+puerta, `closing_branch` como quien decide la rama de cierre y el orden del informe (las marcas,
+después de GitHub).
+
+**Medidas**
+
+- El diff propio, en un repositorio de juguete:
+  - un merge de `main` que toca otro fichero, u otra parte del mismo, deja la huella igual
+    (`5979f9e2…`);
+  - una línea insertada arriba en `main` la cambia;
+  - `patch-id --verbatim` la habría conservado (P2).
+- 80 tests en los tres ficheros nuevos. 11 commits; +884 −80 líneas en `src/` y +1216 −4 en
+  `tests/`.
+
+**Versiones incorrectas**
+
+56, repetidas tras la revisión: 55 cazadas. La 6e (que el cliente no filtre los checks por la App)
+es equivalente: GitHub y el doble ya filtran por `app_id`. Dos no las cazaba nadie y ahora sí:
+
+- tomar la primera revisión de la misma ejecución, cuando los comentarios llegan en otro orden;
+- la rama de cierre sin `closing_branch` (la expresión regular era demasiado estricta; D16).
+
+**Revisión**
+
+`/code-review high`, 5 hallazgos.
+
+- **Corregidos (4):**
+  - un `deny` de `Edit` sin ruta que también habría negado escribir `salida.json`, porque las
+    reglas `Edit` valen para `Write`;
+  - `git status`, que puede reescribir `.git/index`;
+  - una cabeza ausente del checkout que salía como `cabeza-cambiada` (ahora es un error);
+  - nombres en español en `Gate`.
+- **Ya decidido (1):** en el PR de cierre, la puerta no exige el issue de seguimiento; es la misma
+  comprobación que hace el publicador («Para T-12»).
+
+**Pendiente**
+
+- **Para la 2.ª parte:**
+  - `sesion.yml` con `revisar`;
+  - `preparar-revision.yml`, el fino en `THIN_WORKFLOWS` y su `--comprobar`;
+  - `publicar.yml` con la entrada `revisada`;
+  - la skill `revisar` y el agente `revisor-pr`;
+  - las ejecuciones E0 a E4 en `menairos-prueba`;
+  - comprobar en real que la sesión puede escribir `salida.json` y que `checks: read` basta.
+- **Para T-10:**
+  - actualizar la rama y volver a crear `revision` en la cabeza nueva con el veredicto conservado
+    (`same_own_diff`, `last_review` y el `external_id` del pendiente de T-05);
+  - los tests de los dos órdenes en su job. Hasta T-10, la cabeza actualizada queda sin
+    `revision`.
+- **Para T-12:** con la marca del issue de seguimiento, la puerta y el publicador la exigen en el
+  PR de cierre.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
