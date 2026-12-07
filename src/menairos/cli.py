@@ -19,9 +19,11 @@ from menairos import (
     environment,
     hooks,
     menairos_ref,
+    pr_diff,
     session_bundle,
     session_complete,
     session_init,
+    session_review,
     session_settings,
     session_version,
     spec_new,
@@ -627,6 +629,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(topes)
     topes.set_defaults(run=_sesion_topes)
+    revisar: _Parser = sesion_commands.add_parser(
+        "revisar",
+        help="decide si un PR de la App tiene sesión de revisión (la puerta)",
+        description=(
+            "La puerta del workflow revisar, sin modelo y con un token de lectura. "
+            "Se lanza en la rama por defecto del proyecto, con los commits del PR "
+            "solo como objetos de git. Comprueba que el PR está abierto, es de la "
+            "App, de este repositorio y contra la rama por defecto, y que su cabeza "
+            "sigue siendo --sha; saca su issue de la línea «## Closes #N» y lo "
+            "contrasta con la marca de la tarea y su rama (o con la rama de "
+            "cierre). No lanza sesión si la cabeza ya tiene el check revision de la "
+            "App o si solo trajo main sobre la última revisión, sin cambios propios. "
+            "Da en JSON seguir, motivo y lo que necesita la sesión. Sale con 0 "
+            "(siga o no), 1 si el PR no es uno que se revise y 2 si no puede "
+            "decidirlo."
+        ),
+    )
+    revisar.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
+    )
+    revisar.options.add_argument(
+        "--pr", required=True, type=int, metavar="N", help="el número del PR"
+    )
+    revisar.options.add_argument(
+        "--sha",
+        required=True,
+        metavar="SHA",
+        help="la cabeza del PR en su evento",
+    )
+    _root_option(revisar)
+    revisar.set_defaults(run=_sesion_revisar)
     version: _Parser = sesion_commands.add_parser(
         "version",
         help="comprueba que el workflow es el de la versión de menairos.toml",
@@ -1449,6 +1482,23 @@ def _sesion_topes(args: argparse.Namespace) -> int:
         print(f"menairos sesion topes: error: {error}", file=sys.stderr)
         return 2
     print(json.dumps(session_settings.limits(config, args.papel)))
+    return 0
+
+
+def _sesion_revisar(args: argparse.Namespace) -> int:
+    try:
+        gate = session_review.prepare(args.raiz, args.repo, args.pr, args.sha)
+    except session_review.Refused as refused:
+        answer = {"seguir": False, "motivo": refused.reason, "mensaje": str(refused)}
+        print(json.dumps(answer, ensure_ascii=False))
+        return 1
+    except (UsageError, pr_diff.DiffError, ForbiddenRequest) as error:
+        print(f"menairos sesion revisar: error: {error}", file=sys.stderr)
+        return 2
+    except GitHubError as error:
+        print(f"menairos sesion revisar: error: {error.message}", file=sys.stderr)
+        return 2
+    print(json.dumps(gate.as_json(), ensure_ascii=False))
     return 0
 
 
