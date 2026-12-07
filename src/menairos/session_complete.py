@@ -3,8 +3,10 @@
 The model leaves its ``salida.json`` in the project, inside the sandbox. After
 the session, outside the sandbox, the workflow completes it: it checks the
 file as the session's (``metricas`` and ``revision.sha`` are not the model's),
-adds ``metricas`` from the ``result`` message of the execution file and writes
-the final file in the artifact's folder, outside the project. That folder is
+adds ``metricas`` from the ``result`` message of the execution file and, in a
+review, ``revision.sha``: the head the workflow fetched for the session, given
+with ``--sha`` (T-08). It writes the final file in the artifact's folder,
+outside the project. That folder is
 the only thing uploaded, so a file that does not pass never reaches the
 publisher (T-04).
 
@@ -23,6 +25,7 @@ them. No ``result`` (a session cut short) is null too: no data.
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +44,7 @@ OUTPUT_FILE = "salida.json"
 MODELS_MAX = 10
 NAME_MAX_BYTES = 100
 """Limits of ``metricas`` in the ``salida`` schema (``maxItems``, ``maxLength``)."""
+SHA = re.compile(r"[0-9a-f]{40}")
 
 _USAGE = (
     ("tokens_entrada", "inputTokens"),
@@ -64,8 +68,14 @@ class Completion:
     notes: list[str] = field(default_factory=list[str])
 
 
-def complete(session: Path, execution: Path, destination: Path) -> Completion:
+def complete(
+    session: Path, execution: Path, destination: Path, reviewed: str | None = None
+) -> Completion:
     """Check the session's file, add ``metricas`` and write the final one.
+
+    ``reviewed`` is the head the workflow fetched: it becomes ``revision.sha``
+    when the file has a ``revision`` (a review). Without it, a review does not
+    validate. It is never taken from the file, where ``--sesion`` refuses it.
 
     Raises :class:`CompletionError` if the session's file cannot be read or
     the destination cannot be written; returns the issues (and writes
@@ -81,6 +91,11 @@ def complete(session: Path, execution: Path, destination: Path) -> Completion:
     if issues:
         done.issues = issues
         return done
+    if reviewed is not None and not SHA.fullmatch(reviewed):
+        raise CompletionError(f"--sha «{reviewed}» no es el SHA completo de un commit")
+    review = document.get("revision")
+    if reviewed is not None and isinstance(review, dict):
+        document = {**document, "revision": {**review, "sha": reviewed}}
     metrics = _metrics(execution, done.notes)
     final = {**document, "metricas": metrics}
     issues = check_output(final)

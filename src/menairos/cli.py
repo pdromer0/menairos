@@ -558,6 +558,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CARPETA",
         help="la carpeta del artefacto, fuera del proyecto",
     )
+    completar.options.add_argument(
+        "--sha",
+        metavar="SHA",
+        help=(
+            "en una revisión, la cabeza que el workflow sacó para la sesión: va en "
+            "revision.sha (nunca la escribe el modelo)"
+        ),
+    )
     _root_option(completar)
     completar.set_defaults(run=_salida_completar)
     sesion = commands.add_parser(
@@ -1314,7 +1322,9 @@ def _salida_completar(args: argparse.Namespace) -> int:
         )
         return 2
     try:
-        done = session_complete.complete(args.fichero, args.ejecucion, destination)
+        done = session_complete.complete(
+            args.fichero, args.ejecucion, destination, args.sha
+        )
     except session_complete.CompletionError as error:
         print(f"menairos salida completar: error: {error}", file=sys.stderr)
         return 2
