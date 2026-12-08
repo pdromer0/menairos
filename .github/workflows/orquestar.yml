@@ -1,0 +1,309 @@
+# El orquestador, sin modelo (hito-1.md 3.1, T-11): decide qué lanza el
+# workflow fino orquestador en la misma ejecución, como un job más.
+#
+# - evento: lo primero, sin sacar nada, el autor del evento y MENAIROS_PAUSA.
+#   * Autor: el issues closed de un issue con tipo:tarea, del dueño o de la App
+#     (login e id); el unlabeled de necesita-pedro, solo del dueño (login, id y
+#     tipo User); workflow_dispatch, con actor y triggering_actor del dueño. Otro
+#     autor: nada, sin aviso.
+#   * La pausa llega como entrada desde el fino (la variable del proyecto):
+#     vacía, sigue; 1, pausa sin aviso; otro valor, o la entrada que falta,
+#     falla cerrado con el aviso pausa-ilegible (T-11-D2). Para lo que lanza el
+#     orquestador: implementar y la corrección tras la respuesta de Pedro.
+# - elegir: en el grupo menairos-plaza, sin cortar ninguna ejecución y con todas
+#   en cola (queue: max), así que dos no ocupan la misma plaza. menairos siguiente
+#   decide con github.token de lectura (actions: read para las sesiones del día)
+#   y, solo si hay algo que escribir, --aplicar pone en-curso con el token de la
+#   App (solo issues) y no suelta el grupo hasta verlo en la lista. No ejecuta
+#   nada del repo (§1.5, 2.ª validación, R-15 y R-16): el proyecto se saca en su
+#   rama por defecto solo para leer menairos.toml y las tareas, sin hooks
+#   (core.hooksPath vacío). Si siguiente no puede decidir, no lanza nada y lo
+#   dice como aviso sin-decidir.
+#
+# Los avisos los escribe avisar-orquestador.yml, en el grupo del seguimiento.
+# El workflow fino orquestador.yml de cada proyecto lo llama por @SHA (T-06-D11).
+# Lo genera `menairos entorno actions`, con la plantilla
+# src/menairos/plantillas/workflows/orquestador.yml.plantilla.
+# `test_workflow_orquestar.py` lo comprueba.
+
+name: orquestar
+
+on:
+  workflow_call:
+    inputs:
+      pausa:
+        description: MENAIROS_PAUSA del proyecto (vars), que pasa el fino; sin ella, falla cerrado
+        required: false
+        type: string
+        default: (sin leer)
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    outputs:
+      accion:
+        description: implementar, corregir o nada
+        value: ${{ jobs.elegir.outputs.accion }}
+      aviso:
+        description: pausa-ilegible si la pausa no se pudo leer; vacío si no
+        value: ${{ jobs.evento.outputs.aviso }}
+      avisos:
+        description: Los avisos de menairos siguiente para el seguimiento (JSON)
+        value: ${{ jobs.elegir.outputs.avisos }}
+      issue:
+        description: Con implementar o corregir, el issue de la tarea
+        value: ${{ jobs.elegir.outputs.issue }}
+      intento:
+        description: Con implementar, el intento
+        value: ${{ jobs.elegir.outputs.intento }}
+      hito:
+        description: Con implementar o corregir, el hito de la tarea
+        value: ${{ jobs.elegir.outputs.hito }}
+      cabeza:
+        description: Con corregir, la cabeza del PR abierto de la tarea
+        value: ${{ jobs.elegir.outputs.cabeza }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  evento:
+    name: evento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      seguir: ${{ steps.filtro.outputs.seguir }}
+      aviso: ${{ steps.filtro.outputs.aviso }}
+    steps:
+      - name: El autor del evento y MENAIROS_PAUSA, lo primero
+        id: filtro
+        env:
+          EVENTO: ${{ github.event_name }}
+          ACCION: ${{ github.event.action }}
+          ETIQUETA: ${{ github.event.label.name }}
+          DE_TAREA: ${{ contains(github.event.issue.labels.*.name, 'tipo:tarea') }}
+          ISSUE: ${{ github.event.issue.number }}
+          REMITENTE: ${{ github.event.sender.login }}
+          REMITENTE_ID: ${{ github.event.sender.id }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_DISPARO: ${{ github.triggering_actor }}
+          DUENO: ${{ github.repository_owner }}
+          DUENO_ID: ${{ github.repository_owner_id }}
+          DUENO_TIPO: ${{ github.event.repository.owner.type }}
+          PAUSA: ${{ inputs.pausa }}
+        run: |
+          autor=no
+          dueno=no
+          if [ "$REMITENTE" = "$DUENO" ] && [ "$REMITENTE_ID" = "$DUENO_ID" ] && [ "$DUENO_TIPO" = User ]; then
+            dueno=si
+          fi
+          app=no
+          if [ "$REMITENTE" = "menairos-agente[bot]" ] && [ "$REMITENTE_ID" = 362780672 ]; then
+            app=si
+          fi
+          case "$EVENTO" in
+            workflow_dispatch)
+              if [ "$ACTOR" = "$DUENO" ] && [ "$ACTOR_DISPARO" = "$DUENO" ]; then autor=si; fi
+              ;;
+            issues)
+              if [ "$DE_TAREA" = true ] && [[ "$ISSUE" =~ ^[1-9][0-9]*$ ]]; then
+                if [ "$ACCION" = closed ] && { [ "$dueno" = si ] || [ "$app" = si ]; }; then
+                  autor=si
+                fi
+                if [ "$ACCION" = unlabeled ] && [ "$ETIQUETA" = necesita-pedro ] && [ "$dueno" = si ]; then
+                  autor=si
+                fi
+              fi
+              ;;
+          esac
+          seguir=false
+          aviso=""
+          if [ "$autor" != si ]; then
+            motivo="autor no válido"
+          elif [ -z "$PAUSA" ]; then
+            seguir=true
+            motivo="sin pausa"
+          elif [ "$PAUSA" = 1 ]; then
+            motivo="MENAIROS_PAUSA puesta"
+          else
+            motivo="MENAIROS_PAUSA no se entiende: falla cerrado"
+            aviso=pausa-ilegible
+          fi
+          echo "Evento $EVENTO ${ACCION:-}: $motivo"
+          echo "- **Evento:** \`$EVENTO\` · $motivo" >> "$GITHUB_STEP_SUMMARY"
+          echo "seguir=$seguir" >> "$GITHUB_OUTPUT"
+          echo "aviso=$aviso" >> "$GITHUB_OUTPUT"
+
+  elegir:
+    name: elegir
+    needs: evento
+    if: needs.evento.outputs.seguir == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: menairos-plaza
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      accion: ${{ steps.resultado.outputs.accion }}
+      avisos: ${{ steps.decidir.outputs.avisos }}
+      issue: ${{ steps.decidir.outputs.issue }}
+      intento: ${{ steps.decidir.outputs.intento }}
+      hito: ${{ steps.decidir.outputs.hito }}
+      cabeza: ${{ steps.decidir.outputs.cabeza }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07).
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      # Con 2 (no pudo decidir) no lanza nada y lo dice como aviso sin-decidir.
+      - name: Decidir (menairos siguiente)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          ACCION: ${{ github.event.action }}
+          ISSUE: ${{ github.event.issue.number }}
+          ETIQUETA: ${{ github.event.label.name }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          opciones=(--repo "$GITHUB_REPOSITORY" --raiz proyecto)
+          if [ "$EVENTO" = issues ]; then
+            opciones+=(--evento issues --accion "$ACCION" --issue "$ISSUE")
+            if [ "$ACCION" = unlabeled ]; then opciones+=(--etiqueta "$ETIQUETA"); fi
+          fi
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" siguiente "${opciones[@]}" > "$datos"
+          codigo=$?
+          set -e
+          if [ "$codigo" -ne 0 ]; then
+            echo "::error title=Menairos::menairos siguiente salió con $codigo: no se lanza nada"
+            dia="$(date -u +%F)"
+            echo "accion=nada" >> "$GITHUB_OUTPUT"
+            echo "escribir=false" >> "$GITHUB_OUTPUT"
+            echo "avisos=$(jq -cn --arg dia "$dia" '[{codigo: "sin-decidir", hito: null, dia: $dia}]')" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          accion="$(jq -r '.accion' "$datos")"
+          [[ "$accion" =~ ^(implementar|corregir|nada)$ ]]
+          escribir=false
+          if [ "$accion" = implementar ] || [ "$(jq '.asignar | length' "$datos")" -gt 0 ]; then
+            escribir=true
+          fi
+          jq -r '"\(.accion) (\(.motivo)): issue \(.issue // "—"), plazas \(.plazas.ocupadas) de \(.plazas.paralelismo)"' "$datos"
+          jq -r '"- **Decisión:** `\(.accion)` (\(.motivo)), issue \(.issue // "—")"' "$datos" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "accion=$accion"
+            echo "escribir=$escribir"
+            echo "avisos=$(jq -c '.avisos' "$datos")"
+            echo "issue=$(jq -r '.issue // 0' "$datos")"
+            echo "intento=$(jq -r '.intento // 0' "$datos")"
+            echo "hito=$(jq -r '.hito // 0' "$datos")"
+            echo "cabeza=$(jq -r '.cabeza // ""' "$datos")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.escribir == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      # Relee antes de escribir y no suelta el grupo hasta ver en-curso en la
+      # lista; si algo cambió, no lanza (T-11-D17).
+      - name: Escribir (menairos siguiente --aplicar)
+        id: aplicar
+        if: steps.decidir.outputs.escribir == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" siguiente --repo "$GITHUB_REPOSITORY" --raiz proyecto --aplicar "$RUNNER_TEMP/decision.json" --ejecucion "$GITHUB_RUN_ID" > "$RUNNER_TEMP/hecho.json"
+          hecho="$(jq -r '.hecho' "$RUNNER_TEMP/hecho.json")"
+          [[ "$hecho" =~ ^(lanzado|nada|cambio)$ ]]
+          echo "hecho: $hecho"
+          echo "hecho=$hecho" >> "$GITHUB_OUTPUT"
+
+      - name: Lo que se lanza
+        id: resultado
+        env:
+          ACCION: ${{ steps.decidir.outputs.accion }}
+          HECHO: ${{ steps.aplicar.outputs.hecho }}
+        run: |
+          accion=nada
+          if [ "$ACCION" = corregir ]; then accion=corregir; fi
+          if [ "$ACCION" = implementar ] && [ "$HECHO" = lanzado ]; then accion=implementar; fi
+          echo "Se lanza: $accion"
+          echo "accion=$accion" >> "$GITHUB_OUTPUT"

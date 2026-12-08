@@ -1,0 +1,215 @@
+# Los avisos del orquestador en el issue de seguimiento, sin modelo (hito-1.md
+# 3.1 y 3.2, T-11): el último job del workflow fino orquestador.
+#
+# - Reúne los avisos de menairos siguiente y los de la propia ejecución: la
+#   pausa que no se pudo leer, un orquestar que acabó en rojo (sin-decidir) y el
+#   tope de sesion.yml que no dejó arrancar la sesión ya elegida (presupuesto,
+#   o sesiones-ilegibles si no pudo contar).
+# - menairos seguimiento --avisos asegura el issue de seguimiento antes del
+#   primer aviso y dice los que le faltan (una vez por clave); --aplicar los
+#   escribe. Va en el grupo menairos-seguimiento, como regenerar-seguimiento
+#   (queue: max, sin cortar ninguna ejecución).
+# - Con el tope en agotado o ilegible, quita el en-curso que puso elegir en esta
+#   ejecución: sin sesión no hay intento que recuperar (T-11-D12).
+# - No ejecuta nada del repo (§1.5, 2.ª validación, R-15 y R-16): el proyecto se
+#   saca en su rama por defecto solo para leer menairos.toml y las tareas, sin
+#   hooks. Decide con github.token de lectura y pide el token de la App al final,
+#   solo con issues y solo si hay algo que escribir.
+#
+# El workflow fino orquestador.yml de cada proyecto lo llama por @SHA (T-06-D11).
+# `test_workflow_orquestar.py` lo comprueba.
+
+name: avisar-orquestador
+
+on:
+  workflow_call:
+    inputs:
+      avisos:
+        description: Los avisos de menairos siguiente (JSON, una lista)
+        required: false
+        type: string
+        default: "[]"
+      aviso:
+        description: pausa-ilegible, si el primer job no pudo leer la pausa; vacío si no
+        required: false
+        type: string
+        default: ""
+      orquestar:
+        description: El resultado del job que llamó a orquestar.yml (success, failure…)
+        required: true
+        type: string
+      tope:
+        description: La salida tope de sesion.yml (lanzar, agotado o ilegible); vacía sin sesión
+        required: false
+        type: string
+        default: ""
+      consumo:
+        description: La salida consumo de sesion.yml (JSON de menairos consumo dia)
+        required: false
+        type: string
+        default: ""
+      issue:
+        description: El issue al que esta ejecución puso en-curso; 0 si ninguno
+        required: false
+        type: number
+        default: 0
+      hito:
+        description: El hito de ese issue; 0 si ninguno
+        required: false
+        type: number
+        default: 0
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  avisar:
+    name: avisar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: menairos-seguimiento
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+
+      - name: Los avisos y la etiqueta que se suelta
+        id: avisos
+        env:
+          ENTRADA_AVISOS: ${{ inputs.avisos }}
+          ENTRADA_AVISO: ${{ inputs.aviso }}
+          ENTRADA_ORQUESTAR: ${{ inputs.orquestar }}
+          ENTRADA_TOPE: ${{ inputs.tope }}
+          ENTRADA_CONSUMO: ${{ inputs.consumo }}
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_HITO: ${{ inputs.hito }}
+        run: |
+          [[ "$ENTRADA_ISSUE" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "issue no válido"; exit 1; }
+          [[ "$ENTRADA_HITO" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "hito no válido"; exit 1; }
+          [[ "$ENTRADA_TOPE" =~ ^(|lanzar|agotado|ilegible)$ ]] || { echo "tope no válido"; exit 1; }
+          [[ "$ENTRADA_AVISO" =~ ^(|pausa-ilegible)$ ]] || { echo "aviso no válido"; exit 1; }
+          dia="$(date -u +%F)"
+          lista="$(jq -c 'if type == "array" then . else error("avisos no es una lista") end' <<< "${ENTRADA_AVISOS:-[]}")"
+          agrega() { lista="$(jq -c --argjson nuevo "$1" '. + [$nuevo]' <<< "$lista")"; }
+          if [ "$ENTRADA_AVISO" = pausa-ilegible ]; then
+            agrega "$(jq -cn --arg dia "$dia" '{codigo: "pausa-ilegible", hito: null, dia: $dia}')"
+          fi
+          if [ "$ENTRADA_ORQUESTAR" != success ] && [ "$ENTRADA_ORQUESTAR" != skipped ]; then
+            agrega "$(jq -cn --arg dia "$dia" '{codigo: "sin-decidir", hito: null, dia: $dia}')"
+          fi
+          soltar=0
+          if [ "$ENTRADA_TOPE" = agotado ] || [ "$ENTRADA_TOPE" = ilegible ]; then
+            soltar="$ENTRADA_ISSUE"
+            if [ "$ENTRADA_TOPE" = agotado ] && [ "$ENTRADA_HITO" -gt 0 ]; then
+              agrega "$(jq -c --argjson hito "$ENTRADA_HITO" '{codigo: "presupuesto", hito: $hito, dia: .dia, sesiones: .sesiones, tope: .tope}' <<< "$ENTRADA_CONSUMO")"
+            elif [ "$ENTRADA_HITO" -gt 0 ]; then
+              agrega "$(jq -cn --arg dia "$dia" --argjson hito "$ENTRADA_HITO" '{codigo: "sesiones-ilegibles", hito: $hito, dia: $dia}')"
+            fi
+          fi
+          jq -n --argjson avisos "$lista" '{avisos: $avisos}' > "$RUNNER_TEMP/avisos.json"
+          jq -r '.avisos[] | "aviso: \(.codigo) (hito \(.hito // "todos"))"' "$RUNNER_TEMP/avisos.json"
+          echo "soltar=$soltar" >> "$GITHUB_OUTPUT"
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+          fi
+          exit "$codigo"
+
+      - name: Decidir (menairos seguimiento --avisos)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" seguimiento --repo "$GITHUB_REPOSITORY" --raiz proyecto --avisos "$RUNNER_TEMP/avisos.json" > "$datos"
+          escribir="$(jq -r '.escribir' "$datos")"
+          [[ "$escribir" =~ ^(true|false)$ ]]
+          jq -r '.hitos[] | "hito \(.hito): \(.accion), issue \(.issue // "nuevo"), avisos que faltan \(.avisos_orquestador | length)"' "$datos"
+          echo "escribir=$escribir" >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.escribir == 'true' || steps.avisos.outputs.soltar != '0'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      - name: Soltar el en-curso de esta ejecución (sin sesión)
+        if: steps.avisos.outputs.soltar != '0'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SOLTAR: ${{ steps.avisos.outputs.soltar }}
+        run: |
+          [[ "$SOLTAR" =~ ^[1-9][0-9]*$ ]]
+          if ! salida="$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$SOLTAR/labels/en-curso" 2>&1)"; then
+            grep -q "Label does not exist" <<< "$salida" || { echo "$salida"; exit 1; }
+          fi
+          echo "en-curso quitado de #$SOLTAR: el tope no dejó arrancar la sesión"
+
+      - name: Escribir (menairos seguimiento --aplicar)
+        if: steps.decidir.outputs.escribir == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          hecho="$RUNNER_TEMP/hecho.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" seguimiento --repo "$GITHUB_REPOSITORY" --aplicar "$RUNNER_TEMP/decision.json" --ejecucion "$GITHUB_RUN_ID" > "$hecho"
+          jq -r '.hitos[] | "hito \(.hito): \(.hecho), issue \(.issue), avisos \(.avisos_escritos | join(", "))"' "$hecho"

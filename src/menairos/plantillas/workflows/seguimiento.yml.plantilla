@@ -4,10 +4,10 @@
 # marca, asignado al dueño) o reescribe su tabla; menairos estado da la misma.
 #
 # Se regenera cuando cambian las etiquetas o el estado de un issue (solo si lo
-# hace el dueño o la App), cuando acaba ci, implementar, revisar, politica o
-# fusion, y a mano (solo el dueño). Sin pull_request_target: con estos eventos,
-# GitHub lee este fichero de la rama por defecto, y el ci de un PR basta para
-# verlo abierto. Un PR cerrado sin fusionar se ve en el siguiente evento.
+# hace el dueño o la App), cuando acaba ci, implementar, revisar, politica,
+# fusion u orquestador, y a mano (solo el dueño). Sin pull_request_target: con
+# estos eventos, GitHub lee este fichero de la rama por defecto, y el ci de un
+# PR basta para verlo abierto. Un PR cerrado sin fusionar se ve en el siguiente evento.
 
 name: seguimiento
 
@@ -15,7 +15,7 @@ on:
   issues:
     types: [labeled, unlabeled, closed, reopened]
   workflow_run:
-    workflows: [ci, implementar, revisar, politica, fusion]
+    workflows: [ci, implementar, revisar, politica, fusion, orquestador]
     types: [completed]
   workflow_dispatch:
     inputs:

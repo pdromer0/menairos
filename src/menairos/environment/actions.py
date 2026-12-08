@@ -118,9 +118,25 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
         "seguimiento.yml.plantilla",
         ("regenerar-seguimiento.yml",),
     ),
+    ThinWorkflow(
+        "orquestador",
+        ".github/workflows/orquestador.yml",
+        "orquestador.yml.plantilla",
+        (
+            "orquestar.yml",
+            "preparar.yml",
+            "sesion.yml",
+            "publicar.yml",
+            "fusionar.yml",
+            "sesion.yml",
+            "publicar.yml",
+            "avisar-orquestador.yml",
+        ),
+    ),
 )
-"""The thin workflows; the orquestador (T-11), repaso (T-13) and cerrar (T-18)
-add theirs."""
+"""The thin workflows; repaso (T-13) and cerrar (T-18) add theirs. A reusable
+called twice (the orquestador's ``sesion.yml`` and ``publicar.yml``) is listed
+once per call, in their order."""
 
 
 class _Stop(Exception):
