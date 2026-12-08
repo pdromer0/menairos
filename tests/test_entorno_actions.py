@@ -627,6 +627,22 @@ def test_la_plantilla_llama_a_cada_reutilizable_de_menairos_por_su_sha(
     assert yaml.safe_load(texto)["permissions"] == {}
 
 
+@pytest.mark.parametrize("fino", actions.THIN_WORKFLOWS, ids=lambda w: w.name)
+def test_cada_fino_da_a_cada_reutilizable_justo_los_permisos_que_pide(
+    fino: actions.ThinWorkflow,
+) -> None:
+    """Un job llamado no puede pedir más de lo que le da su fino (checks, en sesion)."""
+    texto = actions.render(fino, DEV, RAMA)
+    raiz = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    for job in yaml.safe_load(texto)["jobs"].values():
+        nombre = job["uses"].split("/")[-1].split("@")[0]
+        llamado = yaml.safe_load((raiz / nombre).read_text(encoding="utf-8"))
+        pedidos: dict[str, str] = {}
+        for suyo in llamado["jobs"].values():
+            pedidos |= suyo.get("permissions", {})
+        assert job["permissions"] == pedidos, (fino.name, nombre)
+
+
 def test_la_plantilla_con_un_placeholder_de_mas_no_se_usa(tmp_path: Path) -> None:
     (tmp_path / "x.plantilla").write_text(
         "uses: a@SHA\nuses: b@SHA\n", encoding="utf-8"
@@ -754,7 +770,7 @@ def test_revisar_solo_lee_hasta_el_publicador() -> None:
     jobs = _fino_revisar()["jobs"]
     lectura = {"contents": "read", "issues": "read", "pull-requests": "read"}
     assert jobs["preparar"]["permissions"] == lectura | {"checks": "read"}
-    assert jobs["sesion"]["permissions"] == lectura
+    assert jobs["sesion"]["permissions"] == lectura | {"checks": "read"}
     assert jobs["publicar"]["permissions"] == {"contents": "read"}
     assert set(jobs["sesion"]["secrets"]) == {"CLAUDE_CODE_OAUTH_TOKEN"}
     assert set(jobs["publicar"]["secrets"]) == {"MENAIROS_APP_PRIVATE_KEY"}

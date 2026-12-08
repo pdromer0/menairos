@@ -93,6 +93,7 @@ def test_el_job_solo_lee() -> None:
     assert _workflow()["permissions"] == {}
     job = _job()
     assert job["permissions"] == {
+        "checks": "read",
         "contents": "read",
         "issues": "read",
         "pull-requests": "read",

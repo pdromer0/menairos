@@ -347,3 +347,14 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Un evento que no llega no hace nada; uno que llega pasa por las mismas comprobaciones que los demás
     agente: claude-opus-5-5
+
+  - id: T-10-D35
+    decision: 'El job sesion de sesion.yml pide checks: read, y los tres finos que lo llaman (implementar, revisar y fusion) se lo dan; un test fija que cada fino da a cada reutilizable justo los permisos que pide'
+    motivo: 'menairos sesion cambios (corregir) lee el check revision de la cabeza con github.token; en un repo privado, sin checks: read, da 403 y la ronda se pierde. En menairos-prueba no se vio porque es público (hallazgo importante de /code-review high)'
+    alternativas:
+      - 'Leer el veredicto en el job fusionar, que ya tiene checks: read, y pasarlo a la sesión en un artefacto'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es un permiso de lectura de github.token, no de la App; un reutilizable no puede pedir más de lo que le da su fino, así que van juntos'
+    agente: claude-opus-5-5

@@ -158,7 +158,11 @@ jobs:
     name: sesion
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout_min }}
+    # checks: read, para «menairos sesion cambios» (corregir): lee el check revision
+    # de la cabeza, y en un repo privado sin él da 403. Los finos que llaman a este
+    # workflow lo conceden igual.
     permissions:
+      checks: read
       contents: read
       issues: read
       pull-requests: read
