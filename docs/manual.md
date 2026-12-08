@@ -175,9 +175,10 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
     `politica`: si acabas de quitar `aprobado-pedro`, no fusiona. Nunca toca el PR de cierre ni los
     tuyos.
   - **Con la rama detrás de `main`,** la actualiza. Si el diff propio no cambia, conserva el
-    veredicto de `revision` y no hay revisión nueva. Si `main` cambió un workflow, la App no puede
-    actualizarla (no tiene el permiso `workflows`): te asigna el PR con un comentario y pulsas
-    «Update branch».
+    veredicto de `revision` y no hay revisión nueva. La App no tiene el permiso `workflows`; aun
+    así, en las pruebas de T-10 GitHub la dejó actualizar una rama con workflows cambiados en
+    `main`. Si alguna vez lo rechaza por eso, te asigna el PR con un comentario y pulsas «Update
+    branch».
   - **Con cambios pedidos o un conflicto,** lanza una sesión `corregir` en la misma rama, que pasa
     otra vez por la revisión. Como mucho dos rondas: a la tercera pone `necesita-pedro` en el issue
     de la tarea y escala.
