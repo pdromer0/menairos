@@ -1,0 +1,164 @@
+# El issue de seguimiento de cada hito y su tabla, sin modelo (hito-1.md 3.2,
+# T-12): menairos seguimiento crea el issue (con su marca, asignado al dueño) o
+# reescribe su tabla, y no escribe nada si no cambió.
+#
+# - No ejecuta nada del repo (§1.5, 2.ª validación, R-15 y R-16): el proyecto se
+#   saca en su rama por defecto solo para leer menairos.toml y las tareas; ni su
+#   uv sync, ni sus scripts, ni sus hooks (core.hooksPath vacío). La CLI sale del
+#   commit de este workflow (job.workflow_sha), con su uv.lock.
+# - Decide con github.token, de solo lectura. El token de la App se pide al
+#   final, solo si hay algo que escribir y solo con issues en escritura.
+# - Una ejecución a la vez en el grupo menairos-seguimiento, sin cortar ninguna
+#   (queue: max): así dos a la vez no crean dos issues. Quien escriba en el
+#   seguimiento (T-11) entra en el mismo grupo.
+#
+# El workflow fino seguimiento.yml de cada proyecto lo llama por @SHA (T-06-D11).
+# Lo genera `menairos entorno actions`, con la plantilla
+# src/menairos/plantillas/workflows/seguimiento.yml.plantilla.
+# `test_workflow_seguimiento.py` lo comprueba.
+
+name: regenerar-seguimiento
+
+on:
+  workflow_call:
+    inputs:
+      hito:
+        description: El hito; vacío, los que están en curso
+        required: false
+        type: string
+        default: ""
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  seguimiento:
+    name: seguimiento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: menairos-seguimiento
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_HITO: ${{ inputs.hito }}
+        run: |
+          [[ "$ENTRADA_HITO" =~ ^(|0|[1-9][0-9]*)$ ]] || { echo "hito no válido"; exit 1; }
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07).
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      - name: Decidir (menairos seguimiento)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_HITO: ${{ inputs.hito }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          opciones=(--repo "$GITHUB_REPOSITORY" --raiz proyecto)
+          if [ -n "$ENTRADA_HITO" ]; then opciones+=(--hito "$ENTRADA_HITO"); fi
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" seguimiento "${opciones[@]}" > "$datos"
+          escribir="$(jq -r '.escribir' "$datos")"
+          [[ "$escribir" =~ ^(true|false)$ ]]
+          jq -r '.hitos[] | "hito \(.hito): \(.accion), issue \(.issue // "nuevo"), repetidos \(.repetidos | length)", (.avisos[] | "::warning title=Seguimiento::\(.)")' "$datos"
+          {
+            echo "### Seguimiento"
+            echo
+            jq -r '.hitos[] | "- hito \(.hito): `\(.accion)`, issue \(.issue // "nuevo")"' "$datos"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "escribir=$escribir" >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.escribir == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      - name: Escribir (menairos seguimiento --aplicar)
+        if: steps.decidir.outputs.escribir == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          hecho="$RUNNER_TEMP/hecho.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" seguimiento --repo "$GITHUB_REPOSITORY" --aplicar "$RUNNER_TEMP/decision.json" --ejecucion "$GITHUB_RUN_ID" > "$hecho"
+          jq -r '.hitos[] | "hito \(.hito): \(.hecho), issue \(.issue)", (.avisos[] | "::warning title=Seguimiento::\(.)")' "$hecho"
+          jq -r '.hitos[] | "- hito \(.hito): \(.hecho) (#\(.issue))"' "$hecho" >> "$GITHUB_STEP_SUMMARY"

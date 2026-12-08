@@ -112,6 +112,12 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
         "fusion.yml.plantilla",
         ("fusionar.yml", "sesion.yml", "publicar.yml"),
     ),
+    ThinWorkflow(
+        "seguimiento",
+        ".github/workflows/seguimiento.yml",
+        "seguimiento.yml.plantilla",
+        ("regenerar-seguimiento.yml",),
+    ),
 )
 """The thin workflows; the orquestador (T-11), repaso (T-13) and cerrar (T-18)
 add theirs."""
