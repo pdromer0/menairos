@@ -2317,6 +2317,84 @@ duración o el resultado dentro de un bloque de código) y pidió un test direct
 - **En `menairos-prueba`, tras la fusión:** un **PR de Pedro** que fija `seguimiento.yml` al commit
   de squash de T-12. Hasta entonces apunta a la rama de la tarea, que se borrará.
 
+### T-11 — Orquestador (1.ª parte)
+
+*Hecha el 2026-12-08.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (1 bloqueante, 7 importantes y 5 menores, todos aplicados o pasados a preguntas) y
+lo aprobó Pedro con P1 a P17 y un añadido. Va en dos PR en la misma rama (T-11-D15): esta parte
+trae la CLI, sin workflows.
+
+**Qué se hizo**
+
+- **`menairos consumo dia`** (`consumption.py`): las sesiones de un día UTC en Actions, los jobs
+  `… / sesion` de los finos que llaman a `sesion.yml`. Cuenta cada una por (ejecución, nombre,
+  arranque), solo con pasos, y falla cerrado si no puede leer la lista entera (D4).
+- **`menairos siguiente`** (`orchestrator.py`):
+  - **Decide en lectura:** `corregir` si Pedro respondió con el PR abierto; si no, el
+    `implementar` de la primera tarea que puede lanzar, si hay plaza y queda presupuesto; o nada,
+    con su motivo y sus avisos.
+  - **Escribe con la App:** `en-curso`, tras releer y hasta verlo en la lista, y las tareas
+    locales asignadas a Pedro.
+- **Avisos** (`notices.py`): tipo `aviso` y papel `orquestador`, una vez por clave. Los escribe
+  `menairos seguimiento --avisos`, que asegura antes el issue (D8).
+- **La tabla de T-12:** en automático, `codex` y los modos no automáticos esperan a Pedro y cuentan
+  para «hito parado» (D7); la línea del presupuesto agotado del día. El modo efectivo, una función
+  pura en `labels` (`effective_mode`).
+
+**Verificado:**
+
+- `consumo dia` contra la API real de `menairos-prueba` da 7 sesiones el 2026-12-07 (1
+  `implementar` y 6 `revisar`), como el recuento del plan; el 2026-12-08, 12 con 143 llamadas.
+- `siguiente` en solo lectura elige allí el #11 (hito 1), con 12 de 15: las pruebas de la 2.ª
+  parte necesitan su `modo:manual`.
+- **La acción con un evento `issues`** (`claude-code-action@d305b0f`, I3 del revisor):
+  - con `prompt` va al modo agente (`src/modes/detector.ts`);
+  - `isModeration` solo frena comentarios y revisiones (`src/github/validation/trigger.ts`);
+  - los permisos del actor bot pasan por `checkWritePermissions` (`src/entrypoints/run.ts`), la
+    función que ya pasó con `workflow_run` en T-10;
+  - sin comentario de seguimiento ni rama nueva (`src/modes/agent/index.ts`).
+
+  Lo confirma la R3b de la 2.ª parte.
+
+**Decisiones del diff:** T-11-D1 a D15, de Pedro (el plan); D16 y D17, del agente: contar solo con
+una tarea que lanzar, y la relectura estricta de `--aplicar`.
+
+**Medidas:** 8 commits; +1 435 −45 líneas en `src/` y +1 534 −4 en `tests/`; 122 tests en los tres
+ficheros nuevos. El doble gana el listado de ejecuciones por workflow y los jobs de una ejecución.
+
+**Versiones incorrectas:** 47, todas cazadas. Tres sobrevivían y pidieron cambios:
+- la clave por id era equivalente (el recuento ya era `len(seen)`), así que se simplificó;
+- la relectura tras el `POST` necesitaba que el test mirara el orden de las llamadas;
+- dos jobs con el mismo arranque se juntaban en el test del cancelado.
+
+**Revisión:** `/code-review high`, 7 hallazgos, todos corregidos.
+- **Importantes (4):**
+  - un `en-curso` que no es de tarea bloqueaba todos los lanzamientos;
+  - una fila larga de «hito parado» invalidaba la decisión;
+  - sin ver la etiqueta en la lista se daba por lanzada;
+  - un job cancelado antes de arrancar contaba.
+- **Menores (3):**
+  - la línea del presupuesto en la medianoche;
+  - los avisos perdidos si falla el intento;
+  - nombres en español.
+
+**Pendiente**
+
+- **Para la 2.ª parte:**
+  - el job `tope` de `sesion.yml`, `orquestar.yml` y el fino `orquestador`;
+  - los finos que llaman a `sesion.yml` regenerados con `actions: read`;
+  - `seguimiento` con `orquestador`;
+  - el manual y las pruebas reales R1 a R6.
+- **Límites:**
+  - el recuento cuesta del orden de 140 llamadas en un día cargado, frente a 1 000 por hora;
+  - no ve la reejecución manual de una ejecución creada hace más de un día;
+  - solo cuenta Actions: las sesiones locales gastan la misma suscripción y no cuentan, así que
+    `sesiones_dia` limita el gasto del automático, no el total (decisión de Pedro; `abiertas.md`).
+- **Para T-14:** que la respuesta de Pedro llegue a `corregir` y al `implementar` relanzado (R-12,
+  `entradas`, `automatico.md`) y el recorrido completo con el PR abierto (T-11-D11).
+- **Para T-13:** entrar en `menairos-plaza` para elegir y usar `siguiente` y `consumo dia`.
+- **Para T-15:** `aviso_presupuesto_pct` (T-11-D9).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
