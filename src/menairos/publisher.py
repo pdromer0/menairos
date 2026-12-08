@@ -9,8 +9,8 @@ trusted beyond what is checked here.
    formats, and the issue carries the mark of ``spec publicar`` for that task
    and milestone, by a trusted author. With the closing identity (``--tarea
    cierre``: ``cerrar``, or ``revisar`` and ``corregir`` of the closing pull
-   request), the issue is the milestone's tracking issue, by a trusted author
-   and with no task's mark, and the branch is ``closing_branch`` (R-03, R-25).
+   request), the issue is the milestone's tracking issue, with its mark
+   (:mod:`menairos.tracking`), and the branch is ``closing_branch`` (R-03, R-25).
 2. **``salida.json``**: the contract of T-04, and ``issue``, ``tarea``, ``papel``
    and ``intento`` equal to the inputs, and ``revision.sha`` equal to
    ``--revisada``, the head the workflow fetched (T-08). Missing, unreadable,
@@ -70,6 +70,7 @@ from menairos.spec_validation import SPECS_DIR, UsageError
 from menairos.synchronization import is_branch_name
 from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
+from menairos.tracking import is_tracking
 
 OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
@@ -271,11 +272,12 @@ class _Publisher:
         if author_allowed:
             markers = find_markers(normalize_body(issue.get("body")))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
         if self.inputs.closing:
-            if not author_allowed or markers:
+            if not is_tracking(issue, self.owner, self.inputs.milestone):
                 raise UsageError(
-                    f"#{self.inputs.issue} no es un issue de seguimiento: con "
-                    f"--tarea {CLOSING_TASK} tiene que ser de un autor de confianza y "
-                    "sin la marca de ninguna tarea"
+                    f"#{self.inputs.issue} no es un issue de seguimiento del hito "
+                    f"{self.inputs.milestone}: con --tarea {CLOSING_TASK} tiene que "
+                    "llevar su marca, ser de un autor de confianza y no tener la de "
+                    "ninguna tarea"
                 )
             self.out.step(
                 "issue",

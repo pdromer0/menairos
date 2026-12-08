@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from ayuda_politica import Proyecto
-from ayuda_publicar import REPO
+from ayuda_publicar import CUERPO_SEGUIMIENTO, REPO
 from doble_github import APP_BOT, Call, FakeGitHub
 from test_fusion import lector, revisa, verdes
 
@@ -498,7 +498,7 @@ def test_el_pr_de_cierre_no_tiene_rondas(
     tmp_path: Path, doble_github: FakeGitHub
 ) -> None:
     p = Proyecto(tmp_path / "cierre", doble_github, rama="chore/h1-cierre")
-    doble_github.issues[1]["body"] = "Seguimiento del hito 1."
+    doble_github.issues[1]["body"] = CUERPO_SEGUIMIENTO
     verdes(p, revision="failure")
     assert decide(p).reason == "pr-de-cierre"
 

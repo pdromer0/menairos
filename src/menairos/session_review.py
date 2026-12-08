@@ -12,10 +12,11 @@ run (note 1 of T-08). Given the pull request and the head of its event:
    did not bring is an error (exit code 2): a review is not skipped in silence.
 2. **Its identity**: the only ``## Closes #N`` of its body, which the publisher
    writes, points to the issue, which is then checked. The closing branch
-   (``closing_branch``) is the closing identity: a trusted issue with no task's
-   mark. Any other branch is the branch (``rama``) of the task whose trusted
-   mark the issue carries, in the tasks file of ``main``. What does not hold
-   is exit code 1: the workflow's filter should not have let it in.
+   (``closing_branch``) is the closing identity: the tracking issue of its
+   milestone (:mod:`menairos.tracking`), with no task's mark. Any other branch
+   is the branch (``rama``) of the task whose trusted mark the issue carries, in
+   the tasks file of ``main``. What does not hold is exit code 1: the workflow's
+   filter should not have let it in.
 3. **Its review** (hito-1.md 2.3, R-08): no session if the head already has the
    App's ``revision`` (the merge job came first), or if the last review is an
    ancestor with the same own diff against this ``main`` (the update only
@@ -35,7 +36,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from menairos import markdown, pr_diff, session_settings
+from menairos import markdown, pr_diff, session_settings, tracking
 from menairos.github import GitHub
 from menairos.milestone_closing import closing_branch
 from menairos.models import model_choice
@@ -76,6 +77,7 @@ REFUSALS = {
     "sin-closes": "el cuerpo del PR no tiene una sola línea «## Closes #N»",
     "issue-ajeno": "el issue del PR no es de confianza o no es un issue",
     "sin-tarea": "el issue del PR no lleva la marca de una sola tarea",
+    "sin-seguimiento": "el issue del PR de cierre no es el de seguimiento de su hito",
     "rama-ajena": "la rama del PR no es la de la tarea del issue",
 }
 
@@ -263,6 +265,8 @@ def identity(
     if closing and branch == closing_branch(int(closing[1])):
         if markers:
             raise Refused("sin-tarea")
+        if not tracking.is_tracking(issue, owner, int(closing[1])):
+            raise Refused("sin-seguimiento")
         return number, CLOSING_TASK, int(closing[1])
     if len(markers) != 1:
         raise Refused("sin-tarea")

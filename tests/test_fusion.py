@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from ayuda_politica import CUERPO_PR, Proyecto, hora
-from ayuda_publicar import REPO, TAREAS
+from ayuda_publicar import CUERPO_SEGUIMIENTO, REPO, TAREAS
 from doble_github import APP_BOT, IMPOSTOR_BOT, Call, FakeGitHub
 
 from menairos import app_comments as ac
@@ -185,7 +185,7 @@ def test_los_checks_de_otra_cabeza_no_valen(proyecto: Proyecto) -> None:
 def test_el_pr_de_cierre_no_se_toca(tmp_path: Path, doble_github: FakeGitHub) -> None:
     p = Proyecto(tmp_path / "cierre", doble_github, rama="chore/h1-cierre")
     issue = doble_github.issues[1]
-    issue["body"] = "Seguimiento del hito 1."
+    issue["body"] = CUERPO_SEGUIMIENTO
     verdes(p)
     decision = decide(p)
     assert (decision.action, decision.reason) == ("nada", "pr-de-cierre")
