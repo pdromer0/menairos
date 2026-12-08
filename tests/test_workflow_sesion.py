@@ -111,15 +111,18 @@ def test_la_clave_de_la_app_no_entra_en_el_job() -> None:
 
 
 VERSION = "La versión de Menairos (job.workflow_sha)"
+CAMBIOS = "Lo que pidió la revisión (menairos sesion cambios)"
 
 
 def test_el_token_solo_llega_a_la_sesion_al_contexto_y_a_la_version() -> None:
+    """Y, con corregir, a lo que pidió la revisión (T-10): todos de lectura."""
     sesion = _sesion()
     assert sesion["with"]["github_token"] == "${{ github.token }}"
-    assert _paso("Contexto de la tarea")["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert _paso(VERSION)["env"]["GH_TOKEN"] == "${{ github.token }}"
+    lectores = ("Contexto de la tarea", VERSION, CAMBIOS)
+    for nombre in lectores:
+        assert _paso(nombre)["env"]["GH_TOKEN"] == "${{ github.token }}", nombre
     for paso in _pasos():
-        if paso.get("name") in (sesion["name"], "Contexto de la tarea", VERSION):
+        if paso.get("name") in (sesion["name"], *lectores):
             assert "secrets." not in str(paso) or paso["name"] == sesion["name"]
             continue
         texto = str(paso)
@@ -233,7 +236,10 @@ def test_los_ajustes_los_genera_la_cli_fuera_del_proyecto() -> None:
         f'"$MENAIROS_CLI" sesion ajustes --papel "$papel" --raiz "$GITHUB_WORKSPACE" '
         f'--salida "{temporal}"'
     ) in orden
-    assert 'if [ "$ENTRADA_PAPEL" = revisar ]; then papel=revisar; fi' in orden
+    assert (
+        'if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir)$ ]]; then '
+        'papel="$ENTRADA_PAPEL"; fi'
+    ) in orden
     assert f'sudo install -o root -g root -m 644 "{temporal}" {AJUSTES}' in orden
     assert orden.strip().endswith(f'rm "{temporal}"')
 
@@ -373,6 +379,7 @@ def _opciones(capsys: pytest.CaptureFixture[str], *orden: str) -> set[str]:
         ("salida.json final, con las métricas", ("salida", "completar")),
         ("La rama, en un bundle", ("sesion", "bundle")),
         ("Contexto de la tarea", ("contexto",)),
+        (CAMBIOS, ("sesion", "cambios")),
     ],
 )
 def test_las_opciones_que_pasa_existen(
@@ -479,6 +486,10 @@ def _entradas_validas(**cambios: str) -> dict[str, str]:
         "ENTRADA_ARTEFACTO": "sesion-1-1",
         "ENTRADA_SHA": "",
         "ENTRADA_PR": "0",
+        "ENTRADA_CABEZA": "",
+        "ENTRADA_MOTIVO": "",
+        "ENTRADA_RONDA": "0",
+        "EVENTO": "workflow_dispatch",
     }
     return entorno | cambios
 
@@ -507,10 +518,10 @@ def test_ninguna_sesion_pasa_de_high(esfuerzo: str, codigo: int) -> None:
 
 
 def test_con_papel_hacen_falta_todas_sus_entradas() -> None:
-    """implementar y revisar (T-08), y con papel, la tarea, el intento, la rama
-    (solo implementar), main, el artefacto y el issue."""
+    """implementar, revisar (T-08) y corregir (T-10), y con papel, la tarea, el
+    intento, la rama (implementar y corregir), main, el artefacto y el issue."""
     orden = _paso("Entradas")["run"]
-    assert '"$ENTRADA_PAPEL" =~ ^(|implementar|revisar)$' in orden
+    assert '"$ENTRADA_PAPEL" =~ ^(|implementar|revisar|corregir)$' in orden
     bloque = orden[orden.index('if [ -n "$ENTRADA_PAPEL" ]') :]
     for mensaje in (
         "falta la tarea",
@@ -578,7 +589,10 @@ def test_revisar_necesita_su_sha_y_su_pr_y_no_lleva_rama(
     ("cambios", "mensaje"),
     [
         ({"ENTRADA_SHA": SHA}, "el sha solo va con revisar"),
-        ({"ENTRADA_PR": "22"}, "el PR solo va con revisar"),
+        ({"ENTRADA_PR": "22"}, "el PR solo va con revisar y corregir"),
+        ({"ENTRADA_CABEZA": SHA}, "la cabeza solo va con corregir"),
+        ({"ENTRADA_MOTIVO": "cambios"}, "el motivo solo va con corregir"),
+        ({"ENTRADA_RONDA": "1"}, "la ronda solo va con corregir"),
         ({"ENTRADA_TAREA": "cierre"}, "falta la tarea"),
     ],
 )
@@ -644,3 +658,220 @@ def test_con_revisar_el_contexto_llega_sin_comentarios() -> None:
     bloque = orden[orden.index('if [ "$ENTRADA_PAPEL" = revisar ]') :]
     assert "jq '.comentarios.validos = []' .cache/menairos/contexto.json" in bloque
     assert "mv " in bloque
+
+
+# ── corregir (T-10) ─────────────────────────────────────────────────────────
+
+CABEZA = "fedcba9876543210fedcba9876543210fedcba98"
+CORREGIR = {
+    "ENTRADA_PAPEL": "corregir",
+    "ENTRADA_TAREA": "T-01",
+    "ENTRADA_RAMA": "feat/h2-saludo",
+    "ENTRADA_PR": "22",
+    "ENTRADA_CABEZA": CABEZA,
+    "ENTRADA_MOTIVO": "cambios",
+    "ENTRADA_RONDA": "1",
+    "EVENTO": "workflow_run",
+}
+RAMA_LOCAL = "La rama del PR, sin sacarla"
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({}, None),
+        ({"ENTRADA_MOTIVO": "conflicto", "ENTRADA_RONDA": "2"}, None),
+        ({"EVENTO": "workflow_dispatch"}, None),
+        ({"EVENTO": "schedule"}, None),
+        ({"EVENTO": "issues"}, None),
+        ({"EVENTO": "pull_request"}, "corregir no corre con el evento pull_request"),
+        (
+            {"EVENTO": "pull_request_target"},
+            "corregir no corre con el evento pull_request_target",
+        ),
+        ({"EVENTO": "check_run"}, "corregir no corre con el evento check_run"),
+        ({"EVENTO": "issue_comment"}, "corregir no corre con el evento issue_comment"),
+        ({"ENTRADA_CABEZA": ""}, "falta la cabeza"),
+        ({"ENTRADA_CABEZA": CABEZA[:39]}, "falta la cabeza"),
+        ({"ENTRADA_PR": "0"}, "falta el PR"),
+        ({"ENTRADA_MOTIVO": ""}, "motivo no válido"),
+        ({"ENTRADA_MOTIVO": "otro"}, "motivo no válido"),
+        ({"ENTRADA_RONDA": "0"}, "ronda no válida"),
+        ({"ENTRADA_RONDA": "3"}, "ronda no válida"),
+        ({"ENTRADA_RAMA": ""}, "falta la rama"),
+        ({"ENTRADA_TAREA": "cierre"}, "falta la tarea"),
+        ({"ENTRADA_SHA": SHA}, "el sha solo va con revisar"),
+    ],
+)
+def test_corregir_necesita_su_cabeza_su_motivo_y_un_evento_que_no_es_de_pr(
+    cambios: dict[str, str], mensaje: str | None
+) -> None:
+    """Nota 1 de Pedro: con un evento de PR la acción copia ficheros en
+    .claude-pr/; corregir no corre con él."""
+    hecho = _entradas(**(CORREGIR | cambios))
+    assert hecho.returncode == (1 if mensaje else 0), hecho.stdout
+    if mensaje:
+        assert mensaje in hecho.stdout
+
+
+def test_corregir_saca_main_y_sus_dependencias_son_las_de_main() -> None:
+    """La cabeza del PR no se saca: ref es main (la del fino) y uv sync es el de
+    ese checkout, no el de la rama que escribió el modelo."""
+    paso = _paso("Dependencias del proyecto (antes de la sesión, que no tiene red)")
+    assert paso["if"] == "inputs.papel != 'revisar'"
+    [proyecto] = [p for p in _de("actions/checkout") if "repository" not in p["with"]]
+    assert proyecto["with"]["ref"] == "${{ inputs.ref }}"
+    pasos = _pasos()
+    assert pasos.index(paso) < pasos.index(_paso(RAMA_LOCAL)) < pasos.index(_sesion())
+
+
+def test_la_rama_del_pr_se_crea_sin_sacarla_y_sin_hooks() -> None:
+    paso = _paso(RAMA_LOCAL)
+    assert paso["if"] == "inputs.papel == 'corregir'"
+    assert paso["env"] == {
+        "ENTRADA_RAMA": "${{ inputs.rama }}",
+        "ENTRADA_CABEZA": "${{ inputs.cabeza }}",
+    }
+    for linea in paso["run"].strip().splitlines():
+        assert "git -c core.hooksPath=/dev/null " in linea, linea
+    for palabra in ("checkout", "switch", "reset", "merge", "fetch", "worktree"):
+        assert palabra not in paso["run"], palabra
+
+
+def _git(raiz: Path, *orden: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(raiz), *orden],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(raiz), "GIT_CONFIG_NOSYSTEM": "1"},
+    ).stdout.strip()
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="sin git")
+def test_la_rama_del_pr_queda_en_la_cabeza_y_el_arbol_en_main(tmp_path: Path) -> None:
+    """Ejecutado con bash y git: el árbol sigue en main, la rama apunta a la
+    cabeza y el hook trampa del repositorio no corre."""
+    raiz = tmp_path / "proyecto"
+    raiz.mkdir()
+    _git(raiz, "init", "-q", "-b", "main")
+    _git(raiz, "config", "user.email", "prueba@example.com")
+    _git(raiz, "config", "user.name", "Prueba")
+    (raiz / "a.txt").write_text("main\n", encoding="utf-8")
+    _git(raiz, "add", "a.txt")
+    _git(raiz, "commit", "-q", "-m", "main")
+    main = _git(raiz, "rev-parse", "HEAD")
+    _git(raiz, "switch", "-q", "-c", "otra")
+    (raiz / "a.txt").write_text("rama\n", encoding="utf-8")
+    _git(raiz, "commit", "-q", "-am", "rama")
+    cabeza = _git(raiz, "rev-parse", "HEAD")
+    _git(raiz, "switch", "-q", "--detach", main)
+    _git(raiz, "branch", "-q", "-D", "otra")
+    trampa = tmp_path / "TRAMPA"
+    hook = raiz / ".git" / "hooks" / "reference-transaction"
+    hook.write_text(f"#!/bin/sh\necho hook >> {trampa}\n", encoding="utf-8")
+    hook.chmod(0o755)
+    bash = shutil.which("bash") or "/bin/bash"
+    hecho = subprocess.run(
+        [
+            bash,
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _paso(RAMA_LOCAL)["run"],
+        ],
+        cwd=raiz,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "ENTRADA_RAMA": "feat/h2-saludo",
+            "ENTRADA_CABEZA": cabeza,
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert hecho.returncode == 0, hecho.stderr
+    assert _git(raiz, "rev-parse", "refs/heads/feat/h2-saludo") == cabeza
+    assert _git(raiz, "rev-parse", "HEAD") == main
+    assert (raiz / "a.txt").read_text(encoding="utf-8") == "main\n"
+    assert not trampa.exists()
+
+
+def test_los_ajustes_de_corregir_son_los_suyos() -> None:
+    """La barrera de implementar más git merge (session_settings, T-10)."""
+    assert "corregir" in session_settings.ROLES
+    orden = _paso("Ajustes de la sesión (la barrera)")["run"]
+    assert '--papel "$papel"' in orden
+
+
+def test_entradas_json_de_corregir_lleva_la_cabeza_el_motivo_y_la_ronda() -> None:
+    paso = _paso("Entradas de la sesión")
+    for nombre in ("CABEZA", "MOTIVO", "RONDA"):
+        assert paso["env"][f"ENTRADA_{nombre}"] == f"${{{{ inputs.{nombre.lower()} }}}}"
+    orden = _junta_lineas(paso["run"])
+    bloque = orden[orden.index('if [ "$ENTRADA_PAPEL" = corregir ]') :]
+    assert "{cabeza: $cabeza, motivo: $motivo, ronda: $ronda}" in bloque
+    assert "--argjson ronda" in bloque
+
+
+def test_lo_que_pidio_la_revision_llega_antes_de_la_sesion() -> None:
+    paso = _paso(CAMBIOS)
+    assert paso["if"] == "inputs.papel == 'corregir' && inputs.motivo == 'cambios'"
+    orden = paso["run"]
+    assert (
+        '"$MENAIROS_CLI" sesion cambios --repo "$GITHUB_REPOSITORY" --pr "$ENTRADA_PR" '
+        '--cabeza "$ENTRADA_CABEZA" > "$RUNNER_TEMP/cambios.json"'
+    ) in orden
+    assert orden.strip().endswith(
+        'mv "$RUNNER_TEMP/cambios.json" .cache/menairos/sesion/cambios.json'
+    )
+    pasos = _pasos()
+    entradas = pasos.index(_paso("Entradas de la sesión"))
+    assert entradas < pasos.index(paso) < pasos.index(_sesion())
+
+
+def test_el_bundle_de_corregir_va_desde_la_cabeza() -> None:
+    bundle = _paso(BUNDLE)
+    assert bundle["env"]["ENTRADA_CABEZA"] == "${{ inputs.cabeza }}"
+    orden = bundle["run"]
+    assert (
+        'if [ -n "$ENTRADA_CABEZA" ]; then opciones=(--cabeza="$ENTRADA_CABEZA"); fi'
+        in orden
+    )
+    assert orden.rstrip().endswith('"${opciones[@]}"')
+
+
+def test_tras_el_switch_la_sesion_no_lee_el_claude_de_la_rama() -> None:
+    """Añadido 3 de Pedro: con corregir la sesión carga solo --setting-sources
+    user (no el .claude/ que trae la rama), con los ajustes de root."""
+    argumentos = _argumentos()
+    assert argumentos[argumentos.index("--setting-sources") + 1] == "user"
+    assert argumentos[argumentos.index("--settings") + 1] == AJUSTES
+    assert "corregir" not in str(_sesion()["with"])  # los mismos argumentos
+
+
+EJECUTA = re.compile(
+    r"(?<![\w/.-])(git|uv|python3?|make|npm|npx|pip|sh|bash|source|scripts/)(?![\w.-])"
+)
+
+
+def test_tras_la_sesion_ningun_paso_ejecuta_nada_del_arbol() -> None:
+    """Añadido 3 de Pedro: después de la sesión (y del git switch del modelo),
+    fuera del sandbox solo corre la CLI de root por su ruta, nunca git, uv, los
+    scripts del proyecto ni un intérprete."""
+    pasos = _pasos()
+    despues = pasos[pasos.index(_sesion()) + 1 :]
+    for paso in despues:
+        if "uses" in paso:
+            assert paso["uses"].startswith("actions/upload-artifact@"), paso["name"]
+            continue
+        orden = paso["run"].replace("/usr/bin/bash", "")
+        sin_cli = orden.replace(CLI, "")
+        assert not EJECUTA.search(sin_cli), (paso["name"], EJECUTA.search(sin_cli))
+        assert "$GITHUB_WORKSPACE/" not in sin_cli or paso["name"] in (
+            COMPLETAR,
+            "Lo que dejó la sesión en la raíz del proyecto",
+        ), paso["name"]
