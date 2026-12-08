@@ -44,9 +44,11 @@ REUTILIZABLES = [
     "sesion.yml",
     "publicar.yml",
     "calcular-politica.yml",
+    "fusionar.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"
+FUSION = ".github/workflows/fusion.yml"
 DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
@@ -482,7 +484,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    faltaban = {REVISAR, POLITICA}
+    faltaban = {REVISAR, POLITICA, FUSION}
     assert faltaban <= set(despues)
     assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
@@ -589,9 +591,9 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    paso, revisar, fino_politica, politica = capa["pasos"]
+    paso, revisar, fino_politica, fusion, politica = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    assert revisar["estado"] == fino_politica["estado"] == "hecho"
+    assert revisar["estado"] == fino_politica["estado"] == fusion["estado"] == "hecho"
     assert (politica["paso"], politica["estado"]) == (
         "politica-pull-request-target",
         "ok",
@@ -623,6 +625,22 @@ def test_la_plantilla_llama_a_cada_reutilizable_de_menairos_por_su_sha(
     esperados = [f"{MENAIROS}/.github/workflows/{r}@{RAMA}" for r in fino.reusables]
     assert usos == esperados
     assert yaml.safe_load(texto)["permissions"] == {}
+
+
+@pytest.mark.parametrize("fino", actions.THIN_WORKFLOWS, ids=lambda w: w.name)
+def test_cada_fino_da_a_cada_reutilizable_justo_los_permisos_que_pide(
+    fino: actions.ThinWorkflow,
+) -> None:
+    """Un job llamado no puede pedir más de lo que le da su fino (checks, en sesion)."""
+    texto = actions.render(fino, DEV, RAMA)
+    raiz = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    for job in yaml.safe_load(texto)["jobs"].values():
+        nombre = job["uses"].split("/")[-1].split("@")[0]
+        llamado = yaml.safe_load((raiz / nombre).read_text(encoding="utf-8"))
+        pedidos: dict[str, str] = {}
+        for suyo in llamado["jobs"].values():
+            pedidos |= suyo.get("permissions", {})
+        assert job["permissions"] == pedidos, (fino.name, nombre)
 
 
 def test_la_plantilla_con_un_placeholder_de_mas_no_se_usa(tmp_path: Path) -> None:
@@ -752,7 +770,7 @@ def test_revisar_solo_lee_hasta_el_publicador() -> None:
     jobs = _fino_revisar()["jobs"]
     lectura = {"contents": "read", "issues": "read", "pull-requests": "read"}
     assert jobs["preparar"]["permissions"] == lectura | {"checks": "read"}
-    assert jobs["sesion"]["permissions"] == lectura
+    assert jobs["sesion"]["permissions"] == lectura | {"checks": "read"}
     assert jobs["publicar"]["permissions"] == {"contents": "read"}
     assert set(jobs["sesion"]["secrets"]) == {"CLAUDE_CODE_OAUTH_TOKEN"}
     assert set(jobs["publicar"]["secrets"]) == {"MENAIROS_APP_PRIVATE_KEY"}
@@ -813,6 +831,7 @@ def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
         "implementar",
         "revisar",
         "politica",
+        "fusion",
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps

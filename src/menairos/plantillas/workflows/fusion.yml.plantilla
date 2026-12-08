@@ -1,0 +1,109 @@
+# La fusión de cada PR de la App (hito-1.md 2.3, T-10): tres jobs que llaman,
+# fijados por el mismo commit de Menairos, a sus tres workflows reutilizables.
+# fusionar es el job de fusión, sin modelo: con los cuatro checks obligatorios
+# en verde para la cabeza (ci, revision, politica y CodeQL, cada uno con su
+# origen), fusiona por squash; con la rama detrás de main, la actualiza; con
+# cambios pedidos o un conflicto, reserva una ronda de corrección (como mucho
+# dos) o, a la tercera, escala. sesion es la corrección del modelo, sin token de
+# escritura, en main y con la cabeza del PR como rama local. publicar sube su
+# avance rápido sobre esa cabeza.
+#
+# Se lanza cuando acaba un check obligatorio: el workflow_run de ci, revisar,
+# politica y del workflow dinámico de CodeQL, y el check_run de revision y
+# politica (la App) y de CodeQL (GitHub Advanced Security). Con los dos eventos,
+# GitHub lee este fichero de la rama por defecto: una rama del modelo no cambia
+# lo que se ejecuta. La corrección solo sale de un workflow_run, nunca de un
+# evento de PR. Una evaluación por PR a la vez en el grupo menairos-pr-N, sin
+# cortar ninguna.
+
+name: fusion
+
+on:
+  workflow_run:
+    workflows: [ci, revisar, politica, CodeQL]
+    types: [completed]
+  check_run:
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  fusionar:
+    if: >-
+      (github.event_name == 'workflow_run'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_branch != github.event.repository.default_branch
+      && (github.event.workflow_run.event == 'pull_request'
+      || github.event.workflow_run.event == 'pull_request_target'
+      || github.event.workflow_run.event == 'dynamic'))
+      || (github.event_name == 'check_run'
+      && ((github.event.check_run.app.id == 5980951
+      && (github.event.check_run.name == 'revision'
+      || github.event.check_run.name == 'politica'))
+      || (github.event.check_run.app.id == 57789
+      && github.event.check_run.name == 'CodeQL')))
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/fusionar.yml@SHA
+    with:
+      evento: ${{ github.event_name }}
+      rama: ${{ github.event.workflow_run.head_branch }}
+      sha: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  sesion:
+    needs: fusionar
+    if: needs.fusionar.outputs.resultado == 'corregir'
+    permissions:
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:implementar ${{ needs.fusionar.outputs.issue }}
+      skill: implementar
+      issue: ${{ fromJSON(needs.fusionar.outputs.issue) }}
+      ref: ${{ needs.fusionar.outputs.main }}
+      modelo: ${{ needs.fusionar.outputs.modelo }}
+      esfuerzo: ${{ needs.fusionar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.fusionar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.fusionar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.fusionar.outputs.max_turnos) }}
+      papel: corregir
+      tarea: ${{ needs.fusionar.outputs.tarea }}
+      intento: ${{ fromJSON(needs.fusionar.outputs.intento) }}
+      rama: ${{ needs.fusionar.outputs.rama }}
+      main: ${{ needs.fusionar.outputs.main }}
+      cabeza: ${{ needs.fusionar.outputs.cabeza }}
+      pr: ${{ fromJSON(needs.fusionar.outputs.pr) }}
+      motivo: ${{ needs.fusionar.outputs.motivo }}
+      ronda: ${{ fromJSON(needs.fusionar.outputs.ronda) }}
+      artefacto: ${{ needs.fusionar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [fusionar, sesion]
+    if: always() && needs.fusionar.result == 'success' && needs.fusionar.outputs.resultado == 'corregir'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.fusionar.outputs.issue) }}
+      tarea: ${{ needs.fusionar.outputs.tarea }}
+      papel: corregir
+      intento: ${{ fromJSON(needs.fusionar.outputs.intento) }}
+      hito: ${{ fromJSON(needs.fusionar.outputs.hito) }}
+      main: ${{ needs.fusionar.outputs.main }}
+      cabeza: ${{ needs.fusionar.outputs.cabeza }}
+      artefacto: ${{ needs.fusionar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

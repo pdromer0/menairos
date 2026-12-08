@@ -1,0 +1,434 @@
+# El job de fusión de un PR de la App, sin modelo (hito-1.md 2.3, T-10): con cada
+# check obligatorio que acaba, decide con menairos fusion qué hacer con la cabeza
+# del PR (fusionar, actualizar la rama, conservar el veredicto, lanzar una
+# corrección o escalar) y lo hace con el token de la App.
+#
+# - pr busca, sin sacar nada, el PR abierto de la App al que va el evento: por la
+#   cabeza (commits/SHA/pulls, y su cabeza tiene que ser esa) o, con el
+#   workflow dinámico de CodeQL, por refs/pull/N/head. Su login y el id de su
+#   bot, desde este repositorio y contra la rama por defecto; si no hay ninguno,
+#   decidir no corre.
+# - decidir no ejecuta nada del repo (§1.5, 2.ª validación, R-15 y R-16): el
+#   proyecto se saca en su rama por defecto, con todas sus ramas (fetch-depth:
+#   0), así que los commits del PR solo llegan como objetos de git; ni su uv
+#   sync, ni sus scripts, ni sus hooks (core.hooksPath vacío). La CLI sale del
+#   commit de este workflow (job.workflow_sha), con su uv.lock.
+# - Decide con github.token, de solo lectura (actions: read para saber si la
+#   ejecución de una reserva sigue viva). El token de la App se pide al final,
+#   solo si hay algo que escribir, con contents, pull_requests, checks e issues
+#   en escritura (§1.5). Sin bypass: el PUT de merge pasa por el ruleset entero.
+# - Un grupo por PR (menairos-pr-N), el mismo del orquestador y el repaso, sin
+#   cortar el que corre y con todas las evaluaciones en cola (queue: max): solo
+#   quien está en el grupo escribe reservas, y la escrita se relee antes de
+#   soltarlo.
+# - Con una corrección reservada, da a la sesión y al publicador lo que
+#   necesitan: la tarea, la rama, la cabeza, main, la ronda, el intento y el
+#   motivo, el modelo de modelo.implementacion y los topes de corregir. La
+#   sesión solo sale de un evento que la acción admite (workflow_run y los de
+#   T-11 y T-13), nunca de uno de PR: lo decide menairos fusion --evento.
+# - No lee MENAIROS_PAUSA (§3.1, R-17 y R-18).
+#
+# El workflow fino fusion.yml de cada proyecto lo llama por @SHA (T-06-D11),
+# junto a sesion.yml y publicar.yml. Lo genera `menairos entorno actions`, con
+# la plantilla src/menairos/plantillas/workflows/fusion.yml.plantilla.
+# `test_workflow_fusionar.py` lo comprueba.
+
+name: fusionar
+
+on:
+  workflow_call:
+    inputs:
+      evento:
+        description: El evento del fino (github.event_name)
+        required: true
+        type: string
+      rama:
+        description: La rama del evento (head_branch); con CodeQL, refs/pull/N/head
+        required: false
+        type: string
+        default: ""
+      sha:
+        description: La cabeza del evento (head_sha)
+        required: false
+        type: string
+        default: ""
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    outputs:
+      resultado:
+        description: Lo que hizo menairos fusion --aplicar (corregir lanza la sesión)
+        value: ${{ jobs.decidir.outputs.resultado }}
+      pr:
+        description: El número del PR
+        value: ${{ jobs.pr.outputs.pr }}
+      issue:
+        description: Con corregir, el issue de la tarea
+        value: ${{ jobs.decidir.outputs.issue }}
+      tarea:
+        description: Con corregir, la tarea (T-xx)
+        value: ${{ jobs.decidir.outputs.tarea }}
+      hito:
+        description: Con corregir, el hito
+        value: ${{ jobs.decidir.outputs.hito }}
+      rama:
+        description: Con corregir, la rama del PR
+        value: ${{ jobs.decidir.outputs.rama }}
+      cabeza:
+        description: Con corregir, la cabeza reservada (de la que parte la sesión)
+        value: ${{ jobs.decidir.outputs.cabeza }}
+      main:
+        description: Con corregir, el commit de main del checkout (ref de la sesión)
+        value: ${{ jobs.decidir.outputs.main }}
+      ronda:
+        description: Con corregir, la ronda (1 o 2)
+        value: ${{ jobs.decidir.outputs.ronda }}
+      intento:
+        description: Con corregir, el intento de la ronda
+        value: ${{ jobs.decidir.outputs.intento }}
+      motivo:
+        description: Con corregir, cambios o conflicto
+        value: ${{ jobs.decidir.outputs.motivo }}
+      modelo:
+        description: Con corregir, el modelo (modelo.implementacion)
+        value: ${{ jobs.decidir.outputs.modelo }}
+      esfuerzo:
+        description: Con corregir, su esfuerzo (como mucho high)
+        value: ${{ jobs.decidir.outputs.esfuerzo }}
+      timeout_min:
+        description: Con corregir, el tope del job de la sesión
+        value: ${{ jobs.decidir.outputs.timeout_min }}
+      timeout_sesion_min:
+        description: Con corregir, el tope del paso de la sesión
+        value: ${{ jobs.decidir.outputs.timeout_sesion_min }}
+      max_turnos:
+        description: Con corregir, los turnos de la sesión
+        value: ${{ jobs.decidir.outputs.max_turnos }}
+      artefacto:
+        description: Con corregir, el nombre del artefacto de la sesión
+        value: ${{ jobs.decidir.outputs.artefacto }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  pr:
+    name: pr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.buscar.outputs.pr }}
+    steps:
+      - name: El PR de la App al que va el evento
+        id: buscar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_RAMA: ${{ inputs.rama }}
+          ENTRADA_SHA: ${{ inputs.sha }}
+          POR_DEFECTO: ${{ github.event.repository.default_branch }}
+        run: |
+          lista="$RUNNER_TEMP/prs.json"
+          patron_pr='^refs/pull/([1-9][0-9]{0,8})/head$'
+          patron_sha='^[0-9a-f]{40}$'
+          cabeza=""
+          if [[ "$ENTRADA_RAMA" =~ $patron_pr ]]; then
+            # El workflow dinámico de CodeQL: su cabeza puede ser la de la fusión.
+            gh api "repos/$GITHUB_REPOSITORY/pulls/${BASH_REMATCH[1]}" | jq -c '[.]' > "$lista"
+          elif [[ "$ENTRADA_SHA" =~ $patron_sha ]]; then
+            cabeza="$ENTRADA_SHA"
+            gh api "repos/$GITHUB_REPOSITORY/commits/$cabeza/pulls" > "$lista"
+          else
+            echo "el evento no trae una cabeza ni un refs/pull/N/head"
+            exit 1
+          fi
+          numeros="$(jq -c --arg repo "$GITHUB_REPOSITORY" --arg base "$POR_DEFECTO" --arg cabeza "$cabeza" '
+            [ .[]
+              | select(.state == "open"
+                  and .user.login == "menairos-agente[bot]"
+                  and .user.id == 362780672
+                  and .head.repo.full_name == $repo
+                  and .base.ref == $base
+                  and ($cabeza == "" or .head.sha == $cabeza))
+              | .number ]' "$lista")"
+          cuantos="$(jq 'length' <<< "$numeros")"
+          if [ "$cuantos" -eq 0 ]; then
+            echo "Ningún PR abierto de la App con esa cabeza: nada que decidir."
+            exit 0
+          fi
+          [ "$cuantos" -eq 1 ] || { echo "más de un PR de la App con esa cabeza: $numeros"; exit 1; }
+          pr="$(jq -r '.[0]' <<< "$numeros")"
+          [[ "$pr" =~ ^[1-9][0-9]*$ ]]
+          echo "PR #$pr"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+  decidir:
+    name: decidir
+    needs: pr
+    if: needs.pr.outputs.pr != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: menairos-pr-${{ needs.pr.outputs.pr }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      resultado: ${{ steps.aplicar.outputs.resultado }}
+      issue: ${{ steps.aplicar.outputs.issue }}
+      tarea: ${{ steps.aplicar.outputs.tarea }}
+      hito: ${{ steps.aplicar.outputs.hito }}
+      rama: ${{ steps.aplicar.outputs.rama }}
+      cabeza: ${{ steps.aplicar.outputs.cabeza }}
+      main: ${{ steps.aplicar.outputs.main }}
+      ronda: ${{ steps.aplicar.outputs.ronda }}
+      intento: ${{ steps.aplicar.outputs.intento }}
+      motivo: ${{ steps.aplicar.outputs.motivo }}
+      modelo: ${{ steps.sesion.outputs.modelo }}
+      esfuerzo: ${{ steps.sesion.outputs.esfuerzo }}
+      timeout_min: ${{ steps.sesion.outputs.timeout_min }}
+      timeout_sesion_min: ${{ steps.sesion.outputs.timeout_sesion_min }}
+      max_turnos: ${{ steps.sesion.outputs.max_turnos }}
+      artefacto: ${{ steps.sesion.outputs.artefacto }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_PR: ${{ needs.pr.outputs.pr }}
+          ENTRADA_EVENTO: ${{ inputs.evento }}
+        run: |
+          fallo=0
+          [[ "$ENTRADA_PR" =~ ^[1-9][0-9]*$ ]] || { echo "PR no válido"; fallo=1; }
+          [[ "$ENTRADA_EVENTO" =~ ^[a-z_]{1,40}$ ]] || { echo "evento no válido"; fallo=1; }
+          exit "$fallo"
+
+      # La rama por defecto, con todas las ramas: la del PR, solo como objetos.
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: proyecto
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07).
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      # Decide con el token de lectura; con 2, el job falla sin escribir nada.
+      - name: Decidir (menairos fusion)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_PR: ${{ needs.pr.outputs.pr }}
+          ENTRADA_EVENTO: ${{ inputs.evento }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" fusion "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --raiz proyecto --evento "$ENTRADA_EVENTO" > "$datos"
+          accion="$(jq -r '.accion' "$datos")"
+          [[ "$accion" =~ ^(nada|fusionar|actualizar|corregir|escalar|avisar)$ ]]
+          [ "$(jq -r '.pr' "$datos")" = "$ENTRADA_PR" ]
+          motivo="$(jq -r '.motivo' "$datos")"
+          [[ "$motivo" =~ ^[a-z-]+$ ]]
+          conservar="$(jq -r 'if .conservar == null then "false" else "true" end' "$datos")"
+          lanzar="$(jq -r 'if .sesion == true and .ronda.plan == "lanzar" then "true" else "false" end' "$datos")"
+          # Con una corrección posible, sus datos se validan ya, antes del token y de
+          # la reserva (D32): «Escribir» los vuelve a mirar, pero entonces la
+          # reserva ya está escrita.
+          if [ "$lanzar" = true ]; then
+            [[ "$(jq -r '.issue' "$datos")" =~ ^[1-9][0-9]*$ ]] || { echo "issue no válido"; exit 1; }
+            [[ "$(jq -r '.tarea' "$datos")" =~ ^T-[0-9]{2,3}$ ]] || { echo "tarea no válida"; exit 1; }
+            [[ "$(jq -r '.hito' "$datos")" =~ ^[0-9]+$ ]] || { echo "hito no válido"; exit 1; }
+            [[ "$(jq -r '.rama' "$datos")" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; exit 1; }
+            [[ "$(jq -r '.sha' "$datos")" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza no válida"; exit 1; }
+            [ "$(jq -r '.main' "$datos")" = "$(git -C proyecto rev-parse HEAD)" ] || { echo "main no es el del checkout"; exit 1; }
+            [[ "$(jq -r '.ronda.ronda' "$datos")" =~ ^[12]$ ]] || { echo "ronda no válida"; exit 1; }
+            [[ "$(jq -r '.ronda.intento' "$datos")" =~ ^[12]$ ]] || { echo "intento no válido"; exit 1; }
+          fi
+          echo "#$ENTRADA_PR: $accion ($motivo); conservar: $conservar; corrección posible: $lanzar"
+          # Lo que vio de cada check obligatorio en esa cabeza (el más reciente
+          # de su origen): así el log dice con qué decidió.
+          jq -c '{cabeza: .sha, main, checks}' "$datos"
+          echo "- **fusion:** \`$accion\` ($motivo)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "accion=$accion"
+            echo "conservar=$conservar"
+            echo "lanzar=$lanzar"
+          } >> "$GITHUB_OUTPUT"
+
+      # Antes de escribir la reserva: si algo de esto falla, no queda una reserva
+      # sin sesión.
+      - name: Lo que necesita la corrección (menairos contexto y sesion topes)
+        id: sesion
+        if: steps.decidir.outputs.lanzar == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          menairos="$GITHUB_WORKSPACE/menairos/.venv/bin/menairos"
+          issue="$(jq -r '.issue' "$RUNNER_TEMP/decision.json")"
+          [[ "$issue" =~ ^[1-9][0-9]*$ ]]
+          set +e
+          "$menairos" contexto "$issue" --json --raiz proyecto > "$RUNNER_TEMP/contexto.json"
+          codigo=$?
+          set -e
+          echo "menairos contexto salió con $codigo"
+          # Con 1 el JSON trae el modelo: la tarea ya tiene su PR.
+          [ "$codigo" -ne 2 ]
+          modelo="$(jq -r '.modelo.implementacion.modelo // empty' "$RUNNER_TEMP/contexto.json")"
+          esfuerzo="$(jq -r '.modelo.implementacion.esfuerzo // empty' "$RUNNER_TEMP/contexto.json")"
+          [[ "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; exit 1; }
+          [[ "$esfuerzo" =~ ^(low|medium|high|xhigh|max)$ ]] || { echo "esfuerzo no válido"; exit 1; }
+          # El esfuerzo máximo es high (§1, tema 9; T-06-D36).
+          if [[ "$esfuerzo" =~ ^(xhigh|max)$ ]]; then
+            aviso="el esfuerzo $esfuerzo de modelo.implementacion se rebaja a high: ninguna sesión pasa de high"
+            echo "Aviso: $aviso"
+            echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            esfuerzo=high
+          fi
+          topes="$("$menairos" sesion topes --papel corregir --raiz proyecto)"
+          timeout_min="$(jq -r '.timeout_min' <<< "$topes")"
+          timeout_sesion_min="$(jq -r '.timeout_sesion_min' <<< "$topes")"
+          max_turnos="$(jq -r '.max_turnos' <<< "$topes")"
+          [[ "$timeout_min" =~ ^[1-9][0-9]*$ && "$timeout_sesion_min" =~ ^[1-9][0-9]*$ && "$max_turnos" =~ ^[1-9][0-9]*$ ]]
+          echo "$modelo/$esfuerzo; job $timeout_min min, sesión $timeout_sesion_min min, $max_turnos turnos"
+          {
+            echo "modelo=$modelo"
+            echo "esfuerzo=$esfuerzo"
+            echo "timeout_min=$timeout_min"
+            echo "timeout_sesion_min=$timeout_sesion_min"
+            echo "max_turnos=$max_turnos"
+            echo "artefacto=sesion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.accion != 'nada' || steps.decidir.outputs.conservar == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: write
+          permission-issues: write
+
+      # Relee la cabeza y, antes de fusionar, recalcula politica. Con corregir, la
+      # reserva queda escrita y releída: sus datos van a la sesión y al publicador.
+      - name: Escribir (menairos fusion --aplicar)
+        id: aplicar
+        if: steps.token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ENTRADA_PR: ${{ needs.pr.outputs.pr }}
+          LANZAR: ${{ steps.decidir.outputs.lanzar }}
+        run: |
+          datos="$RUNNER_TEMP/resultado.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" fusion "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --raiz proyecto --aplicar "$RUNNER_TEMP/decision.json" --ejecucion "$GITHUB_RUN_ID" > "$datos"
+          resultado="$(jq -r '.resultado' "$datos")"
+          motivo="$(jq -r '.motivo' "$datos")"
+          [[ "$resultado" =~ ^[a-z-]+$ && "$motivo" =~ ^[a-z-]+$ ]]
+          [ "$(jq -r '.pr' "$datos")" = "$ENTRADA_PR" ]
+          echo "#$ENTRADA_PR: $resultado ($motivo)"
+          echo "- **resultado:** \`$resultado\` ($motivo)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$resultado" != corregir ]; then
+            echo "resultado=$resultado" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$LANZAR" = true ] || { echo "una corrección sin sus datos de sesión"; exit 1; }
+          correccion="$(jq -c '.correccion' "$datos")"
+          issue="$(jq -r '.issue' <<< "$correccion")"
+          tarea="$(jq -r '.tarea' <<< "$correccion")"
+          hito="$(jq -r '.hito' <<< "$correccion")"
+          rama="$(jq -r '.rama' <<< "$correccion")"
+          cabeza="$(jq -r '.cabeza' <<< "$correccion")"
+          main="$(jq -r '.main' <<< "$correccion")"
+          ronda="$(jq -r '.ronda' <<< "$correccion")"
+          intento="$(jq -r '.intento' <<< "$correccion")"
+          motivo="$(jq -r '.motivo' <<< "$correccion")"
+          [[ "$issue" =~ ^[1-9][0-9]*$ ]] || { echo "issue no válido"; exit 1; }
+          [[ "$tarea" =~ ^T-[0-9]{2,3}$ ]] || { echo "tarea no válida"; exit 1; }
+          [[ "$hito" =~ ^[0-9]+$ ]] || { echo "hito no válido"; exit 1; }
+          [[ "$rama" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; exit 1; }
+          [[ "$cabeza" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza no válida"; exit 1; }
+          [[ "$main" =~ ^[0-9a-f]{40}$ ]] || { echo "main no válido"; exit 1; }
+          [ "$main" = "$(git -C proyecto rev-parse HEAD)" ] || { echo "main no es el del checkout"; exit 1; }
+          [[ "$ronda" =~ ^[12]$ ]] || { echo "ronda no válida"; exit 1; }
+          [[ "$intento" =~ ^[12]$ ]] || { echo "intento no válido"; exit 1; }
+          [[ "$motivo" =~ ^(cambios|conflicto)$ ]] || { echo "motivo no válido"; exit 1; }
+          echo "corregir $tarea (#$issue), ronda $ronda, intento $intento, por $motivo, desde $cabeza"
+          {
+            echo "issue=$issue"
+            echo "tarea=$tarea"
+            echo "hito=$hito"
+            echo "rama=$rama"
+            echo "cabeza=$cabeza"
+            echo "main=$main"
+            echo "ronda=$ronda"
+            echo "intento=$intento"
+            echo "motivo=$motivo"
+            echo "resultado=$resultado"
+          } >> "$GITHUB_OUTPUT"

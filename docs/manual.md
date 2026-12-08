@@ -165,6 +165,30 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   permita `pull_request_target` a esos dos ficheros. La creas tú en la web, y `/preparar-entorno`
   te da los pasos.
 
+### La fusión automática
+
+- **Para qué:** fusionar sin ti los PR de la App que están listos. No es una skill: lo hace el
+  workflow fino `fusion`, sin modelo, cada vez que acaba un check obligatorio del PR.
+- **Qué esperar:**
+  - **Fusiona** por squash solo con `ci`, `revision`, `politica` y `CodeQL` en verde para la cabeza
+    del PR, cada uno con su origen, y la rama al día con `main`. Justo antes vuelve a calcular
+    `politica`: si acabas de quitar `aprobado-pedro`, no fusiona. Nunca toca el PR de cierre ni los
+    tuyos.
+  - **Con la rama detrás de `main`,** la actualiza. Si el diff propio no cambia, conserva el
+    veredicto de `revision` y no hay revisión nueva. La App no tiene el permiso `workflows`; aun
+    así, en las pruebas de T-10 GitHub la dejó actualizar una rama con workflows cambiados en
+    `main`. Si alguna vez lo rechaza por eso, te asigna el PR con un comentario y pulsas «Update
+    branch».
+  - **Con cambios pedidos o un conflicto,** lanza una sesión `corregir` en la misma rama, que pasa
+    otra vez por la revisión. Como mucho dos rondas: a la tercera pone `necesita-pedro` en el issue
+    de la tarea y escala.
+- **Qué te pide:** responder a un escalado quitando `necesita-pedro` con tu cuenta (si la quita otra
+  cuenta, no cuenta como respuesta). La pausa del modo automático (`MENAIROS_PAUSA`) no la frena.
+- **Tus PR:** el ruleset del modo automático exige los cuatro checks, y los tuyos no reciben
+  `revision` ni `politica`. Eres la única excepción del ruleset, y solo a través de un PR: fusiónalos
+  en la web marcando «bypass rules», después de ver `ci` y `CodeQL` en verde. La App no es
+  excepción: el job de fusión no puede saltarse el ruleset.
+
 ### /sincronizar
 
 - **Para qué:** después de fusionar un PR. Comprueba por REST que está fusionado, pone `main` al día, borra la rama local si su contenido ya está dentro, quita `en-curso` y te dice qué tareas quedan desbloqueadas.
@@ -194,7 +218,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos contexto N [--modo]` | El issue, sus secciones y el modelo y esfuerzo que tocan, con los comentarios filtrados | Para ver la orden con que lanzar una tarea |
 | `menairos entorno [capa] [--comprobar]` | Capas local, repo, github, nube y actions; sin `--comprobar`, escribe lo que falta | `--comprobar` para ver que el entorno sigue bien |
 | `menairos politica PR --repo R` | Decide el check `politica` de un PR de la App; con `--aplicar`, lo escribe con el token de la App (lo hace el workflow) | Para ver por qué un PR está retenido |
-| `menairos fusion PR --repo R` | Decide qué hace el job de fusión con un PR de la App: fusionar, actualizar la rama o nada (con el motivo); con `--aplicar`, lo hace con el token de la App (lo hace el workflow) | Para ver por qué un PR de la App no se fusiona |
+| `menairos fusion PR --repo R` | Decide qué hace el job de fusión con un PR de la App: fusionar, actualizar la rama, corregir, escalar o nada (con el motivo); con `--aplicar`, lo hace con el token de la App (lo hace el workflow) | Para ver por qué un PR de la App no se fusiona |
 | `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |

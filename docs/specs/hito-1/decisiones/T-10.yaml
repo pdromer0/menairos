@@ -303,3 +303,58 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Es un comentario de texto fijo, una vez por escalado; no cambia qué cuenta como respuesta (T-10-D22)
     agente: claude-opus-5-5
+
+  - id: T-10-D31
+    decision: 'El job pr de fusionar.yml busca el PR por la cabeza del evento (commits/SHA/pulls, y la cabeza del PR tiene que ser esa) o, con el workflow dinámico de CodeQL, por su refs/pull/N/head; solo un PR abierto de la App (login e id del bot), de este repo y contra la rama por defecto'
+    motivo: 'En menairos-prueba, el workflow_run de revisar y politica (pull_request_target) trae la rama y la cabeza del PR pero pull_requests vacío; check_run y workflow_run dan la cabeza, y CodeQL de un PR puede analizar la fusión'
+    alternativas:
+      - Buscar por la rama (pulls?head=dueño:rama)
+      - Usar pull_requests del evento
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es cómo se encuentra el PR, con los mismos filtros que politica; un evento de una cabeza vieja no se pierde, porque la nueva trae sus propios eventos
+    agente: claude-opus-5-5
+
+  - id: T-10-D32
+    decision: 'Con una ronda que lanzar, el modelo (modelo.implementacion, rebajado a high) y los topes de corregir se calculan antes de pedir el token de la App y de escribir la reserva; menairos contexto en 1 vale (la tarea ya tiene su PR) y en 2 para el job'
+    motivo: Si algo de eso falla después de reservar, quedaría una reserva sin sesión que gasta un intento
+    alternativas:
+      - Calcularlos en un job aparte tras la reserva
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia el orden de lecturas que ya hacían preparar y P9
+    agente: claude-opus-5-5
+
+  - id: T-10-D33
+    decision: 'corregir en sesion.yml: ref es el main del checkout que decidió (y su uv.lock); la cabeza reservada entra como rama local con git branch y core.hooksPath vacío, sin checkout; solo con workflow_run, workflow_dispatch, schedule o issues; tras la sesión, fuera del sandbox solo corre la CLI de root por su ruta'
+    motivo: Nota 1 y añadido 3 de Pedro en el plan aprobado (§8.A); la lista cerrada de eventos evita .claude-pr/
+    alternativas:
+      - Sacar la cabeza del PR en el checkout
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+    agente: claude-opus-5-5
+
+  - id: T-10-D34
+    decision: 'El fino fusion escucha ya el workflow_run del workflow dinámico «CodeQL» y el check_run de CodeQL de GitHub Advanced Security (57789), antes de V2; y filtra el workflow_run de la rama por defecto'
+    motivo: 'El arnés de menairos-prueba vio el workflow_run de «CodeQL» (evento dynamic) en el push a main; si con un PR no llega, el filtro no lanza nada y la prueba de punta a punta es del repaso (T-13)'
+    alternativas:
+      - Esperar a V2 para añadirlos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Un evento que no llega no hace nada; uno que llega pasa por las mismas comprobaciones que los demás
+    agente: claude-opus-5-5
+
+  - id: T-10-D35
+    decision: 'El job sesion de sesion.yml pide checks: read, y los tres finos que lo llaman (implementar, revisar y fusion) se lo dan; un test fija que cada fino da a cada reutilizable justo los permisos que pide'
+    motivo: 'menairos sesion cambios (corregir) lee el check revision de la cabeza con github.token; en un repo privado, sin checks: read, da 403 y la ronda se pierde. En menairos-prueba no se vio porque es público (hallazgo importante de /code-review high)'
+    alternativas:
+      - 'Leer el veredicto en el job fusionar, que ya tiene checks: read, y pasarlo a la sesión en un artefacto'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es un permiso de lectura de github.token, no de la App; un reutilizable no puede pedir más de lo que le da su fino, así que van juntos'
+    agente: claude-opus-5-5

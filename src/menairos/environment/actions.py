@@ -106,9 +106,15 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
         "politica.yml.plantilla",
         ("calcular-politica.yml",),
     ),
+    ThinWorkflow(
+        "fusion",
+        ".github/workflows/fusion.yml",
+        "fusion.yml.plantilla",
+        ("fusionar.yml", "sesion.yml", "publicar.yml"),
+    ),
 )
-"""The thin workflows; the merge (T-10), orquestador (T-11), repaso (T-13) and
-cerrar (T-18) add theirs."""
+"""The thin workflows; the orquestador (T-11), repaso (T-13) and cerrar (T-18)
+add theirs."""
 
 
 class _Stop(Exception):

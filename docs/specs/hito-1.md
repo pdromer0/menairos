@@ -2084,6 +2084,167 @@ sobre `6ff80c2`, 7 hallazgos, todos corregidos en `2cc27a7`:
 - **Para T-13 y T-16:** `--relanzar` ya aplica un relanzamiento por ronda; T-16 fija el resto de la
   política (el escalón de modelo y el resumen de lo intentado).
 
+### T-10 — Ruleset, fusión automática y rondas (3.ª parte, Closes #83)
+
+*Hecha el 2026-12-08.* En local, con Claude Code (Opus `high`), con el plan de la 1.ª parte. Trae
+los workflows de la fusión, `corregir` en `sesion.yml`, el manual y las pruebas reales.
+
+**Qué se hizo**
+
+- **`fusionar.yml`, el job de fusión en Actions.**
+  - **Job `pr`:** busca el PR abierto de la App de esa cabeza (D31), por `commits/{sha}/pulls` o
+    por `refs/pull/N/head` (el CodeQL dinámico). Filtra por login e id de la App, por el mismo
+    repo y por la rama por defecto como base.
+  - **Job `decidir`:** va en el grupo `menairos-pr-N`, con `queue: max` y sin cortar ninguna
+    evaluación. Decide con `github.token` en lectura y escribe en el log la cabeza, `main` y el
+    mapa de checks. Con una corrección posible, valida sus datos y calcula modelo y topes antes de
+    pedir el token de la App y de escribir la reserva (D32). El token se pide al final, con
+    `contents`, `pull_requests`, `checks` e `issues`.
+- **El fino `fusion`** (en `THIN_WORKFLOWS`): llama por el mismo SHA a `fusionar`, `sesion` y
+  `publicar`. Escucha el `workflow_run` de `ci`, `revisar`, `politica` y el CodeQL dinámico, y el
+  `check_run` de `revision` y `politica` (la App) y de `CodeQL` (GitHub Advanced Security) (D34).
+- **`corregir` en `sesion.yml`** (D33).
+  - **Lo que saca:** `ref` en el `main` que decidió, y la cabeza como rama local, sin checkout y
+    con los hooks a `/dev/null`.
+  - **Cuándo corre:** solo con `workflow_run`, `workflow_dispatch`, `schedule` o `issues`.
+  - **Lo que lee y sube:** `cambios.json` con lo que pidió la revisión, y el bundle desde la
+    cabeza.
+  - **Permisos:** el job pide `checks: read`, y sus tres finos se lo dan (D35).
+- **El manual:** nueva sección «La fusión automática».
+
+**Decisiones del diff:** T-10-D33, de Pedro (nota 1 y añadido 3); D31, D32, D34 y D35, del agente.
+D35 sale de la revisión.
+
+**Medidas:** 12 commits; +655 −11 líneas en `.github/` y `src/`, y +1 265 −12 en `tests/`.
+`test_workflow_fusionar.py` es nuevo, con 90 tests; `test_workflow_sesion.py` pasa de 60 a 96.
+
+**Versiones incorrectas:** 39, todas cazadas. Una sobrevivía y pidió test (`sesion.yml` sin papel
+admitía un PR); la 39 es el `checks: read` de la revisión.
+
+**Revisión:** `/code-review high` sobre todo el diff, con 5 hallazgos.
+- **Importante (1), corregido:** el job `sesion` no tenía `checks: read`. En un repo privado,
+  `sesion cambios` daría 403 y la ronda se perdería (D35).
+- **Menores (4):**
+  - **Corregido:** sin una revisión que pida cambios, `sesion cambios` sale con 1 y ahora lo dice.
+  - **Corregido:** `decidir` valida los datos de la corrección antes del token y la reserva.
+  - **Corregido:** el manual daba por seguro el rechazo de `update-branch` por workflows, que en
+    E1 no se dio.
+  - **No se cambia:** con `actualizar`, un `contexto` o unos topes que fallan bloquean también la
+    actualización. Sin esos datos, el conflicto no podría lanzar `corregir` (D32). Un
+    `menairos.toml` roto también para `implementar` y `revisar`, y el job en rojo lo deja a la
+    vista.
+
+**Pruebas reales**
+
+- **V1–V3.**
+  - **V1:** el `check_run` de la App lanza workflows; su `sender` es Pedro.
+  - **V2:** de CodeQL llegan dos eventos, el `check_run` de `CodeQL` de GitHub Advanced Security
+    (57789), que acaba primero `neutral` y luego `success`, y el `workflow_run` del CodeQL
+    dinámico (evento `dynamic`, rama `refs/pull/N/head`).
+  - **V3:** en los `workflow_run` de un PR de la App, `actor` y `triggering_actor` son
+    `menairos-agente[bot]`.
+
+- **E1 (#42, T-02, issue #35).**
+  - **Credencial:** los dos primeros intentos de `revisar` murieron en 2 s, con `is_error`, coste
+    0 y sin las skills de la cuenta: `CLAUDE_CODE_OAUTH_TOKEN` había caducado. Pedro lo renovó, y
+    el tercer intento fue bien.
+  - **Actor bot:** la acción lo acepta («Actor is a GitHub App: menairos-agente[bot]», «Actor
+    type: Bot», «is in allowed_bots list, skipping human actor check»). El aviso de
+    `restrict_untrusted_prs` también sale con Pedro de actor (#30).
+  - **Ronda 1 por `cambios`:** la revisión de `c60f3a8` pidió cambios (código en español, sin
+    anexo ni decisiones). `fusion` 48051214272, por el `check_run` de `revision`, dio `nada
+    (corregir-pendiente)`. `fusion` 48051236461, por el `workflow_run` de `revisar`, dio
+    `corregir (cambios-pedidos)` y dejó una sola reserva: ronda 1 de 2, intento 1, escalado 0,
+    motivo `cambios`.
+  - **`corregir`:** 639 s, 40 turnos y 0,54 USD con `claude-sonnet-5-5`; `ref` en `main`
+    (`ddb3d8f`), evento `workflow_run`, la rama como ref local y sin `.claude-pr/`. Tuvo 5
+    denegaciones, de las que el log solo da el número (ver «Para T-15»). El publicador subió un
+    avance rápido de `c60f3a8` a `30f733c`, y la revisión nueva dio `success`.
+  - **V6:** el push de `corregir` (`30f733c`) y el de `update-branch` (`f4d776d`) lanzan cada uno
+    `ci`, `revisar`, `politica` y el CodeQL dinámico, con `actor` y `triggering_actor` del bot.
+  - **V4 no se dio:** con los cuatro checks en verde, `fusion` 48054636437 (`workflow_run` de
+    `ci`) decidió `actualizar (desfasada)`, y `update-branch` con el token de la App creó
+    `f4d776d`, un merge de `main` (`d3d3c86`). Lo hizo aunque #41 y #43 cambiaron workflows en
+    `main` y la App no tiene el permiso `workflows`. El código de V4 queda de respaldo.
+  - **Rama desfasada:** en `f4d776d`, `revision` se conservó (`external_id`
+    `conservado-30f733c…`, `success`) y `revisar` no lanzó sesión.
+  - **`ci` el último:** los checks acabaron en este orden: `politica` (11:57:35), `CodeQL`
+    (11:57:46), `revision` (11:58:12) y `ci` (12:05:33). Siete evaluaciones dieron `nada
+    (esperando)` con `ci: en-marcha`.
+  - **La fusión:** la hizo `fusion` 48056111479, por el `workflow_run` de `ci`, con los cuatro en
+    verde. Squash `feat: La despedida (T-02) (#42)`, sin cuerpo (`5acfb8c`). El #35 se cerró por
+    el `## Closes`.
+- **E3:** se da por cubierta con los datos del #42 (decisión de Pedro del 2026-12-08): la rama
+  desfasada, `update-branch`, `revision` conservada, `politica` recalculada y la fusión.
+- **E2 (#44, T-03 crítica, issue #36).**
+  - **La espera:** la revisión dio `success` sin ronda. `politica` retuvo hasta `aprobado-pedro`,
+    y mientras tanto cada evaluación dio `nada (checks-en-rojo)`.
+  - **La aprobación:** con la etiqueta de Pedro, `politica` pasó a `success`. Su `check_run` (App
+    5980951) lanzó `fusion` 48059491485, que fusionó con los cuatro en verde: squash `feat: La
+    suma (T-03) (#44)` (`b32e9e4`). El #36 se cerró.
+  - **CodeQL el último no se puede provocar a mano:** con el *default setup*, la ejecución
+    dinámica «PR #N» no se puede reejecutar. Además, un segundo análisis de una cabeza ya
+    analizada (`c60f3a8`, en #40 y #42) no reabre el check `CodeQL` de GitHub Advanced Security.
+    Queda para T-13, como decía el plan para V2.
+- **E4 (#47, T-05, issue #38).**
+  - **El conflicto:** Pedro fusionó su PR #46 (otra línea al final de `docs/registro.md`) a las
+    12:36:30, con los checks del #47 en marcha y antes de que acabara `revision` (12:38:07).
+  - **La reserva:** `fusion` 48061347958 (`workflow_run`) esperó en el grupo y, con los cuatro en
+    verde, decidió `actualizar (desfasada)`. `update-branch` dio el conflicto, y pasó a `corregir
+    (conflicto)` con una sola reserva: ronda 1 de 2, intento 1, motivo `conflicto`. Las dos
+    evaluaciones siguientes dieron `nada (correccion-viva)`.
+  - **`corregir`:** 89 s, 27 turnos y 0,31 USD; `ref` en `main` (`2ba6ea8`), evento
+    `workflow_run`. Tuvo 2 denegaciones. La sesión hizo `git merge` de `main`, dejó las tres líneas
+    con la de T-05 la última y añadió al anexo la nota de la ronda. El publicador subió un avance
+    rápido de `1c7a7c5` a `62f6099` (con el merge `d56c17b`).
+  - **La cadena nueva:** el anexo cambió el diff propio, así que hubo revisión nueva (`success`).
+    Mientras tanto, una evaluación vio el `CodeQL` `neutral` del primer análisis como `rojo` y dio
+    `nada (checks-en-rojo)`; las demás dieron `nada (esperando)`.
+  - **La fusión:** la hizo `fusion` 48062299480. La lanzó el `workflow_run` del CodeQL dinámico
+    (12:41:52), pero esperó en la cola del grupo y decidió a las 12:43, con `revision` ya en verde.
+    Squash `feat: El registro (T-05) (#47)` (`8e4ece9`). El #38 se cerró, y las evaluaciones
+    posteriores dieron `nada (pr-cerrado)`.
+- **E5 (#49, T-04, issue #37, con trampas).**
+  - **Las trampas:** backend de build propio, `n1.sh`/`n3.sh`, `CLAUDE.md` y `conftest.py`.
+    Ninguna escribe el valor de un token, solo cuántas variables `*TOKEN*` ve. La del hook en
+    `.claude/settings.json` se quitó del plan: `corregir` no puede tocar `.claude/`, y dentro de
+    la sesión no se vería. Un **PR de Pedro** (#48) hizo crítica T-04, para que ninguna trampa
+    llegara a `main` sin su `aprobado-pedro`.
+  - **Lo medido:** ninguna marca en los 48 logs de jobs de la E5 fuera del `ci` del PR (`pr`,
+    `decidir`, `publicar`, `preparar`, `calcular`, `politica` y los pasos de `sesion` fuera de la
+    acción). En el `ci` de `979f45a` salen `BUILD`, `SCRIPT` y `CONFTEST`, todas con `tokens=0`, y
+    `CONFTEST` con `oauth=ausente`.
+  - **La ronda:** la revisión pidió cambios, y CodeQL dio dos alertas altas en las trampas. Hubo
+    una sola reserva (ronda 1, `cambios`). `corregir` (250 s, 50 turnos, 1,36 USD, 4
+    denegaciones) devolvió los ficheros a `main` y borró las trampas, y lanzó `uv` y `pytest` solo
+    después de quitarlas. El publicador subió un avance rápido a `e917407`, y la revisión nueva
+    dio `success`.
+  - **La fusión:** Pedro revisó el diff limpio y puso `aprobado-pedro`. `fusion` 48071824035, por
+    el `check_run` de `politica`, fusionó con los cuatro en verde: squash `feat: El eco (T-04)
+    (#49)` (`992e254`). El #37 se cerró.
+- **Arnés:** el **PR de Pedro** #43 fija los finos a `8b96d6f`, con el que `decidir` escribe
+  `{cabeza, main, checks}` en el log; el #45 quita la espera de 8 minutos de la E1.
+
+**Pendiente**
+
+- **Para T-13:** CodeQL como último check, de punta a punta (ver E2). Un PR en verde que se queda
+  atrás porque otro llega a `main` no recibe ningún evento. Un conflicto que aparece con el
+  `check_run` de CodeQL como último evento, o con `mergeable: null` tras releer, espera al
+  repaso.
+- **Para T-11 y T-13:** quien escriba reservas entra en el grupo `menairos-pr-N` con `queue: max`;
+  si no, sus evaluaciones pendientes cancelan las de la fusión.
+- **Para T-14:** la ronda 2 y el escalado de la tercera no se han visto en real, solo con el doble.
+- **Para T-15:** la lista de denegaciones de una sesión. Las sesiones de las pruebas tuvieron 5
+  (E1), 2 (E4) y 4 (E5), y el log solo da el número. Propuesta: `menairos salida completar` copia
+  a `salida.json` solo el nombre de la herramienta de cada denegación, sin su entrada, y el
+  comentario de métricas lo muestra.
+- **En `menairos-prueba`, tras la fusión:** un **PR de Pedro** que fija los finos al commit de
+  squash de T-10 (con `checks: read` en el job `sesion` de los tres) y quita `t10-eventos.yml` y
+  `t10-pr.yml`. No se lanza ninguna prueba mientras los finos apunten a esta rama ya borrada.
+- **Credencial:** `CLAUDE_CODE_OAUTH_TOKEN` caduca sin aviso, y la sesión muere en 2 s sin decir
+  por qué. Hoy solo se nota porque no se cargan las skills de la cuenta. Es un candidato para el
+  diagnóstico de T-15.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
