@@ -91,20 +91,25 @@ class Report:
         return not self.errors
 
 
-def latest_milestone(root: Path) -> int:
-    """The highest N with a ``docs/specs/hito-N.tareas.yaml``."""
+def milestones_with_tasks(root: Path) -> list[int]:
+    """Every N with a ``docs/specs/hito-N.tareas.yaml``, in order."""
     specs = root / SPECS_DIR
     try:
         names = [p.name for p in specs.iterdir()] if specs.is_dir() else []
     except OSError as error:
         raise UsageError(f"no se puede leer «{SPECS_DIR}»: {error.strerror}") from None
-    found = [int(m[1]) for name in names if (m := _TASKS_FILE.fullmatch(name))]
+    return sorted(int(m[1]) for name in names if (m := _TASKS_FILE.fullmatch(name)))
+
+
+def latest_milestone(root: Path) -> int:
+    """The highest N with a ``docs/specs/hito-N.tareas.yaml``."""
+    found = milestones_with_tasks(root)
     if not found:
         raise UsageError(
             f"no hay ningún {SPECS_DIR}/hito-N.tareas.yaml en «{root}»: "
             "indica la raíz del proyecto con --raiz"
         )
-    return max(found)
+    return found[-1]
 
 
 def validate_spec(root: Path, milestone: int | None = None) -> Report:

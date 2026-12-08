@@ -33,7 +33,7 @@ author, so nothing the model wrote may pass for something else:
 
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -412,6 +412,34 @@ def metrics_comment(mark: Mark, metrics: Mapping[str, Any] | None) -> str:
                 f"{model['tokens_cache_creacion']} |"
             )
     return "\n".join(lines) + "\n"
+
+
+_DURATION = re.compile(r"- Duración: ([0-9]+) ms")
+_RESULT = re.compile(r"### Sesión `[a-z]+` · intento [0-9]+ · resultado `([a-z-]+)`")
+
+
+def metrics_duration(body: str) -> int | None:
+    """The milliseconds of a :func:`metrics_comment`, or ``None`` with no data."""
+    return _first(body, _DURATION, int)
+
+
+def session_result(body: str) -> str | None:
+    """The ``resultado`` in the heading of a :func:`session_comment`."""
+    return _first(body, _RESULT, str)
+
+
+def _first[T](
+    body: str, pattern: re.Pattern[str], read: Callable[[str], T]
+) -> T | None:
+    """The group of the first line outside code that matches ``pattern``.
+
+    The model's texts go in code blocks, so they cannot add such a line.
+    """
+    for line in markdown.parse(body).lines:
+        found = None if line.in_code else pattern.fullmatch(line.text.rstrip())
+        if found:
+            return read(found[1])
+    return None
 
 
 def _cell(text: str) -> str:

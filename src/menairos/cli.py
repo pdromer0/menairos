@@ -19,6 +19,7 @@ from menairos import (
     environment,
     hooks,
     menairos_ref,
+    milestone_status,
     pr_diff,
     pr_merge,
     pr_policy,
@@ -1143,6 +1144,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="raíz del proyecto (por defecto, la carpeta actual)",
     )
     contexto.set_defaults(run=_contexto)
+    estado_hito: _Parser = commands.add_parser(
+        "estado",
+        help="la tabla de estado del hito, la misma del issue de seguimiento",
+        description=(
+            "La tabla de estado (hito-1.md 3.2), solo con lecturas: por cada tarea, "
+            "su estado (pendiente, en curso, en revisión, esperando a Pedro, local "
+            "pendiente o hecha), el paso, las sesiones y su tiempo, y debajo los "
+            "avisos. Es el mismo texto que lleva el issue de seguimiento. Sin "
+            "--hito, los hitos con alguna tarea publicada abierta o con su "
+            "seguimiento abierto; con ninguno, el último. Lee las tareas de --raiz "
+            "y lo demás de GitHub. Sale con 0 o, si no puede leerlo, con 2."
+        ),
+    )
+    estado_hito.options.add_argument(
+        "--hito",
+        type=_milestone,
+        metavar="N",
+        help="número del hito (por defecto, los que están en curso)",
+    )
+    _root_option(estado_hito)
+    estado_hito.set_defaults(run=_estado)
     sincronizar: _Parser = commands.add_parser(
         "sincronizar",
         help="tras la fusión de un PR: main, rama local, «en-curso» y lo que sigue",
@@ -2955,6 +2977,16 @@ def _contexto(args: argparse.Namespace) -> int:
     else:
         _print_context(context, args.numero, sys.stdout)
     return 0 if context.ok else 1
+
+
+def _estado(args: argparse.Namespace) -> int:
+    try:
+        text = milestone_status.status_text(args.raiz, args.hito)
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        print(f"menairos estado: error: {error}", file=sys.stderr)
+        return 2
+    print(text, end="")
+    return 0
 
 
 def _context_json(context: Context) -> dict[str, object]:
