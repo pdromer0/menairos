@@ -331,7 +331,7 @@ def test_un_comentario_de_la_app_con_su_marca_llega(
         f"{SECRETO}\n{MARCA}",
         f" {MARCA}\n{SECRETO}",
         f"\ufeff{MARCA}\n{SECRETO}",
-        f"{MARCA.replace('tipo=sesion', 'tipo=aviso')}\n{SECRETO}",
+        f"{MARCA.replace('tipo=sesion', 'tipo=anuncio')}\n{SECRETO}",
         f"{MARCA.replace('huella=44136fa355b3678a', 'huella=xyz')}\n{SECRETO}",
         f"<!-- menairos:comentario {SECRETO} -->",
         "",

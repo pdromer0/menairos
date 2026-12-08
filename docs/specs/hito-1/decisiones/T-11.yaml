@@ -1,0 +1,167 @@
+# Registro de decisiones de T-11 (orquestador). Formato: decisiones.schema.json. Lo que está en
+# el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-11
+decisiones:
+  - id: T-11-D1
+    decision: «PR fusionado» es el evento issues closed del issue de la tarea (con tipo:tarea), por el dueño o la App; la respuesta de Pedro, el unlabeled de necesita-pedro por el dueño; y workflow_dispatch con actor y triggering_actor del dueño. Sin pull_request_target, push ni workflow_run. Se filtra en el if del fino y otra vez en el primer job del reutilizable, antes de sacar nada
+    motivo: Con el cierre del issue, la dependencia ya está cerrada cuando siguiente la lee (un push a main podría llegar antes); el cierre del seguimiento no lleva tipo:tarea, así que no hace nada; la política de Actions no cambia (P1)
+    alternativas:
+      - push a main (actor medido en T-10, con carrera con el cierre del issue)
+      - workflow_run de fusion (no ve las fusiones de Pedro)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D2
+    decision: MENAIROS_PAUSA llega como entrada desde el fino (vars del proyecto); vacía o sin poner, sin pausa; 1, pausa sin aviso; otro valor o la entrada que falta (valor por defecto «(sin leer)»), falla cerrado y avisa con pausa-ilegible. Solo para implementar y la corrección tras la respuesta de Pedro
+    motivo: La documentación no dice de qué repo es vars en un reutilizable de otro repo; así hay un caso «no se puede leer» que se prueba (nota 1 y P2)
+    alternativas:
+      - Cualquier valor no vacío es pausa, sin caso ilegible
+      - Leer vars dentro del reutilizable
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D3
+    decision: El paso común del tope es un job nuevo tope en sesion.yml, solo con papel implementar, del que depende el job sesion; nunca acaba en rojo, su salida es lanzar, agotado o ilegible; publicar de implementar y de orquestador corre si no es agotado ni ilegible
+    motivo: Así una sesión bloqueada no arranca su job, no cuenta y no gasta intento, y un contexto en rojo (salida vacía) sigue dejando su fallo (P3; bloqueante B1 del revisor del plan)
+    alternativas:
+      - Un paso dentro del job sesion (contaría como arrancada y el publicador gastaría el intento)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D4
+    decision: La fuente del tope es el historial de Actions. Una sesión es un job «… / sesion» de una ejecución de un fino que llama a sesion.yml (THIN_WORKFLOWS), en marcha o acabado y no saltado, en el día UTC de su started_at; cuenta una vez por (ejecución, nombre, started_at). Ejecuciones creadas desde el día anterior, por workflow; sin leer los jobs de las saltadas ni de las que no cambiaron ese día; con total_count mayor que lo leído, falla cerrado
+    motivo: Una reejecución copia los jobs que no repite con otro id y el mismo started_at (ejecución 48022825181), así que la del publicador no cuenta y la de la sesión sí; nunca un fichero del repo ni un artefacto (tema 9.2); P4, I6 e I7 del revisor
+    alternativas:
+      - Una marca de la App al lanzar (contaría lanzamientos, y sesion no tiene token de escritura)
+      - Paginar 30 días de cada fino
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D5
+    decision: Solo cuentan las sesiones de Actions; las locales de Claude Code gastan la misma suscripción y no cuentan, así que sesiones_dia limita el gasto del automático, no el total. Va al anexo y a abiertas.md. Tampoco cuentan los arneses de prueba fuera de THIN_WORKFLOWS
+    motivo: Añadido de Pedro al aprobar el plan, y P17
+    alternativas:
+      - Contar todas las ejecuciones con un job «… / sesion»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D6
+    decision: La plaza cuenta las tareas abiertas con en-curso, sin PR abierto propio, que el orquestador podría lanzar (ni donde local, ni codex, ni un modo efectivo que no sea automático); elige la primera tarea lista del hito activo menor en el orden de su YAML
+    motivo: Una tarea que Pedro lleva a mano no para el automático (P15, P16); un PR abierto no ocupa plaza porque en-curso se quita al abrirlo (2.ª validación, R-37)
+    alternativas:
+      - Contar todos los en-curso
+      - Elegir por número de issue
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D7
+    decision: El orquestador no lanza una tarea quien codex ni una cuyo modo efectivo no sea automatico (etiqueta modo:*, luego la tarea, luego modo.defecto; con dos etiquetas, falla cerrado). En un proyecto automático la tabla las muestra como «esperando a Pedro», cuentan para «hito parado» y no se asignan. D33 de T-06 solo se aplica en el orquestador; el fino implementar lanzado a mano lanza lo que se le pida
+    motivo: Pendiente de T-06 (D33) y hallazgo de la revisión de T-12 (P5)
+    alternativas:
+      - Asignarlas a Pedro con aviso, como las locales
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D8
+    decision: 'Los avisos son comentarios de la App en el issue de seguimiento con tipo aviso (nuevo en KINDS) y papel orquestador (nuevo en ROLES), tarea cierre e intento 1, una vez por clave: presupuesto por hito y día UTC, local por hito y tarea, parado por sus filas, y los de fallo cerrado por código, hito y día. La tabla añade la línea del presupuesto agotado del día'
+    motivo: La tabla no notifica; el comentario sí, porque el issue está asignado a Pedro (pendientes de T-12, P6)
+    alternativas:
+      - Solo la línea en la tabla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D9
+    decision: aviso_presupuesto_pct (80 %) no entra en T-11; es un guardarraíl suave de T-15
+    motivo: T-11 es el tope duro (P7)
+    alternativas:
+      - Avisar ya al 80 %
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D10
+    decision: Concurrencia. elegir va en menairos-plaza (sin cancelar, queue max) y no lo suelta hasta ver el en-curso en la lista; la corrección por la respuesta de Pedro entra en menairos-pr-N a través de fusionar.yml; avisar va en menairos-seguimiento y asegura el issue antes del primer aviso. Ningún job está en dos grupos. El grupo por issue de §3.1 queda cubierto por el de la plaza y por en-curso
+    motivo: Nota 4 de Pedro, «Para T-11» de los anexos de T-10 y T-12, y M5 del revisor del plan
+    alternativas:
+      - Un grupo por issue además del de la plaza
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D11
+    decision: Con el PR abierto, quitar necesita-pedro lanza corregir llamando a fusionar.yml con el evento issues y la cabeza del PR, más sesion y publicar, sin plaza ni tope. T-14 hace que la respuesta llegue a la sesión (R-12, entradas, la sección Corregir de automatico.md y decidido_por pedro) y prueba el recorrido completo; lo mismo con el implementar relanzado sin PR
+    motivo: Nota 5 de Pedro; menairos fusion ya reserva la ronda con la clave del escalado respondido (T-10-D22)
+    alternativas:
+      - Un camino propio de corregir en el orquestador
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-11-D12
+    decision: 'Si tope bloquea después de elegir, el job final avisar del orquestador quita el en-curso que puso esa ejecución y avisa; con el fino implementar lanzado a mano solo queda el ::error. La reejecución a mano de un sesion fallido se salta el tope (tope se copia): límite al anexo'
+    motivo: Sin eso, con paralelismo 1 el hito pararía hasta el repaso (I1 del revisor del plan, P13)
+    alternativas:
+      - Que el fino implementar pida el token de la App para avisar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D13
+    decision: El intento de implementar es el mayor de las marcas de la App (sesion, fallo, metricas y escalado) con papel implementar, del hito y la tarea del issue, más 1
+    motivo: Tras la respuesta a un escalado el intento es el siguiente; revisar y corregir llevan su propio intento (P10, I5 del revisor del plan)
+    alternativas:
+      - Siempre 1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D14
+    decision: La orden del recuento es menairos consumo dia; la del orquestador, menairos siguiente (decide y --aplicar); los avisos los escribe menairos seguimiento con --avisos. modulos.orquestador no se lee
+    motivo: diseno.md ya nombra menairos consumo; el interruptor es que exista el fino, como T-10 con auto_merge (P11)
+    alternativas:
+      - menairos sesion tope
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D15
+    decision: La tarea va en dos PR; el primero, sin palabras de cierre, con la CLI y los añadidos al anexo de T-12; el segundo, con Closes, los workflows, las pruebas reales y el anexo de T-11. La rama se sube antes de la N3 del segundo para fijar los finos de menairos-prueba, sin forzar ni abrir el PR
+    motivo: P8 y P9 (el R-21 de la 3.ª validación no nombra a T-11)
+    alternativas:
+      - Tres PR
+      - Probar tras fusionar, fijado al squash
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-11-D16
+    decision: siguiente solo cuenta las sesiones del día si hay una tarea que lanzar, y la línea del presupuesto en la tabla lleva el día, sin el número de sesiones (va en el comentario)
+    motivo: El recuento cuesta del orden de 140 llamadas en un día cargado; la tabla no puede leer el número sin interpretar el texto del comentario
+    alternativas:
+      - Contar siempre
+      - Leer el número del comentario
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No cambia qué se lanza ni qué se avisa, solo cuándo se lee y un texto informativo
+    agente: claude-opus-5-5
+
+  - id: T-11-D17
+    decision: siguiente --aplicar no lanza si el conjunto de issues abiertos con en-curso no es el mismo que al decidir, si la tarea ganó en-curso o necesita-pedro, se cerró o tiene ya un PR abierto propio
+    motivo: Es la relectura del plan hecha estricta, como la del seguimiento; dentro del grupo de la plaza solo cambia por el publicador o por Pedro, y el siguiente evento vuelve a decidir
+    alternativas:
+      - Volver a calcular la plaza al aplicar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo puede hacer que no lance en un caso dudoso, que es fallar cerrado
+    agente: claude-opus-5-5

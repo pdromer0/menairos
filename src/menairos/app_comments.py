@@ -60,10 +60,13 @@ KINDS: tuple[str, ...] = (
     "reserva",
     "fusion",
     "seguimiento",
+    "aviso",
 )
 """The kinds of mark; T-13 adds its own. ``reserva`` and ``fusion`` are the merge
 job's (T-10): the reservation of a correction and its notices. ``seguimiento`` is
-the mark of the tracking issue's body (T-12, :mod:`menairos.tracking`)."""
+the mark of the tracking issue's body (T-12, :mod:`menairos.tracking`). ``aviso``
+is a notice of the orchestrator in the tracking issue (T-11,
+:mod:`menairos.notices`)."""
 ROLES: tuple[str, ...] = (
     "implementar",
     "corregir",
@@ -71,9 +74,10 @@ ROLES: tuple[str, ...] = (
     "cerrar",
     "fusion",
     "seguimiento",
+    "orquestador",
 )
 """Who writes: a session's role, or a job with no model (the merge job, ``fusion``,
-and the tracking one, ``seguimiento``)."""
+the tracking one, ``seguimiento``, and the orchestrator, ``orquestador``)."""
 TASK_ID = r"T-(?:[0-9]{2}|[1-9][0-9]{2})"
 """A task's id, as the mark reads it (T-05, T-104; not T-010)."""
 _TASK = rf"{TASK_ID}|cierre"

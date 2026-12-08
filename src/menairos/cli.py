@@ -11,15 +11,18 @@ import os
 import re
 import sys
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
 from menairos import (
     __version__,
+    consumption,
     environment,
     hooks,
     menairos_ref,
     milestone_status,
+    orchestrator,
     pr_diff,
     pr_merge,
     pr_policy,
@@ -54,6 +57,7 @@ from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
+from menairos.notices import Notice
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
 from menairos.schemas import Issue, apply_defaults
 from menairos.session_output import (
@@ -178,6 +182,18 @@ def _positive_number(text: str, noun: str) -> int:
             f"«{text[:20]}» no es el número de {noun} (1, 2, 3…)"
         )
     return int(text)
+
+
+def _utc_date(text: str) -> date:
+    """``--dia``: a UTC day, ``AAAA-MM-DD``."""
+    try:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+            raise ValueError(text)
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es un día AAAA-MM-DD"
+        ) from None
 
 
 def _issue_number(text: str) -> int:
@@ -1190,6 +1206,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="número del hito (por defecto, los que están en curso)",
     )
     tracking_parser.options.add_argument(
+        "--avisos",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "al decidir, un JSON con «avisos» del orquestador (la decisión de "
+            "menairos siguiente): la decisión dice los que le faltan al issue"
+        ),
+    )
+    tracking_parser.options.add_argument(
         "--aplicar",
         type=Path,
         metavar="FICHERO",
@@ -1203,6 +1228,101 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(tracking_parser)
     tracking_parser.set_defaults(run=_tracking)
+    next_parser: _Parser = commands.add_parser(
+        "siguiente",
+        help="qué lanza el orquestador: decide o escribe",
+        description=(
+            "El orquestador (hito-1.md 3.1), sin modelo, en dos formas. Sin "
+            "--aplicar, decide con un token de lectura qué lanzar ahora y lo da en "
+            "JSON: corregir, si Pedro quitó necesita-pedro de una tarea con su PR "
+            "abierto (--evento issues --accion unlabeled); si no, el implementar de "
+            "la primera tarea lista (dependencias cerradas, sin en-curso, sin "
+            "necesita-pedro, sin PR abierto, no local, no codex y en modo "
+            "automático) del hito activo menor, en el orden de su YAML, si hay "
+            "plaza de autonomia.paralelismo y no se llegó a "
+            "guardarrailes.sesiones_dia; o nada, con su motivo y sus avisos para "
+            "el issue de seguimiento. Falla cerrado: lo que no puede leer no lanza "
+            "nada. Con --aplicar, escribe con el token de la App: asigna a Pedro "
+            "las tareas locales y, tras releer que nada cambió, pone en-curso. "
+            "Sale con 0 o, si no puede, con 2."
+        ),
+    )
+    next_parser.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
+    )
+    next_parser.options.add_argument(
+        "--evento",
+        choices=(orchestrator.DISPATCH, orchestrator.ISSUES),
+        default=orchestrator.DISPATCH,
+        help="el evento que lo despierta (por defecto, workflow_dispatch)",
+    )
+    next_parser.options.add_argument(
+        "--accion",
+        choices=(orchestrator.CLOSED, orchestrator.UNLABELED),
+        help="con --evento issues, closed o unlabeled",
+    )
+    next_parser.options.add_argument(
+        "--issue", type=_issue_number, metavar="N", help="con --evento issues"
+    )
+    next_parser.options.add_argument(
+        "--etiqueta", metavar="NOMBRE", help="con --accion unlabeled, la que se quitó"
+    )
+    next_parser.options.add_argument(
+        "--dia",
+        type=_utc_date,
+        metavar="AAAA-MM-DD",
+        help="el día UTC de las sesiones (por defecto, hoy)",
+    )
+    next_parser.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="la decisión (el JSON de la forma sin --aplicar) que se escribe",
+    )
+    next_parser.options.add_argument(
+        "--ejecucion",
+        type=_run_id,
+        metavar="N",
+        help="con --aplicar, el run_id del job",
+    )
+    _root_option(next_parser)
+    next_parser.set_defaults(run=_siguiente)
+    consumption_parser = commands.add_parser(
+        "consumo",
+        help="el consumo del modo automático: las sesiones del día",
+        description="El consumo del modo automático (hito-1.md 3.1).",
+    )
+    consumption_commands = consumption_parser.add_subparsers(
+        title="órdenes", dest="suborden", metavar="ORDEN", required=True
+    )
+    day_parser: _Parser = consumption_commands.add_parser(
+        "dia",
+        help="las sesiones del día UTC y si cabe otro implementar",
+        description=(
+            "Cuenta, con un token de lectura (actions: read), las sesiones del modelo "
+            "que arrancaron un día UTC: los jobs «… / sesion» de los workflows finos "
+            "que llaman a sesion.yml, con o sin result, una vez cada uno aunque se "
+            "reejecute el publicador. Las compara con guardarrailes.sesiones_dia y da "
+            "en JSON dia, sesiones, tope y lanzar (si cabe otro implementar). Solo "
+            "cuentan las sesiones de Actions, no las locales. Sale con 0 o, si no "
+            "puede contarlas (falla cerrado), con 2."
+        ),
+    )
+    day_parser.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
+    )
+    day_parser.options.add_argument(
+        "--dia",
+        type=_utc_date,
+        metavar="AAAA-MM-DD",
+        help="el día UTC (por defecto, hoy)",
+    )
+    _root_option(day_parser)
+    day_parser.set_defaults(run=_consumo_dia)
     sincronizar: _Parser = commands.add_parser(
         "sincronizar",
         help="tras la fusión de un PR: main, rama local, «en-curso» y lo que sigue",
@@ -3039,8 +3159,8 @@ def _tracking(args: argparse.Namespace) -> int:
         return fail("--aplicar y --ejecucion van juntas")
     if run is not None and run < 1:
         return fail("--ejecucion tiene que ser 1 o más")
-    if args.aplicar is not None and args.hito is not None:
-        return fail("--hito va al decidir, no con --aplicar")
+    if args.aplicar is not None and (args.hito is not None or args.avisos is not None):
+        return fail("--hito y --avisos van al decidir, no con --aplicar")
     try:
         if args.aplicar is not None and run is not None:
             try:
@@ -3050,14 +3170,88 @@ def _tracking(args: argparse.Namespace) -> int:
             plans = tracking_sync.checked(data)
             answer = {"hitos": tracking_sync.apply(plans, args.repo, run)}
         else:
-            plans = tracking_sync.decide(args.raiz, args.repo, args.hito)
+            wanted: list[Notice] = []
+            if args.avisos is not None:
+                try:
+                    data = json.loads(args.avisos.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                    return fail(
+                        f"no se pudieron leer los avisos {args.avisos}: {error}"
+                    )
+                wanted = tracking_sync.notices_of(data)
+            plans = tracking_sync.decide(
+                args.raiz, args.repo, args.hito, notices=wanted
+            )
             answer = {
-                "escribir": any(p.action != tracking_sync.NOTHING for p in plans),
+                "escribir": any(p.writes for p in plans),
                 "hitos": [p.as_json() for p in plans],
             }
     except (UsageError, GitHubError, ForbiddenRequest) as error:
         return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _siguiente(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos siguiente: error: {message}", file=sys.stderr)
+        return 2
+
+    applying = args.aplicar is not None
+    if applying != (args.ejecucion is not None):
+        return fail("--aplicar y --ejecucion van juntas")
+    event_options = (args.accion, args.issue, args.etiqueta, args.dia)
+    if applying and (args.evento != orchestrator.DISPATCH or any(event_options)):
+        return fail("el evento y --dia van al decidir, no con --aplicar")
+    if args.evento == orchestrator.ISSUES:
+        if args.accion is None or args.issue is None:
+            return fail("con --evento issues van --accion y --issue")
+        if (args.accion == orchestrator.UNLABELED) != (args.etiqueta is not None):
+            return fail("--etiqueta va con --accion unlabeled, y solo con ella")
+    elif args.accion is not None or args.issue is not None or args.etiqueta:
+        return fail("--accion, --issue y --etiqueta solo van con --evento issues")
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        if applying:
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            answer = orchestrator.apply(
+                orchestrator.checked(data), repo, args.ejecucion
+            )
+        else:
+            event = orchestrator.Event(
+                args.evento, args.accion, args.issue, args.etiqueta
+            )
+            answer = orchestrator.decide(
+                args.raiz, repo, event, today=args.dia
+            ).as_json()
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        return fail(str(error))
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _consumo_dia(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos consumo dia: error: {message}", file=sys.stderr)
+        return 2
+
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        cap = consumption.daily_cap(args.raiz)
+        day = args.dia or consumption.utc_day(consumption.now())
+        found = consumption.count(GitHub(read_only=True), repo, day, cap)
+    except consumption.Unreadable as error:
+        return fail(f"no se pueden contar las sesiones del día: {error}")
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        return fail(str(error))
+    print(json.dumps(found.as_json(), ensure_ascii=False))
     return 0
 
 

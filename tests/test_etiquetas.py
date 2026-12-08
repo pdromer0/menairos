@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 from menairos import labels
 from menairos.labels import BASE_LABELS, Label, area_label, is_valid, mode_label
 
@@ -52,3 +54,30 @@ def test_is_valid_mira_longitudes_y_color() -> None:
     assert not is_valid(Label("a", "000000", "d" * 101))
     assert not is_valid(Label("a", "#00000", ""))
     assert not is_valid(Label("a", "ABCDEF", ""))
+
+
+# --- El modo efectivo sin --modo (T-11, D33: el orquestador solo lanza las automáticas)
+
+
+@pytest.mark.parametrize(
+    ("nombres", "de_la_tarea", "esperado"),
+    [
+        (["tipo:tarea"], None, ("automatico", "defecto")),
+        (["tipo:tarea"], "manual", ("manual", "tarea")),
+        (["modo:manual"], "automatico", ("manual", "etiqueta")),
+        (["Modo:Didactico", "en-curso"], None, ("didactico", "etiqueta")),
+        (["modo:manual", "modo:automatico"], None, (None, "ambiguo")),
+        (["modo:rapido"], None, ("automatico", "defecto")),
+    ],
+)
+def test_el_modo_efectivo_etiqueta_tarea_y_defecto(
+    nombres: list[str], de_la_tarea: str | None, esperado: tuple[str | None, str]
+) -> None:
+    assert labels.effective_mode(nombres, de_la_tarea, "automatico") == esperado
+
+
+def test_las_etiquetas_de_modo_conocidas_y_desconocidas() -> None:
+    assert labels.mode_labels(["modo:automatico", "modo:x", "MODO:manual", "otra"]) == (
+        ["manual", "automatico"],
+        ["x"],
+    )

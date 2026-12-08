@@ -5,6 +5,7 @@ los PR, los checks y los comentarios de la App están en el doble de GitHub.
 Datos sintéticos.
 """
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +13,9 @@ import pytest
 from doble_github import APP_BOT, APP_ID, IMPOSTOR_BOT, FakeGitHub, user
 
 from menairos import app_comments as ac
-from menairos import cli, milestone_status, pr_rounds
+from menairos import cli, milestone_status, notices, pr_rounds
 from menairos.github import GitHub
+from menairos.tracking import tracking_mark
 
 REPO = "ejemplo/ejemplo"
 LA_APP = {"id": APP_ID, "slug": "menairos-agente"}
@@ -430,3 +432,102 @@ def test_estado_sale_con_2_si_no_puede(
     codigo, salida, error = orden(proyecto, capsys, *extra)
     assert (codigo, salida) == (2, "")
     assert error.startswith("menairos estado: error:")
+
+
+# --- T-11: lo que el orquestador no lanza y el presupuesto del día
+
+AUTOMATICO = '\n[modo]\ndefecto = "automatico"\n'
+
+
+def automatico(p: Proyecto) -> Proyecto:
+    (p.raiz / "menairos.toml").write_text(TOML + AUTOMATICO, encoding="utf-8")
+    for nombre in ("modo:manual", "modo:automatico", "modo:didactico"):
+        p.doble.add_label(nombre)
+    return p
+
+
+def test_en_automatico_codex_y_un_modo_no_automatico_esperan_a_pedro(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    texto = tareas(
+        1,
+        tarea(1, quien="codex"),
+        tarea(2, modo="manual"),
+        tarea(3),
+        tarea(4, modo="manual"),
+        tarea(5),
+        tarea(6),
+    )
+    p = automatico(Proyecto(tmp_path / "p", doble_github, texto))
+    p.issue(1)
+    p.issue(2)
+    p.issue(3, "modo:manual")
+    p.issue(4, "modo:automatico")
+    p.issue(5, "modo:manual", "modo:automatico")
+    p.issue(6)
+    assert [(f.state, f.step) for f in p.estado().rows] == [
+        ("esperando a Pedro", "la hace Codex"),
+        ("esperando a Pedro", "modo manual: /implementar 2"),
+        ("esperando a Pedro", "modo manual: /implementar 3"),
+        ("pendiente", "lista"),
+        ("esperando a Pedro", "dos etiquetas de modo"),
+        ("pendiente", "lista"),
+    ]
+
+
+def test_en_automatico_solo_codex_y_manuales_dan_hito_parado(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    texto = tareas(1, tarea(1, quien="codex"), tarea(2, modo="didactico"))
+    p = automatico(Proyecto(tmp_path / "p", doble_github, texto))
+    p.issue(1)
+    p.issue(2)
+    assert milestone_status.STOPPED in p.estado().notices
+
+
+def test_en_manual_codex_y_las_manuales_siguen_listas(proyecto: Proyecto) -> None:
+    proyecto.tareas(1, tareas(1, tarea(1, quien="codex"), tarea(2, modo="manual")))
+    proyecto.doble.add_label("modo:manual")
+    proyecto.issue(1)
+    proyecto.issue(2, "modo:manual")
+    estado = proyecto.estado()
+    assert [(f.state, f.step) for f in estado.rows] == [
+        ("pendiente", "lista"),
+        ("pendiente", "lista"),
+    ]
+    assert milestone_status.STOPPED not in estado.notices
+
+
+def seguimiento(p: Proyecto, hito: int = 1) -> int:
+    cuerpo = f"{tracking_mark(hito, 9).text}\n### Seguimiento del hito {hito}\n"
+    return p.doble.add_issue("Seguimiento", cuerpo, (), author=APP_BOT)["number"]
+
+
+def test_el_presupuesto_agotado_de_hoy_sale_en_los_avisos(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    p = Proyecto(tmp_path / "p", doble_github, tareas(1, tarea(1)))
+    p.issue(1)
+    numero = seguimiento(p)
+    aviso = notices.budget(1, date(2026, 12, 8), 15, 15)
+    doble_github.add_comment(numero, aviso.body(1, 77), APP_BOT)
+    # Uno igual de otra cuenta no cuenta.
+    doble_github.add_comment(
+        numero, notices.budget(1, date(2026, 12, 9), 1, 1).body(1, 78)
+    )
+    cliente = GitHub(doble_github, read_only=True)
+    visto = milestone_status.snapshot(cliente, REPO)
+
+    def avisos(dia: date) -> tuple[str, ...]:
+        return milestone_status.read_status(
+            cliente, p.raiz, visto, 1, today=dia
+        ).notices
+
+    linea = milestone_status.budget_notice(date(2026, 12, 8))
+    assert linea in avisos(date(2026, 12, 8))
+    assert "2026-12-08" in linea
+    assert not any("Presupuesto" in a for a in avisos(date(2026, 12, 9)))
+    pendiente = milestone_status.read_status(
+        cliente, p.raiz, visto, 1, budget_pending=True
+    ).notices
+    assert any("Presupuesto" in a for a in pendiente)

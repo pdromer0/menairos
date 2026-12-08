@@ -6,6 +6,7 @@ el doble de ``test_estado``.
 """
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +14,9 @@ import pytest
 from doble_github import APP_BOT, IMPOSTOR_BOT, Call, FakeGitHub, user
 from test_estado import REPO, TABLA, Proyecto, completo, tarea, tareas
 
-from menairos import cli, tracking, tracking_sync
+from menairos import cli, notices, tracking, tracking_sync
 from menairos.github import GitHub, GitHubError
+from menairos.spec_validation import UsageError
 
 EJECUCION = 4242
 
@@ -67,6 +69,7 @@ def test_lo_crea_con_su_marca_y_asignado_al_dueno(proyecto: Proyecto) -> None:
         "hecho": "creado",
         "issue": issue["number"],
         "avisos": [],
+        "avisos_escritos": [],
     }
     assert issue["title"] == "Seguimiento del hito 1"
     assert issue["body"] == cuerpo()
@@ -412,3 +415,172 @@ def test_una_decision_rara_no_escribe(
     codigo, _, _ = orden(capsys, "--aplicar", str(fichero), "--ejecucion", "7")
     assert codigo == 2
     assert escrituras(proyecto.doble) == []
+
+
+# ── Los avisos del orquestador (T-11) ───────────────────────────────────────
+
+DIA_AVISO = date(2026, 12, 8)
+
+
+def decide_con(p: Proyecto, avisos: list[notices.Notice]) -> list[tracking_sync.Plan]:
+    cliente = GitHub(p.doble, read_only=True)
+    return tracking_sync.decide(
+        p.raiz, REPO, client=cliente, notices=avisos, today=DIA_AVISO
+    )
+
+
+def avisos_en(p: Proyecto, numero: int) -> list[str]:
+    return [
+        c["body"].split("\n", 1)[1]
+        for c in p.doble.comments.get(numero, [])
+        if c["body"].startswith("<!-- menairos:comentario tipo=aviso ")
+    ]
+
+
+def test_el_primer_aviso_crea_antes_el_seguimiento(proyecto: Proyecto) -> None:
+    presupuesto = notices.budget(1, DIA_AVISO, 15, 15)
+    [plan] = decide_con(proyecto, [presupuesto])
+    assert (plan.action, plan.notices) == ("crear", (presupuesto,))
+    assert "Presupuesto del día agotado (2026-12-08)" in plan.table
+    [hecho] = escribe(proyecto, [plan])
+    assert (hecho["hecho"], hecho["avisos_escritos"]) == ("creado", ["presupuesto"])
+    [issue] = seguimientos(proyecto)
+    escritas = escrituras(proyecto.doble)
+    assert [c.path for c in escritas] == [
+        f"repos/{REPO}/issues",
+        f"repos/{REPO}/issues/{issue['number']}/comments",
+    ]
+    [texto] = avisos_en(proyecto, issue["number"])
+    assert texto.startswith("**Presupuesto del día agotado** (2026-12-08): 15 de 15")
+
+
+def test_un_aviso_ya_escrito_no_se_repite(proyecto: Proyecto) -> None:
+    local = notices.local(1, "T-02", 2)
+    escribe(proyecto, decide_con(proyecto, [local]))
+    [issue] = seguimientos(proyecto)
+    [plan] = decide_con(proyecto, [local])
+    assert plan.notices == ()
+    assert not plan.writes
+    antes = len(escrituras(proyecto.doble))
+    escribe(proyecto, [plan])
+    assert len(escrituras(proyecto.doble)) == antes
+    assert len(avisos_en(proyecto, issue["number"])) == 1
+
+
+def test_aplicar_mira_otra_vez_antes_de_escribir_un_aviso(proyecto: Proyecto) -> None:
+    local = notices.local(1, "T-02", 2)
+    regenera(proyecto)
+    [plan] = decide_con(proyecto, [local])
+    [issue] = seguimientos(proyecto)
+    proyecto.doble.add_comment(issue["number"], local.body(1, 1), APP_BOT)
+    [hecho] = escribe(proyecto, [plan])
+    assert hecho["avisos_escritos"] == []
+    assert len(avisos_en(proyecto, issue["number"])) == 1
+
+
+def test_un_aviso_igual_de_otra_cuenta_no_cuenta(proyecto: Proyecto) -> None:
+    local = notices.local(1, "T-02", 2)
+    regenera(proyecto)
+    [issue] = seguimientos(proyecto)
+    proyecto.doble.add_comment(issue["number"], local.body(1, 1), IMPOSTOR_BOT)
+    [plan] = decide_con(proyecto, [local])
+    assert plan.notices == (local,)
+
+
+def test_un_aviso_sin_hito_va_a_cada_hito_activo(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    p = Proyecto(tmp_path / "p", doble_github, tareas(1, tarea(1)))
+    p.tareas(2, tareas(2, tarea(5)))
+    p.issue(1)
+    p.issue(5, hito=2)
+    cerrado = notices.closed(notices.UNREADABLE_PAUSE, DIA_AVISO)
+    planes = decide_con(p, [cerrado])
+    assert [(pl.milestone, pl.notices) for pl in planes] == [
+        (1, (cerrado,)),
+        (2, (cerrado,)),
+    ]
+
+
+def test_un_post_dudoso_de_un_aviso_no_se_repite(proyecto: Proyecto) -> None:
+    regenera(proyecto)
+    [issue] = seguimientos(proyecto)
+    ruta = f"repos/{REPO}/issues/{issue['number']}/comments"
+    proyecto.doble.fail(502, method="POST", path=ruta, apply=True)
+    escribe(proyecto, decide_con(proyecto, [notices.local(1, "T-02", 2)]))
+    assert len(avisos_en(proyecto, issue["number"])) == 1
+    assert len(proyecto.doble.calls_to("POST", ruta)) == 1
+
+
+def test_seguimiento_con_avisos_lee_la_decision_de_siguiente(
+    proyecto: Proyecto, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fichero = tmp_path / "avisos.json"
+    datos = {"accion": "nada", "avisos": [notices.local(1, "T-02", 2).as_json()]}
+    fichero.write_text(json.dumps(datos), encoding="utf-8")
+    codigo = cli.main(
+        [
+            "seguimiento",
+            "--repo",
+            REPO,
+            "--raiz",
+            str(proyecto.raiz),
+            "--avisos",
+            str(fichero),
+        ]
+    )
+    assert codigo == 0
+    salida = json.loads(capsys.readouterr().out)
+    assert salida["escribir"] is True
+    assert salida["hitos"][0]["avisos_orquestador"] == [
+        notices.local(1, "T-02", 2).as_json()
+    ]
+    planes = tracking_sync.checked(salida)
+    assert planes[0].notices == (notices.local(1, "T-02", 2),)
+
+
+@pytest.mark.parametrize(
+    "datos", [{"accion": "nada"}, {"avisos": [{"codigo": "otro"}]}, "nada"]
+)
+def test_seguimiento_rechaza_un_fichero_de_avisos_sin_su_forma(
+    proyecto: Proyecto, tmp_path: Path, datos: Any
+) -> None:
+    fichero = tmp_path / "avisos.json"
+    fichero.write_text(json.dumps(datos), encoding="utf-8")
+    codigo = cli.main(
+        [
+            "seguimiento",
+            "--repo",
+            REPO,
+            "--raiz",
+            str(proyecto.raiz),
+            "--avisos",
+            str(fichero),
+        ]
+    )
+    assert codigo == 2
+
+
+def test_un_aviso_de_otro_hito_en_la_decision_se_rechaza() -> None:
+    datos = {
+        "hitos": [
+            {
+                "hito": 1,
+                "accion": "nada",
+                "issue": 3,
+                "tabla": "### Seguimiento del hito 1\n",
+                "avisos_orquestador": [notices.local(2, "T-02", 2).as_json()],
+            }
+        ]
+    }
+    with pytest.raises(UsageError):
+        tracking_sync.checked(datos)
+
+
+def test_un_aviso_de_presupuesto_de_otro_dia_no_pone_la_linea(
+    proyecto: Proyecto,
+) -> None:
+    ayer = notices.budget(1, date(2026, 12, 7), 15, 15)
+    [plan] = decide_con(proyecto, [ayer])
+    assert plan.notices == (ayer,)
+    assert "Presupuesto del día agotado" not in plan.table

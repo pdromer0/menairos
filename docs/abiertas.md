@@ -2,8 +2,8 @@
 
 > **Estado:** v1 (2026-11-25); añadida la licencia al preparar T-01; puesta al día con T-26 en el
 > parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05), con los plazos pasados en
-> su T-02, con el plugin en Actions cerrado en su T-06 (2026-12-06) y con dos preguntas de `politica`
-> en su T-09 (2026-12-07).
+> su T-02, con el plugin en Actions cerrado en su T-06 (2026-12-06), con dos preguntas de `politica`
+> en su T-09 (2026-12-07) y con el tope diario en su T-11 (2026-12-08).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -71,6 +71,15 @@ ayudaría, pero no es una frontera de seguridad (lección de T-25), y cambia la 
 los proyectos. Por ahora, la regla es de trabajo: un agente nunca pone ni quita esa etiqueta con el
 `gh` de Pedro (decisión de Pedro en el plan de T-09). Se decide **antes del piloto**, con las reglas
 de permisos de la plantilla.
+
+### ¿Debe el tope diario contar también las sesiones locales?
+
+**Justificación:** `guardarrailes.sesiones_dia` cuenta solo las sesiones de Actions: los jobs
+`… / sesion` de los workflows finos (T-11, `menairos consumo dia`). Las sesiones locales de Claude
+Code gastan la misma suscripción y no dejan rastro en Actions, así que no cuentan: el tope limita lo
+que gasta el modo automático, no el total (decisión de Pedro en el plan de T-11). Se decide con los
+datos del piloto, cuando Pedro compare el uso de Max que anota al empezar y al acabar el hito con
+lo que contó el tope (§4.2 de `hito-1.md`).
 
 ## Repo de Menairos
 
