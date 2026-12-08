@@ -773,7 +773,11 @@ def test_revisar_solo_lee_hasta_el_publicador() -> None:
     jobs = _fino_revisar()["jobs"]
     lectura = {"contents": "read", "issues": "read", "pull-requests": "read"}
     assert jobs["preparar"]["permissions"] == lectura | {"checks": "read"}
-    assert jobs["sesion"]["permissions"] == lectura | {"checks": "read"}
+    # actions: read, para el job tope de sesion.yml (que con revisar se salta).
+    assert jobs["sesion"]["permissions"] == lectura | {
+        "checks": "read",
+        "actions": "read",
+    }
     assert jobs["publicar"]["permissions"] == {"contents": "read"}
     assert set(jobs["sesion"]["secrets"]) == {"CLAUDE_CODE_OAUTH_TOKEN"}
     assert set(jobs["publicar"]["secrets"]) == {"MENAIROS_APP_PRIVATE_KEY"}

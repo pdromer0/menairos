@@ -6,6 +6,8 @@
 # sesión falle. Cada reutilizable comprueba que ese commit es el de la versión
 # de menairos.toml. Los números van con fromJSON: workflow_dispatch los pasa
 # como texto y los reutilizables los declaran number. Solo lo lanza el dueño.
+# sesion.yml comprueba antes el tope diario (T-11): en el límite no hay sesión
+# ni publicar, solo su error en el log.
 
 name: implementar
 
@@ -45,6 +47,7 @@ jobs:
     needs: preparar
     if: needs.preparar.outputs.seguir == 'true'
     permissions:
+      actions: read
       checks: read
       contents: read
       issues: read
@@ -71,7 +74,12 @@ jobs:
 
   publicar:
     needs: [preparar, sesion]
-    if: always() && needs.preparar.result == 'success'
+    # Sin publicar si el tope diario no dejó arrancar la sesión (o no se pudo
+    # contar): no hay intento que dar por fallido (T-11).
+    if: >-
+      always() && needs.preparar.result == 'success'
+      && needs.sesion.outputs.tope != 'agotado'
+      && needs.sesion.outputs.tope != 'ilegible'
     permissions:
       contents: read
     uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA

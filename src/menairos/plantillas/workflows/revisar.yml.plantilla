@@ -43,6 +43,7 @@ jobs:
     needs: preparar
     if: needs.preparar.outputs.seguir == 'true'
     permissions:
+      actions: read
       checks: read
       contents: read
       issues: read

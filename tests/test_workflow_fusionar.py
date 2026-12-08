@@ -931,7 +931,8 @@ def test_la_sesion_es_corregir_en_main_y_solo_tras_una_reserva() -> None:
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
     }
     sesion = yaml.safe_load(SESION.read_text(encoding="utf-8"))
-    assert job["permissions"] == sesion["jobs"]["sesion"]["permissions"]
+    pedidos = [j["permissions"] for j in sesion["jobs"].values()]
+    assert job["permissions"] == {k: v for p in pedidos for k, v in p.items()}
 
 
 def test_publicar_sube_la_correccion_sobre_la_cabeza() -> None:

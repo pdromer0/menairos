@@ -218,7 +218,13 @@ def test_el_publicador_corre_aunque_la_sesion_falle() -> None:
     publicar = _jobs()["publicar"]
     assert REUTILIZABLE.fullmatch(publicar["uses"]).group(1) == "publicar"  # type: ignore[union-attr]
     assert publicar["needs"] == ["preparar", "sesion"]
-    assert publicar["if"] == "always() && needs.preparar.result == 'success'"
+    # Corre con la sesión en rojo y con contexto en rojo (sesion saltado, salida
+    # vacía); solo no corre si el tope diario no dejó arrancar la sesión (T-11).
+    assert publicar["if"] == (
+        "always() && needs.preparar.result == 'success' "
+        "&& needs.sesion.outputs.tope != 'agotado' "
+        "&& needs.sesion.outputs.tope != 'ilegible'"
+    )
 
 
 def test_el_publicador_recibe_lo_de_preparar_y_la_app() -> None:
