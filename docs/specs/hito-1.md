@@ -2285,6 +2285,16 @@ duración o el resultado dentro de un bloque de código) y pidió un test direct
   anterior: los dos dieron `nada`, issue 53 y cero repetidos, sin pedir el token de la App.
 - Después, desde la terminal: `nada` en los dos hitos, así que cada cuerpo es la tabla de
   `menairos estado`. La asignación, sin aviso; la mira Pedro en la web.
+- **La ventana del refijado** (añadido en T-11): `menairos` borra la rama al fusionar
+  (`delete_branch_on_merge: true`, también en `menairos-prueba`), aunque se elija no borrarla. Entre
+  la fusión del #111 y la del #54 de `menairos-prueba` (el fino fijado al squash), nueve
+  `seguimiento` acabaron en rojo por «workflow file issue»: 48114655346, 48114655410, 48114692217,
+  48114693731, 48114695338, 48114737293, 48114802178, 48114820805 y 48114852112 (17:08:37–17:09:36,
+  `workflow_run` del `ci` y de los `fusion` del propio #54).
+- **La prueba de actualización** (añadido en T-11): tras el #54, Pedro puso y quitó `necesita-pedro`
+  en el #39 (T-06 del hito 2), a las 17:13 y a las 17:15 UTC. Cada evento lanzó `seguimiento`
+  (48115642032 y 48116018409), que dio «hito 2: actualizar» y actualizó el #53; el hito 1, sin
+  cambios.
 
 **Revisión:** `/code-review high`, 5 hallazgos.
 
