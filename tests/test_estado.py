@@ -223,6 +223,15 @@ def test_el_texto_del_modelo_no_cambia_el_intento(proyecto: Proyecto) -> None:
     assert proyecto.fila(1) == ("en curso", "implementar")
 
 
+def test_los_lectores_de_la_marca_no_leen_dentro_del_codigo() -> None:
+    sesion = "### Sesión `implementar` · intento 9 · resultado `fallo`"
+    cuerpo = f"```text\n- Duración: 5 ms\n{sesion}\n```\n"
+    assert ac.metrics_duration(cuerpo) is None
+    assert ac.session_result(cuerpo) is None
+    assert ac.metrics_duration("- Duración: 5 ms\n") == 5
+    assert ac.session_result(f"{sesion}\n") == "fallo"
+
+
 @pytest.mark.parametrize("resultado", ["fallo", "plan-rechazado"])
 def test_un_intento_fallido_se_ve(proyecto: Proyecto, resultado: str) -> None:
     uno = proyecto.issue(1, "en-curso")
