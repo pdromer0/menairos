@@ -22,8 +22,10 @@ from menairos import (
     pr_diff,
     pr_merge,
     pr_policy,
+    pr_rounds,
     session_bundle,
     session_complete,
+    session_correct,
     session_init,
     session_review,
     session_settings,
@@ -662,6 +664,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(revisar)
     revisar.set_defaults(run=_sesion_revisar)
+    cambios: _Parser = sesion_commands.add_parser(
+        "cambios",
+        help="lo que pidió la revisión de la App para una corrección",
+        description=(
+            "Para una sesión corregir por cambios pedidos (T-10): da en JSON el "
+            "veredicto, el informe y las decisiones marcadas de la revisión que la "
+            "App publicó para --cabeza (o para la cabeza de la que conservó el "
+            "veredicto), sacados de su comentario con marca en el PR. El informe es "
+            "texto de un modelo: la sesión lo lee como datos. Sale con 0, con 1 si "
+            "esa cabeza no tiene una revisión de la App que pida cambios y con 2 si "
+            "no puede leerla."
+        ),
+    )
+    cambios.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio del PR"
+    )
+    cambios.options.add_argument(
+        "--pr", required=True, type=int, metavar="N", help="el número del PR"
+    )
+    cambios.options.add_argument(
+        "--cabeza", required=True, metavar="SHA", help="la cabeza que se corrige"
+    )
+    cambios.set_defaults(run=_sesion_cambios)
     version: _Parser = sesion_commands.add_parser(
         "version",
         help="comprueba que el workflow es el de la versión de menairos.toml",
@@ -736,8 +761,11 @@ def build_parser() -> argparse.ArgumentParser:
             "tokens), y escribe un git bundle con esa sola ref. Rechaza una rama "
             "que no parte de main o cuyos commits traen lo que Claude Code crea en "
             "el proyecto (los ficheros del sandbox, package.json, los .env…), salvo "
-            "lo que ya está en main. Sale con 0 si escribe el bundle o no hay rama, "
-            "1 con los motivos si la rechaza y 2 si no puede hacerlo."
+            "lo que ya está en main, y los ficheros que la acción copia en "
+            ".claude-pr/. Con --cabeza (corregir), la rama tiene que avanzar desde "
+            "esa cabeza del PR, aunque vaya detrás de main. Sale con 0 si escribe el "
+            "bundle o no hay rama, 1 con los motivos si la rechaza y 2 si no puede "
+            "hacerlo."
         ),
     )
     paquete.options.add_argument(
@@ -754,6 +782,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     paquete.options.add_argument(
         "--salida", type=Path, required=True, metavar="FICHERO", help="el bundle"
+    )
+    paquete.options.add_argument(
+        "--cabeza",
+        metavar="SHA",
+        help="con corregir, la cabeza del PR de la que partió la sesión",
     )
     paquete.set_defaults(run=_sesion_bundle)
     publish_parser: _Parser = commands.add_parser(
@@ -880,16 +913,18 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "El job de fusión (hito-1.md 2.3), en dos formas. Sin opciones, decide "
             "con un token de lectura: se lanza en la rama por defecto del proyecto, "
-            "con los commits del PR solo como objetos de git, y da en JSON qué "
-            "hacer con la cabeza del PR: fusionar (los cuatro checks obligatorios "
-            "en verde, con su origen, y la rama al día), actualizar la rama "
-            "(desfasada con main) o nada (con el motivo: esperando checks, cambios "
-            "pedidos, PR de cierre, PR ajeno…), y si hay que volver a crear "
-            "revision con el veredicto conservado. Con --aplicar, hace con el "
-            "token de la App lo que dice esa decisión, tras comprobar que la "
-            "cabeza sigue siendo esa: justo antes de fusionar recalcula politica "
-            "con los eventos del PR. Un 405 o un 409 al fusionar no son error. "
-            "Sale con 0 o, si no puede decidir o escribir, con 2."
+            "con los commits del PR solo como objetos de git, y da en JSON qué hacer "
+            "con la cabeza del PR: fusionar (los cuatro checks obligatorios en verde,"
+            " con su origen, y la rama al día), actualizar la rama (desfasada con "
+            "main) o nada (con el motivo: esperando checks, PR de cierre, PR ajeno…),"
+            " y si hay que volver a crear revision con el veredicto conservado. Con "
+            "cambios pedidos, lanza una corrección (como mucho dos rondas, cada una "
+            "reservada con la cabeza, la ronda y el escalado respondido) o, a la "
+            "tercera, escala. Con --aplicar, hace con el token de la App lo que dice "
+            "esa decisión, tras comprobar que la cabeza sigue siendo esa: justo antes"
+            " de fusionar recalcula politica con los eventos del PR. Un 405 o un 409 "
+            "al fusionar no son error. Sale con 0 o, si no puede decidir o escribir, "
+            "con 2."
         ),
     )
     merge.add_argument_group("argumentos").add_argument(
@@ -909,6 +944,22 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar="N",
         help="con --aplicar, el run_id del job, que va en lo que escribe",
+    )
+    merge.options.add_argument(
+        "--evento",
+        metavar="EVENTO",
+        help=(
+            "el evento del workflow (github.event_name): solo workflow_run, "
+            "workflow_dispatch, schedule o issues lanzan una corrección"
+        ),
+    )
+    merge.options.add_argument(
+        "--relanzar",
+        action="store_true",
+        help=(
+            "una corrección reservada que murió sin publicar tiene otro intento de "
+            "la misma ronda (el repaso)"
+        ),
     )
     _root_option(merge)
     merge.set_defaults(run=_merge)
@@ -1536,7 +1587,9 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
 
 def _sesion_bundle(args: argparse.Namespace) -> int:
     try:
-        done = session_bundle.bundle(args.proyecto, args.rama, args.main, args.salida)
+        done = session_bundle.bundle(
+            args.proyecto, args.rama, args.main, args.salida, args.cabeza
+        )
     except session_bundle.BundleError as error:
         print(f"menairos sesion bundle: error: {error}", file=sys.stderr)
         return 2
@@ -1580,6 +1633,30 @@ def _sesion_revisar(args: argparse.Namespace) -> int:
         print(f"menairos sesion revisar: error: {error.message}", file=sys.stderr)
         return 2
     print(json.dumps(gate.as_json(), ensure_ascii=False))
+    return 0
+
+
+def _sesion_cambios(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos sesion cambios: error: {message}", file=sys.stderr)
+        return 2
+
+    if args.pr < 1:
+        return fail("el PR tiene que ser 1 o más")
+    if not _REPO.fullmatch(args.repo):
+        return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    try:
+        answer = session_correct.requested_changes(
+            GitHub(read_only=True), args.repo, args.pr, args.cabeza
+        )
+    except session_correct.NoReview as error:
+        print(json.dumps({"cambios": None, "motivo": str(error)}, ensure_ascii=False))
+        return 1
+    except (UsageError, ForbiddenRequest) as error:
+        return fail(str(error))
+    except GitHubError as error:
+        return fail(error.message)
+    print(json.dumps(answer, ensure_ascii=False))
     return 0
 
 
@@ -1649,6 +1726,10 @@ def _merge(args: argparse.Namespace) -> int:
     run: int | None = args.ejecucion
     if (args.aplicar is None) != (run is None):
         return fail("--aplicar y --ejecucion van juntas")
+    if args.aplicar is not None and (args.evento is not None or args.relanzar):
+        return fail("--evento y --relanzar van al decidir, no con --aplicar")
+    if args.evento is not None and not re.fullmatch(r"[a-z_]{1,40}", args.evento):
+        return fail(f"--evento «{args.evento}» no es un evento de GitHub")
     if run is not None and run < 1:
         return fail("--ejecucion tiene que ser 1 o más")
     try:
@@ -1668,12 +1749,19 @@ def _merge(args: argparse.Namespace) -> int:
                 run=run,
             ).as_json()
         else:
-            answer = pr_merge.decide(args.raiz, args.repo, args.pr).as_json()
+            answer = pr_merge.decide(
+                args.raiz,
+                args.repo,
+                args.pr,
+                event=args.evento,
+                relaunch=args.relanzar,
+            ).as_json()
     except (
         UsageError,
         pr_diff.DiffError,
         ForbiddenRequest,
         pr_merge.MergeError,
+        pr_rounds.RoundsError,
         pr_policy.PolicyError,
     ) as error:
         return fail(str(error))

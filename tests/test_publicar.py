@@ -494,6 +494,23 @@ def test_corregir_sube_un_avance_rapido_y_actualiza_el_pr(
     assert len(esc.sistema.pushes()) == 1
 
 
+def test_corregir_un_conflicto_sube_el_merge_de_main_como_avance_rapido(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-10: la corrección incorpora main en la rama; el merge avanza la cabeza."""
+    cabeza = _con_pr(esc)
+    nuevo_main = esc.avanza_main()
+    git(esc.trabajo, "switch", "-q", "-C", RAMA, cabeza)
+    git(esc.trabajo, "merge", "-q", "--no-edit", nuevo_main)
+    punta = git(esc.trabajo, "rev-parse", "HEAD")
+    esc.bundle()
+    esc.escribe(salida(papel="corregir"))
+    codigo, _, _ = esc.publica(capsys, papel="corregir", cabeza=cabeza, main=nuevo_main)
+    assert codigo == 0
+    assert esc.punta() == punta
+    assert git(esc.trabajo, "rev-parse", f"{punta}^1") == cabeza
+
+
 def test_corregir_toma_created_at_si_el_cuerpo_no_tiene_la_hora(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:

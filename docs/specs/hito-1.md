@@ -2021,6 +2021,69 @@ una cabeza que ya cambió, una cabeza que cambia entre la relectura de `apply` y
 - **Para T-19:** el `PUT …/merge` con la credencial de Pedro, que es excepción del ruleset, puede
   saltárselo sin pedirlo; `--aprobar` ya comprueba los checks él mismo.
 
+### T-10 — Ruleset, fusión automática y rondas (2.ª parte)
+
+*Hecha el 2026-12-07.* En local, con Claude Code (Opus `high`), con el plan de la 1.ª parte. Trae
+las rondas, la reserva y la sesión `corregir` en la CLI y la skill, sin workflows.
+
+**Qué se hizo**
+
+- **`pr_rounds.py`, la reserva** (D18): un comentario de la App en el PR con la marca
+  `tipo=reserva` y líneas fijas, cuya huella tiene que casar con sus campos. Viva: su ejecución
+  sin `completed` (`GET actions/runs`); publicada: la cabeza cambió; muerta: acabó con la misma
+  cabeza. `plan` decide: ronda nueva, esperar, otro intento de la misma ronda (solo con
+  `--relanzar`, una vez: D19 y D27) o escalar.
+- **Las rondas en `menairos fusion`**: con `cambios` o un conflicto al actualizar, reserva y relee
+  la reserva antes de seguir; como mucho dos rondas desde el último escalado respondido (un
+  `unlabeled` de la cuenta de Pedro, D22); a la tercera, escalado de texto fijo y
+  `necesita-pedro` (D21). Solo `workflow_run`, `workflow_dispatch`, `schedule` e `issues` lanzan
+  la sesión (D17). Con una corrección viva, ni se fusiona ni se actualiza (D28).
+- **La sesión `corregir`**: `sesion bundle --cabeza` (la base es la cabeza, y `.claude-pr/` se
+  rechaza siempre), la barrera de `implementar` más `git merge` (D24), los topes de
+  `implementacion` (D20), `menairos sesion cambios` con la revisión que hay que corregir (D25) y la
+  sección «Corregir» de `automatico.md`.
+
+**Decisiones del diff:** T-10-D17 a D22, de Pedro (P5, P6, P8, P9, P10 y P14); D23 a D28, del
+agente. D23 cambia el orden del plan: el escalado escribe primero el comentario, como el
+publicador; con D22 el orden ya no puede reiniciar las rondas, y así completarlo es poner la
+etiqueta.
+
+**Medidas:** 7 commits; +987 −59 líneas en `src/` y `plugin/`, y +1 053 −5 en `tests/`; 65 tests
+en los dos ficheros nuevos. El doble gana `GET actions/runs/{id}`.
+
+**Versiones incorrectas:** 38, todas cazadas (45 tras la segunda revisión). Cinco sobrevivían y pidieron tests: un `unlabeled`
+anterior al escalado, la etiqueta puesta de nuevo, una reserva bien firmada con ronda 3, dos
+escalados simultáneos y `--relanzar` con una decisión legible.
+
+**Revisión:** `/code-review high`, 7 hallazgos, todos corregidos.
+- **Importantes (3):** `sesion cambios` seguía a un veredicto conservado más viejo que la
+  revisión de la cabeza; `--relanzar` no tenía tope (D27); se podía fusionar con una corrección
+  viva (D28).
+- **Menores (4):** la etiqueta quitada por otra cuenta se volvía a poner en cada evento (D23); la
+  base de `corregir` en el arranque de `automatico.md`; una ronda que no casaba con el motivo; un
+  CRLF y un `conservado-` roto salían con 1.
+
+**Segunda revisión** (pedida por Pedro: las correcciones pasaban de 100 líneas), `/code-review high`
+sobre `6ff80c2`, 7 hallazgos, todos corregidos en `2cc27a7`:
+- **Importantes (3):** un conflicto que agotaba sus intentos escalaba como si fueran rondas; una
+  reserva rota de otra cabeza frenaba una fusión (D29); con la etiqueta quitada por otra cuenta
+  el PR se paraba sin aviso (D30).
+- **Menores (4):** un `revision` en marcha tapaba el veredicto conservado; D23, aceptada por
+  Pedro, no explicaba el caso de la otra cuenta; un escalado sin fecha se tomaba por cortado; el
+  intento no tenía tope en `checked`. Siete versiones incorrectas más: 45 en la 2.ª parte, todas
+  cazadas.
+
+**Pendiente**
+
+- **Para la 3.ª parte:** `sesion.yml` con `corregir` (la lista cerrada de eventos, `ref` en
+  `main`, la cabeza como ref local y `cambios.json`), `publicar.yml` con `cabeza`, el fino y
+  `fusionar.yml`, y las pruebas reales. En `menairos-prueba`, el arnés `t10-eventos.yml` está en el
+  PR #33 (de Pedro).
+- **Para T-14:** el escalado de la tercera ronda y el de intentos agotados son de texto fijo; un
+  repo de una organización nunca tiene un escalado respondido (falla cerrado, como `politica`).
+- **Para T-13 y T-16:** `--relanzar` ya aplica un relanzamiento por ronda; T-16 fija el resto de la
+  política (el escalón de modelo y el resumen de lo intentado).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

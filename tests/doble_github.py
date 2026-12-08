@@ -445,6 +445,9 @@ class FakeGitHub:
             f"{int(pull['head']['sha'][:8], 16) + 1:08x}" + "0" * 32
         )
         self.update_refusal: str | None = None
+        self.runs: dict[int, str] = {}
+        """``GET actions/runs/{id}``: the ``status`` of each run (T-10); an
+        unknown one is a 404."""
         self.before: Callable[[Call], None] | None = None
         """Called with each call before it is answered: what changes on GitHub
         between two calls of the code under test (T-10)."""
@@ -977,6 +980,7 @@ class FakeGitHub:
             ("pulls/([0-9]+)/reviews", {"GET": self._list_reviews}),
             ("pulls/([0-9]+)/merge", {"PUT": self._merge_pull}),
             ("pulls/([0-9]+)/update-branch", {"PUT": self._update_branch}),
+            ("actions/runs/([0-9]+)", {"GET": self._get_run}),
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
@@ -1397,6 +1401,16 @@ class FakeGitHub:
         self.issues[int(number)]["state"] = "closed"
         answer = {"sha": sha, "merged": True, "message": "merged"}
         return Response(200, {}, answer)
+
+    def _get_run(self, call: Call, ident: str) -> Response:
+        """``GET actions/runs/{id}`` with its ``status`` (``runs``)."""
+        self._only(call)
+        status = self.runs.get(int(ident))
+        if status is None:
+            raise _Reply(404)
+        conclusion = "success" if status == "completed" else None
+        data = {"id": int(ident), "status": status, "conclusion": conclusion}
+        return Response(200, {}, data)
 
     def _update_branch(self, call: Call, number: str) -> Response:
         """``PUT pulls/{n}/update-branch`` (T-10, GitHub's documentation).

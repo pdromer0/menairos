@@ -158,3 +158,148 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: No cambia lo que decidió Pedro (parado y visible con su motivo), solo en qué paso sale
     agente: claude-opus-5-5
+
+  - id: T-10-D17
+    decision: 'El fino de la fusión escucha check_run completado (los checks de la App y, si V2 lo confirma, el CodeQL de 57789) y workflow_run completado de ci, revisar y politica (y de CodeQL si V2 lo confirma). Una corrección solo la lanza una ejecución con workflow_run, workflow_dispatch, schedule o issues; con check_run el job decide igual, pero la deja para el workflow_run de revisar que la sigue (corregir-pendiente)'
+    motivo: La acción (d305b0f) no admite check_run y con un evento de PR copia los ficheros del PR en .claude-pr/; el fin de revisar llega siempre después de su check (P5, nota 1)
+    alternativas:
+      - Solo check_run y workflow_run de ci, como decía §2.3
+      - Lanzar la sesión con workflow_dispatch desde el job
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D18
+    decision: 'La reserva es un comentario de la App en el PR con la marca tipo=reserva y líneas fijas (cabeza, ronda, escalado, motivo; el intento y la ejecución van en la marca), escrito por quien tiene el grupo de concurrencia del PR y releído antes de soltarlo. Viva: la ejecución de la marca sin completed; publicada: la cabeza ya no es la reservada; muerta: acabó y la cabeza es la misma. Las rondas son las reservas distintas con el escalado vigente; como mucho dos'
+    motivo: Una sola ejecución por grupo en todo el repo, la lectura antes de soltarlo y la autoría de la App con su marca hacen fiable la reserva; la vida sale de la fuente, no del comentario (P6, nota 5)
+    alternativas:
+      - Un check corregir en la cabeza
+      - Una ref de git creada con la API
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D19
+    decision: El job de fusión por eventos no relanza una corrección muerta; solo menairos fusion --relanzar (el repaso, T-13, con la política de T-16) le da otro intento de la misma ronda, que no gasta ronda
+    motivo: Un corregir que falla en bucle gastaría una sesión en cada evento (P8, R-22)
+    alternativas:
+      - Relanzarla con el siguiente evento
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D20
+    decision: 'Una sesión corregir no tiene plan de 8 apartados ni revisor-plan: lleva el modelo de implementacion de la tarea y sus topes, sesión de timeout_min.implementacion (90) y job 15 más (105), max_turnos.implementacion (100)'
+    motivo: El plan de una corrección es lo que pidió la revisión (P9)
+    alternativas:
+      - Los topes de plan más implementacion, como implementar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D21
+    decision: A la tercera ronda (por cambios o por un conflicto), el job de fusión escribe un escalado de texto fijo con la marca escalado (papel fusion) en el issue de la tarea y pone necesita-pedro; T-14 lo amplía
+    motivo: El job no tiene modelo; el escalado sigue el formato del punto 15 con textos fijos (P10)
+    alternativas:
+      - Solo la etiqueta, sin comentario
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D22
+    decision: Un escalado está respondido si, tras su comentario, la cuenta de Pedro (login, User e id del dueño) quitó necesita-pedro y la etiqueta no está; quitada por otra cuenta no es una respuesta, y las correcciones siguen bloqueadas
+    motivo: Así un corte entre las dos escrituras del escalado nunca reinicia las rondas sin Pedro (P14, hallazgo D del revisor)
+    alternativas:
+      - Respondido con solo no tener la etiqueta
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-10-D23
+    decision: 'El escalado del job escribe primero el comentario y después la etiqueta, como el publicador. Con un escalado sin la etiqueta que nadie quitó después (el corte entre las dos escrituras), el siguiente evento solo pone la etiqueta (escalado-sin-etiqueta); si la quitó otra cuenta, no la vuelve a poner: espera la respuesta de Pedro (escalado-sin-respuesta, con el aviso de T-10-D30)'
+    motivo: 'El plan decía primero la etiqueta; con T-10-D22 el orden ya no puede reiniciar las rondas, y con la etiqueta primero el job no distinguiría su escalado cortado del del publicador para completar el comentario. Volver a poner la etiqueta contra otra cuenta pelearía con ella en cada evento (hallazgo de /code-review). Pedro lo aceptó en la revisión del PR de la 2.ª parte'
+    alternativas:
+      - Primero la etiqueta y después el comentario, como el plan
+      - Volver a poner la etiqueta también si la quitó otra cuenta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-10-D24
+    decision: La barrera de corregir es la de implementar más git merge, que hace falta para incorporar main en un conflicto; ninguna otra sesión la tiene
+    motivo: git merge no estaba entre las órdenes locales de la sesión; es local, sin red
+    alternativas:
+      - Que la sesión lo haga con uv run (también pasaría)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una orden local más dentro del sandbox, solo para el papel que la necesita
+    agente: claude-opus-5-5
+
+  - id: T-10-D25
+    decision: 'menairos sesion cambios da a la sesión corregir el veredicto, el informe y las decisiones de la revisión de la App para su cabeza, o para la cabeza de la que se conservó el veredicto, solo de sus comentarios con marca; el informe va como datos'
+    motivo: contexto solo lee los comentarios del issue, y la revisión está en el PR; son los mismos textos de la App que contexto pasaría al modelo (T-03)
+    alternativas:
+      - Ampliar menairos contexto con los comentarios del PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Pasa al modelo un comentario de la App con marca, como ya hace contexto con los suyos
+    agente: claude-opus-5-5
+
+  - id: T-10-D26
+    decision: 'La reserva se lee entera o es un error: una de la App sin todas sus líneas, con una repetida, con una ronda mayor que 2 o cuya huella no es la de sus campos sale con 2. Una ejecución que GitHub ya no tiene (404) cuenta como acabada. El plan de un conflicto se calcula al decidir, con el token de lectura, porque el de la App no lee las ejecuciones'
+    motivo: Una ronda nunca se gasta ni se salta en silencio; una ejecución borrada no corre
+    alternativas:
+      - Saltarse la reserva que no se lee
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Concreta cómo se lee lo que decidió Pedro en T-10-D18, fallando cerrado
+    agente: claude-opus-5-5
+
+  - id: T-10-D27
+    decision: 'Una ronda admite como mucho dos intentos: con --relanzar, una corrección que muere dos veces sin publicar escala (intentos-agotados), con un escalado de texto fijo y necesita-pedro'
+    motivo: Sin tope, el repaso relanzaría para siempre una corrección que siempre muere (hallazgo de /code-review); es la política de T-16 que dice §3.3, relanza una vez y escala al segundo fallo
+    alternativas:
+      - Dejar el tope a T-16
+      - Contar cada muerte como una ronda
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Aplica la política de T-16 que ya fija la especificación; T-16 la puede afinar sin cambiar la reserva
+    agente: claude-opus-5-5
+
+  - id: T-10-D28
+    decision: Con una corrección viva para la cabeza, el job no fusiona ni actualiza la rama aunque los cuatro checks estén en verde (correccion-viva)
+    motivo: Su publicador necesita la cabeza tal como la reservó; una revisión repetida que aprueba no puede fusionar por debajo de la corrección (hallazgo de /code-review)
+    alternativas:
+      - Fusionar y dejar que el publicador falle
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo espera más en un caso raro; nunca fusiona nada que antes no fusionara
+    agente: claude-opus-5-5
+
+  - id: T-10-D29
+    decision: Al fusionar o al actualizar, una reserva de la App que no se puede leer no frena el PR (el plan queda vacío, y un conflicto solo espera al repaso); con cambios pedidos sigue siendo un error (salida 2)
+    motivo: Solo la App escribe reservas, y una rota de otra cabeza no tiene que ver con fusionar esta; sin la excepción, un PR listo no se fusionaría nunca (2.ª /code-review)
+    alternativas:
+      - Fallar cerrado también al fusionar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Antes de T-10-D28 la fusión no leía las reservas; esto la deja como estaba ante una reserva rota, y las correcciones siguen fallando cerrado'
+    agente: claude-opus-5-5
+
+  - id: T-10-D30
+    decision: 'Si otra cuenta quita necesita-pedro tras un escalado, el job deja una vez, en el issue de la tarea, un aviso de texto fijo (marca tipo=fusion) que dice que no es una respuesta y cómo responder; un escalado de la App sin fecha legible es un error (salida 2), no un escalado cortado'
+    motivo: Sin aviso, el PR se quedaría parado sin etiqueta ni comentario que lo explique; sin fecha, el job volvería a poner la etiqueta sobre la respuesta de Pedro (2.ª /code-review)
+    alternativas:
+      - Volver a poner la etiqueta
+      - Esperar sin avisar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un comentario de texto fijo, una vez por escalado; no cambia qué cuenta como respuesta (T-10-D22)
+    agente: claude-opus-5-5

@@ -67,6 +67,9 @@ LOCAL_GIT = (
 cycle needs, not a wall: ``uv run *`` runs any program, ``git`` included. The
 wall is the sandbox (no network, ``.git/config`` read-only), as topic 5 decided
 (T-06-D16)."""
+CORRECT_GIT = ("merge",)
+"""What ``corregir`` adds (T-10): bringing ``main`` into the branch to solve a
+conflict, a local order like the others."""
 
 SESSION_MARGIN_MIN = 15
 """Minutes of the job left after the session's step, to prepare and to close."""
@@ -104,8 +107,9 @@ REVIEW_DENY = ("WebFetch", "Bash(git * --output*)")
 session's folder are not allowed, so ``dontAsk`` refuses them; a bare ``Edit``
 deny would refuse ``Write`` too (Edit rules apply to every tool that edits)."""
 
-ROLES = ("implementar", "revisar")
-"""The roles with their own settings and limits."""
+ROLES = ("implementar", "revisar", "corregir")
+"""The roles with their own settings and limits. ``corregir`` (T-10) has the
+barrier of ``implementar``: it writes code on the task's branch."""
 
 PROTECTED = ("./.claude/**",)
 """Paths no edit may touch: Claude's configuration. Not ``.git/`` (see above)."""
@@ -133,11 +137,12 @@ def build(
         extra_deny: list[str] = list(REVIEW_DENY)
     else:
         domains = _unique([*ALWAYS_DOMAINS, *(d for t in stack for d in t.doc_domains)])
+        local = [*LOCAL_GIT, *(CORRECT_GIT if role == "corregir" else ())]
         allow = [
             *_order_rules(stack),
             *(rule for t in stack if t.kind == "lenguaje" for rule in t.allow),
-            *(f"Bash(git {order})" for order in LOCAL_GIT),
-            *(f"Bash(git {order} *)" for order in LOCAL_GIT),
+            *(f"Bash(git {order})" for order in local),
+            *(f"Bash(git {order} *)" for order in local),
             "Bash(menairos *)",
             "Edit(./**)",
             "Write(./**)",
@@ -223,17 +228,21 @@ def limits(config: Mapping[str, Any], role: str = "implementar") -> dict[str, in
     ``revisar`` (T-08, decision of Pedro): ``timeout_min.revision`` is the
     session's (the schema says «minutes of each session»), and the job gets
     :data:`SESSION_MARGIN_MIN` more; ``max_turnos.revision`` its turns.
+
+    ``corregir`` (T-10, P9): no plan of its own, so the ones of
+    ``implementacion``, with the job :data:`SESSION_MARGIN_MIN` longer.
     ``config`` has its defaults applied.
     """
     guardrails = config["guardarrailes"]
     if role not in ROLES:
         raise ValueError(f"papel «{role}» sin topes propios")
-    if role == "revisar":
-        session = guardrails["timeout_min"]["revision"]
+    if role in ("revisar", "corregir"):
+        name = "revision" if role == "revisar" else "implementacion"
+        session = guardrails["timeout_min"][name]
         return {
             "timeout_min": session + SESSION_MARGIN_MIN,
             "timeout_sesion_min": session,
-            "max_turnos": guardrails["max_turnos"]["revision"],
+            "max_turnos": guardrails["max_turnos"][name],
         }
     minutes = (
         guardrails["timeout_min"]["plan"] + guardrails["timeout_min"]["implementacion"]

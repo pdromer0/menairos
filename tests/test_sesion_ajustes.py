@@ -417,7 +417,7 @@ def test_revisar_tiene_la_misma_barrera_que_implementar(proyecto: Path) -> None:
 
 def test_un_papel_sin_ajustes_es_un_error(proyecto: Path) -> None:
     with pytest.raises(ValueError, match="sin ajustes propios"):
-        session_settings.build(_stack(proyecto), proyecto, "corregir")
+        session_settings.build(_stack(proyecto), proyecto, "cerrar")
 
 
 def test_la_orden_escribe_los_ajustes_de_revisar(
@@ -465,3 +465,49 @@ def test_los_topes_de_revisar_salen_de_revision(
         "max_turnos": 7,
     }
     assert _topes_de(proyecto, capsys, "implementar")["timeout_min"] == 90
+
+
+# ── corregir (T-10) ─────────────────────────────────────────────────────────
+
+
+def test_los_topes_de_corregir_por_defecto(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Los de implementacion, sin plan: sesión 90 y job 105, 100 turnos (P9)."""
+    assert _topes_de(proyecto, capsys, "corregir") == {
+        "timeout_min": 105,
+        "timeout_sesion_min": 90,
+        "max_turnos": 100,
+    }
+
+
+def test_los_topes_de_corregir_salen_de_implementacion(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (proyecto / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(
+            "\n[guardarrailes.timeout_min]\nplan = 30\nimplementacion = 60\n"
+            "\n[guardarrailes.max_turnos]\nplan = 10\nimplementacion = 40\n"
+        )
+    assert _topes_de(proyecto, capsys, "corregir") == {
+        "timeout_min": 75,
+        "timeout_sesion_min": 60,
+        "max_turnos": 40,
+    }
+
+
+def test_corregir_lleva_la_barrera_de_implementar_mas_git_merge(
+    proyecto: Path,
+) -> None:
+    pila = _stack(proyecto)
+    corregir = session_settings.build(pila, proyecto, "corregir")
+    implementar = session_settings.build(pila, proyecto, "implementar")
+    extra = ["Bash(git merge)", "Bash(git merge *)"]
+    assert [r for r in corregir["permissions"]["allow"] if r not in extra] == (
+        implementar["permissions"]["allow"]
+    )
+    assert set(extra) <= set(corregir["permissions"]["allow"])
+    assert "Bash(git merge)" not in implementar["permissions"]["allow"]
+    sin_allow = {k: v for k, v in corregir.items() if k != "permissions"}
+    assert sin_allow == {k: v for k, v in implementar.items() if k != "permissions"}
+    assert corregir["permissions"]["deny"] == implementar["permissions"]["deny"]

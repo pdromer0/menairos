@@ -250,3 +250,95 @@ def test_los_nombres_son_los_que_crea_claude_code() -> None:
 
 def test_una_ruta_rara_se_muestra_sin_caracteres_de_control() -> None:
     assert session_bundle.shown("a\x1b[31mb\nc") == "a\\x1b[31mb\\nc"
+
+
+# ── corregir (T-10): la base es la cabeza del PR ────────────────────────────
+
+
+def _lanza_con_cabeza(p: Proyecto, cabeza: str) -> int:
+    return cli.main(
+        [
+            "sesion",
+            "bundle",
+            "--proyecto",
+            str(p.raiz),
+            f"--rama={RAMA}",
+            f"--main={p.main}",
+            f"--cabeza={cabeza}",
+            "--salida",
+            str(p.salida),
+        ]
+    )
+
+
+def _detras_de_main(p: Proyecto) -> str:
+    """La rama del PR (su cabeza) y un main que siguió sin ella."""
+    cabeza = p.commit({"src/b.py": "b = 1\n"}, "feat: b")
+    git(p.raiz, "switch", "-q", "main")
+    p.main = p.commit({"src/c.py": "c = 1\n"}, "main sigue")
+    git(p.raiz, "switch", "-q", RAMA)
+    return cabeza
+
+
+def test_una_correccion_detras_de_main_se_empaqueta(proyecto: Proyecto) -> None:
+    cabeza = _detras_de_main(proyecto)
+    proyecto.commit({"src/b.py": "b = 2\n"}, "fix: corregido")
+    assert _lanza_con_cabeza(proyecto, cabeza) == 0
+    assert _refs(proyecto.salida) == [f"refs/heads/{RAMA}"]
+
+
+def test_una_correccion_que_no_avanza_desde_la_cabeza_se_rechaza(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cabeza = _detras_de_main(proyecto)
+    git(proyecto.raiz, "reset", "-q", "--hard", proyecto.main)
+    proyecto.commit({"src/d.py": "d\n"}, "otra historia")
+    assert _lanza_con_cabeza(proyecto, cabeza) == 1
+    assert "no avanza desde la cabeza" in capsys.readouterr().out
+    assert not proyecto.salida.exists()
+
+
+def test_una_correccion_que_trae_main_con_un_merge_se_empaqueta(
+    proyecto: Proyecto,
+) -> None:
+    """El conflicto: corregir incorpora main; lo que trae main es del proyecto."""
+    cabeza = _detras_de_main(proyecto)
+    git(proyecto.raiz, "switch", "-q", "main")
+    proyecto.main = proyecto.commit({".vscode/settings.json": "{}\n"}, "main: vscode")
+    git(proyecto.raiz, "switch", "-q", RAMA)
+    git(proyecto.raiz, "merge", "-q", "--no-edit", "main")
+    assert _lanza_con_cabeza(proyecto, cabeza) == 0
+
+
+@pytest.mark.parametrize("cabeza", [False, True])
+def test_el_bundle_rechaza_lo_que_copia_la_accion_en_claude_pr(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str], cabeza: bool
+) -> None:
+    base = _detras_de_main(proyecto) if cabeza else None
+    proyecto.commit({".claude-pr/CLAUDE.md": "de la rama\n"}, "con .claude-pr")
+    codigo = _lanza_con_cabeza(proyecto, base) if base else proyecto.lanza()
+    assert codigo == 1
+    assert ".claude-pr/CLAUDE.md" in capsys.readouterr().out
+
+
+def test_con_cabeza_lo_del_sandbox_sigue_rechazado(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cabeza = _detras_de_main(proyecto)
+    proyecto.commit({".mcp.json": "{}\n"}, "con .mcp.json")
+    assert _lanza_con_cabeza(proyecto, cabeza) == 1
+    assert ".mcp.json" in capsys.readouterr().out
+
+
+def test_lo_que_ya_estaba_en_la_cabeza_es_del_proyecto(proyecto: Proyecto) -> None:
+    proyecto.commit({".vscode/settings.json": "{}\n"}, "la tarea trajo .vscode")
+    cabeza = git(proyecto.raiz, "rev-parse", "HEAD").strip()
+    proyecto.commit({".vscode/settings.json": "{ }\n"}, "lo corrige")
+    assert _lanza_con_cabeza(proyecto, cabeza) == 0
+
+
+@pytest.mark.parametrize("cabeza", ["abc", "x" * 40])
+def test_la_cabeza_tiene_que_ser_un_sha_completo(
+    proyecto: Proyecto, cabeza: str
+) -> None:
+    assert _lanza_con_cabeza(proyecto, cabeza) == 2

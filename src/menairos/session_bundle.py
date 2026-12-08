@@ -8,11 +8,15 @@ session's checkout, which the model could change, so:
   global configuration, ``core.hooksPath=/dev/null`` and
   ``core.fsmonitor=false``. It never works in the checkout: an empty bare
   repository fetches the branch from it, and the bundle is made there;
-* the branch must start from the expected ``main``;
-* no commit of ``main..rama`` may touch what Claude Code creates in the
-  project to protect it (:data:`SANDBOX_NAMES`), unless that path is already in
-  ``main``: it is the project's (decision of Pedro, T-06-D15 and T-06-D22).
-  Every commit is looked at, merges included (``-m``), not only the net diff.
+* the branch must start from the expected ``main``; a correction
+  (``corregir``, T-10) from the head of the pull request (``head``): its
+  branch is a fast forward of that head, which may be behind ``main``;
+* no commit of ``base..rama`` (``base`` is ``main`` or the head) may touch what
+  Claude Code creates in the project to protect it (:data:`SANDBOX_NAMES`), nor
+  ``.claude-pr/``, where claude-code-action leaves the files of a pull request
+  (:data:`ACTION_NAMES`), unless that path is already in the base or in ``main``:
+  it is the project's (decision of Pedro, T-06-D15 and T-06-D22). Every commit
+  is looked at, merges included (``-m``), not only the net diff.
 
 The publisher checks the bundle again; this step keeps a branch with those
 files from ever reaching it.
@@ -62,6 +66,12 @@ SANDBOX_NAMES = frozenset(
 """First-level names Claude Code creates in the project (binary 2.1.332; V11 of
 T-06 saw each of them in the runner, with 2.1.337)."""
 
+ACTION_NAMES = frozenset({".claude-pr"})
+"""First-level names claude-code-action creates: with an event of a pull
+request it copies the pull request's sensitive files to ``.claude-pr/`` (code
+of ``d305b0f``, T-08). A correction never runs with such an event (T-10), and
+its bundle refuses them anyway."""
+
 GIT_CONFIG = (
     ("core.hooksPath", "/dev/null"),
     ("core.fsmonitor", "false"),
@@ -101,10 +111,17 @@ def git_environment() -> dict[str, str]:
     return env
 
 
-def bundle(project: Path, branch: str, main: str, target: Path) -> Bundled:
-    """Bundle ``refs/heads/<branch>`` of ``project`` into ``target``, if allowed."""
-    if not SHA.fullmatch(main):
-        raise BundleError(f"«{main}» no es el SHA completo de un commit")
+def bundle(
+    project: Path, branch: str, main: str, target: Path, head: str | None = None
+) -> Bundled:
+    """Bundle ``refs/heads/<branch>`` of ``project`` into ``target``, if allowed.
+
+    ``head``: with a correction, the head of the pull request it started from,
+    which the branch has to contain (instead of ``main``).
+    """
+    for sha in (main, *([head] if head is not None else [])):
+        if not SHA.fullmatch(sha):
+            raise BundleError(f"«{sha}» no es el SHA completo de un commit")
     if target.exists() or target.is_symlink():
         raise BundleError(f"«{target}» ya existe")
     ref = f"refs/heads/{branch}"
@@ -122,19 +139,30 @@ def bundle(project: Path, branch: str, main: str, target: Path) -> Bundled:
             ["fetch", "--quiet", "--no-tags", str(project.resolve()), f"+{ref}:{ref}"],
             repo,
         )
-        # Only the branch was fetched: main is there only if it is an ancestor,
-        # and merge-base fails too when main is missing.
-        if _git(["merge-base", "--is-ancestor", main, ref], repo).returncode != 0:
-            return Bundled(refused=[f"la rama no parte de main ({main[:7]})"])
-        refused = _sandbox_paths(repo, main, ref)
+        if head is not None:
+            # main, to tell the project's paths; by its SHA, never by a ref the
+            # session could have moved.
+            _ok(["fetch", "--quiet", "--no-tags", str(project.resolve()), main], repo)
+            if _git(["merge-base", "--is-ancestor", head, ref], repo).returncode != 0:
+                return Bundled(
+                    refused=[f"la rama no avanza desde la cabeza del PR ({head[:7]})"]
+                )
+            refused = _sandbox_paths(repo, head, ref, main)
+        else:
+            # Only the branch was fetched: main is there only if it is an
+            # ancestor, and merge-base fails too when main is missing.
+            if _git(["merge-base", "--is-ancestor", main, ref], repo).returncode != 0:
+                return Bundled(refused=[f"la rama no parte de main ({main[:7]})"])
+            refused = _sandbox_paths(repo, main, ref, main)
         if refused:
             return Bundled(refused=refused)
         _ok(["bundle", "create", "--quiet", str(target.resolve()), ref], repo)
     return Bundled(written=target)
 
 
-def _sandbox_paths(repo: Path, main: str, ref: str) -> list[str]:
-    """Paths of ``main..ref`` that Claude Code creates and ``main`` does not have."""
+def _sandbox_paths(repo: Path, base: str, ref: str, main: str) -> list[str]:
+    """Paths of ``base..ref`` that Claude Code or the action create, and that
+    neither ``base`` nor ``main`` has."""
     log = _ok(
         [
             "log",
@@ -143,17 +171,22 @@ def _sandbox_paths(repo: Path, main: str, ref: str) -> list[str]:
             "--no-renames",
             "--format=",
             "--name-only",
-            f"{main}..{ref}",
+            f"{base}..{ref}",
         ],
         repo,
     )
     found: list[str] = []
     for path in dict.fromkeys(p.strip("\n") for p in log.split("\0") if p.strip()):
         top = path.split("/", 1)[0]
-        if top not in SANDBOX_NAMES and "node_modules" not in path.split("/"):
+        if top not in SANDBOX_NAMES | ACTION_NAMES and "node_modules" not in (
+            path.split("/")
+        ):
             continue
-        if _git(["cat-file", "-e", f"{main}:{path}"], repo).returncode == 0:
-            continue  # already in main: the project's own
+        if any(
+            _git(["cat-file", "-e", f"{known}:{path}"], repo).returncode == 0
+            for known in dict.fromkeys((base, main))
+        ):
+            continue  # already in the base or in main: the project's own
         found.append(path)
     return found
 
