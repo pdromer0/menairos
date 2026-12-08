@@ -22,6 +22,7 @@ from menairos import (
     hooks,
     menairos_ref,
     milestone_status,
+    orchestrator,
     pr_diff,
     pr_merge,
     pr_policy,
@@ -1217,6 +1218,67 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(tracking_parser)
     tracking_parser.set_defaults(run=_tracking)
+    siguiente_tarea: _Parser = commands.add_parser(
+        "siguiente",
+        help="qué lanza el orquestador: decide o escribe",
+        description=(
+            "El orquestador (hito-1.md 3.1), sin modelo, en dos formas. Sin "
+            "--aplicar, decide con un token de lectura qué lanzar ahora y lo da en "
+            "JSON: corregir, si Pedro quitó necesita-pedro de una tarea con su PR "
+            "abierto (--evento issues --accion unlabeled); si no, el implementar de "
+            "la primera tarea lista (dependencias cerradas, sin en-curso, sin "
+            "necesita-pedro, sin PR abierto, no local, no codex y en modo "
+            "automático) del hito activo menor, en el orden de su YAML, si hay "
+            "plaza de autonomia.paralelismo y no se llegó a "
+            "guardarrailes.sesiones_dia; o nada, con su motivo y sus avisos para "
+            "el issue de seguimiento. Falla cerrado: lo que no puede leer no lanza "
+            "nada. Con --aplicar, escribe con el token de la App: asigna a Pedro "
+            "las tareas locales y, tras releer que nada cambió, pone en-curso. "
+            "Sale con 0 o, si no puede, con 2."
+        ),
+    )
+    siguiente_tarea.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
+    )
+    siguiente_tarea.options.add_argument(
+        "--evento",
+        choices=(orchestrator.DISPATCH, orchestrator.ISSUES),
+        default=orchestrator.DISPATCH,
+        help="el evento que lo despierta (por defecto, workflow_dispatch)",
+    )
+    siguiente_tarea.options.add_argument(
+        "--accion",
+        choices=(orchestrator.CLOSED, orchestrator.UNLABELED),
+        help="con --evento issues, closed o unlabeled",
+    )
+    siguiente_tarea.options.add_argument(
+        "--issue", type=_issue_number, metavar="N", help="con --evento issues"
+    )
+    siguiente_tarea.options.add_argument(
+        "--etiqueta", metavar="NOMBRE", help="con --accion unlabeled, la que se quitó"
+    )
+    siguiente_tarea.options.add_argument(
+        "--dia",
+        type=_utc_date,
+        metavar="AAAA-MM-DD",
+        help="el día UTC de las sesiones (por defecto, hoy)",
+    )
+    siguiente_tarea.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="la decisión (el JSON de la forma sin --aplicar) que se escribe",
+    )
+    siguiente_tarea.options.add_argument(
+        "--ejecucion",
+        type=_run_id,
+        metavar="N",
+        help="con --aplicar, el run_id del job",
+    )
+    _root_option(siguiente_tarea)
+    siguiente_tarea.set_defaults(run=_siguiente)
     consumo = commands.add_parser(
         "consumo",
         help="el consumo del modo automático: las sesiones del día",
@@ -3103,6 +3165,49 @@ def _tracking(args: argparse.Namespace) -> int:
                 "escribir": any(p.action != tracking_sync.NOTHING for p in plans),
                 "hitos": [p.as_json() for p in plans],
             }
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        return fail(str(error))
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _siguiente(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos siguiente: error: {message}", file=sys.stderr)
+        return 2
+
+    applying = args.aplicar is not None
+    if applying != (args.ejecucion is not None):
+        return fail("--aplicar y --ejecucion van juntas")
+    event_options = (args.accion, args.issue, args.etiqueta, args.dia)
+    if applying and (args.evento != orchestrator.DISPATCH or any(event_options)):
+        return fail("el evento y --dia van al decidir, no con --aplicar")
+    if args.evento == orchestrator.ISSUES:
+        if args.accion is None or args.issue is None:
+            return fail("con --evento issues van --accion y --issue")
+        if (args.accion == orchestrator.UNLABELED) != (args.etiqueta is not None):
+            return fail("--etiqueta va con --accion unlabeled, y solo con ella")
+    elif args.accion is not None or args.issue is not None or args.etiqueta:
+        return fail("--accion, --issue y --etiqueta solo van con --evento issues")
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        if applying:
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            answer = orchestrator.apply(
+                orchestrator.checked(data), repo, args.ejecucion
+            )
+        else:
+            event = orchestrator.Event(
+                args.evento, args.accion, args.issue, args.etiqueta
+            )
+            answer = orchestrator.decide(
+                args.raiz, repo, event, today=args.dia
+            ).as_json()
     except (UsageError, GitHubError, ForbiddenRequest) as error:
         return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))

@@ -223,7 +223,7 @@ def read_status(
         )
         for task in tasks
     )
-    found = _notices(rows)
+    found = row_notices(rows)
     if budget_pending or (
         today is not None and _budget_spent(client, seen, milestone, today)
     ):
@@ -309,7 +309,7 @@ def _time(row: Row) -> str:
     return f"{total} ({row.unknown} {NO_DATA})" if row.unknown else total
 
 
-def _notices(rows: tuple[Row, ...]) -> tuple[str, ...]:
+def row_notices(rows: tuple[Row, ...]) -> tuple[str, ...]:
     found = [
         f"Tarea local pendiente: {row.task} (#{row.issue}). "
         f"Lánzala con `/implementar {row.issue}`."
