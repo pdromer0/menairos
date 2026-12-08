@@ -26,6 +26,7 @@ milestone (published tasks left, none running, in review or ready). The budget
 notice is T-11's.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +64,8 @@ NO_TIME, NO_DATA = "—", "sin dato"
 STOPPED = "Hito parado: ninguna de las tareas que quedan puede avanzar sin Pedro."
 NO_NOTICES = "Ninguno."
 _FAILED_RESULTS = ("fallo", "plan-rechazado")
+_ROW = re.compile(r"\| T-[0-9]+(?: · #[0-9]+)? \| ([^|]+) \|.*")
+"""A row of :func:`render`, with its state."""
 
 
 @dataclass(frozen=True)
@@ -123,13 +126,18 @@ def tasks_of(root: Path, milestone: int) -> list[dict[str, Any]]:
 
 
 def active(root: Path, seen: Snapshot) -> list[int]:
-    """The milestones whose table changes: a published task still open, or an
-    open tracking issue."""
-    tracked = {
-        tracked_milestone(normalize_body(issue.get("body")))
-        for issue in seen.issues
-        if issue.get("state") == "open" and is_trusted(issue, seen.owner)
-    }
+    """The milestones whose table can change: a published task still open, or a
+    tracking issue that is open or, closed, still shows a task not done."""
+    tracked: set[int] = set()
+    for issue in seen.issues:
+        if not is_trusted(issue, seen.owner):
+            continue
+        body = normalize_body(issue.get("body"))
+        milestone = tracked_milestone(body)
+        if milestone is not None and (
+            issue.get("state") == "open" or _unfinished(body)
+        ):
+            tracked.add(milestone)
     open_tasks = {
         milestone
         for (_, milestone), issue in _task_issues(seen).items()
@@ -190,6 +198,12 @@ def render(status: Status) -> str:
     lines += ["", "### Avisos", ""]
     lines += [f"- {notice}" for notice in status.notices or (NO_NOTICES,)]
     return "\n".join(lines) + "\n"
+
+
+def _unfinished(body: str) -> bool:
+    """Whether the table of a tracking issue still shows a task not done."""
+    rows = (_ROW.fullmatch(line) for line in body.split("\n"))
+    return any(found is not None and found[1] != DONE for found in rows)
 
 
 def _time(row: Row) -> str:
@@ -319,7 +333,8 @@ def _sessions(
     if issue.get("comments") == 0:
         return 0, 0, 0, None
     durations: dict[tuple[str, int, int, str], int | None] = {}
-    last: tuple[int, int | None] = (0, None)  # (comment id, failed attempt)
+    # Of each session: its newest comment's id and whether it failed.
+    outcomes: dict[tuple[str, int, int, str], tuple[int, bool]] = {}
     path = f"repos/{repo}/issues/{issue['number']}/comments"
     for comment in client.get_all(path):
         if not isinstance(comment, dict) or not is_app(comment):
@@ -329,19 +344,23 @@ def _sessions(
         mark = ac.read_mark(text)
         if mark is None or (mark.milestone, mark.task) != (milestone, task):
             continue
+        if mark.kind not in ("sesion", "metricas", "fallo"):
+            continue
         key = (mark.role, mark.run, mark.attempt, mark.digest)
         if mark.kind == "metricas":
             durations[key] = ac.metrics_duration(text)
         elif mark.kind == "fallo":
             durations.setdefault(key, None)
-        if mark.kind not in ("sesion", "fallo"):
-            continue
-        failed = mark.kind == "fallo" or ac.session_result(text) in _FAILED_RESULTS
-        ident = comment.get("id", 0)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        if isinstance(ident, int) and ident > last[0]:
-            last = (ident, mark.attempt if failed else None)
+        newest, failed = outcomes.get(key, (0, False))
+        if mark.kind == "fallo":
+            failed = True
+        elif mark.kind == "sesion":
+            failed = failed or ac.session_result(text) in _FAILED_RESULTS
+        outcomes[key] = (max(newest, comment.get("id", 0)), failed)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     known = [ms for ms in durations.values() if ms is not None]
-    return len(durations), sum(known), len(durations) - len(known), last[1]
+    last = max(outcomes, key=lambda key: outcomes[key][0], default=None)
+    attempt = last[2] if last is not None and outcomes[last][1] else None
+    return len(durations), sum(known), len(durations) - len(known), attempt
 
 
 def _labels(item: Mapping[str, Any]) -> set[str]:

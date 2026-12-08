@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import milestone_status as status
-from menairos.github import GitHub, GitHubError
+from menairos.github import GitHub, GitHubError, reread
 from menairos.spec_validation import UsageError
 from menairos.task_issues import normalize_body
 from menairos.tracking import is_tracking, tracking_mark
@@ -79,13 +79,7 @@ def decide(
             plans.append(Plan(number, CREATE, None, table))
             continue
         issue, others = found[0], tuple(i["number"] for i in found[1:])
-        warnings: list[str] = []
-        if others:
-            listed = ", ".join(f"#{n}" for n in others)
-            warnings.append(
-                f"hay más de un seguimiento del hito {number}: vale "
-                f"#{issue['number']} y sobran {listed}"
-            )
+        warnings = _repeated(number, found)
         if issue.get("state") != "open" and any(
             row.state != status.DONE for row in read.rows
         ):
@@ -113,9 +107,13 @@ def apply(
             continue
         found = _listed(writer, repo, plan.milestone)
         if found:
-            done.append(_update(writer, repo, plan, found[0]))
+            result = _update(writer, repo, plan, found[0])
         else:
-            done.append(_create(writer, repo, owner, plan, run))
+            result = _create(writer, repo, owner, plan, run)
+        result["avisos"] += [
+            w for w in _repeated(plan.milestone, found) if w not in result["avisos"]
+        ]
+        done.append(result)
     return done
 
 
@@ -161,6 +159,23 @@ def _found(
     )
 
 
+def _repeated(milestone: int, found: list[dict[str, Any]]) -> list[str]:
+    """The warning that names the tracking issues that do not count, if any."""
+    if len(found) < 2:
+        return []
+    others = ", ".join(f"#{issue['number']}" for issue in found[1:])
+    return [
+        f"hay más de un seguimiento del hito {milestone}: vale "
+        f"#{found[0]['number']} y sobran {others}"
+    ]
+
+
+def _awaited(client: GitHub, repo: str, milestone: int) -> list[dict[str, Any]]:
+    """:func:`_listed` after a ``POST``, listing again while it is not there: the
+    list may lag behind the write."""
+    return reread(client, lambda: _listed(client, repo, milestone), bool)
+
+
 def _listed(client: GitHub, repo: str, milestone: int) -> list[dict[str, Any]]:
     """:func:`_found` of what GitHub lists now."""
     issues = client.get_all(f"repos/{repo}/issues", {"state": "all"})
@@ -182,12 +197,12 @@ def _create(
         created = client.post(f"repos/{repo}/issues", payload)
     except GitHubError:
         # It may have been done: look, never post again.
-        found = _listed(client, repo, plan.milestone)
+        found = _awaited(client, repo, plan.milestone)
         if not found:
             raise
         created = found[0]
     if not isinstance(created, dict) or type(created.get("number")) is not int:  # pyright: ignore[reportUnknownMemberType]
-        found = _listed(client, repo, plan.milestone)
+        found = _awaited(client, repo, plan.milestone)
         if not found:
             raise GitHubError(
                 "GitHub no dio el issue creado ni aparece en la lista: míralo antes "

@@ -241,6 +241,18 @@ def test_un_intento_fallido_se_ve(proyecto: Proyecto, resultado: str) -> None:
     assert proyecto.fila(1) == ("en curso", "implementar")
 
 
+def test_un_intento_posterior_que_solo_deja_metricas_quita_el_fallo(
+    proyecto: Proyecto,
+) -> None:
+    """Un ``pr-listo`` sin plan ni motivo no publica comentario de sesión."""
+    uno = proyecto.issue(1, "en-curso")
+    proyecto.sesion(uno, 1, "fallo", 1)
+    proyecto.metricas(uno, 1, 1, 1000)  # las del mismo intento no lo quitan
+    assert proyecto.fila(1) == ("en curso", "intento 1 fallido")
+    proyecto.metricas(uno, 1, 2, 1000)
+    assert proyecto.fila(1) == ("en curso", "implementar")
+
+
 def test_un_fallo_del_publicador_se_ve(proyecto: Proyecto) -> None:
     uno = proyecto.issue(1, "en-curso")
     proyecto.fallo(uno, 1, 10, intento=2)

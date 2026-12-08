@@ -198,6 +198,51 @@ def test_un_201_ilegible_se_busca_en_la_lista(proyecto: Proyecto) -> None:
     assert (hecho["hecho"], hecho["issue"]) == ("creado", issue["number"])
 
 
+def test_un_post_dudoso_que_la_lista_aun_no_ensena_se_espera(
+    proyecto: Proyecto,
+) -> None:
+    planes = decide(proyecto)
+    doble = proyecto.doble
+    doble.fail(502, method="POST", apply=True)
+    listar = f"repos/{REPO}/issues"
+    ocultos: dict[int, Any] = {}
+
+    def retrasa(call: Call) -> None:
+        """Las dos primeras listas tras el POST no traen el issue."""
+        if call.method != "GET" or call.path.split("?")[0] != listar:
+            return
+        tras = [c for c in doble.calls if c.method == "POST"]
+        if not tras:
+            return
+        listas = doble.calls[doble.calls.index(tras[0]) :]
+        vistas = [c for c in listas if c.path.split("?")[0] == listar]
+        nuevo = max(doble.issues)
+        if len(vistas) <= 3 and nuevo not in ocultos:
+            ocultos[nuevo] = doble.issues.pop(nuevo)
+        elif len(vistas) > 3 and ocultos:
+            doble.issues.update(ocultos)
+            ocultos.clear()
+
+    doble.before = retrasa
+    [hecho] = escribe(proyecto, planes)
+    assert hecho["hecho"] == "creado"
+    assert len(seguimientos(proyecto)) == 1
+    assert len([c for c in doble.calls if c.method == "POST"]) == 1
+
+
+def test_un_duplicado_que_aparece_antes_de_escribir_se_nombra(
+    proyecto: Proyecto,
+) -> None:
+    planes = decide(proyecto)
+    uno = proyecto.doble.add_issue("a", cuerpo(tabla="a\n"), author=APP_BOT)["number"]
+    dos = proyecto.doble.add_issue("b", cuerpo(tabla="b\n"), author=APP_BOT)["number"]
+    [hecho] = escribe(proyecto, planes)
+    assert (hecho["hecho"], hecho["issue"]) == ("actualizado", uno)
+    assert hecho["avisos"] == [
+        f"hay más de un seguimiento del hito 1: vale #{uno} y sobran #{dos}"
+    ]
+
+
 @pytest.mark.parametrize("guardada", [False, True], ids=["rechazada", "guardada"])
 def test_un_patch_cortado_acaba_igual_al_repetir(
     proyecto: Proyecto, guardada: bool
@@ -246,6 +291,27 @@ def test_un_hito_acabado_con_seguimiento_abierto_se_deja_al_dia(
     )
     abierto["state"] = "closed"
     assert decide(p) == []
+
+
+def test_un_seguimiento_cerrado_con_la_tabla_atrasada_se_pone_al_dia(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    """Se cerró a mano con una tarea abierta y luego se cerró la tarea."""
+    p = Proyecto(tmp_path / "p", doble_github, tareas(1, tarea(1)))
+    uno = p.issue(1)
+    regenera(p)
+    [issue] = seguimientos(p)
+    issue["state"] = "closed"
+    doble_github.issues[uno]["state"] = "closed"
+    [plan] = decide(p)
+    assert (plan.action, plan.issue, plan.warnings) == (
+        "actualizar",
+        issue["number"],
+        (),
+    )
+    escribe(p, [plan])
+    assert "| hecha |" in doble_github.issues[issue["number"]]["body"]
+    assert decide(p) == []  # al día y cerrado: ya no se toca
 
 
 def test_cada_hito_tiene_el_suyo(tmp_path: Path, doble_github: FakeGitHub) -> None:
