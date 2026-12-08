@@ -1159,7 +1159,7 @@ class FakeGitHub:
         return self._page(call, issues)
 
     def _create_issue(self, call: Call) -> Response:
-        body = self._body(call, "title", "body", "labels", "milestone")
+        body = self._body(call, "title", "body", "labels", "milestone", "assignees")
         title = body.get("title")
         if not isinstance(title, str) or not title.strip():
             raise _invalid("Issue", "title", "missing_field")
@@ -1176,8 +1176,11 @@ class FakeGitHub:
             body.get("body") or "",
             labels,  # pyright: ignore[reportUnknownArgumentType]
             milestone=milestone,
-            author=user(self.session),
+            author=self._writer(),
         )
+        for name in body.get("assignees", []):  # pyright: ignore[reportUnknownVariableType]
+            if not self.ignore_assignees and name in self.assignable:
+                issue["assignees"].append(user(str(name)))  # pyright: ignore[reportUnknownArgumentType]
         return self._created(issue)
 
     def _get_issue(self, call: Call, number: str) -> Response:

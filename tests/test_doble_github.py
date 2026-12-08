@@ -371,7 +371,7 @@ def test_quitar_un_blocked_by_con_el_unico_delete_permitido() -> None:
         ("GET", f"{REPO}/branches", None, None),
         ("PATCH", f"{REPO}/labels/a", None, {"color": "000000"}),
         ("GET", f"{REPO}/issues", {"sort": "updated"}, None),
-        ("POST", f"{REPO}/issues", None, {"title": "x", "assignees": ["ejemplo"]}),
+        ("POST", f"{REPO}/issues", None, {"title": "x", "type": "bug"}),
     ],
     ids=["otro-repo", "ruta", "metodo", "parametro", "campo"],
 )
