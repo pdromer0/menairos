@@ -8,8 +8,9 @@ the cap acts also with ``modo_observacion`` (temas 6.2 y 9.1).
 **The source is the history of Actions**, never a file of the repository or an
 artifact (tema 9.2): a session is a job named ``… / sesion`` (the ``sesion`` job
 of ``sesion.yml`` called from a thin workflow) in a run of a thin workflow that
-calls ``sesion.yml``. It counts when its job starts, with or without a
-``result`` (a session cut short counts), on the UTC day of its ``started_at``.
+calls ``sesion.yml``. It counts when its job starts (it has steps: a job
+cancelled before a runner took it has none), with or without a ``result`` (a
+session cut short counts), on the UTC day of its ``started_at``.
 
 - The jobs are read with ``filter=all``. A re-run copies the jobs it does not
   repeat into the new attempt with another id and the same ``started_at``
@@ -175,6 +176,9 @@ def _started_on(job: Mapping[str, Any], day: date) -> str | None:
     if not isinstance(name, str) or not name.endswith(f" / {SESSION_JOB}"):
         return None
     if job.get("status") not in _STARTED or job.get("conclusion") == "skipped":
+        return None
+    if not job.get("steps"):
+        # Cancelled before a runner took it: GitHub still gives a started_at.
         return None
     started = job.get("started_at")
     if not isinstance(started, str):

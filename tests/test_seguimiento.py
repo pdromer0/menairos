@@ -575,3 +575,12 @@ def test_un_aviso_de_otro_hito_en_la_decision_se_rechaza() -> None:
     }
     with pytest.raises(UsageError):
         tracking_sync.checked(datos)
+
+
+def test_un_aviso_de_presupuesto_de_otro_dia_no_pone_la_linea(
+    proyecto: Proyecto,
+) -> None:
+    ayer = notices.budget(1, date(2026, 12, 7), 15, 15)
+    [plan] = decide_con(proyecto, [ayer])
+    assert plan.notices == (ayer,)
+    assert "Presupuesto del día agotado" not in plan.table

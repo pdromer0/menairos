@@ -208,13 +208,12 @@ def decide(
                 )
             )
 
+    # Every open issue with en-curso, as apply lists them again: a task or not.
     in_progress = tuple(
         sorted(
-            t.number
-            for t in tasks
-            if t.issue is not None
-            and t.issue.get("state") == "open"
-            and IN_PROGRESS in t.labels
+            int(i["number"])
+            for i in seen.issues
+            if i.get("state") == "open" and IN_PROGRESS in _labels(i)
         )
     )
     occupied = sum(
@@ -263,7 +262,13 @@ def decide(
     try:
         attempt = _next_attempt(reader, repo, candidate)
     except GitHubError:
-        return unreadable()
+        notice = notices.closed(notices.UNREADABLE_SLOTS, day, candidate.milestone)
+        return _replace(
+            base,
+            reason=notices.UNREADABLE_SLOTS,
+            count=count,
+            notices=(*base.notices, notice),
+        )
     return _replace(
         base,
         action=IMPLEMENT,
@@ -314,7 +319,18 @@ def apply(
     ):
         return {**done, "hecho": CHANGED}
     writer.post(f"repos/{repo}/issues/{number}/labels", {"labels": [IN_PROGRESS]})
-    reread(writer, lambda: _in_progress(writer, repo), lambda found: number in found)
+    shown = reread(
+        writer, lambda: _in_progress(writer, repo), lambda found: number in found
+    )
+    if number not in shown:
+        # Letting the group go now could give the slot twice: fail closed.
+        raise GitHubError(
+            f"#{number} tiene en-curso, pero la lista de issues aún no lo muestra: "
+            "no se lanza la sesión",
+            status=None,
+            method="GET",
+            path=f"repos/{repo}/issues",
+        )
     return {**done, "hecho": LAUNCHED}
 
 
@@ -356,11 +372,11 @@ def checked(data: Any) -> Decision:
     if action not in ACTIONS or not isinstance(reason, str) or not reason:
         raise bad
     implementing = action == IMPLEMENT
-    plazas = item.get("plazas")
-    if not isinstance(plazas, dict):
+    slots = item.get("plazas")
+    if not isinstance(slots, dict):
         raise bad
-    parallel = plazas.get("paralelismo")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-    occupied = plazas.get("ocupadas")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    parallel = slots.get("paralelismo")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    occupied = slots.get("ocupadas")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     if type(parallel) is not int or type(occupied) is not int or parallel < 1:
         raise bad
     milestone = item.get("hito")

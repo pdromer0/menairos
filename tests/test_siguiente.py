@@ -16,7 +16,7 @@ from doble_github import APP_BOT, FakeGitHub, user
 
 from menairos import app_comments as ac
 from menairos import cli, consumption, notices, orchestrator
-from menairos.github import GitHub
+from menairos.github import GitHub, GitHubError
 from menairos.spec_validation import UsageError
 from menairos.tracking import tracking_mark
 
@@ -99,6 +99,7 @@ class Proyecto:
                 "conclusion": "success",
                 "started_at": f"2026-12-08T{10 + i // 60:02d}:{i % 60:02d}:00Z",
                 "run_attempt": 1,
+                "steps": [{"name": "Set up job", "status": "completed"}],
             }
             for i in range(cuantas)
         ]
@@ -618,3 +619,71 @@ def test_siguiente_rechaza_opciones_que_no_van_juntas(
 ) -> None:
     assert cli.main(["siguiente", "--raiz", str(p.raiz), *opciones]) == 2
     assert "menairos siguiente: error:" in capsys.readouterr().err
+
+
+# --- Los hallazgos de la revisión del PR 1
+
+
+def test_un_en_curso_que_no_es_de_tarea_no_bloquea_el_lanzamiento(
+    p: Proyecto,
+) -> None:
+    p.doble.add_issue("Suelto", "sin marca", ("en-curso",))
+    numero = p.issue(1)
+    decision = p.decide()
+    assert decision.task == "T-01"
+    assert p.aplica(decision)["hecho"] == "lanzado"
+    assert "en-curso" in {e["name"] for e in p.doble.issues[numero]["labels"]}
+
+
+def test_sin_ver_el_en_curso_en_la_lista_falla_cerrado(
+    p: Proyecto, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p.issue(1)
+    decision = p.decide()
+    monkeypatch.setattr(orchestrator, "_in_progress", lambda client, repo: set())
+    with pytest.raises(GitHubError, match="no se lanza la sesión"):
+        p.aplica(decision)
+
+
+def test_una_fila_larga_del_hito_parado_se_recorta_y_la_decision_vale(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    otras = [f"T-{n}" for n in range(10, 40)]
+    cuerpos = [
+        tarea(1, donde="local"),
+        tarea(2, depende_de=f"[T-01, {', '.join(otras)}]"),
+    ]
+    cuerpos += [
+        tarea(1, depende_de="[T-01]")
+        .replace("T-01", ident, 1)
+        .replace("h1-1", ident.lower())
+        for ident in otras
+    ]
+    p = Proyecto(tmp_path / "p", doble_github, tareas(1, *cuerpos))
+    p.issue(1)
+    p.issue(2)
+    decision = p.decide()
+    [parado] = [n for n in decision.notices if n.code == "parado"]
+    assert len(parado.rows[1]) < 160
+    assert parado.rows[1].endswith("…")
+    assert orchestrator.checked(decision.as_json()).notices == decision.notices
+
+
+def test_sin_poder_leer_el_intento_conserva_los_avisos(
+    tmp_path: Path, doble_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = Proyecto(
+        tmp_path / "p", doble_github, tareas(1, tarea(1, donde="local"), tarea(2))
+    )
+    p.issue(1)
+    p.issue(2)
+
+    def falla(*args: Any) -> int:
+        raise GitHubError("502", status=502, method="GET", path="comments")
+
+    monkeypatch.setattr(orchestrator, "_next_attempt", falla)
+    decision = p.decide()
+    assert decision.reason == "plazas-ilegibles"
+    assert notices.local(1, "T-01", 1) in decision.notices
+    assert notices.closed(notices.UNREADABLE_SLOTS, DIA, 1) in decision.notices
+    assert decision.assign == (1,)

@@ -1228,7 +1228,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(tracking_parser)
     tracking_parser.set_defaults(run=_tracking)
-    siguiente_tarea: _Parser = commands.add_parser(
+    next_parser: _Parser = commands.add_parser(
         "siguiente",
         help="qué lanza el orquestador: decide o escribe",
         description=(
@@ -1247,57 +1247,57 @@ def build_parser() -> argparse.ArgumentParser:
             "Sale con 0 o, si no puede, con 2."
         ),
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--repo",
         metavar="DUEÑO/REPO",
         help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--evento",
         choices=(orchestrator.DISPATCH, orchestrator.ISSUES),
         default=orchestrator.DISPATCH,
         help="el evento que lo despierta (por defecto, workflow_dispatch)",
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--accion",
         choices=(orchestrator.CLOSED, orchestrator.UNLABELED),
         help="con --evento issues, closed o unlabeled",
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--issue", type=_issue_number, metavar="N", help="con --evento issues"
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--etiqueta", metavar="NOMBRE", help="con --accion unlabeled, la que se quitó"
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--dia",
         type=_utc_date,
         metavar="AAAA-MM-DD",
         help="el día UTC de las sesiones (por defecto, hoy)",
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--aplicar",
         type=Path,
         metavar="FICHERO",
         help="la decisión (el JSON de la forma sin --aplicar) que se escribe",
     )
-    siguiente_tarea.options.add_argument(
+    next_parser.options.add_argument(
         "--ejecucion",
         type=_run_id,
         metavar="N",
         help="con --aplicar, el run_id del job",
     )
-    _root_option(siguiente_tarea)
-    siguiente_tarea.set_defaults(run=_siguiente)
-    consumo = commands.add_parser(
+    _root_option(next_parser)
+    next_parser.set_defaults(run=_siguiente)
+    consumption_parser = commands.add_parser(
         "consumo",
         help="el consumo del modo automático: las sesiones del día",
         description="El consumo del modo automático (hito-1.md 3.1).",
     )
-    consumo_commands = consumo.add_subparsers(
+    consumption_commands = consumption_parser.add_subparsers(
         title="órdenes", dest="suborden", metavar="ORDEN", required=True
     )
-    dia: _Parser = consumo_commands.add_parser(
+    day_parser: _Parser = consumption_commands.add_parser(
         "dia",
         help="las sesiones del día UTC y si cabe otro implementar",
         description=(
@@ -1310,19 +1310,19 @@ def build_parser() -> argparse.ArgumentParser:
             "puede contarlas (falla cerrado), con 2."
         ),
     )
-    dia.options.add_argument(
+    day_parser.options.add_argument(
         "--repo",
         metavar="DUEÑO/REPO",
         help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
     )
-    dia.options.add_argument(
+    day_parser.options.add_argument(
         "--dia",
         type=_utc_date,
         metavar="AAAA-MM-DD",
         help="el día UTC (por defecto, hoy)",
     )
-    _root_option(dia)
-    dia.set_defaults(run=_consumo_dia)
+    _root_option(day_parser)
+    day_parser.set_defaults(run=_consumo_dia)
     sincronizar: _Parser = commands.add_parser(
         "sincronizar",
         help="tras la fusión de un PR: main, rama local, «en-curso» y lo que sigue",

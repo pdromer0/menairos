@@ -55,6 +55,8 @@ _WHAT = {
     UNDECIDED: "no se pudo decidir qué lanzar",
 }
 _DAY = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+STEP_MAX = 120
+"""Characters of the step of a row of a ``parado`` notice."""
 
 
 class BadNotice(ValueError):
@@ -208,7 +210,7 @@ def checked(data: Any) -> Notice:
         rows = item.get("filas")
         if milestone is None or not isinstance(rows, list) or not rows:
             raise BadNotice("el aviso de hito parado va a un hito, con sus filas")
-        row = rf"{ac.TASK_ID} \(#[1-9][0-9]*\): [A-Za-zá-úñ ]+ · [^\n|]{{1,120}}"
+        row = rf"{ac.TASK_ID} \(#[1-9][0-9]*\): [A-Za-zá-úñ ]+ · [^\n|]{{1,{STEP_MAX}}}"
         found: list[str] = []
         for value in rows:  # pyright: ignore[reportUnknownVariableType]
             if not isinstance(value, str) or not re.fullmatch(row, value):
@@ -245,5 +247,7 @@ def budget_spent(digests: set[str], milestone: int, day: date) -> bool:
 
 
 def row_text(task: str, issue: int | None, state: str, step: str) -> str:
-    """A row of a ``parado`` notice."""
+    """A row of a ``parado`` notice, with the step cut to :data:`STEP_MAX`."""
+    if len(step) > STEP_MAX:
+        step = step[: STEP_MAX - 1] + "…"
     return f"{task} (#{issue}): {state} · {step}"

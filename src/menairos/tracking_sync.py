@@ -109,7 +109,9 @@ def decide(
             seen,
             number,
             today=day,
-            budget_pending=any(n.code == nt.BUDGET for n in pending),
+            budget_pending=any(
+                n.code == nt.BUDGET and n.day == day.isoformat() for n in pending
+            ),
         )
         table = status.render(read)
         if not found:

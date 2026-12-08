@@ -64,6 +64,7 @@ def job(
     conclusion: str | None = "success",
     intento: int = 1,
     ident: int | None = None,
+    pasos: bool = True,
 ) -> dict[str, Any]:
     return {
         "id": ident if ident is not None else next(_ids),
@@ -72,6 +73,7 @@ def job(
         "conclusion": conclusion,
         "started_at": arranque,
         "run_attempt": intento,
+        "steps": [{"name": "Set up job", "status": "completed"}] if pasos else [],
     }
 
 
@@ -336,3 +338,17 @@ def test_consumo_dia_rechaza_un_dia_mal_escrito(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as salida:
         cli.main(["consumo", "dia", "--raiz", str(proyecto(tmp_path)), "--dia", "8/12"])
     assert salida.value.code == 2
+
+
+def test_un_job_cancelado_antes_de_arrancar_no_cuenta(doble_github: FakeGitHub) -> None:
+    """GitHub le da started_at aunque ningún runner lo tomara: no tiene pasos."""
+    vacio(doble_github)
+    ejecucion(
+        doble_github,
+        "implementar.yml",
+        [
+            job(arranque="2026-12-08T09:00:00Z", conclusion="cancelled", pasos=False),
+            job(conclusion="cancelled"),
+        ],
+    )
+    assert cuenta(doble_github).sessions == 1
