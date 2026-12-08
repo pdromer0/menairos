@@ -834,6 +834,43 @@ def test_lo_que_pidio_la_revision_llega_antes_de_la_sesion() -> None:
     assert entradas < pasos.index(paso) < pasos.index(_sesion())
 
 
+@pytest.mark.parametrize(
+    ("codigo", "aviso"),
+    [(0, False), (1, True), (2, False)],
+)
+def test_sin_revision_que_pida_cambios_falla_con_su_motivo(
+    tmp_path: Path, codigo: int, aviso: bool
+) -> None:
+    """Ejecutado con bash: con 0 deja cambios.json; con 1 o 2 sale con ese código, y
+    con 1 dice por qué."""
+    cli = tmp_path / "menairos"
+    cli.write_text(f"#!/bin/sh\necho '{{}}'\nexit {codigo}\n", encoding="utf-8")
+    cli.chmod(0o755)
+    (tmp_path / ".cache" / "menairos" / "sesion").mkdir(parents=True)
+    (tmp_path / "t").mkdir()
+    bash = shutil.which("bash") or "/bin/bash"
+    hecho = subprocess.run(
+        [bash, "--noprofile", "--norc", "-e", "-c", _paso(CAMBIOS)["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "MENAIROS_CLI": str(cli),
+            "GITHUB_REPOSITORY": "ejemplo/ejemplo",
+            "RUNNER_TEMP": str(tmp_path / "t"),
+            "ENTRADA_PR": "22",
+            "ENTRADA_CABEZA": "c" * 40,
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert hecho.returncode == codigo
+    destino = tmp_path / ".cache" / "menairos" / "sesion" / "cambios.json"
+    assert destino.exists() is (codigo == 0)
+    assert ("no tiene una revisión de la App que pida cambios" in hecho.stdout) is aviso
+
+
 def test_el_bundle_de_corregir_va_desde_la_cabeza() -> None:
     bundle = _paso(BUNDLE)
     assert bundle["env"]["ENTRADA_CABEZA"] == "${{ inputs.cabeza }}"

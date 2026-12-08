@@ -446,7 +446,16 @@ jobs:
           ENTRADA_PR: ${{ inputs.pr }}
           ENTRADA_CABEZA: ${{ inputs.cabeza }}
         run: |
+          set +e
           "$MENAIROS_CLI" sesion cambios --repo "$GITHUB_REPOSITORY" --pr "$ENTRADA_PR" --cabeza "$ENTRADA_CABEZA" > "$RUNNER_TEMP/cambios.json"
+          codigo=$?
+          set -e
+          # Con 1, esa cabeza no tiene una revisión de la App que pida cambios: sin
+          # ella, la sesión no sabría qué corregir.
+          if [ "$codigo" -eq 1 ]; then
+            echo "::error title=Menairos::la cabeza $ENTRADA_CABEZA no tiene una revisión de la App que pida cambios"
+          fi
+          [ "$codigo" -eq 0 ] || exit "$codigo"
           mv "$RUNNER_TEMP/cambios.json" .cache/menairos/sesion/cambios.json
 
       # La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts): si
