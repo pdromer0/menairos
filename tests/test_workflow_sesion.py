@@ -875,3 +875,10 @@ def test_tras_la_sesion_ningun_paso_ejecuta_nada_del_arbol() -> None:
             COMPLETAR,
             "Lo que dejó la sesión en la raíz del proyecto",
         ), paso["name"]
+
+
+def test_sin_papel_no_hay_pr_ni_cabeza() -> None:
+    """El arnés de menairos-prueba llama a sesion.yml sin papel: sin PR."""
+    hecho = _entradas(ENTRADA_PAPEL="", ENTRADA_PR="22")
+    assert hecho.returncode == 1
+    assert "el PR solo va con revisar y corregir" in hecho.stdout
