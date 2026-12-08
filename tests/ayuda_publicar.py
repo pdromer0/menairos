@@ -51,6 +51,11 @@ tareas:
     criterios_aceptacion: ["algo"]
 """
 CUERPO_ISSUE = "Tarea **T-05**.\n\n<!-- menairos:tarea=T-05 hito=1 -->\n"
+MARCA_SEGUIMIENTO = (
+    "<!-- menairos:comentario tipo=seguimiento hito=1 tarea=cierre "
+    "papel=seguimiento intento=1 ejecucion=5 huella=5c610ee1a5dcf6a2 -->"
+)
+CUERPO_SEGUIMIENTO = f"{MARCA_SEGUIMIENTO}\nSeguimiento del hito 1.\n"
 PLANTILLA = (
     Path(__file__).parents[1] / ".github" / "pull_request_template.md"
 ).read_text(encoding="utf-8")

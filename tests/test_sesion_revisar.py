@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ayuda_publicar import CUERPO_ISSUE, RAMA, REPO, TAREAS
+from ayuda_publicar import CUERPO_ISSUE, CUERPO_SEGUIMIENTO, RAMA, REPO, TAREAS
 from ayuda_stacks import git
 from doble_github import APP_BOT, APP_ID, IMPOSTOR_BOT, FakeGitHub
 
@@ -35,7 +35,7 @@ plantillas = ["base", "python-uv"]
 defecto = "automatico"
 """
 CUERPO_PR = "## Resumen\n\nAlgo.\n\n## Closes #1\n\n## Métricas\n\n- Plan aprobado: x\n"
-SEGUIMIENTO = "Seguimiento del hito 1.\n"
+SEGUIMIENTO = CUERPO_SEGUIMIENTO
 
 
 class Proyecto:

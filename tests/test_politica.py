@@ -19,7 +19,7 @@ from ayuda_politica import (
     Proyecto,
     hora,
 )
-from ayuda_publicar import TAREAS
+from ayuda_publicar import CUERPO_SEGUIMIENTO, TAREAS
 from doble_github import APP_BOT, OWNER_ID, FakeGitHub
 
 from menairos import pr_policy
@@ -427,7 +427,7 @@ def test_sin_pasar_por_pedro_las_dependencias_no_retienen(
     assert otro.decide().action == "pasar"
 
 
-SEGUIMIENTO = "Seguimiento del hito 1.\n"
+SEGUIMIENTO = CUERPO_SEGUIMIENTO
 
 
 def _cierre(tmp_path: Path, doble: FakeGitHub, toml: str = TOML) -> Proyecto:

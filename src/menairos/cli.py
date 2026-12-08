@@ -19,6 +19,7 @@ from menairos import (
     environment,
     hooks,
     menairos_ref,
+    milestone_status,
     pr_diff,
     pr_merge,
     pr_policy,
@@ -39,6 +40,7 @@ from menairos import (
     spec_secrets,
     spec_state,
     stacks,
+    tracking_sync,
 )
 from menairos.app_comments import REASONS
 from menairos.decision_validation import (
@@ -1143,6 +1145,64 @@ def build_parser() -> argparse.ArgumentParser:
         help="raíz del proyecto (por defecto, la carpeta actual)",
     )
     contexto.set_defaults(run=_contexto)
+    estado_hito: _Parser = commands.add_parser(
+        "estado",
+        help="la tabla de estado del hito, la misma del issue de seguimiento",
+        description=(
+            "La tabla de estado (hito-1.md 3.2), solo con lecturas: por cada tarea, "
+            "su estado (pendiente, en curso, en revisión, esperando a Pedro, local "
+            "pendiente o hecha), el paso, las sesiones y su tiempo, y debajo los "
+            "avisos. Es el mismo texto que lleva el issue de seguimiento. Sin "
+            "--hito, los hitos con alguna tarea publicada abierta o con su "
+            "seguimiento abierto; con ninguno, el último. Lee las tareas de --raiz "
+            "y lo demás de GitHub. Sale con 0 o, si no puede leerlo, con 2."
+        ),
+    )
+    estado_hito.options.add_argument(
+        "--hito",
+        type=_milestone,
+        metavar="N",
+        help="número del hito (por defecto, los que están en curso)",
+    )
+    _root_option(estado_hito)
+    estado_hito.set_defaults(run=_estado)
+    tracking_parser: _Parser = commands.add_parser(
+        "seguimiento",
+        help="el issue de seguimiento de cada hito: decide o escribe",
+        description=(
+            "El issue de seguimiento (hito-1.md 3.2), en dos formas. Sin --aplicar, "
+            "decide con un token de lectura qué necesita cada hito (el de --hito, o "
+            "los que están en curso): crear, actualizar o nada, y lo da en JSON con "
+            "su tabla, el número del issue y los repetidos. Con --aplicar, escribe "
+            "con el token de la App lo que dice esa decisión: crea el issue (con su "
+            "marca, asignado al dueño) o reescribe su cuerpo. El issue se reconoce "
+            "por la marca, nunca por el título; antes de crearlo vuelve a listar, y "
+            "no cierra ni borra nada. Sale con 0 o, si no puede, con 2."
+        ),
+    )
+    tracking_parser.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio"
+    )
+    tracking_parser.options.add_argument(
+        "--hito",
+        type=_milestone,
+        metavar="N",
+        help="número del hito (por defecto, los que están en curso)",
+    )
+    tracking_parser.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="la decisión (el JSON de la forma sin opciones) que se escribe",
+    )
+    tracking_parser.options.add_argument(
+        "--ejecucion",
+        type=int,
+        metavar="N",
+        help="con --aplicar, el run_id del job, que va en la marca del issue",
+    )
+    _root_option(tracking_parser)
+    tracking_parser.set_defaults(run=_tracking)
     sincronizar: _Parser = commands.add_parser(
         "sincronizar",
         help="tras la fusión de un PR: main, rama local, «en-curso» y lo que sigue",
@@ -2955,6 +3015,50 @@ def _contexto(args: argparse.Namespace) -> int:
     else:
         _print_context(context, args.numero, sys.stdout)
     return 0 if context.ok else 1
+
+
+def _estado(args: argparse.Namespace) -> int:
+    try:
+        text = milestone_status.status_text(args.raiz, args.hito)
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        print(f"menairos estado: error: {error}", file=sys.stderr)
+        return 2
+    print(text, end="")
+    return 0
+
+
+def _tracking(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos seguimiento: error: {message}", file=sys.stderr)
+        return 2
+
+    if not _REPO.fullmatch(args.repo):
+        return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    run: int | None = args.ejecucion
+    if (args.aplicar is None) != (run is None):
+        return fail("--aplicar y --ejecucion van juntas")
+    if run is not None and run < 1:
+        return fail("--ejecucion tiene que ser 1 o más")
+    if args.aplicar is not None and args.hito is not None:
+        return fail("--hito va al decidir, no con --aplicar")
+    try:
+        if args.aplicar is not None and run is not None:
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            plans = tracking_sync.checked(data)
+            answer = {"hitos": tracking_sync.apply(plans, args.repo, run)}
+        else:
+            plans = tracking_sync.decide(args.raiz, args.repo, args.hito)
+            answer = {
+                "escribir": any(p.action != tracking_sync.NOTHING for p in plans),
+                "hitos": [p.as_json() for p in plans],
+            }
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        return fail(str(error))
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
 
 
 def _context_json(context: Context) -> dict[str, object]:

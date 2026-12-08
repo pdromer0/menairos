@@ -1,0 +1,126 @@
+# Registro de decisiones de T-12 (issue de seguimiento y tabla de estado). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que
+# el agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-12
+decisiones:
+  - id: T-12-D1
+    decision: El issue de seguimiento se reconoce por la marca de app_comments en la primera línea de su cuerpo (tipo=seguimiento y papel=seguimiento, nuevos en KINDS y ROLES, tarea=cierre y la huella de «seguimiento hito=N», que no cambia al regenerar), en un issue de confianza (la App o Pedro) sin la marca de ninguna tarea. Nunca por el título
+    motivo: Es la identidad que dejaron pendiente los anexos de T-05 y T-08; el título lo puede escribir cualquiera (nota 1 de Pedro)
+    alternativas:
+      - Una marca propia, fuera de app_comments
+      - Buscarlo por el título
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D2
+    decision: La creación es idempotente por un grupo de concurrencia (menairos-seguimiento, queue max, sin cancelar) y por volver a listar justo antes del POST; un POST dudoso se busca en la lista y no se repite; con dos del mismo hito vale el número menor y se nombran los demás, sin cerrar ni borrar nada
+    motivo: GitHub no tiene «crear si no existe» (nota 1; lección sobre escrituras no idempotentes)
+    alternativas:
+      - Cerrar los duplicados
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D3
+    decision: Con la tarea cierre, el publicador y session_review.identity exigen que el issue sea el de seguimiento del hito de la rama (sin-seguimiento); por identity, politica retiene sin identidad y la fusión no toca el PR. Los PR de tareas normales no miran la marca
+    motivo: Antes valía cualquier issue de confianza sin marca de tarea («Para T-12» de T-05 y T-08); es código crítico, con un test de que las tareas normales siguen igual en los cuatro sitios (aprobación del plan)
+    alternativas:
+      - Exigirla solo en el publicador
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D4
+    decision: Cada celda sale del YAML de main (ids, rama, depende_de, donde), de GitHub (issue con marca de tarea de un autor de confianza, sus etiquetas, los PR propios de la rama y los checks politica y revision de la App en su cabeza) o de comentarios de la App con marca. Estado por este orden, hecha, esperando a Pedro, en revisión, en curso, local pendiente y pendiente; el paso, de una lista de textos fijos
+    motivo: Nada escrito por el modelo ni por terceros llega a la tabla (nota 2)
+    alternativas:
+      - Copiar el motivo de la sesión o el título del issue
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D5
+    decision: Las sesiones son las marcas distintas (papel, ejecución, intento, huella) de los comentarios metricas y fallo de la App en el issue de la tarea, y el tiempo, la suma de sus duraciones, con las que no la tienen contadas aparte; en manual, 0 y «—»
+    motivo: La duración sale del mensaje result, no del modelo (P2)
+    alternativas:
+      - El tiempo de calendario del PR abierto a fusionado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D6
+    decision: La tabla no lleva títulos, solo el id de la tarea y el número de su issue
+    motivo: Los títulos de un N.1 los escribirá una sesión del modelo (P3)
+    alternativas:
+      - Los títulos del YAML en la tabla
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D7
+    decision: Los avisos del cuerpo se derivan del estado, con texto fijo, «tarea local pendiente» y «hito parado»; «presupuesto agotado» y los comentarios que notifican quedan para T-11
+    motivo: T-11 fija cómo se cuentan las sesiones del día (P1)
+    alternativas:
+      - Dejar ya el tipo de comentario de aviso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D8
+    decision: Sin --hito se regeneran los hitos con alguna tarea publicada abierta o con su seguimiento abierto; un hito acabado sin issue no lo estrena, y con --hito se crea siempre. El cuerpo entero es del script, sin fecha, sin etiquetas ni milestone de GitHub; se asigna al dueño solo al crearlo; cerrado con tareas pendientes, se actualiza sin reabrirlo
+    motivo: Sin cambios no hay escritura, y el issue no entra en spec publicar ni en cierre (P4)
+    alternativas:
+      - Solo el último YAML de tareas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D9
+    decision: El workflow se lanza con issues (labeled, unlabeled, closed y reopened, del dueño o la App), con workflow_run de ci, implementar, revisar, politica y fusion y con workflow_dispatch, sin pull_request_target ni pull_request. Decide con github.token de lectura (contents, issues, pull-requests y checks) y pide el token de la App solo con issues y solo si hay algo que escribir; no ejecuta nada del proyecto
+    motivo: La política de Actions no cambia, y el ci de un PR basta para ver el que se abre en manual (nota 3)
+    alternativas:
+      - pull_request_target, con un tercer fichero en la política de Actions
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D10
+    decision: Lo que escribe va en un módulo aparte, tracking_sync.py; tracking.py queda solo con la identidad, que importan el publicador y la puerta
+    motivo: El plan ponía marca, localizar y escribir en tracking.py, y habría un ciclo de importaciones con milestone_status; además el publicador no carga lo que no usa
+    alternativas:
+      - Todo en tracking.py, con un import tardío
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es solo organización del código, sin efecto fuera
+
+  - id: T-12-D11
+    decision: --aplicar vuelve a listar y actúa sobre lo que hay, diga la decisión crear o actualizar; la tabla es la que se calculó al decidir
+    motivo: Así dos decisiones de crear dan un solo issue sin repetir las lecturas de la tabla con el token de la App, que no lee PR ni checks
+    alternativas:
+      - Parar si el estado cambió desde la decisión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Dentro del grupo de concurrencia nadie más escribe entre las dos órdenes
+
+  - id: T-12-D12
+    decision: Detalles de la tabla. Una reserva de corrección para la cabeza da «corrección, ronda N» y una ilegible se ignora; «intento N fallido» sale del comentario de sesión o de fallo más nuevo; «hito parado» exige que quede alguna tarea publicada
+    motivo: La tabla informa, y quien falla cerrado ante una reserva ilegible es la fusión; un hito sin publicar no está parado
+    alternativas:
+      - Parar la tabla ante una reserva ilegible
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son textos informativos que se cambian sin migrar nada
+
+  - id: T-12-D13
+    decision: Sin --hito entra también el hito de un seguimiento cerrado cuya tabla guardada aún tenga alguna fila sin «hecha»; al ponerse al día deja de entrar
+    motivo: Cerrado a mano con tareas abiertas, al cerrarse la última no quedaba nada que lo regenerara (hallazgo de /code-review)
+    alternativas:
+      - Calcular la tabla de todos los hitos con seguimiento en cada evento
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es parte de lo que ya aprueba T-12-D8, que un seguimiento cerrado con tareas se actualiza

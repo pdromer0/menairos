@@ -1,0 +1,51 @@
+# El issue de seguimiento de cada hito y su tabla de estado, sin modelo
+# (hito-1.md 3.2, T-12): un job que llama, fijado por el commit de Menairos, al
+# workflow reutilizable regenerar-seguimiento. La App crea el issue (con su
+# marca, asignado al dueño) o reescribe su tabla; menairos estado da la misma.
+#
+# Se regenera cuando cambian las etiquetas o el estado de un issue (solo si lo
+# hace el dueño o la App), cuando acaba ci, implementar, revisar, politica o
+# fusion, y a mano (solo el dueño). Sin pull_request_target: con estos eventos,
+# GitHub lee este fichero de la rama por defecto, y el ci de un PR basta para
+# verlo abierto. Un PR cerrado sin fusionar se ve en el siguiente evento.
+
+name: seguimiento
+
+on:
+  issues:
+    types: [labeled, unlabeled, closed, reopened]
+  workflow_run:
+    workflows: [ci, implementar, revisar, politica, fusion]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      hito:
+        description: El hito; vacío, los que están en curso
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  seguimiento:
+    if: >-
+      (github.event_name == 'workflow_dispatch'
+      && github.actor == github.repository_owner)
+      || (github.event_name == 'issues'
+      && (github.event.sender.login == github.repository_owner
+      || (github.event.sender.login == 'menairos-agente[bot]'
+      && github.event.sender.id == 362780672)))
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion != 'skipped'
+      && github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/regenerar-seguimiento.yml@SHA
+    with:
+      hito: ${{ inputs.hito || '' }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

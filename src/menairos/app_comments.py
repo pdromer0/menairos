@@ -33,7 +33,7 @@ author, so nothing the model wrote may pass for something else:
 
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,11 +59,21 @@ KINDS: tuple[str, ...] = (
     "revision",
     "reserva",
     "fusion",
+    "seguimiento",
 )
-"""The kinds of comment; T-12 and T-13 add theirs. ``reserva`` and ``fusion`` are
-the merge job's (T-10): the reservation of a correction and its notices."""
-ROLES: tuple[str, ...] = ("implementar", "corregir", "revisar", "cerrar", "fusion")
-"""Who writes: a session's role, or the merge job (``fusion``, with no model)."""
+"""The kinds of mark; T-13 adds its own. ``reserva`` and ``fusion`` are the merge
+job's (T-10): the reservation of a correction and its notices. ``seguimiento`` is
+the mark of the tracking issue's body (T-12, :mod:`menairos.tracking`)."""
+ROLES: tuple[str, ...] = (
+    "implementar",
+    "corregir",
+    "revisar",
+    "cerrar",
+    "fusion",
+    "seguimiento",
+)
+"""Who writes: a session's role, or a job with no model (the merge job, ``fusion``,
+and the tracking one, ``seguimiento``)."""
 TASK_ID = r"T-(?:[0-9]{2}|[1-9][0-9]{2})"
 """A task's id, as the mark reads it (T-05, T-104; not T-010)."""
 _TASK = rf"{TASK_ID}|cierre"
@@ -402,6 +412,34 @@ def metrics_comment(mark: Mark, metrics: Mapping[str, Any] | None) -> str:
                 f"{model['tokens_cache_creacion']} |"
             )
     return "\n".join(lines) + "\n"
+
+
+_DURATION = re.compile(r"- Duración: ([0-9]+) ms")
+_RESULT = re.compile(r"### Sesión `[a-z]+` · intento [0-9]+ · resultado `([a-z-]+)`")
+
+
+def metrics_duration(body: str) -> int | None:
+    """The milliseconds of a :func:`metrics_comment`, or ``None`` with no data."""
+    return _first(body, _DURATION, int)
+
+
+def session_result(body: str) -> str | None:
+    """The ``resultado`` in the heading of a :func:`session_comment`."""
+    return _first(body, _RESULT, str)
+
+
+def _first[T](
+    body: str, pattern: re.Pattern[str], read: Callable[[str], T]
+) -> T | None:
+    """The group of the first line outside code that matches ``pattern``.
+
+    The model's texts go in code blocks, so they cannot add such a line.
+    """
+    for line in markdown.parse(body).lines:
+        found = None if line.in_code else pattern.fullmatch(line.text.rstrip())
+        if found:
+            return read(found[1])
+    return None
 
 
 def _cell(text: str) -> str:

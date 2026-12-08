@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from ayuda_publicar import (
+    CUERPO_SEGUIMIENTO,
     EJECUCION,
     ISSUE,
     METRICAS,
@@ -43,9 +44,9 @@ def esc(
 
 
 def _con_seguimiento(esc: Escenario) -> Escenario:
-    """El issue de seguimiento del hito 1 (el 2), de la App y sin marca de tarea."""
+    """El issue de seguimiento del hito 1 (el 2), de la App y con su marca."""
     issue = esc.doble.add_issue(
-        "Seguimiento del hito 1", "Tabla del hito.", author=APP_BOT
+        "Seguimiento del hito 1", CUERPO_SEGUIMIENTO, author=APP_BOT
     )
     assert issue["number"] == SEGUIMIENTO
     return esc

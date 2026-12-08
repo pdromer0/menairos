@@ -106,7 +106,8 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos salida validar FICHERO [--sesion]` | Valida `salida.json` contra su esquema (T-04): el fichero final o, con `--sesion`, el que deja el modelo, sin los campos del workflow | Publicador, workflows con sesión |
 | `menairos publicar` | El publicador: valida la rama y `salida.json`, sube lo que toca según el papel, abre o actualiza el PR, publica los comentarios estructurados y las etiquetas y crea su check (T-05) | Workflows con sesión |
 | `menairos politica PR` | El check `politica` (punto 14, T-09) | Workflow de revisión, job de fusión |
-| `menairos estado` | La tabla de estado del hito en la terminal, la misma del issue de seguimiento (T-12) | Pedro |
+| `menairos estado [--hito N]` | La tabla de estado del hito en la terminal, la misma del issue de seguimiento (T-12) | Pedro |
+| `menairos seguimiento --repo R` | Crea o localiza el issue de seguimiento y regenera su tabla: decide en lectura y, con `--aplicar`, escribe (T-12) | Workflow de seguimiento, orquestador |
 | `menairos sincronizar [PR]` | Tras la fusión de un PR: actualiza `main`, borra la rama local, quita `en-curso` del issue y enseña las tareas desbloqueadas | `/sincronizar` |
 | `menairos decisiones …` | Valida los ficheros de decisiones y agrega el resumen del hito | `/implementar`, `/cerrar-hito` |
 | `menairos informe N` | Informe del hito: métricas, decisiones marcadas, validación funcional, disparadores | `/cerrar-hito`, `cerrar` |
@@ -170,7 +171,7 @@ revisión del PR del fino.
 | `politica` | Cada cabeza nueva del PR; `aprobado-pedro` puesta o quitada | El check `politica`; asigna a Pedro el PR que retiene (T-09) | App: `checks` y `pull_requests` |
 | Fusión automática | `workflow_run` de `ci`; `check_run` de `revision` y `politica`; el repaso | Fusiona por *squash* con REST cuando todos los checks obligatorios están en verde para la cabeza; actualiza una rama desfasada; lanza `corregir` y, a la tercera ronda, `necesita-pedro` (T-10, ADR 0031) | App: `contents`, `pull_requests`, `checks`, `issues` |
 | `orquestador` | PR fusionado; `necesita-pedro` quitada por Pedro; `workflow_dispatch` (solo Pedro) | `menairos siguiente`, pone `en-curso` y lanza `implementar` como un job más (T-11) | App: `issues` |
-| Seguimiento | Cada evento del hito | El issue de seguimiento del hito, con la tabla de estado y los avisos (T-12) | App: `issues` |
+| `seguimiento` | Etiquetas o estado de un issue (del dueño o la App); fin de `ci`, `implementar`, `revisar`, `politica` o `fusion`; `workflow_dispatch` (solo Pedro). Sin `pull_request_target` | El issue de seguimiento del hito, con la tabla de estado y los avisos; una ejecución a la vez, en el grupo `menairos-seguimiento` con `queue: max` (T-12) | App: `issues` |
 | `repaso` | Programado (cada 3 h por defecto) | Recupera sesiones colgadas o cortadas, escala al segundo fallo, recordatorio de 24 h, red de seguridad de la fusión y del cierre (T-13) | App: `issues` |
 | `cerrar` | Cerrado el issue de la última tarea publicada del hito | Una sesión hace las ✅ y escribe el informe; el publicador abre el PR de cierre (T-18) | Token de Claude; App de solo lectura y publicador |
 
@@ -366,9 +367,11 @@ informe` (un commit en la rama relanzaría la revisión).
   llevan (T-03). La marca es la primera línea del comentario, `<!-- menairos:comentario tipo=… hito=…
   tarea=… papel=… intento=… ejecucion=… huella=… -->`, y solo la escribe y la lee `app_comments`
   (T-05-D4). Los textos del modelo van en bloques de código, partidos a 100 columnas (T-05-D3).
-- **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro; arriba, la tabla de
-  estado por tarea; debajo, los avisos («hito parado», «presupuesto agotado», «tarea local
-  pendiente»).
+- **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro. Se reconoce por la
+  marca `tipo=seguimiento` en la primera línea de su cuerpo, nunca por el título, y con la tarea
+  `cierre` el publicador, `revisar`, `politica` y la fusión la exigen. El cuerpo entero es del
+  script: la tabla de estado por tarea (sin títulos ni texto libre) y debajo los avisos («tarea
+  local pendiente», «hito parado» y, desde T-11, «presupuesto agotado»). Las notas, en comentarios.
 
 ### Etiquetas de GitHub
 

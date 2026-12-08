@@ -85,7 +85,7 @@ def collect_metrics(
         found = client.get_all(
             f"repos/{repo}/pulls", {"head": f"{owner}:{branch}", "state": "all"}
         )
-        own = [p for p in found if _is_own(p, repo, branch)]
+        own = [p for p in found if is_own_pull(p, repo, branch)]
         ignored += len(found) - len(own)
         pulls = sorted(own, key=lambda p: p["number"])
         collected.append(
@@ -117,7 +117,7 @@ def reviewer_marks(
         )
         marked: set[str] = set()
         for pull in listed:
-            if not _is_own(pull, repo, branch) or not _dig(pull, "merged_at"):
+            if not is_own_pull(pull, repo, branch) or not _dig(pull, "merged_at"):
                 continue
             marked.update(_last_marks(client, repo, task, pull["number"]))
         if marked:
@@ -152,7 +152,7 @@ def _decision_order(decision: str) -> tuple[str, int]:
     return task, int(number)
 
 
-def _is_own(pull: Any, repo: str, branch: str) -> bool:
+def is_own_pull(pull: Any, repo: str, branch: str) -> bool:
     """Our author, our repository's branch and the branch asked for."""
     if not isinstance(pull, dict) or type(pull.get("number")) is not int:  # pyright: ignore[reportUnknownMemberType]
         return False

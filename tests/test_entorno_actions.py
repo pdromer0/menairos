@@ -45,10 +45,12 @@ REUTILIZABLES = [
     "publicar.yml",
     "calcular-politica.yml",
     "fusionar.yml",
+    "regenerar-seguimiento.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"
 FUSION = ".github/workflows/fusion.yml"
+SEGUIMIENTO = ".github/workflows/seguimiento.yml"
 DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
@@ -484,7 +486,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    faltaban = {REVISAR, POLITICA, FUSION}
+    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO}
     assert faltaban <= set(despues)
     assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
@@ -591,9 +593,10 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    paso, revisar, fino_politica, fusion, politica = capa["pasos"]
+    paso, revisar, fino_politica, fusion, seguimiento, politica = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    assert revisar["estado"] == fino_politica["estado"] == fusion["estado"] == "hecho"
+    otros = (revisar, fino_politica, fusion, seguimiento)
+    assert {p["estado"] for p in otros} == {"hecho"}
     assert (politica["paso"], politica["estado"]) == (
         "politica-pull-request-target",
         "ok",
@@ -832,6 +835,7 @@ def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
         "revisar",
         "politica",
         "fusion",
+        "seguimiento",
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps
