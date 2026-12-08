@@ -531,6 +531,24 @@ def test_solo_se_prepara_la_sesion_con_una_ronda_que_lanzar_y_un_evento_que_la_a
 
 
 @requiere_jq
+def test_decidir_escribe_en_el_log_la_cabeza_y_los_checks_que_vio(
+    tmp_path: Path,
+) -> None:
+    """El log dice con qué decidió: un ci en marcha no es su verde viejo."""
+    checks = {
+        "ci": "en-marcha",
+        "revision": "verde",
+        "politica": "verde",
+        "CodeQL": "falta",
+    }
+    codigo, _, log = _decidir(tmp_path, DECISION | {"accion": "nada", "checks": checks})
+    esperado = json.dumps(
+        {"cabeza": CABEZA, "main": MAIN, "checks": checks}, separators=(",", ":")
+    )
+    assert codigo == 0 and esperado in log.splitlines()
+
+
+@requiere_jq
 def test_decidir_da_si_hay_que_conservar(tmp_path: Path) -> None:
     datos = DECISION | {
         "accion": "nada",

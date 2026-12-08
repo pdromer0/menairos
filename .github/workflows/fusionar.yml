@@ -297,6 +297,9 @@ jobs:
           conservar="$(jq -r 'if .conservar == null then "false" else "true" end' "$datos")"
           lanzar="$(jq -r 'if .sesion == true and .ronda.plan == "lanzar" then "true" else "false" end' "$datos")"
           echo "#$ENTRADA_PR: $accion ($motivo); conservar: $conservar; corrección posible: $lanzar"
+          # Lo que vio de cada check obligatorio en esa cabeza (el más reciente
+          # de su origen): así el log dice con qué decidió.
+          jq -c '{cabeza: .sha, main, checks}' "$datos"
           echo "- **fusion:** \`$accion\` ($motivo)" >> "$GITHUB_STEP_SUMMARY"
           {
             echo "accion=$accion"
