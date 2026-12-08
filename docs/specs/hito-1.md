@@ -2245,6 +2245,68 @@ admitía un PR); la 39 es el `checks: read` de la revisión.
   por qué. Hoy solo se nota porque no se cargan las skills de la cuenta. Es un candidato para el
   diagnóstico de T-15.
 
+### T-12 — Issue de seguimiento y tabla de estado
+
+*Hecha el 2026-12-08.* En local, con Claude Code (Sonnet `high`), en modo manual; plan aprobado por
+Pedro con P1 a P5 y sus cuatro notas, sin `revisor-plan` (tarea no crítica), con dos añadidos:
+`/code-review high` y un test de que los PR de tareas normales no cambian.
+
+**Qué se hizo**
+
+- **La marca** (`tracking.py`): `tipo=seguimiento` en la primera línea del cuerpo, nunca el título.
+  Con la tarea `cierre`, el publicador y `session_review.identity` la exigen, y por ella `politica`
+  retiene y la fusión no toca el PR (`sin-seguimiento`).
+- **La tabla** (`milestone_status.py`): estado, paso, sesiones y tiempo por tarea y los avisos
+  debajo, solo con GitHub, el YAML de `main` y comentarios de la App; sin títulos.
+  `menairos estado` imprime el mismo texto que lleva el issue.
+- **`menairos seguimiento`** (`tracking_sync.py`): decide en lectura y escribe con la App. Vuelve a
+  listar antes de crear, no repite un `POST` dudoso y no cierra ni borra nada.
+- **El workflow** `regenerar-seguimiento.yml` y su fino, en `entorno actions`: `issues`,
+  `workflow_run` y `workflow_dispatch`, sin `pull_request_target`; grupo `menairos-seguimiento` con
+  `queue: max`; el token de la App, solo con `issues` y solo si hay que escribir.
+
+**Decisiones del diff:** T-12-D1 a D9, del plan (`decidido_por: pedro`); D10 a D13, del agente: el
+módulo de escritura aparte, `--aplicar` que actúa sobre lo que hay, los detalles de los pasos y el
+seguimiento cerrado con la tabla atrasada.
+
+**Medidas:** 29 ficheros y 8 commits antes del anexo, con +903 −23 líneas en `src/`, +164 en
+`.github/` y +1 384 −17 en `tests/`; 115 tests en los cuatro ficheros nuevos.
+
+**Versiones incorrectas:** 34, todas cazadas, repetidas tras la revisión. Una sobrevivía (leer la
+duración o el resultado dentro de un bloque de código) y pidió un test directo de los lectores.
+
+**Pruebas reales** (`menairos-prueba`, con un **PR de Pedro**, #51, que solo añade el fino fijado a
+`730ca8c`):
+
+- Antes de fusionarlo, `menairos estado` leyó los hitos 1 y 2 de la API real.
+- Tras fusionarlo, el `ci` de `main` lanzó `seguimiento` (48106021469): creó el #52 (hito 1) y el
+  #53 (hito 2).
+- Dos `workflow_dispatch` seguidos con `hito=2` (48106033151 y 48106040915), en cola tras el
+  anterior: los dos dieron `nada`, issue 53 y cero repetidos, sin pedir el token de la App.
+- Después, desde la terminal: `nada` en los dos hitos, así que cada cuerpo es la tabla de
+  `menairos estado`. La asignación, sin aviso; la mira Pedro en la web.
+
+**Revisión:** `/code-review high`, 5 hallazgos.
+
+- **Corregidos (4):** un seguimiento cerrado se quedaba con la tabla vieja (importante); «intento N
+  fallido» tras un intento bueno que solo dejó métricas; un `POST` dudoso se buscaba una sola vez; y
+  un duplicado aparecido antes de escribir no se nombraba.
+- **Para T-11 (1):** «hito parado» cuenta como lista una tarea `quien: codex` o `modo: manual`.
+
+**Pendiente**
+
+- **Para T-11:**
+  - asegurar el seguimiento (`menairos seguimiento --aplicar`) antes de su primer aviso, y escribir
+    en él dentro del grupo `menairos-seguimiento` con `queue: max`;
+  - «presupuesto agotado» en los avisos de la tabla, con su forma de contar las sesiones, y los
+    comentarios que notifican, con su tipo en `KINDS`;
+  - qué tareas no lanza (`codex`, modo no automático) cuentan para «hito parado».
+- **Para T-18 y T-19:** el publicador escribe `## Closes #N` con el seguimiento en el PR de cierre,
+  así que su fusión lo cierra.
+- **Límite conocido:** un PR cerrado sin fusionar no refresca la tabla hasta el siguiente evento.
+- **En `menairos-prueba`, tras la fusión:** un **PR de Pedro** que fija `seguimiento.yml` al commit
+  de squash de T-12. Hasta entonces apunta a la rama de la tarea, que se borrará.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
