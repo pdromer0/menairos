@@ -448,6 +448,16 @@ class FakeGitHub:
         self.runs: dict[int, str] = {}
         """``GET actions/runs/{id}``: the ``status`` of each run (T-10); an
         unknown one is a 404."""
+        self.workflow_runs: dict[str, list[dict[str, Any]]] = {}
+        """``GET actions/workflows/{file}/runs`` (T-11): the runs of each workflow
+        file, newest first, as given; ``created`` filters ``>=AAAA-MM-DD``. An
+        unknown file is a 404."""
+        self.runs_hidden = 0
+        """Runs that ``total_count`` counts but no page shows (GitHub's limit of
+        1 000 results of a search)."""
+        self.run_jobs: dict[int, list[dict[str, Any]]] = {}
+        """``GET actions/runs/{id}/jobs`` (T-11): the jobs of each run, of every
+        attempt (``filter=all``); ``filter=latest`` keeps the last attempt's."""
         self.before: Callable[[Call], None] | None = None
         """Called with each call before it is answered: what changes on GitHub
         between two calls of the code under test (T-10)."""
@@ -981,6 +991,8 @@ class FakeGitHub:
             ("pulls/([0-9]+)/merge", {"PUT": self._merge_pull}),
             ("pulls/([0-9]+)/update-branch", {"PUT": self._update_branch}),
             ("actions/runs/([0-9]+)", {"GET": self._get_run}),
+            ("actions/runs/([0-9]+)/jobs", {"GET": self._list_run_jobs}),
+            ("actions/workflows/([^/]+)/runs", {"GET": self._list_workflow_runs}),
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
@@ -1414,6 +1426,39 @@ class FakeGitHub:
         conclusion = "success" if status == "completed" else None
         data = {"id": int(ident), "status": status, "conclusion": conclusion}
         return Response(200, {}, data)
+
+    def _list_workflow_runs(self, call: Call, name: str) -> Response:
+        """``GET actions/workflows/{file}/runs`` with ``created`` (T-11, GitHub's
+        documentation): an object with ``total_count`` and ``workflow_runs``."""
+        self._only(call, "created")
+        if name not in self.workflow_runs:
+            raise _Reply(404)
+        runs = self.workflow_runs[name]
+        created = call.query.get("created")
+        if created is not None:
+            if not re.fullmatch(r">=[0-9]{4}-[0-9]{2}-[0-9]{2}", created):
+                raise _Reply(422)
+            since = created.removeprefix(">=")
+            runs = [r for r in runs if str(r.get("created_at", ""))[:10] >= since]
+        page = self._page(call, runs)
+        data = {"total_count": len(runs) + self.runs_hidden, "workflow_runs": page.data}
+        return Response(200, {}, data)
+
+    def _list_run_jobs(self, call: Call, ident: str) -> Response:
+        """``GET actions/runs/{id}/jobs`` with ``filter`` (T-11): ``all`` gives
+        the jobs of every attempt; ``latest``, those of the last one."""
+        self._only(call, "filter")
+        number = int(ident)
+        if number not in self.run_jobs:
+            raise _Reply(404)
+        jobs = self.run_jobs[number]
+        if call.query.get("filter", "latest") == "latest":
+            last = max((j.get("run_attempt", 1) for j in jobs), default=1)
+            jobs = [j for j in jobs if j.get("run_attempt", 1) == last]
+        elif call.query.get("filter") != "all":
+            raise _Reply(422)
+        page = self._page(call, jobs)
+        return Response(200, {}, {"total_count": len(jobs), "jobs": page.data})
 
     def _update_branch(self, call: Call, number: str) -> Response:
         """``PUT pulls/{n}/update-branch`` (T-10, GitHub's documentation).

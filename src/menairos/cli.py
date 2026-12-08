@@ -11,11 +11,13 @@ import os
 import re
 import sys
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
 from menairos import (
     __version__,
+    consumption,
     environment,
     hooks,
     menairos_ref,
@@ -178,6 +180,18 @@ def _positive_number(text: str, noun: str) -> int:
             f"«{text[:20]}» no es el número de {noun} (1, 2, 3…)"
         )
     return int(text)
+
+
+def _utc_date(text: str) -> date:
+    """``--dia``: a UTC day, ``AAAA-MM-DD``."""
+    try:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+            raise ValueError(text)
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"«{text[:20]}» no es un día AAAA-MM-DD"
+        ) from None
 
 
 def _issue_number(text: str) -> int:
@@ -1203,6 +1217,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(tracking_parser)
     tracking_parser.set_defaults(run=_tracking)
+    consumo = commands.add_parser(
+        "consumo",
+        help="el consumo del modo automático: las sesiones del día",
+        description="El consumo del modo automático (hito-1.md 3.1).",
+    )
+    consumo_commands = consumo.add_subparsers(
+        title="órdenes", dest="suborden", metavar="ORDEN", required=True
+    )
+    dia: _Parser = consumo_commands.add_parser(
+        "dia",
+        help="las sesiones del día UTC y si cabe otro implementar",
+        description=(
+            "Cuenta, con un token de lectura (actions: read), las sesiones del modelo "
+            "que arrancaron un día UTC: los jobs «… / sesion» de los workflows finos "
+            "que llaman a sesion.yml, con o sin result, una vez cada uno aunque se "
+            "reejecute el publicador. Las compara con guardarrailes.sesiones_dia y da "
+            "en JSON dia, sesiones, tope y lanzar (si cabe otro implementar). Solo "
+            "cuentan las sesiones de Actions, no las locales. Sale con 0 o, si no "
+            "puede contarlas (falla cerrado), con 2."
+        ),
+    )
+    dia.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
+    )
+    dia.options.add_argument(
+        "--dia",
+        type=_utc_date,
+        metavar="AAAA-MM-DD",
+        help="el día UTC (por defecto, hoy)",
+    )
+    _root_option(dia)
+    dia.set_defaults(run=_consumo_dia)
     sincronizar: _Parser = commands.add_parser(
         "sincronizar",
         help="tras la fusión de un PR: main, rama local, «en-curso» y lo que sigue",
@@ -3058,6 +3106,26 @@ def _tracking(args: argparse.Namespace) -> int:
     except (UsageError, GitHubError, ForbiddenRequest) as error:
         return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _consumo_dia(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos consumo dia: error: {message}", file=sys.stderr)
+        return 2
+
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        cap = consumption.daily_cap(args.raiz)
+        day = args.dia or consumption.utc_day(consumption.now())
+        found = consumption.count(GitHub(read_only=True), repo, day, cap)
+    except consumption.Unreadable as error:
+        return fail(f"no se pueden contar las sesiones del día: {error}")
+    except (UsageError, GitHubError, ForbiddenRequest) as error:
+        return fail(str(error))
+    print(json.dumps(found.as_json(), ensure_ascii=False))
     return 0
 
 
