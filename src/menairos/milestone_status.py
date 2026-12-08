@@ -16,26 +16,33 @@ and task ids, taken from:
 **State**, in this order: ``hecha`` (issue closed), ``esperando a Pedro``
 (``necesita-pedro``, or ``politica`` in ``failure``), ``en revisión`` (an open
 pull request), ``en curso`` (``en-curso``), ``local pendiente`` (``donde: local``
-with its dependencies done) and ``pendiente``.
+with its dependencies done) and ``pendiente``. In a project in automatic mode
+(:func:`~menairos.environment.core.automatic_in_actions`), a task with its
+dependencies done that the orchestrator does not launch (``quien: codex`` or an
+effective mode that is not ``automatico``, D33) is ``esperando a Pedro`` too
+(T-11, from the review of T-12); in manual mode Pedro launches every task.
 
 **Sessions** are the distinct (role, run, attempt, digest) of the ``metricas``
 and ``fallo`` marks; **time** is the sum of their durations.
 
 **Notices**, derived from the rows: each ``local pendiente`` task, and a stopped
-milestone (published tasks left, none running, in review or ready). The budget
-notice is T-11's.
+milestone (published tasks left, none running, in review or ready); and the
+spent budget of the day, when the tracking issue has the orchestrator's
+``presupuesto`` notice of that UTC day (T-11, :mod:`menairos.notices`).
 """
 
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import pr_rounds
+from menairos import notices, pr_rounds
+from menairos.environment.core import automatic_in_actions
 from menairos.github import GitHub
-from menairos.labels import IN_PROGRESS
+from menairos.labels import IN_PROGRESS, effective_mode
 from menairos.milestone_metrics import is_own_pull
 from menairos.pr_diff import REVIEW_CHECK, app_checks
 from menairos.schemas import apply_defaults
@@ -48,7 +55,7 @@ from menairos.spec_validation import (
 )
 from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
-from menairos.tracking import tracked_milestone
+from menairos.tracking import is_tracking, tracked_milestone
 
 PENDING, RUNNING, REVIEW = "pendiente", "en curso", "en revisión"
 WAITING, LOCAL, DONE = "esperando a Pedro", "local pendiente", "hecha"
@@ -62,6 +69,8 @@ HEADER = (
 )
 NO_TIME, NO_DATA = "—", "sin dato"
 STOPPED = "Hito parado: ninguna de las tareas que quedan puede avanzar sin Pedro."
+CODEX = "la hace Codex"
+AMBIGUOUS_MODE = "dos etiquetas de modo"
 NO_NOTICES = "Ninguno."
 _FAILED_RESULTS = ("fallo", "plan-rechazado")
 _ROW = re.compile(r"\| T-[0-9]+(?: · #[0-9]+)? \| ([^|]+) \|.*")
@@ -140,7 +149,7 @@ def active(root: Path, seen: Snapshot) -> list[int]:
             tracked.add(milestone)
     open_tasks = {
         milestone
-        for (_, milestone), issue in _task_issues(seen).items()
+        for (_, milestone), issue in task_issues(seen).items()
         if issue.get("state") == "open"
     }
     found = milestones_with_tasks(root)
@@ -153,21 +162,102 @@ def shown(root: Path, seen: Snapshot) -> list[int]:
     return active(root, seen) or [latest_milestone(root)]
 
 
-def read_status(client: GitHub, root: Path, seen: Snapshot, milestone: int) -> Status:
-    """The table of ``milestone`` as GitHub is now."""
+def config_of(root: Path) -> dict[str, Any]:
+    """The ``menairos.toml`` of ``root``, with its defaults."""
+    return apply_defaults("menairos", load_required(root, CONFIG_FILE, "menairos"))
+
+
+def launch_blocker(
+    task: Mapping[str, Any], names: Iterable[str], default_mode: str, number: int
+) -> str | None:
+    """Why the orchestrator does not launch ``task`` (its step), or ``None``.
+
+    ``quien: codex`` is done by Codex, only in manual mode; an effective mode
+    that is not ``automatico`` is Pedro's (D33); two ``modo:*`` labels, fail
+    closed.
+    """
+    if task["quien"] == "codex":
+        return CODEX
+    mode, _ = effective_mode(names, task["modo"], default_mode)
+    if mode is None:
+        return AMBIGUOUS_MODE
+    if mode != "automatico":
+        return f"modo {mode}: /implementar {number}"
+    return None
+
+
+def read_status(
+    client: GitHub,
+    root: Path,
+    seen: Snapshot,
+    milestone: int,
+    *,
+    today: date | None = None,
+    budget_pending: bool = False,
+) -> Status:
+    """The table of ``milestone`` as GitHub is now.
+
+    With ``today`` it looks for the ``presupuesto`` notice of that day in the
+    tracking issue; ``budget_pending`` says one is about to be written.
+    """
+    config = config_of(root)
     tasks = tasks_of(root, milestone)
-    issues = _task_issues(seen)
+    issues = task_issues(seen)
     done = {
         task["id"]
         for task in tasks
         if (task["id"], milestone) in issues
         and issues[task["id"], milestone].get("state") == "closed"
     }
+    automatic = automatic_in_actions(config)
+    default_mode: str = config["modo"]["defecto"]
     rows = tuple(
-        _row(client, seen, milestone, task, issues.get((task["id"], milestone)), done)
+        _row(
+            client,
+            seen,
+            milestone,
+            task,
+            issues.get((task["id"], milestone)),
+            done,
+            default_mode if automatic else None,
+        )
         for task in tasks
     )
-    return Status(milestone, rows, _notices(rows))
+    found = _notices(rows)
+    if budget_pending or (
+        today is not None and _budget_spent(client, seen, milestone, today)
+    ):
+        found = (*found, budget_notice(today))
+    return Status(milestone, rows, found)
+
+
+def budget_notice(day: date | None) -> str:
+    """The table's line for a spent budget."""
+    when = f" ({day.isoformat()})" if day is not None else ""
+    return (
+        f"Presupuesto del día agotado{when}: no se lanza ningún `implementar` más "
+        "hasta el día siguiente (UTC)."
+    )
+
+
+def utc_today() -> date:
+    return datetime.now(UTC).date()
+
+
+def tracking_issues(seen: Snapshot, milestone: int) -> list[dict[str, Any]]:
+    """The tracking issues of ``milestone``, the one that counts first."""
+    return sorted(
+        (i for i in seen.issues if is_tracking(i, seen.owner, milestone)),
+        key=lambda i: i["number"],
+    )
+
+
+def _budget_spent(client: GitHub, seen: Snapshot, milestone: int, day: date) -> bool:
+    found = tracking_issues(seen, milestone)
+    if not found or found[0].get("comments") == 0:
+        return False
+    comments = client.get_all(f"repos/{seen.repo}/issues/{found[0]['number']}/comments")
+    return notices.budget_spent(notices.posted(comments, milestone), milestone, day)
 
 
 def project_repo(root: Path) -> str:
@@ -184,7 +274,10 @@ def status_text(
     reader = client if client is not None else GitHub(read_only=True)
     seen = snapshot(reader, repo)
     chosen = [milestone] if milestone is not None else shown(root, seen)
-    return "\n".join(render(read_status(reader, root, seen, m)) for m in chosen)
+    today = utc_today()
+    return "\n".join(
+        render(read_status(reader, root, seen, m, today=today)) for m in chosen
+    )
 
 
 def render(status: Status) -> str:
@@ -233,7 +326,7 @@ def _notices(rows: tuple[Row, ...]) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _task_issues(seen: Snapshot) -> dict[tuple[str, int], dict[str, Any]]:
+def task_issues(seen: Snapshot) -> dict[tuple[str, int], dict[str, Any]]:
     """The issue of each (task, milestone): its only mark, by a trusted author.
 
     With two, the one with the lowest number.
@@ -255,7 +348,9 @@ def _row(
     task: Mapping[str, Any],
     issue: dict[str, Any] | None,
     done: set[str],
+    default_mode: str | None = None,
 ) -> Row:
+    """The row of ``task``; ``default_mode`` only in automatic mode."""
     name: str = task["id"]
     waits = [d for d in task["depende_de"] if d not in done]
     if issue is None:
@@ -288,6 +383,10 @@ def _row(
         return row(PENDING, f"espera a {', '.join(waits)}")
     if task["donde"] == "local":
         return row(LOCAL, f"lanzar /implementar {number}")
+    if default_mode is not None:
+        blocker = launch_blocker(task, labels, default_mode, number)
+        if blocker is not None:
+            return row(WAITING, blocker)
     return row(PENDING, READY)
 
 
