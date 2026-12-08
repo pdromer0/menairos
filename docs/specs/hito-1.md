@@ -2133,6 +2133,24 @@ el resto de la entrada llega al cerrar la parte.
     dinámica «PR #N» no se puede reejecutar. Además, un segundo análisis de una cabeza ya
     analizada (`c60f3a8`, en #40 y #42) no reabre el check `CodeQL` de GitHub Advanced Security.
     Queda para T-13, como decía el plan para V2.
+- **E4 (#47, T-05, issue #38).**
+  - **El conflicto:** Pedro fusionó su PR #46 (otra línea al final de `docs/registro.md`) a las
+    12:36:30, con los checks del #47 en marcha y antes de que acabara `revision` (12:38:07).
+  - **La reserva:** `fusion` 48061347958 (`workflow_run`) esperó en el grupo y, con los cuatro en
+    verde, decidió `actualizar (desfasada)`. `update-branch` dio el conflicto, y pasó a `corregir
+    (conflicto)` con una sola reserva: ronda 1 de 2, intento 1, motivo `conflicto`. Las dos
+    evaluaciones siguientes dieron `nada (correccion-viva)`.
+  - **`corregir`:** 89 s, 27 turnos y 0,31 USD; `ref` en `main` (`2ba6ea8`), evento
+    `workflow_run`. Tuvo 2 denegaciones. La sesión hizo `git merge` de `main`, dejó las tres líneas
+    con la de T-05 la última y añadió al anexo la nota de la ronda. El publicador subió un avance
+    rápido de `1c7a7c5` a `62f6099` (con el merge `d56c17b`).
+  - **La cadena nueva:** el anexo cambió el diff propio, así que hubo revisión nueva (`success`).
+    Mientras tanto, una evaluación vio el `CodeQL` `neutral` del primer análisis como `rojo` y dio
+    `nada (checks-en-rojo)`; las demás dieron `nada (esperando)`.
+  - **La fusión:** la hizo `fusion` 48062299480. La lanzó el `workflow_run` del CodeQL dinámico
+    (12:41:52), pero esperó en la cola del grupo y decidió a las 12:43, con `revision` ya en verde.
+    Squash `feat: El registro (T-05) (#47)` (`8e4ece9`). El #38 se cerró, y las evaluaciones
+    posteriores dieron `nada (pr-cerrado)`.
 - **Arnés:** el **PR de Pedro** #43 fija los finos a `8b96d6f`, con el que `decidir` escribe
   `{cabeza, main, checks}` en el log; el #45 quita la espera de 8 minutos de la E1.
 
