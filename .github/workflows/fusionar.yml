@@ -296,6 +296,19 @@ jobs:
           [[ "$motivo" =~ ^[a-z-]+$ ]]
           conservar="$(jq -r 'if .conservar == null then "false" else "true" end' "$datos")"
           lanzar="$(jq -r 'if .sesion == true and .ronda.plan == "lanzar" then "true" else "false" end' "$datos")"
+          # Con una corrección posible, sus datos se validan ya, antes del token y de
+          # la reserva (D32): «Escribir» los vuelve a mirar, pero entonces la
+          # reserva ya está escrita.
+          if [ "$lanzar" = true ]; then
+            [[ "$(jq -r '.issue' "$datos")" =~ ^[1-9][0-9]*$ ]] || { echo "issue no válido"; exit 1; }
+            [[ "$(jq -r '.tarea' "$datos")" =~ ^T-[0-9]{2,3}$ ]] || { echo "tarea no válida"; exit 1; }
+            [[ "$(jq -r '.hito' "$datos")" =~ ^[0-9]+$ ]] || { echo "hito no válido"; exit 1; }
+            [[ "$(jq -r '.rama' "$datos")" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; exit 1; }
+            [[ "$(jq -r '.sha' "$datos")" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza no válida"; exit 1; }
+            [ "$(jq -r '.main' "$datos")" = "$(git -C proyecto rev-parse HEAD)" ] || { echo "main no es el del checkout"; exit 1; }
+            [[ "$(jq -r '.ronda.ronda' "$datos")" =~ ^[12]$ ]] || { echo "ronda no válida"; exit 1; }
+            [[ "$(jq -r '.ronda.intento' "$datos")" =~ ^[12]$ ]] || { echo "intento no válido"; exit 1; }
+          fi
           echo "#$ENTRADA_PR: $accion ($motivo); conservar: $conservar; corrección posible: $lanzar"
           # Lo que vio de cada check obligatorio en esa cabeza (el más reciente
           # de su origen): así el log dice con qué decidió.

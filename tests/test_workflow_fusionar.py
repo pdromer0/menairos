@@ -487,10 +487,23 @@ DECISION: dict[str, Any] = {
 }
 
 
+def _git_falso(tmp_path: Path, main: str = MAIN) -> None:
+    """Un git que solo sabe dar el commit del checkout del proyecto."""
+    falsos = tmp_path / "falsos"
+    falsos.mkdir(exist_ok=True)
+    git = falsos / "git"
+    git.write_text(
+        f'#!/bin/sh\n[ "$*" = "-C proyecto rev-parse HEAD" ] && echo {main}\n',
+        encoding="utf-8",
+    )
+    git.chmod(0o755)
+
+
 def _decidir(
-    tmp_path: Path, datos: dict[str, Any] | str, codigo: int = 0
+    tmp_path: Path, datos: dict[str, Any] | str, codigo: int = 0, main: str = MAIN
 ) -> tuple[int, dict[str, str], str]:
     _menairos_falso(tmp_path, {"fusion": (datos, codigo)})
+    _git_falso(tmp_path, main)
     return _ejecuta(
         tmp_path,
         _paso(DECIDIR)["run"],
@@ -546,6 +559,37 @@ def test_decidir_escribe_en_el_log_la_cabeza_y_los_checks_que_vio(
         {"cabeza": CABEZA, "main": MAIN, "checks": checks}, separators=(",", ":")
     )
     assert codigo == 0 and esperado in log.splitlines()
+
+
+@requiere_jq
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"issue": None},
+        {"tarea": "T-1"},
+        {"hito": None},
+        {"rama": "rama sin prefijo"},
+        {"sha": "c" * 39},
+        {"main": "d" * 40},
+        {"ronda": {"plan": "lanzar", "motivo": "cambios", "ronda": 3, "intento": 1}},
+        {"ronda": {"plan": "lanzar", "motivo": "cambios", "ronda": 1, "intento": 0}},
+    ],
+)
+def test_una_correccion_con_datos_que_no_valen_para_antes_del_token(
+    tmp_path: Path, cambio: dict[str, Any]
+) -> None:
+    """Sin salidas, el token y la reserva no llegan: no queda una reserva sin sesión."""
+    codigo, salidas, _ = _decidir(tmp_path, DECISION | cambio)
+    assert codigo != 0 and salidas == {}
+
+
+@requiere_jq
+def test_sin_correccion_posible_los_datos_de_la_correccion_no_se_miran(
+    tmp_path: Path,
+) -> None:
+    datos = DECISION | {"accion": "fusionar", "motivo": "lista", "ronda": None}
+    codigo, salidas, _ = _decidir(tmp_path, datos | {"hito": None}, main="d" * 40)
+    assert codigo == 0 and salidas["accion"] == "fusionar"
 
 
 @requiere_jq
@@ -688,14 +732,7 @@ def _aplicar(
     main: str = MAIN,
 ) -> tuple[int, dict[str, str], str]:
     _menairos_falso(tmp_path, {"fusion": (datos, codigo)})
-    falsos = tmp_path / "falsos"
-    falsos.mkdir(exist_ok=True)
-    git = falsos / "git"
-    git.write_text(
-        f'#!/bin/sh\n[ "$*" = "-C proyecto rev-parse HEAD" ] && echo {main}\n',
-        encoding="utf-8",
-    )
-    git.chmod(0o755)
+    _git_falso(tmp_path, main)
     return _ejecuta(
         tmp_path, _paso(APLICAR)["run"], {"ENTRADA_PR": "22", "LANZAR": lanzar}
     )
