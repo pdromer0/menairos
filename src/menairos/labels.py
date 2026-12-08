@@ -7,6 +7,7 @@ time.
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 NAME_MAX = 50
@@ -59,6 +60,36 @@ def area_label(area: str) -> Label:
 def mode_label(mode: str) -> str:
     """The ``modo:*`` label of a mode (``manual``, ``didactico``, ``automatico``)."""
     return f"{MODE_PREFIX}{mode}"
+
+
+def mode_labels(names: Iterable[str]) -> tuple[list[str], list[str]]:
+    """The modes of the ``modo:*`` labels among ``names``: the known ones, in
+    the order of :data:`MODES`, and the unknown ones, sorted."""
+    found = {
+        name.lower().removeprefix(MODE_PREFIX)
+        for name in names
+        if name.lower().startswith(MODE_PREFIX)
+    }
+    return [m for m in MODES if m in found], sorted(found.difference(MODES))
+
+
+def effective_mode(
+    names: Iterable[str], task_mode: str | None, default: str
+) -> tuple[str | None, str]:
+    """The effective mode of a task and where it comes from, without a command.
+
+    A single ``modo:*`` label wins, then the task's ``modo``, then
+    ``modo.defecto``. With two known labels the mode is ``None`` (origin
+    ``ambiguo``): whoever reads it decides, and the orchestrator fails closed.
+    """
+    known, _ = mode_labels(names)
+    if len(known) > 1:
+        return None, "ambiguo"
+    if known:
+        return known[0], "etiqueta"
+    if task_mode is not None:
+        return task_mode, "tarea"
+    return default, "defecto"
 
 
 def is_valid(label: Label) -> bool:

@@ -421,34 +421,31 @@ class _Builder:
 
     def _mode(self, names: Iterable[str], task: Item | None) -> None:
         """The command's, else the label, the task's mode or ``modo.defecto``."""
-        found = {
-            name.lower().removeprefix(labels.MODE_PREFIX)
-            for name in names
-            if name.lower().startswith(labels.MODE_PREFIX)
-        }
-        for unknown in sorted(found.difference(labels.MODES)):
+        names = list(names)
+        known, unknown_modes = labels.mode_labels(names)
+        for unknown in unknown_modes:
             self._warn(
                 "modo-desconocido",
                 f"la etiqueta «{labels.MODE_PREFIX}{unknown}» no es de ningún modo: "
                 "no se tiene en cuenta",
             )
-        known = [mode for mode in labels.MODES if mode in found]
         if self.asked_mode is not None:
             self.out.mode = {"efectivo": self.asked_mode, "origen": "comando"}
-        elif len(known) > 1:
-            listed = ", ".join(labels.mode_label(mode) for mode in known)
+            return
+        mode, origin = labels.effective_mode(
+            names,
+            task["modo"] if task is not None else None,
+            self.config["modo"]["defecto"],
+        )
+        if mode is None:
+            listed = ", ".join(labels.mode_label(m) for m in known)
             self._stop(
                 "modo-ambiguo",
                 f"el issue tiene varias etiquetas de modo ({listed}): deja solo una "
                 "o elige el modo con --modo",
             )
-        elif known:
-            self.out.mode = {"efectivo": known[0], "origen": "etiqueta"}
-        elif task is not None and task["modo"] is not None:
-            self.out.mode = {"efectivo": task["modo"], "origen": "tarea"}
         else:
-            default = self.config["modo"]["defecto"]
-            self.out.mode = {"efectivo": default, "origen": "defecto"}
+            self.out.mode = {"efectivo": mode, "origen": origin}
 
     def _models(self, number: int, names: Iterable[str], task: Item | None) -> None:
         """The recommended models, the command to launch and how to review.
