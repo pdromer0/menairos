@@ -2084,6 +2084,64 @@ sobre `6ff80c2`, 7 hallazgos, todos corregidos en `2cc27a7`:
 - **Para T-13 y T-16:** `--relanzar` ya aplica un relanzamiento por ronda; T-16 fija el resto de la
   política (el escalón de modelo y el resumen de lo intentado).
 
+### T-10 — Ruleset, fusión automática y rondas (3.ª parte, Closes #83)
+
+*Borrador, en curso.* Por ahora, solo los resultados de las pruebas reales en `menairos-prueba`;
+el resto de la entrada llega al cerrar la parte.
+
+**Pruebas reales**
+
+- **E1 (#42, T-02, issue #35).**
+  - **Credencial:** los dos primeros intentos de `revisar` murieron en 2 s, con `is_error`, coste
+    0 y sin las skills de la cuenta: `CLAUDE_CODE_OAUTH_TOKEN` había caducado. Pedro lo renovó, y
+    el tercer intento fue bien.
+  - **Actor bot:** la acción lo acepta («Actor is a GitHub App: menairos-agente[bot]», «Actor
+    type: Bot», «is in allowed_bots list, skipping human actor check»). El aviso de
+    `restrict_untrusted_prs` también sale con Pedro de actor (#30).
+  - **Ronda 1 por `cambios`:** la revisión de `c60f3a8` pidió cambios (código en español, sin
+    anexo ni decisiones). `fusion` 48051214272, por el `check_run` de `revision`, dio `nada
+    (corregir-pendiente)`. `fusion` 48051236461, por el `workflow_run` de `revisar`, dio
+    `corregir (cambios-pedidos)` y dejó una sola reserva: ronda 1 de 2, intento 1, escalado 0,
+    motivo `cambios`.
+  - **`corregir`:** 639 s, 40 turnos y 0,54 USD con `claude-sonnet-5-5`; `ref` en `main`
+    (`ddb3d8f`), evento `workflow_run`, la rama como ref local y sin `.claude-pr/`. Tuvo 5
+    denegaciones, de las que el log solo da el número (ver «Para T-15»). El publicador subió un
+    avance rápido de `c60f3a8` a `30f733c`, y la revisión nueva dio `success`.
+  - **V6:** el push de `corregir` (`30f733c`) y el de `update-branch` (`f4d776d`) lanzan cada uno
+    `ci`, `revisar`, `politica` y el CodeQL dinámico, con `actor` y `triggering_actor` del bot.
+  - **V4 no se dio:** con los cuatro checks en verde, `fusion` 48054636437 (`workflow_run` de
+    `ci`) decidió `actualizar (desfasada)`, y `update-branch` con el token de la App creó
+    `f4d776d`, un merge de `main` (`d3d3c86`). Lo hizo aunque #41 y #43 cambiaron workflows en
+    `main` y la App no tiene el permiso `workflows`. El código de V4 queda de respaldo.
+  - **Rama desfasada:** en `f4d776d`, `revision` se conservó (`external_id`
+    `conservado-30f733c…`, `success`) y `revisar` no lanzó sesión.
+  - **`ci` el último:** los checks acabaron en este orden: `politica` (11:57:35), `CodeQL`
+    (11:57:46), `revision` (11:58:12) y `ci` (12:05:33). Siete evaluaciones dieron `nada
+    (esperando)` con `ci: en-marcha`.
+  - **La fusión:** la hizo `fusion` 48056111479, por el `workflow_run` de `ci`, con los cuatro en
+    verde. Squash `feat: La despedida (T-02) (#42)`, sin cuerpo (`5acfb8c`). El #35 se cerró por
+    el `## Closes`.
+- **E3:** se da por cubierta con los datos del #42 (decisión de Pedro del 2026-12-08): la rama
+  desfasada, `update-branch`, `revision` conservada, `politica` recalculada y la fusión.
+- **E2 (#44, T-03 crítica, issue #36).**
+  - **La espera:** la revisión dio `success` sin ronda. `politica` retuvo hasta `aprobado-pedro`,
+    y mientras tanto cada evaluación dio `nada (checks-en-rojo)`.
+  - **La aprobación:** con la etiqueta de Pedro, `politica` pasó a `success`. Su `check_run` (App
+    5980951) lanzó `fusion` 48059491485, que fusionó con los cuatro en verde: squash `feat: La
+    suma (T-03) (#44)` (`b32e9e4`). El #36 se cerró.
+  - **CodeQL el último no se puede provocar a mano:** con el *default setup*, la ejecución
+    dinámica «PR #N» no se puede reejecutar. Además, un segundo análisis de una cabeza ya
+    analizada (`c60f3a8`, en #40 y #42) no reabre el check `CodeQL` de GitHub Advanced Security.
+    Queda para T-13, como decía el plan para V2.
+- **Arnés:** el **PR de Pedro** #43 fija los finos a `8b96d6f`, con el que `decidir` escribe
+  `{cabeza, main, checks}` en el log; el #45 quita la espera de 8 minutos de la E1.
+
+**Pendiente**
+
+- **Para T-15:** la lista de denegaciones de una sesión. `menairos salida completar` copiaría a
+  `salida.json` solo el nombre de la herramienta de cada denegación, sin su entrada, y el
+  comentario de métricas lo mostraría. Hoy solo se ve `permission_denials_count` en el log.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
