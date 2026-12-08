@@ -14,14 +14,22 @@ lowest number counts and the others are named; nothing is closed or deleted.
 
 The whole body is the script's, with no date: without changes nothing is written.
 It is assigned to the owner when it is created, and not again.
+
+**The orchestrator's notices** (T-11, :mod:`menairos.notices`) go through here,
+so the issue exists before the first one: with ``--avisos`` the decision says
+which ones the issue still lacks (once per key), and :func:`apply` writes them
+after creating or updating the issue, looking again first. A notice without a
+milestone goes to every milestone the decision covers.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from menairos import milestone_status as status
+from menairos import notices as nt
 from menairos.github import GitHub, GitHubError, reread
 from menairos.spec_validation import UsageError
 from menairos.task_issues import normalize_body
@@ -42,6 +50,12 @@ class Plan:
     table: str
     warnings: tuple[str, ...] = ()
     repeated: tuple[int, ...] = ()
+    notices: tuple[nt.Notice, ...] = ()
+    """The orchestrator's notices the issue still lacks."""
+
+    @property
+    def writes(self) -> bool:
+        return self.action != NOTHING or bool(self.notices)
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -50,6 +64,7 @@ class Plan:
             "issue": self.issue,
             "repetidos": list(self.repeated),
             "avisos": list(self.warnings),
+            "avisos_orquestador": [n.as_json() for n in self.notices],
             "tabla": self.table,
         }
 
@@ -60,8 +75,11 @@ def decide(
     milestone: int | None = None,
     *,
     client: GitHub | None = None,
+    notices: Iterable[nt.Notice] = (),
+    today: date | None = None,
 ) -> list[Plan]:
-    """One plan per milestone: ``milestone``, or the active ones."""
+    """One plan per milestone: ``milestone``, or the active ones and those of
+    ``notices``."""
     expected = status.project_repo(root)
     if expected.lower() != repo.lower():
         raise UsageError(
@@ -69,14 +87,33 @@ def decide(
         )
     reader = client if client is not None else GitHub(read_only=True)
     seen = status.snapshot(reader, repo)
-    chosen = [milestone] if milestone is not None else status.active(root, seen)
+    wanted = list(notices)
+    day = today if today is not None else status.utc_today()
+    if milestone is not None:
+        chosen = [milestone]
+    else:
+        chosen = sorted(
+            set(status.active(root, seen))
+            | {n.milestone for n in wanted if n.milestone is not None}
+        )
     plans: list[Plan] = []
     for number in chosen:
-        read = status.read_status(reader, root, seen, number)
-        table = status.render(read)
         found = _found(seen.issues, seen.owner, number)
+        pending = [n for n in wanted if n.milestone in (None, number)]
+        if found and pending:
+            done = nt.posted(_comments(reader, repo, found[0]), number)
+            pending = [n for n in pending if n.digest(number) not in done]
+        read = status.read_status(
+            reader,
+            root,
+            seen,
+            number,
+            today=day,
+            budget_pending=any(n.code == nt.BUDGET for n in pending),
+        )
+        table = status.render(read)
         if not found:
-            plans.append(Plan(number, CREATE, None, table))
+            plans.append(Plan(number, CREATE, None, table, notices=tuple(pending)))
             continue
         issue, others = found[0], tuple(i["number"] for i in found[1:])
         warnings = _repeated(number, found)
@@ -89,7 +126,15 @@ def decide(
             )
         action = NOTHING if _content(issue) == table.rstrip("\n") else UPDATE
         plans.append(
-            Plan(number, action, issue["number"], table, tuple(warnings), others)
+            Plan(
+                number,
+                action,
+                issue["number"],
+                table,
+                tuple(warnings),
+                others,
+                tuple(pending),
+            )
         )
     return plans
 
@@ -102,7 +147,7 @@ def apply(
     owner = repo.split("/")[0]
     done: list[dict[str, Any]] = []
     for plan in plans:
-        if plan.action == NOTHING:
+        if not plan.writes:
             done.append(_done(plan, UNCHANGED, plan.issue))
             continue
         found = _listed(writer, repo, plan.milestone)
@@ -113,6 +158,9 @@ def apply(
         result["avisos"] += [
             w for w in _repeated(plan.milestone, found) if w not in result["avisos"]
         ]
+        result["avisos_escritos"] = _post_notices(
+            writer, repo, plan, result["issue"], run
+        )
         done.append(result)
     return done
 
@@ -131,6 +179,7 @@ def checked(data: Any) -> list[Plan]:
         action = entry.get("accion")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         issue = entry.get("issue")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         table = entry.get("tabla")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        found = entry.get("avisos_orquestador", [])  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         if (
             type(milestone) is not int
             or milestone < 0
@@ -138,10 +187,29 @@ def checked(data: Any) -> list[Plan]:
             or (issue is not None and type(issue) is not int)
             or not isinstance(table, str)
             or not table.startswith(f"### Seguimiento del hito {milestone}\n")
+            or not isinstance(found, list)
         ):
             raise bad
-        plans.append(Plan(milestone, str(action), issue, table))  # pyright: ignore[reportUnknownArgumentType]
+        try:
+            pending = tuple(nt.checked(n) for n in found)  # pyright: ignore[reportUnknownVariableType]
+        except nt.BadNotice as error:
+            raise bad from error
+        if any(n.milestone not in (None, milestone) for n in pending):
+            raise bad
+        plans.append(Plan(milestone, str(action), issue, table, notices=pending))  # pyright: ignore[reportUnknownArgumentType]
     return plans
+
+
+def notices_of(data: Any) -> list[nt.Notice]:
+    """The notices of a file with ``avisos`` (the decision of ``siguiente`` or
+    the workflow's); anything else is a :class:`UsageError`."""
+    found = data.get("avisos") if isinstance(data, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if not isinstance(found, list):
+        raise UsageError("el fichero de avisos no tiene una lista «avisos»")
+    try:
+        return [nt.checked(n) for n in found]  # pyright: ignore[reportUnknownVariableType]
+    except nt.BadNotice as error:
+        raise UsageError(f"un aviso sin su forma: {error}") from error
 
 
 def title(milestone: int) -> str:
@@ -180,6 +248,43 @@ def _listed(client: GitHub, repo: str, milestone: int) -> list[dict[str, Any]]:
     """:func:`_found` of what GitHub lists now."""
     issues = client.get_all(f"repos/{repo}/issues", {"state": "all"})
     return _found(issues, repo.split("/")[0], milestone)
+
+
+def _comments(client: GitHub, repo: str, issue: Mapping[str, Any]) -> list[Any]:
+    if issue.get("comments") == 0:
+        return []
+    return client.get_all(f"repos/{repo}/issues/{issue['number']}/comments")
+
+
+def _post_notices(
+    client: GitHub, repo: str, plan: Plan, number: int, run: int
+) -> list[str]:
+    """Write the notices the issue still lacks, looking first; their codes.
+
+    A ``POST`` with a doubtful answer is looked up, never repeated.
+    """
+    if not plan.notices:
+        return []
+    path = f"repos/{repo}/issues/{number}/comments"
+    done = nt.posted(client.get_all(path), plan.milestone)
+    written: list[str] = []
+    for notice in plan.notices:
+        digest = notice.digest(plan.milestone)
+        if digest in done:
+            continue
+        try:
+            client.post(path, {"body": notice.body(plan.milestone, run)})
+        except GitHubError:
+            found = reread(
+                client,
+                lambda: nt.posted(client.get_all(path), plan.milestone),
+                lambda seen, digest=digest: digest in seen,
+            )
+            if digest not in found:
+                raise
+        done.add(digest)
+        written.append(notice.code)
+    return written
 
 
 def _content(issue: Mapping[str, Any]) -> str:
@@ -240,4 +345,5 @@ def _done(plan: Plan, what: str, issue: int | None) -> dict[str, Any]:
         "hecho": what,
         "issue": issue,
         "avisos": list(plan.warnings),
+        "avisos_escritos": [],
     }

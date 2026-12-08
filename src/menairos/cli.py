@@ -57,6 +57,7 @@ from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import MilestoneReport, build_report, write_report
 from menairos.models import COMMAND_MODES
+from menairos.notices import Notice
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
 from menairos.schemas import Issue, apply_defaults
 from menairos.session_output import (
@@ -1203,6 +1204,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=_milestone,
         metavar="N",
         help="número del hito (por defecto, los que están en curso)",
+    )
+    tracking_parser.options.add_argument(
+        "--avisos",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "al decidir, un JSON con «avisos» del orquestador (la decisión de "
+            "menairos siguiente): la decisión dice los que le faltan al issue"
+        ),
     )
     tracking_parser.options.add_argument(
         "--aplicar",
@@ -3149,8 +3159,8 @@ def _tracking(args: argparse.Namespace) -> int:
         return fail("--aplicar y --ejecucion van juntas")
     if run is not None and run < 1:
         return fail("--ejecucion tiene que ser 1 o más")
-    if args.aplicar is not None and args.hito is not None:
-        return fail("--hito va al decidir, no con --aplicar")
+    if args.aplicar is not None and (args.hito is not None or args.avisos is not None):
+        return fail("--hito y --avisos van al decidir, no con --aplicar")
     try:
         if args.aplicar is not None and run is not None:
             try:
@@ -3160,9 +3170,20 @@ def _tracking(args: argparse.Namespace) -> int:
             plans = tracking_sync.checked(data)
             answer = {"hitos": tracking_sync.apply(plans, args.repo, run)}
         else:
-            plans = tracking_sync.decide(args.raiz, args.repo, args.hito)
+            wanted: list[Notice] = []
+            if args.avisos is not None:
+                try:
+                    data = json.loads(args.avisos.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                    return fail(
+                        f"no se pudieron leer los avisos {args.avisos}: {error}"
+                    )
+                wanted = tracking_sync.notices_of(data)
+            plans = tracking_sync.decide(
+                args.raiz, args.repo, args.hito, notices=wanted
+            )
             answer = {
-                "escribir": any(p.action != tracking_sync.NOTHING for p in plans),
+                "escribir": any(p.writes for p in plans),
                 "hitos": [p.as_json() for p in plans],
             }
     except (UsageError, GitHubError, ForbiddenRequest) as error:
