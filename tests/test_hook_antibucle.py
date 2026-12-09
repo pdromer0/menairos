@@ -230,6 +230,7 @@ def test_el_mensaje_manda_parar_y_preguntar_a_pedro(raiz: Path) -> None:
     assert A in razon
     assert "3 veces seguidas sin que cambie ningún fichero" in razon
     assert "pregúntale" in razon and "Pedro" in razon
+    assert "escalado" not in razon  # fuera de Actions, Pedro está en la sesión
 
 
 def test_el_comando_del_mensaje_no_lleva_control_ni_es_enorme(raiz: Path) -> None:
