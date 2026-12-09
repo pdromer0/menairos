@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from menairos import quota
 from menairos.safe_read import NotReadable, read_no_follow
 from menairos.schemas import Issue
 from menairos.session_init import UnreadableExecution, read_messages
@@ -110,6 +111,23 @@ def complete(
     done.written = _write_new(destination / OUTPUT_FILE, final)
     done.metrics = metrics is not None
     return done
+
+
+def record_quota(execution: Path, destination: Path) -> str | None:
+    """Leave ``cuota.json`` in ``destination`` if the session ran out of quota.
+
+    The window of the quota, or ``None`` (the file is not written). It looks
+    only at the execution file (:mod:`menairos.quota`), so it works when the
+    session left no ``salida.json``. Raises :class:`CompletionError` if the
+    flag cannot be written.
+    """
+    try:
+        window = quota.exhausted(read_messages(execution))
+    except UnreadableExecution:
+        return None
+    if window is not None:
+        _write_new(destination / quota.QUOTA_FILE, quota.flag(window))
+    return window
 
 
 def _metrics(execution: Path, notes: list[str]) -> dict[str, Any] | None:

@@ -561,8 +561,11 @@ def build_parser() -> argparse.ArgumentParser:
             "metricas, del mensaje result del execution_file, y escribe el fichero "
             "final en la carpeta del artefacto, fuera del proyecto. Abre el fichero "
             "del modelo sin seguir enlaces y no escribe nada de su contenido en la "
-            "salida. Sale con 0 si lo escribe, 1 con los motivos si no es válido (y "
-            "no escribe nada) y 2 si no se puede leer o escribir."
+            "salida. Si el execution_file muestra la cuota de Max agotada (dos "
+            "señales a la vez, menairos.quota), deja también cuota.json en esa "
+            "carpeta, aunque la sesión no dejara salida.json: el publicador no "
+            "gasta el intento. Sale con 0 si lo escribe, 1 con los motivos si no es "
+            "válido (y no escribe nada) y 2 si no se puede leer o escribir."
         ),
     )
     completar.add_argument_group("argumentos").add_argument(
@@ -876,7 +879,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         metavar="CARPETA",
-        help="la carpeta con salida.json y rama.bundle",
+        help="la carpeta del artefacto: salida.json, rama.bundle, cuota.json",
     )
     publish_parser.options.add_argument(
         "--json",
@@ -1691,6 +1694,13 @@ def _salida_completar(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    try:
+        window = session_complete.record_quota(args.ejecucion, destination)
+    except session_complete.CompletionError as error:
+        window = None
+        print(f"  no se deja la señal de cuota: {error}")
+    if window is not None:
+        print(f"  cuota de Max agotada (ventana {window}): no gasta intento")
     try:
         done = session_complete.complete(
             args.fichero, args.ejecucion, destination, args.sha

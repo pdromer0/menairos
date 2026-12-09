@@ -1072,3 +1072,40 @@ def test_el_tope_nunca_acaba_en_rojo_y_dice_su_estado(
         )
     else:
         assert "::error title=Menairos::" in stdout
+
+
+# ── La cuota de Max agotada (T-16, R-19) ────────────────────────────────────
+
+
+def test_la_senal_de_cuota_la_deja_el_paso_de_confianza_en_la_carpeta_que_se_sube() -> (
+    None
+):
+    """`cuota.json` lo escribe `salida completar`, fuera del sandbox y después de
+    la sesión, en la carpeta que solo escribe el workflow y que es la que se sube.
+    El paso corre también si la sesión murió, y su fallo no tumba el job."""
+    completar = _paso(COMPLETAR)
+    assert completar["if"].startswith("always() && steps.artefacto.outcome")
+    assert completar["continue-on-error"] is True
+    assert completar["env"]["EJECUCION"] == "${{ steps.claude.outputs.execution_file }}"
+    assert completar["env"]["CARPETA"] == _paso(SUBIDA)["with"]["path"]
+    pasos = _pasos()
+    assert pasos.index(_sesion()) < pasos.index(completar) < pasos.index(_paso(SUBIDA))
+    # Ningún otro paso escribe la bandera (solo la escribe la CLI, desde completar).
+    otros = [p["name"] for p in pasos if "cuota.json" in str(p.get("run", ""))]
+    assert otros == []
+
+
+def test_el_paso_que_deja_la_cuota_corre_sin_perfiles_ni_el_path_de_la_sesion() -> None:
+    completar = _paso(COMPLETAR)
+    assert completar["shell"].startswith("/usr/bin/bash --noprofile --norc")
+    assert completar["env"]["PATH"] == "/usr/bin:/bin"
+    assert completar["env"]["HOME"] == CASA
+
+
+def test_completar_cita_la_cuota_en_su_ayuda(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["salida", "completar", "--help"])
+    ayuda = " ".join(capsys.readouterr().out.split())
+    assert "cuota.json" in ayuda and "no gasta el intento" in ayuda

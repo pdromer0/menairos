@@ -596,7 +596,8 @@ jobs:
           /usr/local/lib/menairos/repo/.venv/bin/menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
 
       # La carpeta del artefacto es nueva, con un nombre que la sesión no puede
-      # adivinar, y fuera del proyecto: solo lleva salida.json y rama.bundle.
+      # adivinar, y fuera del proyecto: solo lleva salida.json, rama.bundle y, si la
+      # cuota de Max se agotó, cuota.json (T-16: lo escribe completar, no la sesión).
       - name: Carpeta del artefacto
         id: artefacto
         if: always() && inputs.artefacto != ''
