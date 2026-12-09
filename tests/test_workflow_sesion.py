@@ -7,6 +7,7 @@ el plugin y la skill. Se comprueba sobre el YAML y sobre el texto, sin lanzarlo:
 las ejecuciones reales son las verificaciones de T-06 en menairos-prueba.
 """
 
+import json
 import re
 import shlex
 import shutil
@@ -650,14 +651,33 @@ def test_completar_escribe_el_sha_solo_con_revisar() -> None:
     assert orden.rstrip().endswith('"${opciones[@]}"')
 
 
-def test_con_revisar_el_contexto_llega_sin_comentarios() -> None:
-    """Los de la App los escribió la sesión que hizo el PR que se revisa (T-08)."""
+def test_con_revisar_el_contexto_llega_sin_comentarios_ni_escalado() -> None:
+    """Los de la App los escribió la sesión que hizo el PR que se revisa (T-08);
+    los textos del escalado también (T-14)."""
     paso = _paso("Contexto de la tarea")
     assert paso["env"]["ENTRADA_PAPEL"] == "${{ inputs.papel }}"
     orden = paso["run"]
     bloque = orden[orden.index('if [ "$ENTRADA_PAPEL" = revisar ]') :]
-    assert "jq '.comentarios.validos = []' .cache/menairos/contexto.json" in bloque
+    filtro = "'.comentarios.validos = [] | .escalado = null'"
+    assert f"jq {filtro} .cache/menairos/contexto.json" in bloque
     assert "mv " in bloque
+    contexto = {
+        "comentarios": {"validos": [{"texto": "del modelo"}], "ignorados": 0},
+        "escalado": {"textos": {"pregunta": "del modelo"}},
+        "issue": {"numero": 3},
+    }
+    hecho = subprocess.run(
+        ["jq", "-c", filtro.strip("'")],
+        input=json.dumps(contexto),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(hecho.stdout) == {
+        "comentarios": {"validos": [], "ignorados": 0},
+        "escalado": None,
+        "issue": {"numero": 3},
+    }
 
 
 # ── corregir (T-10) ─────────────────────────────────────────────────────────
