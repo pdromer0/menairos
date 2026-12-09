@@ -15,6 +15,7 @@ from doble_github import (
     IMPOSTOR_BOT,
     MAIN_SHA,
     NOW,
+    OWNER_ID,
     Call,
     FakeGitHub,
     RunawayLoop,
@@ -567,7 +568,7 @@ def test_el_autor_es_el_dueno_si_no_se_dice_otro() -> None:
     cli = _cliente(doble)
     issues = [cli.get(f"repos/Alguien/repo/issues/{n}") for n in (1, 2, 3)]
     assert [i["user"] for i in issues] == [
-        {"login": "Alguien", "type": "User"},
+        {"login": "Alguien", "type": "User", "id": OWNER_ID},
         {"login": "otra-persona", "type": "User"},
         None,
     ]

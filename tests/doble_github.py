@@ -480,6 +480,8 @@ class FakeGitHub:
         self.other_repos: list[FakeGitHub] = []
         self.session = repo.split("/")[0]
         self.writer: dict[str, Any] | None = None
+        self.owner_type = "User"
+        """``type`` of the owner in ``GET repos/{o}/{r}`` (``Organization``, T-14)."""
         self.now = NOW
         self._failures: list[_Failure] = []
         self._ids = itertools.count(9001)
@@ -581,9 +583,18 @@ class FakeGitHub:
         return issue
 
     def add_comment(
-        self, number: int, body: str, author: dict[str, Any] | None = OWNER
+        self,
+        number: int,
+        body: str,
+        author: dict[str, Any] | None = OWNER,
+        *,
+        created_at: str = "2026-01-02T03:04:05Z",
+        updated_at: str | None = None,
     ) -> dict[str, Any]:
-        """Add a comment to issue ``number`` directly (no call is recorded)."""
+        """Add a comment to issue ``number`` directly (no call is recorded).
+
+        ``updated_at`` is ``created_at`` unless given (an edit, T-14).
+        """
         if number not in self.issues:
             raise ValueError(f"add_comment: el doble no tiene el issue {number}")
         ident = next(self._ids)
@@ -597,8 +608,8 @@ class FakeGitHub:
             "issue_url": f"{API}/repos/{self.repo}/issues/{number}",
             "user": self._author(author),
             "body": body,
-            "created_at": "2026-01-02T03:04:05Z",
-            "updated_at": "2026-01-02T03:04:05Z",
+            "created_at": created_at,
+            "updated_at": updated_at or created_at,
             "performed_via_github_app": None
             if author is OWNER
             else _performed_via(author),
@@ -607,7 +618,10 @@ class FakeGitHub:
         return comment
 
     def _author(self, author: dict[str, Any] | None) -> dict[str, Any] | None:
-        return user(self.repo.split("/")[0]) if author is OWNER else author
+        """The owner, with its id as on GitHub (T-14 compares it), or ``author``."""
+        if author is OWNER:
+            return {**user(self.repo.split("/")[0]), "id": OWNER_ID}
+        return author
 
     def _writer(self) -> dict[str, Any]:
         """Who writes what a ``POST`` of the publisher creates."""
@@ -958,6 +972,8 @@ class FakeGitHub:
         for other in self.other_repos:
             if call.path.startswith(f"repos/{other.repo}/"):
                 return other._route(call)
+        if call.path == f"repos/{self.repo}" and call.method == "GET":
+            return self._get_repo(call)
         base = f"repos/{self.repo}/"
         if not call.path.startswith(base):
             raise UnsupportedRoute(f"El doble no modela {call.describe()}")
@@ -1202,6 +1218,20 @@ class FakeGitHub:
             self.assignee_lag -= 1
             issue["assignees"] = issue["assignees"][:-1]
         return Response(200, {}, issue)
+
+    def _get_repo(self, call: Call) -> Response:
+        """``GET repos/{o}/{r}``: its name and its owner, with ``OWNER_ID`` (T-14)."""
+        self._only(call)
+        owner: dict[str, Any] = {
+            "login": self.repo.split("/")[0],
+            "type": self.owner_type,
+            "id": OWNER_ID,
+        }
+        return Response(
+            200,
+            {},
+            {"id": self.repo_id, "full_name": self.repo, "owner": owner},
+        )
 
     def _list_events(self, call: Call, number: str) -> Response:
         self._only(call)
