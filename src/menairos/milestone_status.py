@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import notices, pr_rounds
+from menairos import attempts, notices, pr_rounds
 from menairos.environment.core import automatic_in_actions
 from menairos.github import GitHub
 from menairos.labels import IN_PROGRESS, effective_mode
@@ -183,6 +183,37 @@ def launch_blocker(
         return AMBIGUOUS_MODE
     if mode != "automatico":
         return f"modo {mode}: /implementar {number}"
+    return None
+
+
+def policy_blocker(
+    client: GitHub,
+    repo: str,
+    milestone: int,
+    task: Mapping[str, Any],
+    issue: Mapping[str, Any],
+) -> str | None:
+    """Why the policy of attempts holds the next ``implementar`` (T-16), or ``None``.
+
+    Two failed attempts in the window, or an escalation that is not answered
+    (the label taken off by another account, or cut, or unreadable): the task
+    waits for Pedro, as the repaso (T-13) writes the escalation. An answered
+    escalation, or one he took the label off with no answer, does not hold it
+    (hito-1.md 4.5). A history that cannot be read holds it too.
+    """
+    if issue.get("comments") == 0:
+        return None
+    try:
+        found = attempts.read(
+            client, repo, int(issue["number"]), milestone=milestone, task=task["id"]
+        )
+    except attempts.AttemptsError:
+        return "intentos ilegibles"
+    verdict = attempts.decide(found, None)
+    if verdict.action == attempts.ESCALATE:
+        return "intentos agotados"
+    if verdict.action == attempts.WAIT:
+        return f"escalado sin responder ({verdict.reason})"
     return None
 
 
@@ -387,6 +418,9 @@ def _row(
         blocker = launch_blocker(task, labels, default_mode, number)
         if blocker is not None:
             return row(WAITING, blocker)
+    held = policy_blocker(client, seen.repo, milestone, task, issue)
+    if held is not None:
+        return row(WAITING, held)
     return row(PENDING, READY)
 
 

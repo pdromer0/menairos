@@ -486,7 +486,156 @@ def test_el_intento_sigue_al_mayor_de_implementar_de_la_tarea(p: Proyecto) -> No
     p.doble.add_comment(
         numero, ac.Mark("sesion", 1, "T-01", "implementar", 6, 5, "a" * 16).text
     )
+    # Pedro respondió el escalado: sin ello la política espera (T-16) y no lanza.
+    p.doble.add_comment(numero, "A", created_at="2026-01-02T03:05:00Z")
+    p.doble.add_event(numero, "unlabeled", "necesita-pedro")
     assert p.decide().attempt == 3
+
+
+# --- La política de intentos (T-16)
+
+
+def _sesion(
+    p: Proyecto,
+    numero: int,
+    intento: int,
+    resultado: str,
+    hora: str,
+    *,
+    tarea: str = "T-01",
+) -> None:
+    marca = ac.Mark("sesion", 1, tarea, "implementar", intento, 100 + intento, "a" * 16)
+    cuerpo = ac.session_comment(marca, {"resultado": resultado, "motivo": "x"})
+    assert cuerpo is not None
+    p.doble.add_comment(numero, cuerpo, APP_BOT, created_at=f"2026-12-08T{hora}Z")
+
+
+def _escalado(p: Proyecto, numero: int, intento: int, hora: str) -> None:
+    marca = ac.Mark(
+        "escalado", 1, "T-01", "implementar", intento, 100 + intento, "a" * 16
+    )
+    cuerpo = f"{marca.text}\n### Escalado\n"
+    p.doble.add_comment(numero, cuerpo, APP_BOT, created_at=f"2026-12-08T{hora}Z")
+
+
+def test_dos_fallos_no_lanzan_un_tercer_implementar(p: Proyecto) -> None:
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "fallo", "09:00:00")
+    _sesion(p, numero, 2, "fallo", "10:00:00")
+    decision = p.decide()
+    assert (decision.action, decision.reason) == ("nada", "sin-tareas")
+    assert decision.attempt is None and decision.issue is None
+
+
+def test_dos_fallos_de_la_primera_dejan_pasar_a_la_siguiente_tarea(p: Proyecto) -> None:
+    primera = p.issue(1)
+    p.issue(2)
+    _sesion(p, primera, 1, "fallo", "09:00:00")
+    _sesion(p, primera, 2, "plan-rechazado", "10:00:00")
+    decision = p.decide()
+    assert (decision.action, decision.task, decision.attempt) == (
+        "implementar",
+        "T-02",
+        1,
+    )
+
+
+def test_la_tabla_muestra_la_tarea_frenada_esperando_a_pedro(p: Proyecto) -> None:
+    from menairos import milestone_status as status
+
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "fallo", "09:00:00")
+    _sesion(p, numero, 2, "fallo", "10:00:00")
+    lectura = status.read_status(
+        GitHub(p.doble, read_only=True),
+        p.raiz,
+        status.snapshot(GitHub(p.doble), REPO),
+        1,
+    )
+    fila = lectura.rows[0]
+    assert (fila.state, fila.step) == ("esperando a Pedro", "intentos agotados")
+
+
+def test_un_fallo_si_lanza_y_con_el_numero_siguiente(p: Proyecto) -> None:
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "fallo", "09:00:00")
+    decision = p.decide()
+    assert (decision.action, decision.task, decision.attempt) == (
+        "implementar",
+        "T-01",
+        2,
+    )
+
+
+def test_un_fallo_se_reintenta_con_opus_en_el_contexto_de_la_sesion(
+    p: Proyecto,
+) -> None:
+    """De punta a punta: lo que lanza `siguiente` y el modelo que da `contexto`."""
+    from menairos.task_context import build_context
+
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "fallo", "09:00:00")
+    decision = p.decide()
+    assert decision.action == "implementar" and decision.attempt == 2
+    (p.raiz / "docs" / "specs" / "hito-1.md").write_text(
+        "# Hito\n\n## algo\n\nTexto.\n", encoding="utf-8"
+    )
+    contexto = build_context(p.raiz, numero, client=GitHub(p.doble, read_only=True))
+    assert contexto.ok
+    assert contexto.models is not None
+    assert contexto.models["implementacion"] == {"modelo": "opus", "esfuerzo": "high"}
+    assert contexto.attempts is not None and contexto.attempts["fallos"] == 1
+
+
+def test_un_escalado_sin_cerrar_no_se_lanza(p: Proyecto) -> None:
+    """Cortado entre su comentario y su etiqueta, o la etiqueta quitada por otra."""
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "escalado", "09:00:00")
+    _escalado(p, numero, 1, "09:00:01")
+    assert p.decide().reason == "sin-tareas"
+    p.doble.add_event(
+        numero,
+        "unlabeled",
+        "necesita-pedro",
+        actor=user("colaboradora"),
+        created_at="2026-12-08T09:30:00Z",
+    )
+    decision = p.decide()
+    assert decision.action == "nada"
+
+
+def test_un_escalado_respondido_se_lanza_con_fallos_a_cero(p: Proyecto) -> None:
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "fallo", "08:00:00")
+    _sesion(p, numero, 2, "escalado", "09:00:00")
+    _escalado(p, numero, 2, "09:00:01")
+    p.doble.add_comment(numero, "A", created_at="2026-12-08T09:20:00Z")
+    p.doble.add_event(
+        numero, "unlabeled", "necesita-pedro", created_at="2026-12-08T09:30:00Z"
+    )
+    decision = p.decide()
+    assert (decision.action, decision.attempt) == ("implementar", 3)
+
+
+def test_la_retirada_de_pedro_sin_responder_relanza_y_no_es_un_fallo(
+    p: Proyecto,
+) -> None:
+    """Como en las pruebas reales de T-14: la sesión vuelve a escalar (§4.5)."""
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "escalado", "09:00:00")
+    _escalado(p, numero, 1, "09:00:01")
+    p.doble.add_event(
+        numero, "unlabeled", "necesita-pedro", created_at="2026-12-08T09:30:00Z"
+    )
+    decision = p.decide()
+    assert (decision.action, decision.attempt) == ("implementar", 2)
+
+
+def test_un_historial_que_no_se_lee_no_lanza(p: Proyecto) -> None:
+    numero = p.issue(1)
+    _sesion(p, numero, 1, "fallo", "09:00:00")
+    p.doble.comments[numero][-1]["created_at"] = "ayer"
+    assert p.decide().action == "nada"
 
 
 # --- Lo que escribe

@@ -367,14 +367,15 @@ class Verdict:
 
 def decide(
     found: History,
-    base: Mapping[str, str],
+    base: Mapping[str, str] | None,
     *,
     role: str = "implementar",
     unaccounted: int = 0,
 ) -> Verdict:
     """Launch, wait or escalate; see the module.
 
-    ``base`` is the model of the role (:func:`~menairos.models.model_choice`).
+    ``base`` is the model of the role (:func:`~menairos.models.model_choice`);
+    without it (who only asks whether to launch) the verdict has no step.
     ``unaccounted`` is the number of attempts of the window that died without
     leaving any comment (the repaso counts them from the runs): each is a
     failure.
@@ -386,7 +387,7 @@ def decide(
         return Verdict(WAIT, found.gate, failures, number, attempts=window)
     if after_failure(failures) == ESCALATE:
         return Verdict(ESCALATE, EXHAUSTED, failures, number, attempts=window)
-    step = retry_step(role, failures, base)
+    step = retry_step(role, failures, base) if base is not None else None
     approved = failures > 0 and any(a.approved_plan for a in window)
     return Verdict(
         LAUNCH,
