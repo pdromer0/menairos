@@ -714,3 +714,109 @@ def test_la_orden_sale_con_2_con_opciones_que_no_casan(
 
 def test_el_dueno_tiene_su_id(p: Proyecto) -> None:
     assert sweep._owner(GitHub(p.doble, read_only=True), REPO)["id"] == OWNER_ID  # pyright: ignore[reportPrivateUsage]
+
+
+# --- Una sesión por repaso, el tope y el seguimiento
+
+
+def test_una_sesion_por_repaso_revisar_primero(p: Proyecto) -> None:
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.issue(2)
+    pr = p.pr(2)
+    p.fusion.sin_revision(pr)
+    p.doble.workflow_runs["revisar.yml"] = []
+    d = p.decide()
+    assert d.session is not None and d.session.role == "revisar"
+    assert d.following is None
+    assert any(f"#{n}: implementar espera" in linea for linea in d.waiting)
+
+
+def test_con_el_tope_alcanzado_revisar_sigue(p: Proyecto) -> None:
+    (p.raiz / "menairos.toml").write_text(
+        TOML + "\n[guardarrailes]\nsesiones_dia = 1\n", encoding="utf-8"
+    )
+    p.issue(1)
+    pr = p.pr(1)
+    p.fusion.sin_revision(pr)
+    p.doble.workflow_runs["revisar.yml"] = []
+    d = p.decide()
+    assert d.session is not None and d.session.role == "revisar"
+
+
+def _seguimiento(p: Proyecto) -> int:
+    from menairos.tracking import tracking_mark
+
+    return p.doble.add_issue(
+        "Seguimiento", f"{tracking_mark(1, 5).text}\nLa tabla.\n", author=APP_BOT
+    )["number"]
+
+
+def test_el_seguimiento_se_escribe_en_su_ambito(p: Proyecto) -> None:
+    """El recordatorio del seguimiento y el escalado del cierre van en el job del
+    grupo menairos-seguimiento; los de las tareas, en el otro."""
+    for n in (p.issue(1), p.issue(2)):
+        p.doble.issues[n]["state"] = "closed"
+    s = _seguimiento(p)
+    p.doble.heads = {"chore/h1-cierre": "b" * 40}.get
+    d = p.decide()
+    (cierre,) = d.closings
+    assert (cierre.action, cierre.reason) == ("escalar", "rama-sin-pr")
+    assert p.aplica(d)["escalados"] == []
+    assert p.aplica(d, "seguimiento")["escalados"] == [s]
+    (comentario,) = p.comentarios(s, "escalado")
+    marca = ac.read_mark(comentario["body"])
+    assert marca is not None and (marca.task, marca.role) == ("cierre", "repaso")
+    assert "necesita-pedro" in p.etiquetas(s)
+    assert p.aplica(d, "seguimiento")["escalados"] == []
+    assert len(p.comentarios(s, "escalado")) == 1
+
+
+def test_el_recordatorio_del_seguimiento_va_en_su_ambito(p: Proyecto) -> None:
+    p.issue(1)
+    s = _seguimiento(p)
+    p.doble.add_event(
+        s, "labeled", "necesita-pedro", actor=APP_BOT, created_at="2026-12-08T09:00:00Z"
+    )
+    d = p.decide()
+    assert [r.task for r in d.reminders] == ["cierre"]
+    assert p.aplica(d)["recordatorios"] == []
+    assert p.aplica(d, "seguimiento")["recordatorios"] == [s]
+
+
+def test_una_revision_cortada_por_la_cuota_no_gasta_intento(p: Proyecto) -> None:
+    n = p.issue(1)
+    pr = p.pr(1)
+    p.fusion.sin_revision(pr)
+    p.doble.workflow_runs["revisar.yml"] = []
+    _revisar_cortada(p, 300, "2026-12-09T09:00:00Z")
+    p.fallo(n, 1, 300, "2026-12-09T09:30:00Z", papel="revisar", motivo=ac.QUOTA_REASON)
+    d = p.decide()
+    assert d.session is not None and not d.session.other_approach
+
+
+def test_una_revision_cortada_con_su_fallo_se_relanza_y_no_escala(p: Proyecto) -> None:
+    """La ejecución acabada y su «Intento fallido» son un solo fallo."""
+    n = p.issue(1)
+    pr = p.pr(1)
+    p.fusion.sin_revision(pr)
+    p.doble.workflow_runs["revisar.yml"] = []
+    _revisar_cortada(p, 300, "2026-12-09T09:00:00Z")
+    p.fallo(n, 1, 300, "2026-12-09T09:30:00Z", papel="revisar")
+    d = p.decide()
+    assert d.raises == () and d.session is not None and d.session.role == "revisar"
+
+
+def test_un_escalado_cortado_al_aplicar_no_se_duplica(p: Proyecto) -> None:
+    """Se corta tras el comentario: el siguiente --aplicar solo pone la etiqueta."""
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.falla(n, 2, 101, 9)
+    d = p.decide()
+    p.doble.fail(403, method="POST", path=f"repos/{REPO}/issues/{n}/labels")
+    with pytest.raises(Exception, match="403|permiso|GitHub"):
+        p.aplica(d)
+    assert len(p.comentarios(n, "escalado")) == 1
+    p.aplica(d)
+    assert len(p.comentarios(n, "escalado")) == 1
+    assert p.etiquetas(n) == {"necesita-pedro"}
