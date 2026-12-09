@@ -105,6 +105,14 @@ REASONS = {
         f"otra cuenta quitó «{NEEDS_PEDRO}»: no es la respuesta de Pedro, y no "
         "se corrige hasta que él responda"
     ),
+    "respuesta-ausente": (
+        f"Pedro quitó «{NEEDS_PEDRO}» sin un comentario antes: se vuelve a "
+        "preguntar, sin sesión y sin rondas nuevas"
+    ),
+    "respuesta-editada": (
+        "la respuesta de Pedro se editó después de quitar la etiqueta: se vuelve "
+        "a preguntar, sin sesión y sin rondas nuevas"
+    ),
 }
 """Why the job decides what it decides, in the order it looks."""
 KEPT_PREFIX = "conservado-"
@@ -279,6 +287,21 @@ def decide(
         # escalation was cut between its two writes; only the label is left.
         return Decision(
             ESCALATE, "escalado-sin-etiqueta", number, sha, main, **_ids(found)
+        )
+    if standing in (pr_rounds.UNANSWERED, pr_rounds.EDITED) and not any(
+        r.escalation == escalation for r in pr_rounds.reservations(reader, repo, number)
+    ):
+        # Pedro took the label off with no answer (R-12, T-14): the same
+        # question again, with no session and no new rounds. An answer that was
+        # used already (a round reserved with it) is not taken back by a later
+        # edit or deletion: the rounds go on as answered.
+        why = (
+            "respuesta-ausente"
+            if standing == pr_rounds.UNANSWERED
+            else "respuesta-editada"
+        )
+        return Decision(
+            ESCALATE, why, number, sha, main, escalation=escalation, **_ids(found)
         )
     session = event in pr_rounds.SESSION_EVENTS
     more: dict[str, Any] = {"escalation": escalation, "session": session}
@@ -547,7 +570,13 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     MERGE: ("lista",),
     UPDATE: ("desfasada",),
     CORRECT: ("cambios-pedidos",),
-    ESCALATE: ("rondas-agotadas", "intentos-agotados", "escalado-sin-etiqueta"),
+    ESCALATE: (
+        "rondas-agotadas",
+        "intentos-agotados",
+        "escalado-sin-etiqueta",
+        "respuesta-ausente",
+        "respuesta-editada",
+    ),
     NOTICE: ("escalado-sin-respuesta",),
     NOTHING: (
         "esperando",
@@ -655,7 +684,9 @@ def apply(
         notify_foreign(client, repo, decision, run)
         return Outcome("avisado", decision.reason, number, sha, kept)
     if decision.action == ESCALATE:
-        escalate(client, repo, decision, pr_rounds.CHANGES, run, decision.reason)
+        escalate(
+            client, repo, decision, pr_rounds.CHANGES, run, decision.reason, root=root
+        )
         return Outcome("escalado", decision.reason, number, sha, kept)
     # Escalated after deciding: no merge, update or correction (the publisher).
     if NEEDS_PEDRO in _labels(client.get(f"repos/{repo}/issues/{decision.issue}")):
@@ -666,12 +697,18 @@ def apply(
         done = update_branch(client, repo, decision, run, kept)
         if done.result != "conflicto":
             return done
-        return conflict(client, repo, decision, run, kept)
+        return conflict(client, repo, decision, run, kept, root=root)
     return merge(client, repo, root, decision, kept, head_of)
 
 
 def conflict(
-    client: GitHub, repo: str, decision: Decision, run: int, kept: bool
+    client: GitHub,
+    repo: str,
+    decision: Decision,
+    run: int,
+    kept: bool,
+    *,
+    root: Path | None = None,
 ) -> Outcome:
     """A conflict when updating: a correction (a round), or escalation (R-04).
 
@@ -681,7 +718,7 @@ def conflict(
     number, sha = decision.pull, decision.sha
     due = decision.round
     if due is not None and due.kind == pr_rounds.ESCALATE:
-        escalate(client, repo, decision, pr_rounds.CONFLICT, run, due.reason)
+        escalate(client, repo, decision, pr_rounds.CONFLICT, run, due.reason, root=root)
         return Outcome("escalado", due.reason, number, sha, kept)
     if due is None or due.kind != pr_rounds.LAUNCH:
         reason = due.reason if due is not None else "conflicto"
@@ -784,6 +821,10 @@ def notify_foreign(client: GitHub, repo: str, decision: Decision, run: int) -> N
     client.post(f"repos/{repo}/issues/{issue}/comments", {"body": body})
 
 
+AGAIN_REASONS = ("respuesta-ausente", "respuesta-editada")
+"""The escalations asked again because Pedro's answer is missing (T-14)."""
+
+
 def escalate(
     client: GitHub,
     repo: str,
@@ -791,6 +832,8 @@ def escalate(
     reason: str,
     run: int,
     why: str,
+    *,
+    root: Path | None = None,
 ) -> None:
     """``necesita-pedro`` with an escalation of fixed text: first the comment.
 
@@ -798,13 +841,22 @@ def escalate(
     the label, the next look sees an escalation not answered without the label
     (``escalado-sin-etiqueta``) and only puts it. Rounds never start again
     without Pedro's answer, whatever the order (P14). ``why`` is the reason of
-    the plan (``rondas-agotadas`` or ``intentos-agotados``), or
-    ``escalado-sin-etiqueta`` to put only the label.
+    the plan (``rondas-agotadas`` or ``intentos-agotados``), one of
+    :data:`AGAIN_REASONS` (the same question again, once per escalation in
+    force), or ``escalado-sin-etiqueta`` to put only the label. ``root`` is
+    the checkout of ``main``: the tasks that depend on this one, for
+    ``bloquea``.
     """
     issue = decision.issue or 0
     sha = decision.sha or ""
     if why != "escalado-sin-etiqueta":
-        spent = pr_rounds.key(sha, pr_rounds.ROUNDS + 1, decision.escalation, reason)
+        if why in AGAIN_REASONS:
+            seed = f"{why} {decision.escalation}"
+        else:
+            spent = pr_rounds.key(
+                sha, pr_rounds.ROUNDS + 1, decision.escalation, reason
+            )
+            seed = f"{why} {spent}"
         mark = ac.Mark(
             "escalado",
             decision.milestone or 0,
@@ -812,26 +864,66 @@ def escalate(
             "fusion",
             1,
             run,
-            ac.output_digest(f"{why} {spent}".encode()),
+            ac.output_digest(seed.encode()),
         )
+        comments = [
+            comment
+            for comment in client.get_all(f"repos/{repo}/issues/{issue}/comments")
+            if is_app(comment)
+        ]
         posted = any(
             (found := ac.read_mark(_dig(comment, "body"))) is not None
             and found.kind == "escalado"
             and found.digest == mark.digest
-            for comment in client.get_all(f"repos/{repo}/issues/{issue}/comments")
-            if is_app(comment)
+            for comment in comments
         )
         if not posted:
-            text = pr_rounds.escalation_text(
-                decision.pull,
-                sha,
-                reason,
-                attempts=why == "intentos-agotados",
-            )
+            blocked = dependents(root, decision.milestone, decision.task)
+            if why in AGAIN_REASONS:
+                previous = next(
+                    (c for c in comments if _dig(c, "id") == decision.escalation),
+                    None,
+                )
+                body = _dig(previous, "body")
+                text = pr_rounds.again_text(
+                    ac.texts(body) if isinstance(body, str) else None,
+                    str(_dig(previous, "html_url") or ""),
+                    decision.pull,
+                    sha,
+                    blocked=blocked,
+                )
+            else:
+                text = pr_rounds.escalation_text(
+                    decision.pull,
+                    sha,
+                    reason,
+                    attempts=why == "intentos-agotados",
+                    blocked=blocked,
+                )
             body = ac.escalation_comment(mark, text)
             client.post(f"repos/{repo}/issues/{issue}/comments", {"body": body})
     if NEEDS_PEDRO not in _labels(client.get(f"repos/{repo}/issues/{issue}")):
         client.post(f"repos/{repo}/issues/{issue}/labels", {"labels": [NEEDS_PEDRO]})
+
+
+def dependents(root: Path | None, milestone: int | None, task: str | None) -> list[str]:
+    """The tasks of the milestone's YAML in ``main`` that depend on ``task``.
+
+    It only informs Pedro (``bloquea``): a file that cannot be read gives none,
+    and the escalation still goes out.
+    """
+    if root is None or milestone is None or task is None:
+        return []
+    try:
+        spec = apply_defaults(
+            "tareas",
+            load_required(root, f"{SPECS_DIR}/hito-{milestone}.tareas.yaml", "tareas"),
+        )
+    except UsageError:
+        return []
+    return [
+        str(item["id"]) for item in spec["tareas"] if task in item.get("depende_de", ())
+    ][:100]
 
 
 def keep_review(client: GitHub, repo: str, sha: str, kept: Kept, run: int) -> bool:

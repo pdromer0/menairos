@@ -326,11 +326,26 @@ def _escalado(p: Proyecto) -> None:
     aplica(p, decide(p), 103)
 
 
+def responde(p: Proyecto, texto: str = "A, con el matiz", minuto: int = 5) -> None:
+    """Pedro comenta en el issue y después quita la etiqueta (R-12, T-14).
+
+    El escalado del doble se escribe en ``NOW`` (las 10:00): la respuesta va
+    ``minuto`` minutos después, y la retirada un minuto más tarde.
+    """
+    p.doble.add_comment(1, texto, created_at=f"2026-12-05T10:{minuto:02d}:00Z")
+    p.doble.add_event(
+        1,
+        "unlabeled",
+        "necesita-pedro",
+        created_at=f"2026-12-05T10:{minuto + 1:02d}:00Z",
+    )
+
+
 def test_la_respuesta_de_pedro_da_dos_rondas_nuevas_con_su_clave(
     proyecto: Proyecto,
 ) -> None:
     _escalado(proyecto)
-    proyecto.doble.add_event(1, "unlabeled", "necesita-pedro")
+    responde(proyecto)
     (escalado,) = [
         c
         for c in proyecto.doble.comments[1]
@@ -363,9 +378,11 @@ def test_la_etiqueta_quitada_por_otra_cuenta_no_es_una_respuesta(
         e["name"] for e in proyecto.doble.issues[1]["labels"]
     }
     assert len(reservas(proyecto)) == 2
-    # Cuando Pedro la pone y la quita, es su respuesta.
-    proyecto.doble.add_event(1, "labeled", "necesita-pedro")
-    proyecto.doble.add_event(1, "unlabeled", "necesita-pedro")
+    # Cuando Pedro comenta, la pone y la quita, es su respuesta.
+    proyecto.doble.add_event(
+        1, "labeled", "necesita-pedro", created_at="2026-12-05T10:04:00Z"
+    )
+    responde(proyecto)
     assert decide(proyecto).action == "corregir"
 
 
@@ -784,3 +801,171 @@ def test_un_intento_mayor_que_el_tope_no_se_acepta(proyecto: Proyecto) -> None:
     }
     with pytest.raises(pr_merge.MergeError):
         pr_merge.checked(datos)
+
+
+# ── La respuesta de Pedro en la puerta de la fusión (R-12, T-14) ────────────
+
+
+def _escalados(p: Proyecto) -> list[dict[str, Any]]:
+    return [
+        c
+        for c in p.doble.comments[1]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
+    ]
+
+
+def _etiquetas(p: Proyecto) -> set[str]:
+    return {e["name"] for e in p.doble.issues[1]["labels"]}
+
+
+def test_la_retirada_sin_comentario_vuelve_a_preguntar_sin_sesion(
+    proyecto: Proyecto,
+) -> None:
+    _escalado(proyecto)
+    (primero,) = _escalados(proyecto)
+    proyecto.doble.add_event(
+        1, "unlabeled", "necesita-pedro", created_at="2026-12-05T10:06:00Z"
+    )
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("escalar", "respuesta-ausente")
+    assert decision.escalation == primero["id"]
+    proyecto.doble.now = "2026-12-05T10:10:00Z"
+    assert aplica(proyecto, decision, 104).result == "escalado"
+    _, segundo = _escalados(proyecto)
+    marca = ac.read_mark(segundo["body"])
+    assert marca is not None and marca.role == "fusion"
+    textos = ac.texts(segundo["body"])
+    assert textos["pregunta"] == ac.texts(primero["body"])["pregunta"]
+    assert textos["opcion_a"] == ac.texts(primero["body"])["opcion_a"]
+    assert pr_rounds.AGAIN.split(":")[0] in textos["contexto"].replace("\n", " ")
+    assert primero["html_url"] in textos["contexto"]
+    assert "necesita-pedro" in _etiquetas(proyecto)
+    assert len(reservas(proyecto)) == 2  # ni sesión ni ronda nueva
+    # Repetir la decisión no duplica el escalado.
+    aplica(proyecto, decision, 105)
+    assert len(_escalados(proyecto)) == 2
+    # Con la etiqueta puesta, nada.
+    assert decide(proyecto).reason == "necesita-pedro"
+    # Pedro responde al escalado nuevo: dos rondas nuevas con su clave.
+    proyecto.doble.add_comment(1, "A", created_at="2026-12-05T10:11:00Z")
+    proyecto.doble.add_event(
+        1, "unlabeled", "necesita-pedro", created_at="2026-12-05T10:12:00Z"
+    )
+    resultado = _ronda(proyecto, 106)
+    assert resultado.correction is not None
+    assert (resultado.correction["ronda"], resultado.correction["escalado"]) == (
+        1,
+        segundo["id"],
+    )
+
+
+def test_la_respuesta_al_escalado_anterior_no_vale_para_el_nuevo(
+    proyecto: Proyecto,
+) -> None:
+    _escalado(proyecto)
+    responde(proyecto, minuto=5)
+    proyecto.doble.add_event(
+        1, "labeled", "necesita-pedro", created_at="2026-12-05T10:20:00Z"
+    )
+    marca = ac.Mark("escalado", 1, "T-05", "corregir", 2, 9, "0123456789abcdef")
+    texto = pr_rounds.escalation_text(proyecto.pr, proyecto.cabeza, "conflicto")
+    proyecto.doble.add_comment(
+        1,
+        ac.escalation_comment(marca, texto),
+        APP_BOT,
+        created_at="2026-12-05T10:21:00Z",
+    )
+    proyecto.doble.add_event(
+        1, "unlabeled", "necesita-pedro", created_at="2026-12-05T10:30:00Z"
+    )
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("escalar", "respuesta-ausente")
+
+
+def test_una_respuesta_editada_despues_vuelve_a_preguntar(
+    proyecto: Proyecto,
+) -> None:
+    _escalado(proyecto)
+    proyecto.doble.add_comment(
+        1,
+        "A",
+        created_at="2026-12-05T10:05:00Z",
+        updated_at="2026-12-05T10:20:00Z",
+    )
+    proyecto.doble.add_event(
+        1, "unlabeled", "necesita-pedro", created_at="2026-12-05T10:06:00Z"
+    )
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("escalar", "respuesta-editada")
+
+
+def test_una_respuesta_ya_usada_no_se_invalida_al_editarla(
+    proyecto: Proyecto,
+) -> None:
+    _escalado(proyecto)
+    respuesta = proyecto.doble.add_comment(1, "A", created_at="2026-12-05T10:05:00Z")
+    proyecto.doble.add_event(
+        1, "unlabeled", "necesita-pedro", created_at="2026-12-05T10:06:00Z"
+    )
+    resultado = _ronda(proyecto, 104)
+    assert resultado.correction is not None
+    publica(proyecto, 104)
+    respuesta["updated_at"] = "2026-12-05T11:00:00Z"  # Pedro corrige una errata
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason) == ("corregir", "cambios-pedidos")
+    assert decision.round == Plan("lanzar", "ronda-nueva", 2, 1)
+
+
+def test_el_escalado_de_una_sesion_corregir_respondido_da_dos_rondas_nuevas(
+    proyecto: Proyecto,
+) -> None:
+    """Un conflicto que la sesión no resuelve: escala con el papel corregir."""
+    _ronda(proyecto, 101)
+    marca = ac.Mark("escalado", 1, "T-05", "corregir", 1, 101, "0123456789abcdef")
+    texto = pr_rounds.escalation_text(proyecto.pr, proyecto.cabeza, "conflicto")
+    escalado = proyecto.doble.add_comment(
+        1,
+        ac.escalation_comment(marca, texto),
+        APP_BOT,
+        created_at="2026-12-05T10:00:00Z",
+    )
+    proyecto.doble.runs[101] = "completed"
+    proyecto.doble.add_event(
+        1, "labeled", "necesita-pedro", actor=APP_BOT, created_at=escalado["created_at"]
+    )
+    assert decide(proyecto).reason == "necesita-pedro"
+    responde(proyecto)
+    decision = decide(proyecto)
+    assert decision.escalation == escalado["id"]
+    assert decision.round == Plan("lanzar", "ronda-nueva", 1, 1)
+
+
+def test_las_opciones_del_texto_fijo_piden_comentar_antes_de_quitar() -> None:
+    texto = pr_rounds.escalation_text(1, CABEZA, "cambios", blocked=["T-06"])
+    for opcion in texto["opciones"]:
+        assert "comenta aquí" in opcion["texto"].lower()
+        assert "después quita necesita-pedro" in opcion["texto"]
+    assert texto["bloquea"] == ["T-06"]
+
+
+def test_el_escalado_de_texto_fijo_lleva_las_tareas_que_bloquea(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    from ayuda_publicar import TAREAS
+
+    tareas = TAREAS + (
+        "  - id: T-06\n"
+        '    titulo: "Siguiente"\n'
+        "    rama: feat/h1-siguiente\n"
+        "    depende_de: [T-05]\n"
+        "    area: a\n"
+        '    especificacion: ["hito-1.md#a"]\n'
+        '    criterios_aceptacion: ["algo"]\n'
+    )
+    p = Proyecto(tmp_path / "proyecto", doble_github, tareas=tareas)
+    verdes(p, revision="failure")
+    _escalado(p)
+    (escalado,) = _escalados(p)
+    assert "Tareas que bloquea: `T-06`." in escalado["body"]
+    assert pr_merge.dependents(p.raiz, 1, "T-05") == ["T-06"]
+    assert pr_merge.dependents(p.raiz, 7, "T-05") == []  # sin YAML, ninguna
