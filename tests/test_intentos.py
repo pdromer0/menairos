@@ -13,6 +13,7 @@ from doble_github import APP_BOT, IMPOSTOR_BOT, OWNER_ID, FakeGitHub
 from menairos import app_comments as ac
 from menairos import attempts as at
 from menairos import escalation as esc
+from menairos import pr_rounds
 from menairos.github import GitHub
 
 PEDRO: dict[str, Any] = {"login": "ejemplo", "type": "User", "id": OWNER_ID}
@@ -554,3 +555,44 @@ def test_read_con_un_escalado_ilegible_lo_espera_todo() -> None:
     cliente = GitHub(doble, sleep=doble.sleeps.append)
     encontrada = at.read(cliente, "ejemplo/ejemplo", numero, milestone=1, task="T-07")
     assert at.decide(encontrada, SONNET).reason == "escalado-ilegible"
+
+
+# ── Las rondas de corrección usan esta política (T-10-D27 pasó aquí) ────────
+
+CABEZA = "a" * 40
+
+
+def _reserva(intento: int) -> pr_rounds.Reservation:
+    return pr_rounds.Reservation(CABEZA, 1, 0, "cambios", intento, 100 + intento)
+
+
+@pytest.mark.parametrize(
+    ("reservas", "relanzar", "esperado"),
+    [
+        ([], False, pr_rounds.Plan("lanzar", "ronda-nueva", 1, 1)),
+        ([1], False, pr_rounds.Plan("esperar", "correccion-muerta", 1, 1)),
+        ([1], True, pr_rounds.Plan("lanzar", "otro-intento", 1, 2)),
+        ([1, 2], True, pr_rounds.Plan("escalar", "intentos-agotados", 1, 2)),
+    ],
+)
+def test_la_ronda_da_lo_mismo_que_antes_de_t16(
+    reservas: list[int], relanzar: bool, esperado: pr_rounds.Plan
+) -> None:
+    """La salida de T-10-D27, ejecutada antes del cambio (plan de T-16, apartado 4)."""
+    plan = pr_rounds.plan(
+        [_reserva(n) for n in reservas],
+        CABEZA,
+        0,
+        lambda run: False,
+        relaunch=relanzar,
+    )
+    assert plan == esperado
+
+
+def test_la_ronda_toma_el_tope_de_la_politica(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert pr_rounds.ATTEMPTS == at.ATTEMPTS
+    monkeypatch.setattr(at, "ATTEMPTS", 3)
+    plan = pr_rounds.plan(
+        [_reserva(1), _reserva(2)], CABEZA, 0, lambda run: False, relaunch=True
+    )
+    assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
