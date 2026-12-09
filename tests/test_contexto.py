@@ -1042,7 +1042,8 @@ def test_modelo_y_revision_de_cada_tarea(
 
 
 def test_la_orden_exacta(doble: FakeGitHub, raiz: Path) -> None:
-    """Lanza con el modelo del plan, no con el de la implementación (P4)."""
+    """Lanza con el modelo del plan, no con el de la implementación (P4); un
+    esfuerzo `max` del plan se rebaja a `high` (T-16)."""
     _con_toml(
         raiz,
         '[modelos]\nplan = { critica = { modelo = "haiku", esfuerzo = "max" } }\n'
@@ -1053,7 +1054,7 @@ def test_la_orden_exacta(doble: FakeGitHub, raiz: Path) -> None:
     con_modo = build_context(raiz, n, mode="didactico").models
     assert sin_modo is not None and con_modo is not None
     inicio = (
-        'claude --remote-control "menairos-prueba T-02" --model haiku --effort max '
+        'claude --remote-control "menairos-prueba T-02" --model haiku --effort high '
         "--permission-mode plan"
     )
     assert sin_modo["orden"] == f'{inicio} "/menairos:implementar {n}"'
@@ -1500,6 +1501,7 @@ CLAVES = [
     "desfase",
     "comentarios",
     "escalado",
+    "intentos",
     "especificacion",
 ]
 
@@ -1529,6 +1531,7 @@ def test_cli_json_con_todos_los_campos(
     assert datos["ok"] is True and datos["errores"] == [] and datos["avisos"] == []
     assert all(datos[clave] is not None for clave in CLAVES if clave != "escalado")
     assert datos["escalado"] is None  # sin escalado, null
+    assert datos["intentos"]["accion"] == "lanzar" and datos["intentos"]["fallos"] == 0
     assert datos["tarea"]["id"] == "T-02"
     assert [c["texto"] for c in datos["comentarios"]["validos"]] == [
         "del dueño",
@@ -1605,6 +1608,7 @@ menairos contexto · {REPO}#{n}
   Sesión       local (donde: local)
   Desfase      no
   Comentarios  1 (ignorados: 1)
+  Intentos     0 de 2 fallidos; lanzar: sonnet high, desde el plan
   Sección      docs/specs/hito-0.md, líneas 17–19 (34 caracteres)
 
 Lanzar la sesión:
@@ -1698,3 +1702,247 @@ def test_cli_un_error_de_uso_sale_con_2(
     assert (codigo, salida) == (2, "")
     assert error.startswith("menairos contexto: error: falta «menairos.toml»")
     assert doble.calls == []
+
+
+# ── Intentos: el modelo del intento (T-16) ──────────────────────────────────
+
+
+def _falla(
+    doble: FakeGitHub, n: int, intento: int, tid: str = "T-01", hora: str = "09:00:00"
+) -> None:
+    from menairos import app_comments as ac
+
+    marca = ac.Mark("sesion", 0, tid, "implementar", intento, 100 + intento, "0" * 16)
+    cuerpo = ac.session_comment(marca, {"resultado": "fallo", "motivo": "x"})
+    assert cuerpo is not None
+    doble.add_comment(n, cuerpo, APP, created_at=f"2026-12-09T{hora}Z")
+
+
+def _rama(raiz: Path, tid: str) -> str:
+    documento = apply_defaults("tareas", load_document(raiz / TAREAS))
+    [tarea] = [t for t in documento["tareas"] if t["id"] == tid]
+    return str(tarea["rama"])
+
+
+def test_sin_fallos_el_intento_lleva_el_modelo_de_siempre(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    doble.add_comment(n, "del dueño")
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is not None
+    assert contexto.attempts["accion"] == "lanzar" and contexto.attempts["fallos"] == 0
+    assert contexto.models is not None
+    assert contexto.models["implementacion"] == SONNET
+    assert contexto.attempts["modelo"] == SONNET
+
+
+def test_un_fallo_sube_la_implementacion_a_opus_y_no_el_plan(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None and contexto.attempts is not None
+    assert contexto.models["implementacion"] == OPUS
+    assert contexto.models["plan"] == SONNET
+    assert f"--model {SONNET['modelo']}" in contexto.models["orden"]
+    assert contexto.attempts["fallos"] == 1 and contexto.attempts["intento"] == 2
+    assert contexto.attempts["otro_enfoque"] is False
+    assert contexto.warnings == []
+
+
+def test_con_opus_de_base_un_fallo_pide_otro_enfoque(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz, "T-02")
+    _falla(doble, n, 1, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None and contexto.attempts is not None
+    assert contexto.models["implementacion"] == OPUS
+    assert contexto.attempts["otro_enfoque"] is True
+
+
+def test_con_dos_fallos_se_avisa_y_el_modelo_no_cambia(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    _falla(doble, n, 2, hora="10:00:00")
+    contexto = build_context(raiz, n)
+    assert contexto.ok and contexto.attempts is not None
+    assert contexto.attempts["accion"] == "escalar" and contexto.attempts["fallos"] == 2
+    assert contexto.models is not None and contexto.models["implementacion"] == SONNET
+    assert _codigos(contexto.warnings) == ["intentos-agotados"]
+
+
+def test_con_la_etiqueta_puesta_se_avisa_que_espera(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz, labels=["modo:manual"])
+    _escala(doble, n)
+    doble.add_label("necesita-pedro")
+    doble.add_event(n, "labeled", "necesita-pedro", created_at="2026-12-09T10:00:05Z")
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is not None
+    assert contexto.attempts["motivo"] == "escalado-pendiente"
+    assert _codigos(contexto.warnings) == ["intentos-en-espera"]
+
+
+def test_un_fallo_anterior_a_la_respuesta_de_pedro_no_sube_el_modelo(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    _escala(doble, n, "2026-12-09T10:00:00Z")
+    doble.add_comment(n, "A", created_at="2026-12-09T10:05:00Z")
+    doble.add_event(n, "unlabeled", "necesita-pedro", created_at="2026-12-09T10:30:00Z")
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is not None and contexto.models is not None
+    assert contexto.attempts["fallos"] == 0
+    assert contexto.models["implementacion"] == SONNET
+
+
+def test_con_un_pr_abierto_de_su_rama_no_hay_politica_de_implementar(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    """corregir y revisar conservan su modelo: sus intentos son los de las rondas."""
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    doble.add_pull(_rama(raiz, "T-01"), author=APP)
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is None
+    assert contexto.models is not None and contexto.models["implementacion"] == SONNET
+
+
+def test_un_pr_de_otra_cuenta_no_quita_la_politica(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    doble.add_pull(_rama(raiz, "T-01"), author=user("colaboradora"))
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is not None and contexto.attempts["fallos"] == 1
+
+
+def test_sin_marca_de_tarea_no_hay_intentos(doble: FakeGitHub, raiz: Path) -> None:
+    n = doble.add_issue("suelto", "sin marca")["number"]
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is None
+
+
+def test_el_resumen_de_intentos_no_lleva_texto_del_modelo(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is not None
+    assert '"x"' not in json.dumps(contexto.attempts)
+    assert set(contexto.attempts["intentos"][0]) == {
+        "papel",
+        "intento",
+        "ejecucion",
+        "resultado",
+        "motivo",
+        "fecha",
+        "comentario",
+        "duracion_ms",
+        "plan_aprobado",
+    }
+
+
+# ── El esfuerzo máximo es high (T-16, hito-1.md 4.3) ────────────────────────
+
+
+@pytest.mark.parametrize("esfuerzo", ["xhigh", "max"])
+@pytest.mark.parametrize(
+    ("entrada", "donde", "campo"),
+    [
+        (
+            'plan = { critica = { modelo = "opus", esfuerzo = "{e}" } }',
+            "plan.critica",
+            "plan",
+        ),
+        (
+            'implementacion = { critica = { modelo = "opus", esfuerzo = "{e}" } }',
+            "implementacion.critica",
+            "implementacion",
+        ),
+        (
+            'revisor_plan = { modelo = "opus", esfuerzo = "{e}" }',
+            "revisor_plan",
+            "revisor_plan",
+        ),
+    ],
+)
+def test_un_esfuerzo_xhigh_o_max_se_rebaja_a_high_y_avisa(
+    doble: FakeGitHub, raiz: Path, esfuerzo: str, entrada: str, donde: str, campo: str
+) -> None:
+    _con_toml(raiz, "[modelos]\n" + entrada.replace("{e}", esfuerzo))
+    n = _publica(doble, raiz, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert contexto.models[campo]["esfuerzo"] == "high"
+    avisos = [a for a in contexto.warnings if a["codigo"] == "esfuerzo-rebajado"]
+    assert [a["mensaje"] for a in avisos] == [
+        f"el esfuerzo {esfuerzo} de modelos.{donde} se rebaja a high: "
+        "ninguna sesión pasa de high"
+    ]
+    assert contexto.ok
+
+
+def test_la_orden_de_lanzar_no_lleva_un_esfuerzo_mayor_que_high(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    _con_toml(
+        raiz, '[modelos]\nplan = { critica = { modelo = "opus", esfuerzo = "max" } }'
+    )
+    n = _publica(doble, raiz, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert "--effort high" in contexto.models["orden"]
+    assert "max" not in contexto.models["orden"]
+
+
+@pytest.mark.parametrize("esfuerzo", ["low", "medium", "high"])
+def test_un_esfuerzo_hasta_high_no_cambia_ni_avisa(
+    doble: FakeGitHub, raiz: Path, esfuerzo: str
+) -> None:
+    _con_toml(
+        raiz,
+        "[modelos]\nimplementacion = "
+        f'{{ critica = {{ modelo = "opus", esfuerzo = "{esfuerzo}" }} }}',
+    )
+    n = _publica(doble, raiz, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert contexto.models["implementacion"]["esfuerzo"] == esfuerzo
+    assert "esfuerzo-rebajado" not in _codigos(contexto.warnings)
+
+
+def test_el_esquema_sigue_admitiendo_xhigh_y_max() -> None:
+    """Se quitan del enum en la próxima mayor (abiertas.md): T-16 no lo cambia."""
+    modelo = load_schema("menairos")["$defs"]["modelo"]
+    assert modelo["properties"]["esfuerzo"]["enum"] == [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+    ]
+
+
+def test_el_escalon_de_modelo_no_sube_un_esfuerzo_rebajado(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    _con_toml(
+        raiz,
+        "[modelos]\nimplementacion = "
+        '{ normal = { modelo = "sonnet", esfuerzo = "max" } }',
+    )
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert contexto.models["implementacion"] == {"modelo": "opus", "esfuerzo": "high"}

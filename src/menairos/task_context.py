@@ -30,7 +30,7 @@ from typing import Any
 from menairos import app_comments, labels, markdown
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
-from menairos.models import COMMAND_MODES, launch_command, model_choice
+from menairos.models import COMMAND_MODES, cap_effort, launch_command, model_choice
 from menairos.schemas import apply_defaults
 from menairos.session_place import (
     ACTIONS_VARIABLE as ACTIONS_VARIABLE,
@@ -91,6 +91,9 @@ class Context:
     review: Item | None = None
     escalation: Item | None = None
     """The escalation in force and Pedro's answer (T-14, :func:`escalation_item`)."""
+    attempts: Item | None = None
+    """The policy of attempts for the next ``implementar`` (T-16,
+    :mod:`menairos.attempts`); ``None`` if the task has an open pull request."""
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
 
@@ -359,6 +362,59 @@ class _Builder:
             self.out.escalation = escalation_item(
                 self.client, self.repo, number, listed
             )
+            self._attempts(number, listed)
+
+    def _attempts(self, number: int, listed: Sequence[Any]) -> None:
+        """The policy of attempts, and the model of this attempt (T-16).
+
+        Only while the task has no open pull request of its branch: that is
+        when ``implementar`` is launched. With one, the sessions are
+        ``corregir`` and ``revisar``, whose attempts the rounds count
+        (:mod:`menairos.pr_rounds`) and which keep their model. A failed
+        attempt moves ``modelo.implementacion`` one step up the ladder; a
+        policy that waits or escalates leaves it and warns.
+        """
+        from menairos import attempts  # lazy: it reads is_app from this module
+        from menairos.milestone_metrics import is_own_pull
+
+        task, models = self.out.task, self.out.models
+        if task is None or models is None:
+            return
+        branch = str(task["rama"])
+        owner = self.repo.split("/")[0]
+        pulls = self.client.get_all(
+            f"repos/{self.repo}/pulls", {"state": "open", "head": f"{owner}:{branch}"}
+        )
+        if any(is_own_pull(p, self.repo, branch) for p in pulls):
+            return
+        try:
+            found = attempts.read(
+                self.client,
+                self.repo,
+                number,
+                milestone=task["hito"],
+                task=task["id"],
+                comments=listed,
+            )
+        except attempts.AttemptsError as error:
+            self._warn("intentos-ilegibles", f"no se cuentan los intentos: {error}")
+            return
+        verdict = attempts.decide(found, models["implementacion"])
+        self.out.attempts = verdict.as_json()
+        if verdict.action == attempts.LAUNCH and verdict.step is not None:
+            models["implementacion"] = {
+                "modelo": verdict.step.model,
+                "esfuerzo": verdict.step.effort,
+            }
+        else:
+            self._warn(
+                "intentos-agotados"
+                if verdict.action == attempts.ESCALATE
+                else "intentos-en-espera",
+                f"la política de intentos dice «{verdict.action}» "
+                f"({verdict.reason}; {verdict.failures} de {attempts.ATTEMPTS} "
+                "intentos fallidos): ninguna sesión automática sigue sin Pedro",
+            )
 
     def _warn(self, code: str, message: str) -> None:
         self.out.warnings.append(notice(code, message))
@@ -562,7 +618,7 @@ class _Builder:
         key = "critica" if critical or delicate else "normal"
         reason = "critica" if critical else "delicada" if delicate else "normal"
         models = self.config["modelos"]
-        plan = model_choice(models["plan"][key])
+        plan = self._capped(models["plan"][key], f"plan.{key}")
         # /implementar does not work in the automatic mode: it would only stop.
         mode = self.out.mode["efectivo"] if self.out.mode is not None else None
         launchable = mode is None or mode in COMMAND_MODES
@@ -570,8 +626,10 @@ class _Builder:
             "clave": key,
             "motivo": reason,
             "plan": plan,
-            "implementacion": model_choice(models["implementacion"][key]),
-            "revisor_plan": model_choice(models["revisor_plan"]),
+            "implementacion": self._capped(
+                models["implementacion"][key], f"implementacion.{key}"
+            ),
+            "revisor_plan": self._capped(models["revisor_plan"], "revisor_plan"),
             "orden": launch_command(
                 plan,
                 repo=self.repo,
@@ -588,6 +646,13 @@ class _Builder:
             "revisor_plan": critical and reviewer,
             "code_review": "high" if critical else "medium",
         }
+
+    def _capped(self, value: str | Mapping[str, Any], where: str) -> dict[str, str]:
+        """The model of ``[modelos]`` with its effort at most ``high``, warning."""
+        choice, warning = cap_effort(model_choice(value), where)
+        if warning is not None:
+            self._warn("esfuerzo-rebajado", warning)
+        return choice
 
     def _environment(self, task: Item | None) -> None:
         session = place(self.environ)

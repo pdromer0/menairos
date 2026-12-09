@@ -250,7 +250,7 @@ didactico = "nube"
 automatico = "actions"           # actions | tareas-programadas
 
 [modelos]                        # "opus", o { modelo = "opus", esfuerzo = "high" } (por defecto, high)
-crear_spec = "opus"              # esfuerzo máximo high: la CLI rebajará xhigh y max (T-16)
+crear_spec = "opus"              # esfuerzo máximo high: la CLI rebaja xhigh y max y avisa (T-16)
 revisor_plan = "opus"
 revisor_pr = "opus"
 informe = "sonnet"
@@ -311,7 +311,13 @@ auto_merge = "inactivo"
 - Los valores numéricos son de partida: el primer hito automático los calibra, y `/cerrar-hito`
   propone ajustes con un script sin modelo que Pedro acepta o rechaza (T-19).
 - **Esfuerzo máximo `high`:** el esquema aún admite `xhigh` y `max`; `menairos contexto` y
-  `spec validar` los rebajarán a `high` y avisarán (T-16), y se quitan del enum en la próxima versión mayor (`abiertas.md`).
+  `spec validar` (aviso A06) los rebajan a `high` y avisan (T-16, `models.cap_effort`), y se quitan
+  del enum en la próxima versión mayor (`abiertas.md`).
+- **Una política de intentos** **[aceptada]** (T-16, `menairos.attempts`): dos intentos por
+  ventana (desde la última respuesta de Pedro), el segundo con un escalón más de modelo y el
+  resumen de lo intentado, y al segundo fallo, escalado. Un escalado y la cuota de Max agotada no
+  gastan intento. La usan las rondas de corrección (`pr_rounds`), `menairos siguiente` y su tabla,
+  `menairos contexto` y, después, el repaso (T-13).
 - `resumen_aprendizaje` y `segunda_opinion_critica` siguen en el esquema, pero sin efecto: están
   aplazados con su disparador en `hitos.md`, «Más adelante».
 

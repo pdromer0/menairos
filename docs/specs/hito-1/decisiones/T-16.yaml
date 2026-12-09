@@ -1,0 +1,144 @@
+# Registro de decisiones de T-16 (reintento con un escalón de modelo). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el
+# agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-16
+decisiones:
+  - id: T-16-D1
+    decision: La política de intentos es una sola y vive en attempts.py. Sustituye en su sitio a T-10-D27 (el tope de dos de pr_rounds pasa a attempts.ATTEMPTS, con los mismos códigos otro-intento e intentos-agotados y el mismo resultado). T-10-D22 no cambia, y se usa como puerta y como inicio de la ventana. Las rondas (dos por escalado) y los intentos (dos por ronda o por ventana) siguen siendo contadores distintos
+    motivo: El criterio pide una política que use el repaso, y hoy había dos reglas (D27 para corregir y el numerado sin tope de implementar). Las pruebas reales de T-14 no se rompen, porque un escalado no es un fallo
+    alternativas:
+      - Dejar el tope en pr_rounds y copiarlo en la política de implementar
+      - Contar cada muerte de una corrección como una ronda
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D2
+    decision: Los fallos se cuentan desde la última respuesta de Pedro a un escalado (la ventana, la misma regla que las rondas de T-10 y que la de cerrar de T-13). Un fallo es un fallo o un plan-rechazado de la sesión, o un «Intento fallido» del publicador. Un escalado no gasta intento ni sube el modelo, y la cuota de Max agotada tampoco
+    motivo: Es lo que hicieron las pruebas reales de T-14 (tres implementar con Sonnet, dos escalados y un PR), que la política no puede romper
+    alternativas:
+      - Contar todo el historial de la tarea
+      - Contar el escalado como un fallo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D3
+    decision: 'La escalera es haiku, sonnet y opus. Con un fallo, el modelo sube un escalón y el esfuerzo no sube (máximo high); con Opus, o con un modelo fuera de la lista, se repite con otro enfoque. Dos intentos por ventana: al segundo fallo, escalado con el historial'
+    motivo: 'hito-1.md 4.3: Sonnet high pasa a Opus high; con Opus high se reintenta igual con otro enfoque'
+    alternativas:
+      - Subir también el esfuerzo, que el máximo high no permite
+      - Un tercer intento con Opus
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D4
+    decision: attempts.retry_step vale ya para cualquier papel (implementar, corregir, revisar y cerrar), con su test. menairos contexto la aplica a modelo.implementacion solo cuando la tarea no tiene un PR abierto de su rama (el caso en que se lanza implementar); con un PR abierto conserva el modelo de corregir y revisar. T-13 solo llama a retry_step con los fallos de la ronda
+    motivo: Con un PR abierto fusionar.yml lee ese mismo campo para corregir y contexto no sabe qué intento de la ronda es; el escalón de ese intento lo decide quien relanza
+    alternativas:
+      - Que contexto reciba el intento y el papel
+      - Dejar el escalón de corregir entero a T-13
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D5
+    decision: 'Un plan aprobado en el issue es un comentario sesion de la App, del papel implementar y en la ventana, con su sección «Plan» y un resultado distinto de plan-rechazado. Con uno, el reintento parte de él (desde: plan-aprobado); sin uno, empieza por el plan. El salida.json provisional de fallo de automatico.md lleva el plan y su revision_plan, para que una sesión cortada lo deje'
+    motivo: La sesión solo sigue tras aprobar el plan, así que un plan en un fallo, un escalado o un PR ya pasó la revisión; el esquema admite el plan con fallo
+    alternativas:
+      - Exigir también la sección de la revisión del plan
+      - Que el reintento haga siempre el plan desde cero
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D6
+    decision: menairos siguiente no lanza una tarea con dos fallos en su ventana ni con un escalado sin cerrar (la etiqueta puesta, quitada por otra cuenta, cortado entre su comentario y su etiqueta o ilegible; T-16-D9 dice cuáles frenan), y pasa a la siguiente tarea elegible. La tabla de estado la muestra «esperando a Pedro» con el motivo. Con un fallo, lanza, y contexto da Opus. El número de intento sale del mismo historial
+    motivo: Hoy una tarea fallida sin en-curso, o con un escalado respondido, se lanzaba sin tope; con dos fallos no hay tercer implementar aunque T-13 aún no escriba el escalado
+    alternativas:
+      - Dejar el tope a T-13 (el repaso)
+      - Que siguiente escale él mismo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D7
+    decision: 'La señal de cuota de Max agotada es verificable (rama A), con las dos señales a la vez: el rechazo de una ventana del plan (un rate_limit_event con status rejected y un rateLimitType de five_hour, seven_day, seven_day_opus, seven_day_sonnet o seven_day_overage_included, o el mensaje del asistente con error rate_limit y ese mismo rate_limit_info) y un result de error con is_error true y api_error_status 429. Con una sola, es un fallo ordinario. La fuente (SDK 0.3.337, Claude Code 2.1.337) va citada en el anexo'
+    motivo: 'Pedro aprobó el cableado de A solo si el código del CLI en la versión fijada confirma que emite esos mensajes al agotarse la cuota; el manejador de errores de la API de ese CLI los emite'
+    alternativas:
+      - La rama B, sin señal, que gasta intento y deja la pregunta en abiertas.md
+      - Reconocerla solo por el rate_limit_event
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D8
+    decision: No hay prueba real en menairos-prueba. La política solo se ejecuta de verdad cuando T-13 relance, y la cuota agotada no se puede provocar a voluntad; el riesgo de T-14 lo cubre un test con su historial de marcas
+    motivo: Nada que probar en real sin el repaso, y MENAIROS_PAUSA se queda puesta
+    alternativas:
+      - Una prueba real con un fallo forzado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D9
+    decision: 'Un escalado sin responder no frena siempre. Frenan pendiente (la etiqueta puesta), retirada-ajena, cortado e ilegible. No frenan sin-respuesta (Pedro quitó la etiqueta sin comentar) ni editada: la sesión relanzada vuelve a escalar con la misma pregunta, y no es un fallo'
+    motivo: Es lo que dicen hito-1.md 4.5 y T-14, y lo que hicieron sus pruebas reales (el orquestador relanzó implementar tras una retirada sin respuesta, y la sesión volvió a escalar). Frenar ahí rompería ese camino y dejaría la tarea sin salida
+    alternativas:
+      - Frenar también sin-respuesta y editada, como decía el plan al pie de la letra
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Aplica a la letra la especificación (4.5) y la condición de Pedro de no romper las pruebas reales de T-14, que ya probaron ese camino; frenar ahí lo habría roto
+    agente: claude-sonnet-5-5
+
+  - id: T-16-D10
+    decision: 'La bandera de cuota no cambia el resultado de una sesión que publica. Solo con salida ausente o no válida, o con resultado fallo, el publicador escribe el «Intento fallido» con el motivo cuota-agotada (con fallo, además de lo de siempre y sin cambiar su código de salida). Con pr-listo, escalado, revisado o plan-rechazado, se publica como siempre'
+    motivo: Una sesión que terminó su trabajo y a la que se le acabó la cuota después sigue valiendo; y el fallo de la sesión se publica igual, con su plan y sus métricas
+    alternativas:
+      - Que la bandera descarte siempre lo que dejó la sesión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la lectura conservadora de la condición de Pedro (el motivo solo con las dos señales a la vez) y no pierde trabajo publicable
+
+  - id: T-16-D11
+    decision: La señal exige que haya un mensaje result. Una sesión cortada sin result (el job se acabó o se canceló) es un fallo ordinario aunque haya un rechazo antes
+    motivo: Sin el result no se sabe que el turno acabó en el 429, y Pedro pidió las dos señales a la vez; el plan decía «un result de error o ninguno»
+    alternativas:
+      - Aceptar el rechazo solo, sin result
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es más estricta que el plan, en la dirección de la condición de Pedro («si hay duda, B»)
+
+  - id: T-16-D12
+    decision: 'La señal no entra por una entrada nueva de un workflow reutilizable ni cambia un fino: la escribe menairos salida completar (que ya corre siempre, tras la sesión, fuera del sandbox) como cuota.json en la carpeta del artefacto, junto a salida.json, y la lee el publicador. De sesion.yml y publicar.yml solo cambian un comentario y una descripción. Sin salida.json, completar deja la bandera igual'
+    motivo: Así los finos de menairos-prueba no hay que volver a fijarlos y el paso que ya corre sin perfiles ni el PATH de la sesión es el único que la escribe. Una sesión puede escribir el execution_file (RUNNER_TEMP) y fingir la cuota, y solo ganaría reintentos gratis, acotados por el tope diario de sesiones
+    alternativas:
+      - Un paso nuevo en sesion.yml con una salida y una entrada nueva de publicar.yml
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Pedro aprobó el cableado de sesion.yml, publicar.yml y el publicador; esta forma lo cumple con menos superficie, y los tests de workflow y del publicador lo comprueban
+
+  - id: T-16-D13
+    decision: Un historial que no se puede leer falla cerrado. Un escalado cuyos eventos o etiquetas GitHub no da cuenta como ilegible (frena); un comentario de la App sin fecha legible es un AttemptsError, que en la tabla es «intentos ilegibles» (frena) y en siguiente no lanza; en contexto es un aviso y no cambia el modelo
+    motivo: Ni se lanza ni se escala sin saber cuántos intentos van
+    alternativas:
+      - Contar solo lo que se lee
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la regla de todo el hito (falla cerrado) aplicada a un lector nuevo
+
+  - id: T-16-D14
+    decision: La política da el parámetro unaccounted (intentos de la ventana que murieron sin dejar comentario, que el repaso cuenta desde las ejecuciones) y la función escalation_text (el texto fijo del escalado por fallos, con el historial en códigos y sin texto del modelo). T-13 las llama
+    motivo: Sin comentario no hay marca que contar, y un intento que muere siempre sin publicar se relanzaría sin fin; el texto fijo lo escribe un job sin modelo
+    alternativas:
+      - Que T-13 cuente y escriba el texto por su cuenta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es parte de «una sola política» y no cambia nada de lo aprobado; T-13 solo la llama

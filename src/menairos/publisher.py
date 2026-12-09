@@ -53,7 +53,7 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import escalation as esc
-from menairos import labels
+from menairos import labels, quota
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_closing import closing_branch
@@ -81,6 +81,9 @@ NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
 DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
+_CUT_REASONS = frozenset({"sin-salida", "salida-ilegible", "salida-invalida"})
+"""The rejections that a session cut by the quota can cause (T-16): its
+``salida.json`` is missing, truncated or incomplete."""
 
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -246,6 +249,9 @@ class _Publisher:
 
     def run(self) -> None:
         self._check_issue()
+        # The workflow wrote it, outside the sandbox, from the execution file
+        # (T-16): the session ran out of the plan's quota.
+        quota_window = quota.read_flag(self.inputs.artifact)
         try:
             output = self._read_output()
             if output["resultado"] == "pr-listo":
@@ -256,12 +262,20 @@ class _Publisher:
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._review(output["revision"], Path(tmp))
         except _Rejected as rejected:
-            self._failure(rejected.reason)
-            self._closing_notice(rejected.reason)
+            # Only a session that left no usable file is cut by the quota; the
+            # other rejections (a foreign branch, a decision…) keep their reason.
+            cut = quota_window and rejected.reason in _CUT_REASONS
+            reason = ac.QUOTA_REASON if cut else rejected.reason
+            self._failure(reason)
+            self._closing_notice(reason)
             return
         self._comments(output)
         if output["resultado"] == "fallo":
-            self._closing_notice(None)
+            if quota_window:
+                # The attempt is the session's own ``fallo``; this one says why
+                # it does not spend an attempt (menairos.attempts).
+                self._quota_comment()
+            self._closing_notice(ac.QUOTA_REASON if quota_window else None)
         self._labels(output["resultado"])
 
     # ── 1: the inputs ───────────────────────────────────────────────────
@@ -594,6 +608,16 @@ class _Publisher:
         mark = self._mark("fallo")
         body = ac.failure_comment(
             mark, self.inputs.issue, self.inputs.run_url, reason, pushed=self._pushed
+        )
+        self._post(mark, body)
+
+    def _quota_comment(self) -> None:
+        """The failure comment with the reason of the quota, as a note: the
+        session's own ``fallo`` was published as usual (and the exit code is
+        still the one of a ``fallo``)."""
+        mark = self._mark("fallo")
+        body = ac.failure_comment(
+            mark, self.inputs.issue, self.inputs.run_url, ac.QUOTA_REASON
         )
         self._post(mark, body)
 

@@ -450,6 +450,14 @@ def session_result(body: str) -> str | None:
     return _first(body, _RESULT, str)
 
 
+_FAILURE_REASON = re.compile(r"- Motivo: `([a-z-]+)`.*")
+
+
+def failure_reason(body: str) -> str | None:
+    """The reason code of a :func:`failure_comment`, or ``None``."""
+    return _first(body, _FAILURE_REASON, str)
+
+
 def _first[T](
     body: str, pattern: re.Pattern[str], read: Callable[[str], T]
 ) -> T | None:
@@ -498,8 +506,14 @@ REASONS: Mapping[str, str] = {
         "un fichero de decisiones de la rama, o las respuestas de Pedro, no se "
         "pueden leer"
     ),
+    "cuota-agotada": (
+        "la cuota de Max se agotó durante la sesión: es un fallo de infraestructura "
+        "y no gasta intento"
+    ),
 }
 """Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
+QUOTA_REASON = "cuota-agotada"
+"""The reason of an attempt cut by the plan's quota (T-16, :mod:`menairos.quota`)."""
 
 
 def closing_failure_notice(

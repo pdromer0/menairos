@@ -86,8 +86,20 @@ tú: **solo `escalado.respuesta` es una decisión de Pedro**. Sus demás comenta
 4. Apunta la hora en que el plan queda cerrado (pasó la revisión, o lo acabas si no hay revisor):
    `date -u +%FT%TZ`. Es la línea «Plan aprobado» del PR.
 
-Con `intento` mayor que 1, el plan se hace también desde cero (reutilizar el de un intento anterior
-es de T-16).
+**Un reintento** (T-16): si `contexto.json` trae `intentos.fallos` mayor que 0, un intento anterior
+falló. `intentos.intentos` dice qué se intentó (resultado y motivo de cada uno, sin texto del
+modelo; su plan y su informe están en el comentario de `intentos.intentos[].comentario`, dentro de
+`comentarios.validos`). La rama de ese intento no existe: partes limpio de la base.
+
+- **`intentos.desde` es `plan-aprobado`:** un intento anterior dejó un plan que pasó la revisión
+  (`plan_aprobado`). Léelo en ese comentario, compruébalo contra la especificación y el `main` y
+  **parte de él**: no repitas `revisor-plan` si no lo cambias, y apunta como hora del plan la
+  `fecha` de ese intento. Si ya no vale, haz uno nuevo.
+- **`desde` es `plan`:** la sesión anterior se cortó antes de dejar un plan aprobado. Empieza por
+  el plan, en este mismo apartado.
+- **`otro_enfoque` es true:** el modelo es el último de la escalera y se repite. No repitas lo que
+  hicieron los intentos anteriores: elige otra manera de resolverlo y apúntalo como decisión.
+- **`modelo.implementacion`** ya es el del intento (un escalón más que el anterior): no lo cambies.
 
 ## 3. Implementación
 
@@ -136,7 +148,8 @@ Escríbelo con `Write` en `.cache/menairos/sesion/salida.json` y valídalo con
   no lo lleva: resume más).
 
 En cuanto tengas el plan, deja ya un `salida.json` provisional de `fallo` (con `motivo`: «la
-sesión no terminó») y valídalo: si se acaban los turnos o el tiempo, eso es lo que llega al
+sesión no terminó», y con el `plan` y su `revision_plan`, para que un reintento parta de él) y
+valídalo: si se acaban los turnos o el tiempo, eso es lo que llega al
 publicador. Al final lo sustituyes por el de verdad. Cuando `salida validar --sesion` dé 0,
 termina.
 

@@ -31,28 +31,29 @@ if not, escalation.
 """
 
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from menairos import app_comments as ac
+from menairos import attempts, markdown
 from menairos import escalation as esc
-from menairos import markdown
 from menairos.github import GitHub, GitHubError
 from menairos.task_context import is_app
 
 ROUNDS = 2
 """Rounds of correction at most; the third escalates (hito-1.md 2.3)."""
-ATTEMPTS = 2
+ATTEMPTS = attempts.ATTEMPTS
 """Attempts of one round at most: one relaunch, and escalation at the second
-failure, as the policy of T-16 that the repaso runs (§3.3)."""
+failure. The policy is the one of :mod:`menairos.attempts` (T-16, which took it
+over from T-10-D27): the same number and the same step for every role."""
 ANSWERED, PENDING, FOREIGN, CUT = "respondido", "pendiente", "ajeno", "cortado"
 UNANSWERED, EDITED = esc.UNANSWERED, esc.EDITED
 """How the escalation in force stands (:func:`escalation`)."""
 NEEDS_PEDRO = "necesita-pedro"
 CHANGES, CONFLICT = "cambios", "conflicto"
 REASONS = (CHANGES, CONFLICT)
-LAUNCH, WAIT, ESCALATE = "lanzar", "esperar", "escalar"
+LAUNCH, WAIT, ESCALATE = attempts.LAUNCH, attempts.WAIT, attempts.ESCALATE
 SESSION_EVENTS = frozenset({"workflow_run", "workflow_dispatch", "schedule", "issues"})
 """The events that can start a ``corregir`` session.
 
@@ -208,8 +209,14 @@ def plan(
     is_alive: Callable[[int], bool],
     *,
     relaunch: bool = False,
+    quota_runs: Collection[int] = (),
 ) -> Plan:
-    """What to do with a correction due at ``head``; see the module."""
+    """What to do with a correction due at ``head``; see the module.
+
+    ``quota_runs`` are the runs of the correction cut by the plan's quota
+    (:func:`menairos.attempts.quota_runs`): an infrastructure failure, so it
+    does not spend an attempt of the round (it still takes an attempt number).
+    """
     current = [r for r in found if r.escalation == escalation_id]
     mine = [r for r in current if r.head == head]
     if mine:
@@ -218,9 +225,11 @@ def plan(
             return Plan(WAIT, "correccion-viva", last.round, last.attempt)
         if not relaunch:
             return Plan(WAIT, "correccion-muerta", last.round, last.attempt)
-        if last.attempt >= ATTEMPTS:
-            return Plan(ESCALATE, "intentos-agotados", last.round, last.attempt)
-        return Plan(LAUNCH, "otro-intento", last.round, last.attempt + 1)
+        # Every earlier attempt of the round died; the quota's are not failures.
+        failures = sum(r.run not in quota_runs for r in mine)
+        if attempts.after_failure(failures) == ESCALATE:
+            return Plan(ESCALATE, attempts.EXHAUSTED, last.round, last.attempt)
+        return Plan(LAUNCH, attempts.AGAIN, last.round, last.attempt + 1)
     spent = max((r.round for r in current), default=0)
     if spent >= ROUNDS:
         return Plan(ESCALATE, "rondas-agotadas", spent)

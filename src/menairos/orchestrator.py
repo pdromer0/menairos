@@ -40,14 +40,13 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import consumption, notices
+from menairos import attempts, consumption, notices
 from menairos import milestone_status as status
 from menairos.github import GitHub, GitHubError, reread
 from menairos.labels import IN_PROGRESS
 from menairos.milestone_metrics import is_own_pull
 from menairos.pr_rounds import NEEDS_PEDRO
 from menairos.spec_validation import UsageError
-from menairos.task_context import is_app
 
 IMPLEMENT, CORRECT, NOTHING = "implementar", "corregir", "nada"
 ACTIONS = (IMPLEMENT, CORRECT, NOTHING)
@@ -60,7 +59,6 @@ FULL = "plazas-llenas"
 NO_TASKS = "sin-tareas"
 BUDGET = "presupuesto"
 LAUNCHED, CHANGED = "lanzado", "cambio"
-_ATTEMPT_KINDS = ("sesion", "fallo", "metricas", "escalado")
 
 
 @dataclass(frozen=True)
@@ -261,7 +259,7 @@ def decide(
         )
     try:
         attempt = _next_attempt(reader, repo, candidate)
-    except GitHubError:
+    except GitHubError, attempts.AttemptsError:
         notice = notices.closed(notices.UNREADABLE_SLOTS, day, candidate.milestone)
         return _replace(
             base,
@@ -447,26 +445,18 @@ def _assigned(issue: Mapping[str, Any], owner: str) -> bool:
 
 
 def _next_attempt(client: GitHub, repo: str, item: _Task) -> int:
-    """1 + the highest attempt of the App's ``implementar`` marks of the task."""
+    """1 + the highest attempt of the App's ``implementar`` marks of the task.
+
+    The count is the one of the policy of attempts (:mod:`menairos.attempts`);
+    whether the task may be launched at all is decided before, in its row
+    (:func:`~menairos.milestone_status.policy_blocker`).
+    """
     if item.issue is None or item.issue.get("comments") == 0:
         return 1
-    highest = 0
-    for comment in client.get_all(f"repos/{repo}/issues/{item.number}/comments"):
-        if not isinstance(comment, dict) or not is_app(comment):
-            continue
-        body = comment.get("body")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        mark = ac.read_mark(
-            body.replace("\r\n", "\n") if isinstance(body, str) else None
-        )
-        if (
-            mark is not None
-            and mark.kind in _ATTEMPT_KINDS
-            and mark.role == IMPLEMENT
-            and mark.milestone == item.milestone
-            and mark.task == item.task["id"]
-        ):
-            highest = max(highest, mark.attempt)
-    return highest + 1
+    found = attempts.read(
+        client, repo, item.number, milestone=item.milestone, task=item.task["id"]
+    )
+    return found.highest + 1
 
 
 def _in_progress(client: GitHub, repo: str) -> set[int]:

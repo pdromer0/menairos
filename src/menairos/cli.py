@@ -252,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validar: _Parser = spec_commands.add_parser(
         "validar",
-        help="comprueba la especificación (errores E01–E15 y avisos A01–A05)",
+        help="comprueba la especificación (errores E01–E15 y avisos A01–A06)",
         description=(
             "Comprueba menairos.toml, docs/specs/hito-N.md y hito-N.tareas.yaml, "
             "docs/abiertas.md y docs/decisiones/. Sale con 0 sin errores (aunque "
@@ -561,8 +561,11 @@ def build_parser() -> argparse.ArgumentParser:
             "metricas, del mensaje result del execution_file, y escribe el fichero "
             "final en la carpeta del artefacto, fuera del proyecto. Abre el fichero "
             "del modelo sin seguir enlaces y no escribe nada de su contenido en la "
-            "salida. Sale con 0 si lo escribe, 1 con los motivos si no es válido (y "
-            "no escribe nada) y 2 si no se puede leer o escribir."
+            "salida. Si el execution_file muestra la cuota de Max agotada (dos "
+            "señales a la vez, menairos.quota), deja también cuota.json en esa "
+            "carpeta, aunque la sesión no dejara salida.json: el publicador no "
+            "gasta el intento. Sale con 0 si lo escribe, 1 con los motivos si no es "
+            "válido (y no escribe nada) y 2 si no se puede leer o escribir."
         ),
     )
     completar.add_argument_group("argumentos").add_argument(
@@ -876,7 +879,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         metavar="CARPETA",
-        help="la carpeta con salida.json y rama.bundle",
+        help="la carpeta del artefacto: salida.json, rama.bundle, cuota.json",
     )
     publish_parser.options.add_argument(
         "--json",
@@ -1691,6 +1694,13 @@ def _salida_completar(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    try:
+        window = session_complete.record_quota(args.ejecucion, destination)
+    except session_complete.CompletionError as error:
+        window = None
+        print(f"menairos salida completar: aviso: {error}", file=sys.stderr)
+    if window is not None:
+        print(f"  cuota de Max agotada (ventana {window}): no gasta intento")
     try:
         done = session_complete.complete(
             args.fichero, args.ejecucion, destination, args.sha
@@ -3271,6 +3281,7 @@ def _context_json(context: Context) -> dict[str, object]:
         "desfase": context.drift,
         "comentarios": context.comments,
         "escalado": context.escalation,
+        "intentos": context.attempts,
         "especificacion": context.specification,
     }
 
@@ -3314,6 +3325,15 @@ def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
         yield "Comentarios", f"{valid} (ignorados: {context.comments['ignorados']})"
     if context.escalation is not None:
         yield "Escalado", context.escalation["estado"]
+    if (tries := context.attempts) is not None:
+        step = tries["modelo"]
+        then = f"{step['modelo']} {step['esfuerzo']}" if step else "no se lanza"
+        again = ", otro enfoque" if tries["otro_enfoque"] else ""
+        yield (
+            "Intentos",
+            f"{tries['fallos']} de {tries['maximo']} fallidos; {tries['accion']}: "
+            f"{then}{again}, desde el {tries['desde']}",
+        )
     for section in context.specification or ():
         size = f"{section['caracteres']} caracteres"
         if section["texto"] is None:

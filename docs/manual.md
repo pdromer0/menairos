@@ -204,6 +204,9 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Qué no lanza:**
   - **Una tarea local:** te la asigna y te avisa en el issue de seguimiento.
   - **Una de Codex o en modo manual:** sale «esperando a Pedro» en la tabla.
+  - **Una que ya falló dos veces** desde tu última respuesta (política de intentos, ver abajo), o
+    con un escalado sin cerrar (la etiqueta la quitó otra cuenta, o se cortó entre su comentario y
+    su etiqueta): sale «esperando a Pedro» y pasa a la siguiente tarea.
   - **Con todo parado:** si nada puede avanzar sin ti, avisa de «hito parado».
 - **El tope diario** (`guardarrailes.sesiones_dia`):
   - **Qué cuenta:** las sesiones con modelo que arrancaron ese día en UTC, también las cortadas,
@@ -212,6 +215,18 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   - **Qué para:** al llegar, no se lanza ningún `implementar` más ese día, y avisa una vez en el
     seguimiento; las revisiones, las correcciones y el cierre siguen. `menairos consumo dia` te da
     la cuenta.
+- **Los intentos** (`menairos.attempts`, una sola política para todas las sesiones):
+  - **Dos por ventana.** La ventana empieza en tu última respuesta a un escalado. Un fallo
+    (`fallo` o `plan-rechazado`) gasta uno; un escalado, no.
+  - **El segundo intento sube un escalón de modelo:** Sonnet `high` pasa a Opus `high`; Opus
+    `high` se repite con la orden de buscar otro enfoque. El esfuerzo nunca pasa de `high`.
+  - **El segundo fallo escala** con el historial (lo escribirá el repaso).
+  - **Sin plan aprobado en el issue,** el reintento empieza por el plan; con uno, parte de él.
+  - **La cuota de Max agotada no gasta intento:** la reconoce `menairos salida completar` en el
+    `execution_file` con dos señales a la vez (el rechazo de una ventana del plan y un resultado
+    de error con 429) y el publicador lo deja escrito con el motivo `cuota-agotada`.
+  - **`menairos contexto`** da la clave `intentos`, y `menairos spec validar` el aviso A06 si
+    `menairos.toml` pide un esfuerzo `xhigh` o `max`.
 - **Falla cerrado:** si no puede leer la pausa, las sesiones del día o las tareas, no lanza nada y
   te lo dice en el seguimiento.
 - **Pausar y reanudar:** `gh variable set MENAIROS_PAUSA --body 1` pausa; `gh variable delete

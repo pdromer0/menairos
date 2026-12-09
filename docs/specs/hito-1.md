@@ -2608,6 +2608,93 @@ en dos variantes) y 4 de las correcciones.
   `escalation.read`.
 - **Para T-16:** la política de intentos sigue siendo la de T-10-D27.
 
+### T-16 — Reintento con un escalón de modelo
+
+*Hecha el 2026-12-09.* En local, con Claude Code (Sonnet `high`), en modo manual; plan aprobado por
+Pedro con P1 a P7 y dos añadidos (el escalón para cualquier papel y que `siguiente` consulte la
+política), sin `revisor-plan` (tarea no crítica). Un solo PR.
+
+**Qué se hizo**
+
+- **La política** (`attempts.py`, T-16-D1 a D5 y D14): dos intentos por ventana (desde la última
+  respuesta de Pedro), el segundo con un escalón de modelo (`retry_step`, de cualquier papel) y el
+  resumen de lo intentado; al segundo fallo, `escalation_text`. Un escalado y la cuota agotada no
+  gastan intento. Sin plan aprobado en el issue, el reintento empieza por el plan.
+- **Quién la usa:** `pr_rounds.plan` (T-10-D27 pasa aquí, mismos códigos); `menairos contexto` (clave
+  `intentos` y `modelo.implementacion` del intento, solo sin PR abierto de la rama); y `siguiente`
+  con la tabla de estado (`policy_blocker`: dos fallos o un escalado sin cerrar no se lanzan).
+- **El esfuerzo** (`models.cap_effort`): `contexto` y la sesión de `revisar` rebajan `xhigh` y `max`;
+  `spec validar` da el aviso A06. El esquema no cambia.
+- **Plugin y docs:** `automatico.md` (el reintento parte del plan aprobado o del plan, y el `fallo`
+  provisional lleva el plan), el manual y `diseno.md`.
+
+**La señal de cuota de Max** (rama A de R-19, leída con herramientas en las versiones fijadas):
+`claude-code-action` `d305b0f` (v1.0.296) escribe todos los mensajes del SDK en el `execution_file`
+(`base-action/src/run-claude-sdk.ts` y `execution-file.ts`) y fija `claude-agent-sdk` `0.3.337`
+(`bun.lock`), cuyo Claude Code es el `2.1.337` (`claudeCodeVersion`); el binario `claude` de
+`claude-agent-sdk-linux-x64@0.3.337` (`sha512-4O0BKnqi…cdXPdcWe/4w==`, el del `bun.lock`) es un
+bundle de JS sin líneas, así que cito su **desplazamiento en bytes**:
+
+- `sdk.d.ts` (público), líneas 6481–6510: `rate_limit_event` con `status: rejected` y
+  `rateLimitType`; línea 4134: el error `rate_limit`; líneas 6627 y 6708: `result` con `is_error` y
+  `api_error_status`.
+- `claude`, 362 625 620: el manejador de errores de la API; con un 429 de un suscriptor da el mensaje
+  del asistente con `error: "rate_limit"`, `apiError: "usage_limit_reached"` y su `rate_limit_info`.
+- `claude`, 370 359 518 y 380 665 101: el `result` del turno que acaba en un error de la API
+  (`is_error`, `api_error_status` 429, `api_error`).
+- Las ventanas del plan: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet` y
+  `seven_day_overage_included` (`overage`, el tope de gasto extra, no cuenta).
+
+`quota.exhausted` pide **las dos señales a la vez**: el rechazo de una ventana (en un
+`rate_limit_event` o en el mensaje del asistente) y el último `result` con `is_error` y 429.
+`salida completar` deja `cuota.json` junto a `salida.json`, aunque no haya `salida.json`, y el
+publicador escribe el «Intento fallido» con el motivo `cuota-agotada` (T-16-D7, D10 a D12). La
+sesión puede escribir el `execution_file`: solo ganaría reintentos gratis, acotados por el tope
+diario. **No hay una muestra real** de un `execution_file` cortado por la cuota: los tests usan
+ficheros sintéticos con esa forma.
+
+**Decisiones del diff:** T-16-D1 a D8, del plan (`decidido_por: pedro`); D9 a D14, del agente. La
+D9 es la que más pesa: un escalado **sin responder** frena si la etiqueta sigue puesta, la quitó
+otra cuenta, se cortó o no se lee; si Pedro la quita sin comentar, o edita su respuesta, se lanza
+(la sesión vuelve a escalar), como dicen §4.5 y las pruebas reales de T-14.
+
+**Medidas:** 8 commits antes del anexo y 28 ficheros: +886 −63 líneas en `src/`, `plugin/` y
+`.github/`, +1 729 en `tests/` y +167 en `docs/`. 137 tests en los tres ficheros nuevos
+(`test_intentos`, `test_cuota` y `test_publicar_cuota`). N1 completa: 5 822 tests en 2 min 46 s.
+
+**Versiones incorrectas:** 37, todas cazadas (las 16 del plan, algunas en varias variantes, y 5 de
+las correcciones). Tres sobrevivieron al principio por el script o por un test mal armado, no por
+un hueco del código.
+
+**Revisión:** `/code-review high`, 7 hallazgos, clasificados antes de corregir.
+
+- **Corregidos (5):**
+  - **Importantes (3):** una corrección cortada por la cuota gastaba intento de la ronda
+    (`pr_rounds.plan` gana `quota_runs`, que la fusión lee al relanzar); un escalado con plan, que
+    puede ser el rechazado dos veces, contaba como plan aprobado (ahora solo `fallo` y `pr-listo`);
+    y la bandera disfrazaba de cuota cualquier rechazo del publicador, también una rama ajena
+    (ahora solo `sin-salida`, `salida-ilegible` y `salida-invalida`).
+  - **Menores (2):** el aviso de no poder dejar `cuota.json` iba a stdout, y un intento se fechaba
+    con su último comentario, métricas incluidas.
+- **No corregidos (2):** `policy_blocker` lee otra vez los comentarios de la fila y no captura
+  `GitHubError` (como `_sessions` de esa fila); y «una cuota relanza sin parar», que es un falso
+  positivo: un `fallo` deja `en-curso` y `siguiente` no elige esa tarea.
+- Las correcciones fueron 54 líneas de código: sin segunda revisión.
+
+**Pendiente**
+
+- **Para T-13 (el repaso):**
+  - llama a `attempts.read` y `attempts.decide(…, unaccounted=N)` con los intentos que murieron sin
+    comentario (los cuenta de las ejecuciones), y a `escalation_text` para el escalado por fallos;
+  - `retry_step(papel, fallos, base)` da el modelo y el «otro enfoque» de `corregir`, `revisar` y
+    `cerrar` con los fallos de la ronda; `fusionar.yml` aún lee `modelo.implementacion` sin escalón;
+  - «cuando vuelve» la cuota es el siguiente repaso, y cada lanzamiento cuenta en el presupuesto.
+- **Sin muestra real:** si una sesión cortada por la cuota deja otra forma, el motivo será `sin-salida`
+  y gastará intento; basta con ajustar `quota.py` con esa muestra.
+- **En `menairos-prueba`:** nada que volver a fijar (ningún fino ni entrada de un workflow reutilizable
+  cambia). Quien quiera la política nueva fija los finos al squash de T-16; la pausa sigue puesta.
+- **Código crítico:** T-16 toca el publicador (`publisher.py`), aunque no es crítica; lo dice el PR.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

@@ -52,7 +52,7 @@ on:
         type: string
         default: ""
       artefacto:
-        description: El nombre del artefacto de la sesión (salida.json y rama.bundle)
+        description: El nombre del artefacto de la sesión (salida.json, rama.bundle y, con la cuota agotada, cuota.json)
         required: true
         type: string
       app-client-id:
