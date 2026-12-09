@@ -24,9 +24,10 @@ group, so two runs never take the same slot.
 - Only below the daily cap (:mod:`menairos.consumption`).
 
 **What it writes:** ``en-curso`` on the chosen issue, after reading again that
-nothing changed, and waiting until the list shows it before the group is let
-go; the local tasks, assigned to the owner. The notices go to the tracking issue
-in another job (:mod:`menairos.notices`).
+nothing changed, and waiting until the list shows it; then the launch mark of
+the attempt with its run (:mod:`menairos.launches`, T-13), also read back,
+before the group is let go; the local tasks, assigned to the owner. The notices
+go to the tracking issue in another job (:mod:`menairos.notices`).
 
 **It fails closed:** an issue list, a pull request list or the sessions of the
 day that cannot be read launch nothing and leave a notice.
@@ -40,7 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import attempts, consumption, notices
+from menairos import consumption, launches, notices
 from menairos import milestone_status as status
 from menairos.github import GitHub, GitHubError, reread
 from menairos.labels import IN_PROGRESS
@@ -259,7 +260,7 @@ def decide(
         )
     try:
         attempt = _next_attempt(reader, repo, candidate)
-    except GitHubError, attempts.AttemptsError:
+    except GitHubError, launches.LaunchError:
         notice = notices.closed(notices.UNREADABLE_SLOTS, day, candidate.milestone)
         return _replace(
             base,
@@ -283,8 +284,11 @@ def decide(
 def apply(
     decision: Decision, repo: str, run: int, *, client: GitHub | None = None
 ) -> dict[str, Any]:
-    """Write what ``decision`` says, with the App's token; what was done."""
-    del run  # the label carries no mark; the run is in the workflow's log
+    """Write what ``decision`` says, with the App's token; what was done.
+
+    With ``implementar``, ``run`` goes in the launch mark: the repaso tells by
+    it whether the session is still alive (T-13).
+    """
     writer = client if client is not None else GitHub()
     owner = repo.split("/")[0]
     assigned: list[int] = []
@@ -329,6 +333,17 @@ def apply(
             method="GET",
             path=f"repos/{repo}/issues",
         )
+    assert decision.task is not None and decision.attempt is not None
+    launches.write(
+        writer,
+        repo,
+        number,
+        milestone=decision.milestone or 0,
+        task=decision.task,
+        role=IMPLEMENT,
+        attempt=decision.attempt,
+        run=run,
+    )
     return {**done, "hecho": LAUNCHED}
 
 
@@ -445,18 +460,21 @@ def _assigned(issue: Mapping[str, Any], owner: str) -> bool:
 
 
 def _next_attempt(client: GitHub, repo: str, item: _Task) -> int:
-    """1 + the highest attempt of the App's ``implementar`` marks of the task.
+    """1 + the highest attempt of the task's ``implementar``: of the App's
+    comments and of its launch marks (:func:`menairos.launches.next_attempt`),
+    the numbering the repaso uses too.
 
-    The count is the one of the policy of attempts (:mod:`menairos.attempts`);
-    whether the task may be launched at all is decided before, in its row
+    Whether the task may be launched at all is decided before, in its row
     (:func:`~menairos.milestone_status.policy_blocker`).
     """
     if item.issue is None or item.issue.get("comments") == 0:
         return 1
-    found = attempts.read(
-        client, repo, item.number, milestone=item.milestone, task=item.task["id"]
+    return launches.next_attempt(
+        client.get_all(f"repos/{repo}/issues/{item.number}/comments"),
+        milestone=item.milestone,
+        task=str(item.task["id"]),
+        role=IMPLEMENT,
     )
-    return found.highest + 1
 
 
 def _in_progress(client: GitHub, repo: str) -> set[int]:

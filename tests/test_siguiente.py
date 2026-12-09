@@ -15,7 +15,7 @@ import pytest
 from doble_github import APP_BOT, FakeGitHub, user
 
 from menairos import app_comments as ac
-from menairos import cli, consumption, notices, orchestrator
+from menairos import cli, consumption, launches, notices, orchestrator
 from menairos.github import GitHub, GitHubError
 from menairos.spec_validation import UsageError
 from menairos.tracking import tracking_mark
@@ -73,6 +73,7 @@ class Proyecto:
             doble.add_label(nombre)
         for fino in consumption.session_workflows():
             doble.workflow_runs.setdefault(fino, [])
+        doble.writer = APP_BOT  # lo que escribe --aplicar es de la App (T-13)
 
     def tareas(self, hito: int, texto: str) -> None:
         ruta = self.raiz / "docs" / "specs" / f"hito-{hito}.tareas.yaml"
@@ -656,6 +657,53 @@ def test_aplicar_pone_en_curso_y_espera_a_verlo_en_la_lista(p: Proyecto) -> None
     llamadas = [(c.method, c.path, c.query.get("labels")) for c in p.doble.calls]
     puesta = llamadas.index(("POST", f"repos/{REPO}/issues/{numero}/labels", None))
     assert ("GET", f"repos/{REPO}/issues", "en-curso") in llamadas[puesta + 1 :]
+
+
+def test_aplicar_deja_la_marca_de_lanzamiento_tras_ver_en_curso(p: Proyecto) -> None:
+    """T-13: la ejecución del lanzamiento queda escrita, y releída, antes de
+    soltar el grupo; el repaso sabe por ella si la sesión sigue viva."""
+    numero = p.issue(1)
+    p.aplica(p.decide())
+    marcas = launches.launches(
+        p.doble.comments[numero], milestone=1, task="T-01", role="implementar"
+    )
+    assert [(m.attempt, m.run) for m in marcas] == [(1, 4242)]
+    llamadas = [(c.method, c.path, c.query.get("labels")) for c in p.doble.calls]
+    lista = llamadas.index(("GET", f"repos/{REPO}/issues", "en-curso"))
+    comentario = llamadas.index(
+        ("POST", f"repos/{REPO}/issues/{numero}/comments", None)
+    )
+    assert lista < comentario
+    assert ("GET", f"repos/{REPO}/issues/{numero}/comments", None) in llamadas[
+        comentario + 1 :
+    ]
+
+
+def test_aplicar_no_repite_la_marca_de_su_ejecucion(p: Proyecto) -> None:
+    numero = p.issue(1)
+    decision = p.decide()
+    p.doble.add_comment(
+        numero,
+        launches.launch_comment(
+            1, "T-01", "implementar", 1, 4242, launches.run_url(REPO, 4242)
+        ),
+        APP_BOT,
+    )
+    assert p.aplica(decision)["hecho"] == "lanzado"
+    assert not p.doble.calls_to("POST", rf"repos/{REPO}/issues/{numero}/comments")
+
+
+def test_el_intento_cuenta_las_marcas_de_lanzamiento(p: Proyecto) -> None:
+    """Un intento que murió sin comentario no reutiliza su número (T-13)."""
+    numero = p.issue(1)
+    p.doble.add_comment(
+        numero,
+        launches.launch_comment(
+            1, "T-01", "implementar", 2, 77, launches.run_url(REPO, 77)
+        ),
+        APP_BOT,
+    )
+    assert p.decide().attempt == 3
 
 
 @pytest.mark.parametrize(
