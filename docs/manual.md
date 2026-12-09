@@ -189,6 +189,35 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   en la web marcando «bypass rules», después de ver `ci` y `CodeQL` en verde. La App no es
   excepción: el job de fusión no puede saltarse el ruleset.
 
+### El orquestador
+
+- **Para qué:** lanzar solo las tareas del hito en modo automático. No es una skill: lo hace el
+  workflow fino `orquestador`, sin modelo, que elige la tarea y lanza su sesión en la misma
+  ejecución.
+- **Qué lo despierta:** el cierre del issue de una tarea (al fusionarse su PR), que quites
+  `necesita-pedro` y tu `workflow_dispatch` (`gh workflow run orquestador.yml`). Un hito recién
+  publicado y una pausa quitada no dan ningún evento: lánzalo tú.
+- **Qué elige:** la primera tarea lista del hito en curso, en el orden de su YAML: dependencias
+  cerradas, sin `en-curso`, sin `necesita-pedro`, sin PR abierto, no local, no de Codex y en modo
+  automático. Solo con plaza libre (`autonomia.paralelismo`) y por debajo del tope diario. Con tu
+  respuesta a un escalado y el PR abierto, lanza en cambio `corregir` sobre su cabeza.
+- **Qué no lanza:**
+  - **Una tarea local:** te la asigna y te avisa en el issue de seguimiento.
+  - **Una de Codex o en modo manual:** sale «esperando a Pedro» en la tabla.
+  - **Con todo parado:** si nada puede avanzar sin ti, avisa de «hito parado».
+- **El tope diario** (`guardarrailes.sesiones_dia`):
+  - **Qué cuenta:** las sesiones con modelo que arrancaron ese día en UTC, también las cortadas,
+    también en modo observación. Las sesiones locales no cuentan, así que limita el gasto del
+    automático, no el total.
+  - **Qué para:** al llegar, no se lanza ningún `implementar` más ese día, y avisa una vez en el
+    seguimiento; las revisiones, las correcciones y el cierre siguen. `menairos consumo dia` te da
+    la cuenta.
+- **Falla cerrado:** si no puede leer la pausa, las sesiones del día o las tareas, no lanza nada y
+  te lo dice en el seguimiento.
+- **Pausar y reanudar:** `gh variable set MENAIROS_PAUSA --body 1` pausa; `gh variable delete
+  MENAIROS_PAUSA` la quita, y después lanzas el orquestador. Otro valor que no sea `1` también
+  pausa, con un aviso.
+
 ### /sincronizar
 
 - **Para qué:** después de fusionar un PR. Comprueba por REST que está fusionado, pone `main` al día, borra la rama local si su contenido ya está dentro, quita `en-curso` y te dice qué tareas quedan desbloqueadas.

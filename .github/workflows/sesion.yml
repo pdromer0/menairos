@@ -37,6 +37,12 @@
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
 #   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
 #   menairos sesion init): sin plugin, la sesión acaba en verde igual.
+# - El tope diario (hito-1.md 3.1, T-11): con implementar, el job tope cuenta
+#   antes las sesiones del día (menairos consumo dia) y, en el límite o si no
+#   puede contarlas, el job sesion no arranca, así que no cuenta ni gasta intento.
+#   tope nunca acaba en rojo: su salida (lanzar, agotado o ilegible) dice al fino
+#   si publicar. Los demás papeles siguen sea cual sea la cuenta y no lo pasan.
+#   Solo lee: menairos.toml de ref y el historial de Actions (actions: read).
 # `test_workflow_sesion.py` lo comprueba.
 
 name: sesion
@@ -150,12 +156,98 @@ on:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
+    outputs:
+      tope:
+        description: "Con implementar, lanzar, agotado (tope diario) o ilegible (no se pudo contar, o el job tope no dio estado); vacío con los demás papeles"
+        value: ${{ jobs.tope.outputs.estado || (inputs.papel == 'implementar' && 'ilegible' || '') }}
+      consumo:
+        description: Con implementar, el JSON de menairos consumo dia (dia, sesiones, tope y lanzar)
+        value: ${{ jobs.tope.outputs.consumo }}
 
 permissions: {}
 
 jobs:
+  tope:
+    name: tope
+    if: inputs.papel == 'implementar'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      estado: ${{ steps.contar.outputs.estado }}
+      consumo: ${{ steps.contar.outputs.consumo }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+
+      # Solo para leer menairos.toml (guardarrailes.sesiones_dia): nada del
+      # proyecto se ejecuta, ni sus hooks.
+      - name: El proyecto, en el commit de la sesión
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # Nunca en rojo: si no puede contar, ilegible, y la sesión no arranca.
+      - name: Las sesiones del día (menairos consumo dia)
+        id: contar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" consumo dia --repo "$GITHUB_REPOSITORY" --raiz proyecto > "$RUNNER_TEMP/consumo.json"
+          codigo=$?
+          set -e
+          estado=ilegible
+          if [ "$codigo" -eq 0 ] && lanzar="$(jq -r '.lanzar | if type == "boolean" then tostring else error("sin lanzar") end' "$RUNNER_TEMP/consumo.json" 2>/dev/null)"; then
+            if [ "$lanzar" = true ]; then estado=lanzar; else estado=agotado; fi
+            echo "consumo=$(jq -c . "$RUNNER_TEMP/consumo.json")" >> "$GITHUB_OUTPUT"
+            jq -r '"Sesiones del \(.dia): \(.sesiones) de \(.tope)"' "$RUNNER_TEMP/consumo.json"
+          fi
+          echo "estado=$estado" >> "$GITHUB_OUTPUT"
+          case "$estado" in
+            agotado) echo "::error title=Menairos::tope diario de sesiones alcanzado: no se lanza implementar" ;;
+            ilegible) echo "::error title=Menairos::no se pudieron contar las sesiones del día: no se lanza implementar" ;;
+          esac
+          echo "- **Tope diario:** \`$estado\`" >> "$GITHUB_STEP_SUMMARY"
+
   sesion:
     name: sesion
+    needs: tope
+    # Con implementar, solo si tope dio lanzar; con los demás, tope se salta.
+    if: >-
+      !cancelled()
+      && (needs.tope.result == 'skipped'
+      || (needs.tope.result == 'success' && needs.tope.outputs.estado == 'lanzar'))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout_min }}
     # checks: read, para «menairos sesion cambios» (corregir): lee el check revision

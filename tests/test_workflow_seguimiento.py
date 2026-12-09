@@ -158,7 +158,14 @@ def test_los_eventos_del_fino_sin_nada_de_pull_request() -> None:
         "types": ["labeled", "unlabeled", "closed", "reopened"]
     }
     assert eventos["workflow_run"] == {
-        "workflows": ["ci", "implementar", "revisar", "politica", "fusion"],
+        "workflows": [
+            "ci",
+            "implementar",
+            "revisar",
+            "politica",
+            "fusion",
+            "orquestador",
+        ],
         "types": ["completed"],
     }
     assert set(eventos["workflow_dispatch"]["inputs"]) == {"hito"}

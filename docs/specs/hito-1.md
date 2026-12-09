@@ -2395,6 +2395,91 @@ ficheros nuevos. El doble gana el listado de ejecuciones por workflow y los jobs
 - **Para T-13:** entrar en `menairos-plaza` para elegir y usar `siguiente` y `consumo dia`.
 - **Para T-15:** `aviso_presupuesto_pct` (T-11-D9).
 
+### T-11 — Orquestador (2.ª parte)
+
+*Hecha el 2026-12-09.* La misma sesión y el mismo plan que la 1.ª parte, desde el squash del #112:
+los workflows, los finos, el manual y las pruebas reales. Cierra el #84.
+
+**Qué se hizo**
+
+- **`sesion.yml`:** un job `tope` antes de `sesion`, solo con `papel: implementar` (D3). Cuenta
+  con `menairos consumo dia` y da `lanzar`, `agotado` o `ilegible`, sin acabar nunca en rojo; las
+  salidas `tope` y `consumo` del reutilizable. `sesion` corre si `tope` se saltó o dio `lanzar`.
+- **`orquestar.yml`:** `evento` filtra el autor y la pausa sin sacar nada; `elegir`, en
+  `menairos-plaza` con `queue: max`, decide con `menairos siguiente` y aplica con la App solo si
+  hay que escribir.
+- **`avisar-orquestador.yml`:** en `menairos-seguimiento`, junta los avisos de `siguiente` y los de
+  la ejecución (D18), asegura el seguimiento, los escribe y, con el tope en `agotado` o
+  `ilegible`, quita el `en-curso` de esa ejecución (D12).
+- **El fino `orquestador`** en `THIN_WORKFLOWS`: `issues` (`closed`, `unlabeled`) y
+  `workflow_dispatch`, con `implementar` y la ruta `corregir` (`fusionar.yml` con `evento:
+  issues`). `implementar`, `revisar` y `fusion` ganan `actions: read`; el `publicar` de
+  `implementar`, la condición en negativo (B1); `seguimiento` escucha también a `orquestador`. En
+  el manual, «El orquestador».
+
+**Pruebas reales en `menairos-prueba`** (los finos fijados a esta rama por el #55 de Pedro):
+
+- **R1 y R2** (48139962367, 48140249041): con la pausa en `1`, solo `evento`; con `si`, falla
+  cerrado y `pausa-ilegible` en el #52 y el #53, una vez (repetida: 48140468472).
+- **R3** (48142204803 y 48142214276, dos `dispatch` a la vez): el primero eligió el #39 y lanzó
+  `implementar` (PR #57); el segundo esperó en `menairos-plaza` y dio «nada (plazas-llenas)».
+- **V1** (48144622233): la fusión del #57 cerró el #39 y el `orquestador` corrió con la App como
+  remitente.
+- **R3b no salió como en el plan:** el #57 se fusionó 3 min 30 s después de abrirse, y el
+  `modo:manual` del #11 se quitó una hora más tarde; aquella ejecución dio «nada (sin-tareas)». Se
+  repitió al día siguiente con dos cambios de Pedro: la T-01 del hito 1, crítica (#58), para que
+  `politica` retenga su PR, y el disparo por la respuesta de Pedro en vez del cierre.
+- **V-issues** (48264097268): Pedro puso y quitó `necesita-pedro` en el #11; el `unlabeled` eligió
+  el #11 («plazas 0 de 1») y la sesión arrancó desde el evento `issues`, con Opus (PR #59).
+- **R4** (48269873698): con el #59 retenido, Pedro puso la pausa (09:19:45) y luego
+  `aprobado-pedro`; `fusion` lo fusionó (09:21:17) y el `orquestador` del cierre del #11, con la App
+  como remitente, dio «MENAIROS_PAUSA puesta» con solo `evento`.
+- **R5** (48274439843 y 48274734128): con `sesiones_dia = 2` (#60), el #19 sin `modo:manual` y sin
+  pausa, «nada (presupuesto)»; el aviso en el #53 una vez («avisos que faltan 0» en el segundo) y la
+  línea en la tabla, sin el número de sesiones (D16).
+- **R6** (48275336088): el fino `implementar` del #19, a mano: `tope` con su `::error`, `sesion` y
+  `publicar` saltados, y el recuento siguió en 2.
+- **Sesiones con modelo:** 4 (dos `implementar`, Sonnet con el #39 y Opus con el #11, y dos
+  `revisar`); `consumo dia` da 14 el 2026-12-08 y 2 el 2026-12-09.
+- **Al acabar:** `sesiones_dia` por defecto (#61), `modo:manual` otra vez en el #19 y
+  **`MENAIROS_PAUSA=1` como seguro de `menairos-prueba` entre tareas**, por deseo de Pedro: quien
+  pruebe el orquestador allí la borra antes y la vuelve a poner después.
+
+**Decisiones del diff:** T-11-D18, del agente: los avisos de la propia ejecución en `avisar`, la
+lectura del `lanzar` del tope y el tope caído como `ilegible`.
+
+**Medidas:** 5 commits más; +870 −9 líneas en `src/` y `.github/`, y +800 −10 en `tests/`; 60 tests
+en `test_workflow_orquestar.py`.
+
+**Versiones incorrectas:** 29 de los workflows (w1 a w29), todas cazadas. Una pidió un cambio: con
+`jq -e`, un `lanzar: false` salía como `ilegible`.
+
+**Revisión:** `/code-review high`, 6 hallazgos.
+
+- **Corregidos (3):** un job `tope` caído dejaba la salida vacía y `publicar` gastaba el intento
+  (importante; ahora la salida es `ilegible`, sin depender de que un reutilizable en rojo dé sus
+  salidas, que la documentación no dice); los avisos se perdían si fallaba soltar el `en-curso`; y
+  la lista de reutilizables que faltan repetía nombres.
+- **A T-13 (1):** el `en-curso` se queda si `preparar` cae tras lanzar o si `--aplicar` falla
+  después del `POST` (el «`en-curso` sin ejecución viva» es del repaso).
+- **Límites (2):** con `paralelismo` > 1 el tope puede pasarse en tantas sesiones como plazas
+  (contar y arrancar no son atómicos; el paralelismo 2 está aplazado); y con la versión de
+  Menairos que no cuadra, `avisar` cae en la misma barrera y el aviso `sin-decidir` no llega (se
+  ve la ejecución en rojo).
+
+**Pendiente**
+
+- **En `menairos-prueba`, tras la fusión:** un **PR de Pedro** que fija los seis finos al commit de
+  squash de T-11, sin ninguna prueba entre medias. La pausa sigue puesta.
+- **Lección:** una prueba que pide un cambio de Pedro antes de la fusión necesita retener el PR
+  (crítica o `rutas_protegidas`): `revisar` y `fusion` lo fusionan en minutos.
+- **Límite:** relanzar a mano un `sesion` fallido copia la salida de `tope` y se salta el recuento
+  (solo puede hacerlo Pedro).
+- **Para T-13:** `menairos-plaza`, `siguiente` y `consumo dia`; el `en-curso` sin ejecución viva
+  (también tras un `preparar` caído).
+- **Para T-14:** la respuesta de Pedro en `corregir` y en el `implementar` relanzado (D11).
+- **Para T-15:** `aviso_presupuesto_pct` (D9).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

@@ -47,8 +47,7 @@ def _workflow() -> dict[Any, Any]:
 
 
 def _job() -> dict[str, Any]:
-    [job] = _workflow()["jobs"].values()
-    return job
+    return _workflow()["jobs"]["sesion"]
 
 
 def _pasos() -> list[dict[str, Any]]:
@@ -920,3 +919,136 @@ def test_sin_papel_no_hay_pr_ni_cabeza() -> None:
     hecho = _entradas(ENTRADA_PAPEL="", ENTRADA_PR="22")
     assert hecho.returncode == 1
     assert "el PR solo va con revisar y corregir" in hecho.stdout
+
+
+# ── El tope diario (T-11): el job tope, antes de la sesión de implementar ──
+
+
+def _tope() -> dict[str, Any]:
+    return _workflow()["jobs"]["tope"]
+
+
+def test_tope_solo_con_implementar_y_solo_lee() -> None:
+    tope = _tope()
+    assert tope["if"] == "inputs.papel == 'implementar'"
+    assert tope["permissions"] == {"actions": "read", "contents": "read"}
+    assert tope["env"] == {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/dev/null",
+    }
+    texto = yaml.safe_dump(tope)
+    assert "secrets" not in texto and "create-github-app-token" not in texto
+    for paso in tope["steps"]:
+        if "uses" in paso and paso["uses"].startswith("actions/checkout@"):
+            assert paso["with"]["persist-credentials"] is False
+    corre = [p["run"] for p in tope["steps"] if "run" in p]
+    # Nada del proyecto: solo la CLI de Menairos, uv sync de Menairos y jq.
+    assert not any(
+        re.search(r"(scripts/|uv run|make |npm |pytest|proyecto/)", r) for r in corre
+    )
+
+
+def test_la_sesion_espera_al_tope_y_solo_arranca_con_lanzar_o_sin_tope() -> None:
+    sesion = _job()
+    assert sesion["needs"] == "tope"
+    assert sesion["if"] == (
+        "!cancelled() && (needs.tope.result == 'skipped' || "
+        "(needs.tope.result == 'success' && needs.tope.outputs.estado == 'lanzar'))"
+    )
+
+
+def test_el_reutilizable_da_el_estado_del_tope() -> None:
+    salidas = _workflow()[True]["workflow_call"]["outputs"]
+    # Un job tope caído (sin estado) con implementar cuenta como ilegible: ni
+    # publicar ni el en-curso puesto; con los demás papeles, vacía.
+    assert salidas["tope"]["value"] == (
+        "${{ jobs.tope.outputs.estado "
+        "|| (inputs.papel == 'implementar' && 'ilegible' || '') }}"
+    )
+    assert salidas["consumo"]["value"] == "${{ jobs.tope.outputs.consumo }}"
+    assert _tope()["outputs"] == {
+        "estado": "${{ steps.contar.outputs.estado }}",
+        "consumo": "${{ steps.contar.outputs.consumo }}",
+    }
+
+
+FALSO_CONSUMO = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FALSO_LLAMADAS"
+printf '%s' "$FALSO_SALIDA"
+exit "$FALSO_CODIGO"
+"""
+
+
+def _cuenta(tmp_path: Path, salida: str, codigo: int) -> tuple[int, str, str, str]:
+    binarios = tmp_path / "bin"
+    binarios.mkdir()
+    for programa in ("bash", "jq", "cat"):
+        origen = shutil.which(programa)
+        assert origen
+        (binarios / programa).symlink_to(origen)
+    falso = tmp_path / "menairos" / ".venv" / "bin" / "menairos"
+    falso.parent.mkdir(parents=True)
+    falso.write_text(FALSO_CONSUMO, encoding="utf-8")
+    falso.chmod(0o755)
+    [paso] = [p for p in _tope()["steps"] if p.get("id") == "contar"]
+    hecho = subprocess.run(
+        ["bash", "-e", "-c", paso["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": str(binarios),
+            "GITHUB_WORKSPACE": str(tmp_path),
+            "GITHUB_REPOSITORY": "ejemplo/ejemplo",
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "resumen"),
+            "RUNNER_TEMP": str(tmp_path),
+            "FALSO_LLAMADAS": str(tmp_path / "llamadas"),
+            "FALSO_SALIDA": salida,
+            "FALSO_CODIGO": str(codigo),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    llamadas = (tmp_path / "llamadas").read_text(encoding="utf-8")
+    return (
+        hecho.returncode,
+        (tmp_path / "output").read_text(encoding="utf-8"),
+        llamadas,
+        hecho.stdout,
+    )
+
+
+@pytest.mark.parametrize(
+    ("salida", "codigo", "estado"),
+    [
+        (
+            '{"dia": "2026-12-08", "sesiones": 14, "tope": 15, "lanzar": true}',
+            0,
+            "lanzar",
+        ),
+        (
+            '{"dia": "2026-12-08", "sesiones": 15, "tope": 15, "lanzar": false}',
+            0,
+            "agotado",
+        ),
+        ("", 2, "ilegible"),
+        ("no es json", 0, "ilegible"),
+        ('{"dia": "2026-12-08"}', 0, "ilegible"),
+    ],
+)
+def test_el_tope_nunca_acaba_en_rojo_y_dice_su_estado(
+    tmp_path: Path, salida: str, codigo: int, estado: str
+) -> None:
+    salio, output, llamadas, stdout = _cuenta(tmp_path, salida, codigo)
+    assert salio == 0
+    assert f"estado={estado}\n" in output
+    assert llamadas == "consumo dia --repo ejemplo/ejemplo --raiz proyecto\n"
+    if estado == "lanzar":
+        assert "::error" not in stdout
+        assert (
+            'consumo={"dia":"2026-12-08","sesiones":14,"tope":15,"lanzar":true}'
+            in output
+        )
+    else:
+        assert "::error title=Menairos::" in stdout

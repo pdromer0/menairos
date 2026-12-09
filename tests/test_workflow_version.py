@@ -55,7 +55,11 @@ DESPUES_DE = {
 
 def _pasos(fichero: str) -> list[dict[str, Any]]:
     flujo = yaml.safe_load((WORKFLOWS / fichero).read_text(encoding="utf-8"))
-    [job] = flujo["jobs"].values()
+    jobs = flujo["jobs"]
+    # sesion.yml tiene además el job tope (T-11), que solo lee: la versión la
+    # comprueba el job sesion antes de la sesión.
+    job = jobs["sesion"] if "sesion" in jobs else next(iter(jobs.values()))
+    assert len(jobs) == 1 or set(jobs) == {"tope", "sesion"}
     return job["steps"]
 
 

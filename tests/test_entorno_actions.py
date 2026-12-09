@@ -46,11 +46,14 @@ REUTILIZABLES = [
     "calcular-politica.yml",
     "fusionar.yml",
     "regenerar-seguimiento.yml",
+    "orquestar.yml",
+    "avisar-orquestador.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"
 FUSION = ".github/workflows/fusion.yml"
 SEGUIMIENTO = ".github/workflows/seguimiento.yml"
+ORQUESTADOR = ".github/workflows/orquestador.yml"
 DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
@@ -180,6 +183,13 @@ def test_sin_los_reutilizables_en_ese_commit_no_se_escribe(
     assert paso.state == "manual"
     assert "no tiene preparar.yml, sesion.yml, publicar.yml" in paso.detail
     assert not (raiz / FINO).exists()
+    # El orquestador llama dos veces a sesion.yml y a publicar.yml: cada una, una vez.
+    [orquestador] = [p for p in _capa(raiz).steps if p.name == "orquestador"]
+    assert orquestador.state == "manual"
+    assert (
+        "no tiene orquestar.yml, preparar.yml, sesion.yml, publicar.yml, "
+        "fusionar.yml, avisar-orquestador.yml:" in orquestador.detail
+    )
 
 
 def test_un_fallo_de_github_es_un_error(
@@ -486,7 +496,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO}
+    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO, ORQUESTADOR}
     assert faltaban <= set(despues)
     assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
@@ -593,9 +603,11 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    paso, revisar, fino_politica, fusion, seguimiento, politica = capa["pasos"]
+    paso, revisar, fino_politica, fusion, seguimiento, orquestador, politica = capa[
+        "pasos"
+    ]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    otros = (revisar, fino_politica, fusion, seguimiento)
+    otros = (revisar, fino_politica, fusion, seguimiento, orquestador)
     assert {p["estado"] for p in otros} == {"hecho"}
     assert (politica["paso"], politica["estado"]) == (
         "politica-pull-request-target",
@@ -773,7 +785,11 @@ def test_revisar_solo_lee_hasta_el_publicador() -> None:
     jobs = _fino_revisar()["jobs"]
     lectura = {"contents": "read", "issues": "read", "pull-requests": "read"}
     assert jobs["preparar"]["permissions"] == lectura | {"checks": "read"}
-    assert jobs["sesion"]["permissions"] == lectura | {"checks": "read"}
+    # actions: read, para el job tope de sesion.yml (que con revisar se salta).
+    assert jobs["sesion"]["permissions"] == lectura | {
+        "checks": "read",
+        "actions": "read",
+    }
     assert jobs["publicar"]["permissions"] == {"contents": "read"}
     assert set(jobs["sesion"]["secrets"]) == {"CLAUDE_CODE_OAUTH_TOKEN"}
     assert set(jobs["publicar"]["secrets"]) == {"MENAIROS_APP_PRIVATE_KEY"}
@@ -836,6 +852,7 @@ def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
         "politica",
         "fusion",
         "seguimiento",
+        "orquestador",
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps
