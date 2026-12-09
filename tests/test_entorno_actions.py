@@ -183,6 +183,13 @@ def test_sin_los_reutilizables_en_ese_commit_no_se_escribe(
     assert paso.state == "manual"
     assert "no tiene preparar.yml, sesion.yml, publicar.yml" in paso.detail
     assert not (raiz / FINO).exists()
+    # El orquestador llama dos veces a sesion.yml y a publicar.yml: cada una, una vez.
+    [orquestador] = [p for p in _capa(raiz).steps if p.name == "orquestador"]
+    assert orquestador.state == "manual"
+    assert (
+        "no tiene orquestar.yml, preparar.yml, sesion.yml, publicar.yml, "
+        "fusionar.yml, avisar-orquestador.yml:" in orquestador.detail
+    )
 
 
 def test_un_fallo_de_github_es_un_error(

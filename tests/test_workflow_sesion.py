@@ -960,7 +960,12 @@ def test_la_sesion_espera_al_tope_y_solo_arranca_con_lanzar_o_sin_tope() -> None
 
 def test_el_reutilizable_da_el_estado_del_tope() -> None:
     salidas = _workflow()[True]["workflow_call"]["outputs"]
-    assert salidas["tope"]["value"] == "${{ jobs.tope.outputs.estado }}"
+    # Un job tope caído (sin estado) con implementar cuenta como ilegible: ni
+    # publicar ni el en-curso puesto; con los demás papeles, vacía.
+    assert salidas["tope"]["value"] == (
+        "${{ jobs.tope.outputs.estado "
+        "|| (inputs.papel == 'implementar' && 'ilegible' || '') }}"
+    )
     assert salidas["consumo"]["value"] == "${{ jobs.tope.outputs.consumo }}"
     assert _tope()["outputs"] == {
         "estado": "${{ steps.contar.outputs.estado }}",

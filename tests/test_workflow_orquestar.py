@@ -427,6 +427,10 @@ def test_avisar_va_en_el_grupo_del_seguimiento_y_solo_escribe_issues() -> None:
     assert nombres.index("Decidir (menairos seguimiento --avisos)") < nombres.index(
         "Escribir (menairos seguimiento --aplicar)"
     )
+    # Aunque falle soltar el en-curso, los avisos se escriben.
+    assert _paso(AVI, "Escribir (menairos seguimiento --aplicar)")["if"] == (
+        "!cancelled() && steps.decidir.outputs.escribir == 'true'"
+    )
 
 
 def _avisos(tmp_path: Path, **entorno: str) -> tuple[list[dict[str, Any]], str]:

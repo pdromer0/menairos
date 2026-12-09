@@ -158,8 +158,8 @@ on:
         required: true
     outputs:
       tope:
-        description: "Con implementar, lanzar, agotado (tope diario) o ilegible (no se pudo contar); vacío con los demás papeles"
-        value: ${{ jobs.tope.outputs.estado }}
+        description: "Con implementar, lanzar, agotado (tope diario) o ilegible (no se pudo contar, o el job tope no dio estado); vacío con los demás papeles"
+        value: ${{ jobs.tope.outputs.estado || (inputs.papel == 'implementar' && 'ilegible' || '') }}
       consumo:
         description: Con implementar, el JSON de menairos consumo dia (dia, sesiones, tope y lanzar)
         value: ${{ jobs.tope.outputs.consumo }}

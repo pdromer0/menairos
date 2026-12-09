@@ -338,7 +338,12 @@ def thin_workflow_step(
                     "que es el commit que quieres (GitHub también sirve con ese "
                     "nombre los commits de un fork)"
                 )
-        missing = [name for name in workflow.reusables if name not in pins.has(sha)]
+        # The orquestador calls sesion.yml and publicar.yml twice: each name once.
+        missing = [
+            name
+            for name in dict.fromkeys(workflow.reusables)
+            if name not in pins.has(sha)
+        ]
         if missing:
             raise _Stop(
                 "manual",

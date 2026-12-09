@@ -206,7 +206,8 @@ jobs:
           echo "en-curso quitado de #$SOLTAR: el tope no dejó arrancar la sesión"
 
       - name: Escribir (menairos seguimiento --aplicar)
-        if: steps.decidir.outputs.escribir == 'true'
+        # Aunque no se haya podido soltar el en-curso: los avisos no se pierden.
+        if: "!cancelled() && steps.decidir.outputs.escribir == 'true'"
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
