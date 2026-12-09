@@ -83,7 +83,7 @@ def _r(
         ([], set[int](), False, Plan("lanzar", "ronda-nueva", 1, 1)),
         ([_r()], {1}, False, Plan("esperar", "correccion-viva", 1, 1)),
         ([_r()], set[int](), False, Plan("esperar", "correccion-muerta", 1, 1)),
-        ([_r()], set[int](), True, Plan("lanzar", "otro-intento", 1, 2)),
+        ([_r()], set[int](), True, Plan("lanzar", "otro-intento", 1, 2, 1)),
         (
             [_r(), _r(intento=2, run=2)],
             {2},
@@ -239,7 +239,7 @@ def test_dos_disparos_sobre_una_reserva_muerta_dan_un_solo_intento_nuevo(
     _muerta(proyecto)
     uno = decide(proyecto, relanzar=True)
     dos = decide(proyecto, relanzar=True)
-    assert uno.round == dos.round == Plan("lanzar", "otro-intento", 1, 2)
+    assert uno.round == dos.round == Plan("lanzar", "otro-intento", 1, 2, 1)
     assert aplica(proyecto, uno, 201).result == "corregir"
     assert aplica(proyecto, dos, 202).reason == "ya-reservada"
     tercero = decide(proyecto, relanzar=True)
@@ -707,7 +707,9 @@ def test_una_correccion_cortada_por_la_cuota_no_gasta_intento(
     decision = decide(proyecto, relanzar=True)
     assert decision.action == "corregir"
     # El número sigue (3); el gasto, no: solo cuenta el intento 2.
-    assert decision.round == Plan("lanzar", "otro-intento", 1, 3)
+    assert decision.round == Plan("lanzar", "otro-intento", 1, 3, 1)
+    # Y vuelve de su JSON para --aplicar (T-13).
+    assert pr_merge.checked(decision.as_json()).round == decision.round
 
 
 def test_dos_cortes_de_cuota_y_un_fallo_de_verdad_aun_dejan_otro_intento(
@@ -782,7 +784,7 @@ def test_un_conflicto_que_murio_dos_veces_escala_por_intentos(
     assert aplica(proyecto, decide(proyecto, relanzar=True), 102).result == "corregir"
     proyecto.doble.runs[102] = "completed"
     decision = decide(proyecto, relanzar=True)
-    assert decision.round == Plan("escalar", "intentos-agotados", 1, 2)
+    assert decision.round == Plan("escalar", "intentos-agotados", 1, 2, 2)
     resultado = aplica(proyecto, decision, 103)
     assert (resultado.result, resultado.reason) == ("escalado", "intentos-agotados")
     (escalado,) = [
@@ -840,9 +842,56 @@ def test_un_escalado_sin_fecha_es_un_error(proyecto: Proyecto) -> None:
         decide(proyecto)
 
 
-def test_un_intento_mayor_que_el_tope_no_se_acepta(proyecto: Proyecto) -> None:
+def test_el_intento_3_de_una_ronda_con_un_corte_por_cuota_se_acepta(
+    proyecto: Proyecto,
+) -> None:
+    """T-13: con la cuota, el intento pasa de 2 sin gastar más (T-16), y la
+    decisión tiene que volver de su JSON para que --aplicar la relance."""
     datos = decide(proyecto).as_json() | {
-        "ronda": {"plan": "lanzar", "motivo": "otro-intento", "ronda": 1, "intento": 3}
+        "accion": "corregir",
+        "motivo": "cambios-pedidos",
+        "sesion": True,
+        "ronda": {
+            "plan": "lanzar",
+            "motivo": "otro-intento",
+            "ronda": 1,
+            "intento": 3,
+            "fallos": 1,
+        },
+    }
+    leida = pr_merge.checked(datos)
+    assert leida.round == Plan("lanzar", "otro-intento", 1, 3, 1)
+
+
+@pytest.mark.parametrize(
+    "ronda",
+    [
+        {"plan": "lanzar", "motivo": "otro-intento", "ronda": 1, "intento": 0},
+        {
+            "plan": "lanzar",
+            "motivo": "otro-intento",
+            "ronda": 1,
+            "intento": 2,
+            "fallos": 3,
+        },
+        {
+            "plan": "lanzar",
+            "motivo": "otro-intento",
+            "ronda": 1,
+            "intento": 2,
+            "fallos": -1,
+        },
+        {"plan": "lanzar", "motivo": "otro-intento", "ronda": 3, "intento": 2},
+    ],
+)
+def test_una_ronda_fuera_de_su_forma_no_se_acepta(
+    proyecto: Proyecto, ronda: dict[str, Any]
+) -> None:
+    datos = decide(proyecto).as_json() | {
+        "accion": "corregir",
+        "motivo": "cambios-pedidos",
+        "sesion": True,
+        "ronda": ronda,
     }
     with pytest.raises(pr_merge.MergeError):
         pr_merge.checked(datos)
@@ -1050,3 +1099,27 @@ def test_sin_la_pregunta_anterior_no_se_inventa_otra(
     assert texto["bloquea"] == ["T-06"]
     for opcion in texto["opciones"]:
         assert "después quita necesita-pedro" in opcion["texto"]
+
+
+def test_el_escalado_por_intentos_cuenta_tambien_los_cortes_de_cuota() -> None:
+    """T-13: con un corte por la cuota, la ronda murió tres veces, no dos."""
+    texto = pr_rounds.escalation_text(7, "c" * 40, "cambios", attempts=True, tries=3)
+    assert "murió 3 veces sin publicar" in texto["contexto"]
+
+
+def test_tras_un_corte_de_cuota_el_escalado_dice_tres_intentos(
+    proyecto: Proyecto,
+) -> None:
+    """T-13: el intento 1 lo cortó la cuota; el 2 y el 3 murieron de verdad."""
+    _muerta(proyecto)
+    _cuota_de_corregir(proyecto, 1, 101)
+    for ejecucion in (201, 301):
+        assert aplica(proyecto, decide(proyecto, relanzar=True), ejecucion).result == (
+            "corregir"
+        )
+        proyecto.doble.runs[ejecucion] = "completed"
+    decision = decide(proyecto, relanzar=True)
+    assert decision.round == Plan("escalar", "intentos-agotados", 1, 3, 2)
+    assert aplica(proyecto, decision, 401).result == "escalado"
+    (escalado,) = _escalados(proyecto)
+    assert "murió 3 veces sin publicar" in _plano(escalado)

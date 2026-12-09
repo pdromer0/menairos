@@ -12,8 +12,8 @@ from doble_github import APP_BOT, IMPOSTOR_BOT, OWNER_ID, FakeGitHub
 
 from menairos import app_comments as ac
 from menairos import attempts as at
+from menairos import cli, pr_rounds
 from menairos import escalation as esc
-from menairos import pr_rounds
 from menairos.github import GitHub
 
 PEDRO: dict[str, Any] = {"login": "ejemplo", "type": "User", "id": OWNER_ID}
@@ -571,8 +571,8 @@ def _reserva(intento: int) -> pr_rounds.Reservation:
     [
         ([], False, pr_rounds.Plan("lanzar", "ronda-nueva", 1, 1)),
         ([1], False, pr_rounds.Plan("esperar", "correccion-muerta", 1, 1)),
-        ([1], True, pr_rounds.Plan("lanzar", "otro-intento", 1, 2)),
-        ([1, 2], True, pr_rounds.Plan("escalar", "intentos-agotados", 1, 2)),
+        ([1], True, pr_rounds.Plan("lanzar", "otro-intento", 1, 2, 1)),
+        ([1, 2], True, pr_rounds.Plan("escalar", "intentos-agotados", 1, 2, 2)),
     ],
 )
 def test_la_ronda_da_lo_mismo_que_antes_de_t16(
@@ -595,7 +595,7 @@ def test_la_ronda_toma_el_tope_de_la_politica(monkeypatch: pytest.MonkeyPatch) -
     plan = pr_rounds.plan(
         [_reserva(1), _reserva(2)], CABEZA, 0, lambda run: False, relaunch=True
     )
-    assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
+    assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3, 2)
 
 
 # ── Los hallazgos de /code-review de T-16 ───────────────────────────────────
@@ -611,7 +611,7 @@ def test_las_rondas_no_gastan_intento_en_un_corte_de_cuota() -> None:
         relaunch=True,
         quota_runs=cortes,
     )
-    assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
+    assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3, 1)
     ambos = pr_rounds.plan(
         [_reserva(1), _reserva(2)],
         CABEZA,
@@ -620,7 +620,7 @@ def test_las_rondas_no_gastan_intento_en_un_corte_de_cuota() -> None:
         relaunch=True,
         quota_runs=frozenset({101, 102}),
     )
-    assert ambos == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
+    assert ambos == pr_rounds.Plan("lanzar", "otro-intento", 1, 3, 0)
 
 
 def test_quota_runs_da_las_ejecuciones_cortadas_por_la_cuota_del_papel() -> None:
@@ -674,3 +674,43 @@ def test_la_fecha_de_un_intento_es_la_de_su_resultado_y_no_la_de_las_metricas() 
     ]
     veredicto = decide(comentarios, [retirada(1, t("09:50:00"))])
     assert veredicto.failures == 0
+
+
+# ── menairos sesion modelo (T-13) ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("papel", "fallos", "modelo", "esperado"),
+    [
+        ("corregir", 0, "sonnet", {"modelo": "sonnet", "otro_enfoque": False}),
+        ("corregir", 1, "sonnet", {"modelo": "opus", "otro_enfoque": False}),
+        ("revisar", 1, "opus", {"modelo": "opus", "otro_enfoque": True}),
+        ("cerrar", 1, "claude-sonnet-5-5", {"modelo": "opus", "otro_enfoque": False}),
+    ],
+)
+def test_sesion_modelo_da_el_escalon_de_cualquier_papel(
+    capsys: pytest.CaptureFixture[str],
+    papel: str,
+    fallos: int,
+    modelo: str,
+    esperado: dict[str, Any],
+) -> None:
+    orden = ["sesion", "modelo", "--papel", papel, "--fallos", str(fallos)]
+    orden += ["--modelo", modelo, "--esfuerzo", "medium"]
+    assert cli.main(orden) == 0
+    assert json.loads(capsys.readouterr().out) == {**esperado, "esfuerzo": "medium"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--papel", "corregir", "--fallos", "2", "--modelo", "sonnet"],
+        ["--papel", "corregir", "--fallos", "-1", "--modelo", "sonnet"],
+        ["--papel", "corregir", "--fallos", "0", "--modelo", "Sonnet 5"],
+    ],
+)
+def test_sesion_modelo_sale_con_2_si_no_hay_otro_intento(
+    capsys: pytest.CaptureFixture[str], extra: list[str]
+) -> None:
+    assert cli.main(["sesion", "modelo", *extra, "--esfuerzo", "high"]) == 2
+    assert capsys.readouterr().out == ""

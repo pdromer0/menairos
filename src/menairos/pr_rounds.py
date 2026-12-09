@@ -93,6 +93,10 @@ class Plan:
     reason: str
     round: int = 0
     attempt: int = 0
+    failures: int = 0
+    """With ``relaunch``: the attempts of the round that died, without the ones
+    the plan's quota cut. The step of model of the next one comes from it
+    (:func:`menairos.attempts.retry_step`, T-13)."""
 
 
 def key(head: str, round_: int, escalation: int, reason: str) -> str:
@@ -228,8 +232,10 @@ def plan(
         # Every earlier attempt of the round died; the quota's are not failures.
         failures = sum(r.run not in quota_runs for r in mine)
         if attempts.after_failure(failures) == ESCALATE:
-            return Plan(ESCALATE, attempts.EXHAUSTED, last.round, last.attempt)
-        return Plan(LAUNCH, attempts.AGAIN, last.round, last.attempt + 1)
+            return Plan(
+                ESCALATE, attempts.EXHAUSTED, last.round, last.attempt, failures
+            )
+        return Plan(LAUNCH, attempts.AGAIN, last.round, last.attempt + 1, failures)
     spent = max((r.round for r in current), default=0)
     if spent >= ROUNDS:
         return Plan(ESCALATE, "rondas-agotadas", spent)
@@ -277,19 +283,21 @@ def escalation_text(
     reason: str,
     *,
     attempts: bool = False,
+    tries: int = ATTEMPTS,
     blocked: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The escalation of the third round, or of a round whose correction died
     :data:`ATTEMPTS` times, with fixed text. Both options ask for a comment
     before the label is taken off: without one there is no answer (R-12, T-14).
-    ``blocked`` are the tasks that depend on this one."""
+    ``tries`` are the attempts of the round, the ones the quota cut included
+    (T-13); ``blocked`` are the tasks that depend on this one."""
     why = (
         "la revisión sigue pidiendo cambios"
         if reason == CHANGES
         else "la rama tiene un conflicto con main"
     )
     context = (
-        f"La corrección automática del PR #{number} murió {ATTEMPTS} veces sin "
+        f"La corrección automática del PR #{number} murió {tries} veces sin "
         f"publicar en la cabeza {head}, y {why}."
         if attempts
         else f"El PR #{number} ya gastó sus {ROUNDS} rondas de corrección "

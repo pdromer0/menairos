@@ -1,0 +1,147 @@
+# Registro de decisiones de T-13 (workflow repaso). Formato: decisiones.schema.json. Lo que
+# está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-13
+decisiones:
+  - id: T-13-D1
+    decision: T-13 va en dos PR en la misma rama. El primero trae la CLI, sin workflows y sin palabra de cierre; el segundo trae los workflows, el fino, el manual y las pruebas reales, con Closes #86
+    motivo: 14 criterios, unas 2 000 líneas entre código y tests, y pruebas reales que piden a Pedro actuar. No caben con holgura en una sesión (P1)
+    alternativas:
+      - Un solo PR
+      - Tres PR, con las pruebas reales aparte
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D2
+    decision: 'La ejecución viva de una sesión se sabe por una marca de lanzamiento: un comentario de la App de tipo lanzamiento, con el papel, el intento y la ejecución. La escriben quien lanza implementar (el orquestador y el repaso) y el repaso cuando relanza revisar. La de cerrar la escribe el job de T-18 que lanza la sesión, desde el repaso y desde su evento: sin ese job, una marca sin lanzamiento ensuciaría el seguimiento en cada repaso. Se relee antes de soltar menairos-plaza. Está viva si GET actions/runs/{run} no da completed'
+    motivo: GitHub no dice qué ejecución lleva la sesión de un issue. Es el mismo método que la reserva de una corrección (T-10), y sin la marca del orquestador una sesión suya muerta sin comentario no contaría, y el repaso relanzaría dos veces antes de escalar (P2)
+    alternativas:
+      - Buscar la ejecución por el nombre de sus jobs
+      - Tomar como viva cualquier ejecución sin acabar de los finos que lanzan
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D3
+    decision: 'Una marca muerta sin comentario de su ejecución cuenta como intento perdido (unaccounted de T-16), pero solo si su ejecución arrancó la sesión: un job <llamador> / sesion con pasos, el criterio de consumption. Sin ninguna marca (lanzamientos anteriores a T-13), está viva si queda sin acabar alguna ejecución de orquestador, implementar o repaso que no sea la propia; si no, se relanza sin contar fallo'
+    motivo: Hallazgo bloqueante de revisor-plan. Con el tope diario o con preparar caído no hay sesión ni intento, y contarlos escalaría tras un solo fallo real
+    alternativas:
+      - Contar toda marca muerta sin comentario
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D4
+    decision: 'El escalón de modelo del repaso sale siempre del modelo base de [modelos] (implementacion de la tarea, revisor_pr o informe), con retry_step, nunca del que ya movió contexto. Para corregir, la ronda dice sus fallos (Plan.failures, ronda.fallos) y menairos sesion modelo envuelve retry_step para los workflows. El otro enfoque solo llega a la sesión de implementar, por contexto'
+    motivo: Las notas de Pedro piden retry_step para cualquier papel sin reescribir attempts.py. Partir de contexto subiría dos escalones (P5 y hallazgo 2 de revisor-plan)
+    alternativas:
+      - Que contexto reciba los intentos perdidos
+      - Una entrada nueva de sesion.yml para el otro enfoque
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D5
+    decision: Una ronda puede llegar al intento 3 o 4 cuando la cuota cortó alguno, que no gasta intento (T-16). La decisión de fusion acepta cualquier intento ≥ 1 (la ronda sigue siendo 1 o 2), y el escalado por intentos cuenta los intentos reales de la ronda
+    motivo: Hallazgo previo. pr_rounds.plan daba el intento 3, pero pr_merge._round solo aceptaba 1 o 2, y la corrección nunca se relanzaba. En fusionar.yml se cambia en la parte 2
+    alternativas:
+      - Reutilizar el número del intento cortado por la cuota
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D6
+    decision: 'El repaso decide en este orden: la pausa; los recordatorios, también con la pausa; sus propios escalados, cortados o retirados sin respuesta; los PR de la App con pr_merge.decide y relaunch, y su revisar cortado; el en-curso sin ejecución viva; la siguiente tarea como el orquestador; y el cierre. Como mucho una sesión (revisar, luego relanzar implementar, luego una nueva) y una llamada a la fusión por repaso; el resto espera al siguiente'
+    motivo: Es el orden de §3.3 con lo que ya está empezado primero. Una sesión por repaso acota el gasto, y la red de seguridad tarda como mucho un repaso por PR (P9)
+    alternativas:
+      - Varias fusiones a la vez con una matriz
+      - Varias sesiones por repaso
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D7
+    decision: 'Pausa: vacía, todo; 1, solo recordatorios; cualquier otro valor, solo recordatorios y el aviso pausa-ilegible. La corrección que se debe tras una respuesta de Pedro durante la pausa no tiene estado propio: con la pausa quitada, pr_merge.decide ve el escalado respondido sin reserva y da corregir (ronda-nueva), y la reserva hace que sea una sola vez'
+    motivo: Falla cerrado como orquestar (T-11-D2). Lo dicen §3.3 y los criterios 4 y 8 (R-17, R-18, R-23 y R-24)
+    alternativas:
+      - Un estado propio de «corrección debida»
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D8
+    decision: 'Recordatorio: un issue de tarea abierto o de seguimiento con necesita-pedro puesto (su último labeled) hace al menos escalado.recordatorio_horas recibe un comentario de la App que menciona al dueño, una vez por ese evento. Si se quita y se vuelve a poner, hay otro'
+    motivo: Cubre también una etiqueta puesta a mano. «Sin respuesta» es que la etiqueta sigue puesta, y nada se decide por el paso del tiempo salvo el aviso
+    alternativas:
+      - Contar desde el comentario de escalado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D9
+    decision: 'Cierre fallido: los fallos son los intentos de cerrar del seguimiento (comentarios del publicador y marcas muertas con sesión) desde la última retirada de necesita-pedro por Pedro. Tras una retirada suya, con o sin comentario, hay un intento más, que se pasa a attempts.decide como un fallo de más (va con el escalón) y, si falla, vuelve a escalar. Una retirada de otra cuenta no relanza. Con la rama y sin PR, escala. El escalado es de texto fijo, con la marca escalado (papel repaso, tarea cierre) y los run_id de los dos últimos fallos'
+    motivo: Criterio 7 y §5.1 (R-24, R-28 a R-32 y R-35). P3 y hallazgo 3 de revisor-plan
+    alternativas:
+      - Volver a preguntar si Pedro retira sin comentar, como en las tareas
+      - Dos intentos tras la retirada
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D10
+    decision: 'La política de revisar es por cabeza: fallos son las ejecuciones acabadas del fino revisar con esa head_sha y las marcas revisar muertas de esa cabeza, una vez por run_id, que arrancaron su sesión, desde la última respuesta de Pedro y sin las de cuota. El escalado es de texto fijo propio, con las ejecuciones'
+    motivo: attempts.escalation_text dice «sin publicar un PR», que no vale para una revisión (P4). Con S2 de revisor-plan, una ejecución y su «Intento fallido» cuentan una vez
+    alternativas:
+      - Contar los comentarios de fallo de revisar
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D11
+    decision: El PR de cierre no se mira en el repaso de T-13. No es la rama de ninguna tarea, y el bucle solo recorre las tareas, así que ni su corrección ni su revisar cortados se relanzan aquí. La recuperación de su revisar con la identidad de cierre la adapta T-18
+    motivo: Criterio 5 (R-37)
+    alternativas:
+      - Mirarlo y descartarlo por closing_branch
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D12
+    decision: 'La escritura va en dos ámbitos de --aplicar: tareas (los issues de tarea, dentro de menairos-plaza) y seguimiento (los recordatorios del seguimiento y el escalado del cierre, dentro de menairos-seguimiento)'
+    motivo: Hallazgo 12 de revisor-plan. Quien escribe en el seguimiento entra en su grupo (T-12)
+    alternativas:
+      - Escribirlo todo desde la plaza
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D13
+    decision: El repaso también termina los escalados de una tarea sin PR abierto. Uno cortado entre el comentario y la etiqueta, de quien sea, recibe la etiqueta y pierde en-curso. Uno del propio repaso que Pedro retiró sin responder, o cuya respuesta editó, se vuelve a preguntar una vez con pr_rounds.again_text, si la política sigue diciendo escalar
+    motivo: Sin esto, un escalado por fallos retirado sin respuesta dejaría la tarea parada (siguiente no la lanza por intentos agotados) sin que nadie volviera a preguntar. Con el PR abierto ya lo hace la fusión
+    alternativas:
+      - Dejar que Pedro vuelva a poner la etiqueta
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Completa lo que el plan pide (escalar al segundo fallo) en el único caso que nadie cubría, con las mismas reglas de T-14 que ya usa la fusión; no decide nada nuevo por Pedro
+
+  - id: T-13-D14
+    decision: Las funciones del orquestador que comparte el repaso pasan a públicas (tasks, launchable, open_pull y la clase Task), sin cambiar su comportamiento. La numeración de intentos de los dos es launches.next_attempt (comentarios y marcas)
+    motivo: Hallazgo 10 de revisor-plan, una sola numeración. El repaso no copia la elección de tareas
+    alternativas:
+      - Copiar las funciones en sweep.py
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una forma de reutilizar código, sin efecto en lo que hace el orquestador
+
+  - id: T-13-D15
+    decision: La decisión de la fusión de cada PR se inyecta en menairos repaso (pull_decider). Sus tests usan un doble que apunta con qué se le llama (relaunch y evento); lo que decide la fusión ya lo prueban sus propios tests
+    motivo: pr_merge.decide necesita una copia de git con los objetos del PR. Con el doble, los tests del repaso prueban qué hace con cada decisión
+    alternativas:
+      - Un repo de git en cada test del repaso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia cómo se prueba, no lo que hace el repaso
