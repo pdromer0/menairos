@@ -2695,6 +2695,91 @@ un hueco del código.
   cambia). Quien quiera la política nueva fija los finos al squash de T-16; la pausa sigue puesta.
 - **Código crítico:** T-16 toca el publicador (`publisher.py`), aunque no es crítica; lo dice el PR.
 
+### T-13 — Workflow repaso (1.ª parte)
+
+*Hecha el 2026-12-09.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (1 bloqueante, 5 importantes, 7 menores y 3 sospechas, todos aplicados) y lo aprobó
+Pedro con P1 a P12 y dos añadidos. Va en dos PR en la misma rama (T-13-D1): esta parte trae la CLI,
+sin workflows.
+
+**Qué se hizo**
+
+- **La marca de lanzamiento** (`launches.py`, D2 y D3): un comentario de la App de tipo
+  `lanzamiento` con el papel, el intento y la ejecución. Está viva si su ejecución no ha acabado.
+  Una marca muerta sin comentario solo cuenta como intento perdido si su ejecución arrancó la sesión
+  (un job `… / sesion` con pasos). El orquestador la escribe y la relee antes de soltar
+  `menairos-plaza`, y numera con comentarios y marcas (`next_attempt`).
+- **`menairos repaso`** (`sweep.py`, D6 a D8, D10 y D13). Decide en lectura y escribe con la App en
+  dos ámbitos, tareas y seguimiento (D12).
+  - **Lo que mira:** la pausa; los recordatorios; sus propios escalados; los PR de la App con
+    `pr_merge.decide(relaunch=True)` (la red de seguridad lanza el job, no fusiona) y su `revisar`
+    cortado por cabeza; el `en-curso` sin ejecución viva, con `attempts.decide(unaccounted=…)` y el
+    escalón sobre el modelo base (D4); la siguiente tarea, como el orquestador.
+  - **Límite:** una sesión y una fusión por repaso.
+- **El cierre fallido** (`sweep_closing.py`, D9): la función de T-18 con su doble, que relanza,
+  escala con los dos `run_id` o espera. Tras una retirada de Pedro, un intento más. El PR de cierre
+  no se mira (D11).
+- **La fusión** (D5): `Plan.failures`, `ronda.fallos` y el intento ≥ 1. Arregla un fallo previo:
+  con un corte por la cuota, el intento 3 no pasaba `pr_merge._round`. `menairos sesion modelo`
+  envuelve `retry_step` para los workflows.
+
+**Verificado:**
+
+- **`claude-code-action` `d305b0f` acepta `schedule`:** `src/github/context.ts`, líneas 63–66 y
+  236–240.
+- **En la documentación de GitHub:**
+  - «Events that trigger workflows» (`schedule`): 5 min de mínimo; el último commit de la rama por
+    defecto; retrasos al arranque de cada hora; se desactiva tras 60 días sin actividad en un repo
+    público;
+  - «Workflow syntax», sección `concurrency`: `queue: max`;
+  - «Expressions»: `always()` corre aunque se cancele, y «force-cancel» se lo salta;
+  - las rutas `actions/workflows/{id}/runs` (con `head_sha`), `actions/runs/{id}/cancel` y
+    `force-cancel`, `workflows/{id}/disable` y `enable`, y `git/ref/heads/<rama>` (404 si no
+    existe).
+- **En real:** la ejecución `pull_request_target` 48320585826 de `menairos-prueba` tiene como
+  `head_sha` la cabeza del PR #66 (`1a73f72`), no la de la base.
+
+**Decisiones del diff:** T-13-D1 a D12, de Pedro (el plan); D13 a D15, del agente: terminar los
+escalados de una tarea sin PR, las funciones públicas del orquestador y el doble de la fusión.
+
+**Medidas:** 9 commits; +2 400 −40 líneas en `src/` y +1 800 −18 en `tests/`. Los tres ficheros
+nuevos tienen 100 tests.
+
+**Versiones incorrectas:** 33, todas cazadas, también después de la revisión.
+- **Una no valía:** la v4 era equivalente (ese bucle nunca ve una tarea con PR) y se cambió por otra
+  que sí rompe la protección.
+- **Sin mutante:** la v16, porque el PR de cierre nunca se mira.
+
+**Revisión:** `/code-review high`, 9 hallazgos.
+- **Corregidos (7):**
+  - **Importantes (4):**
+    - `siguiente --aplicar` no capturaba `LaunchError`;
+    - la rama de cierre escalaba con un `cerrar` vivo;
+    - `revisar` se numeraba con los fallos;
+    - sin `--ejecucion`, la propia ejecución contaba como viva.
+  - **Menores (3):** `hito` y `pr` sin exigir en la decisión, y el mensaje de `--pausa`.
+- **Falso positivo (1):** el `head_sha` de `pull_request_target`, verificado en real.
+- **Para T-18 (1):** la marca de `cerrar`, que escribe su job (D2).
+
+Las correcciones son 57 líneas de `src/`: sin segunda revisión.
+
+**Pendiente**
+
+- **Para la 2.ª parte:**
+  - **Workflows:** `repasar.yml` y el fino `repaso`, con el cron de `repaso_horas`.
+  - **Entradas:** `modelo` y `esfuerzo` en `preparar` y `preparar-revision`; `relanzar` y el
+    escalón de `corregir` en `fusionar.yml`, con el intento ≥ 1.
+  - **Con `schedule`:** la rama por defecto.
+  - **Resto:** el manual y las pruebas reales.
+- **Para T-18:** el job que llama a `cerrar` con la salida `cierres` de `menairos repaso` y escribe
+  la marca de lanzamiento `cerrar`, desde el repaso y desde su evento; la recuperación de `revisar`
+  en el PR de cierre; y el hito 1 de `menairos-prueba`, que ya cumple las condiciones del cierre.
+- **Fuera de T-13:** `escalado.fallos_seguidos` y `escalado.rondas_pr` de `menairos.toml` no se
+  leen (`attempts.ATTEMPTS` y `pr_rounds.ROUNDS` son constantes). Cambiarlos no tiene efecto y nada
+  avisa.
+- **Límite:** el «otro enfoque» solo llega a `implementar`, y a `corregir` y `revisar` solo el
+  modelo (P5).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
