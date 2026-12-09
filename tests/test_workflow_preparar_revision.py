@@ -62,7 +62,9 @@ def _entradas(nombre: str) -> dict[str, Any]:
 def test_solo_lo_llama_otro_workflow_sin_secretos() -> None:
     llamada = _workflow()[True]["workflow_call"]
     assert "secrets" not in llamada
-    assert set(llamada["inputs"]) == {"pr", "sha"}
+    assert set(llamada["inputs"]) == {"pr", "sha", "modelo", "esfuerzo"}
+    # El modelo del repaso (T-13) es opcional: sin él, el de revisor_pr.
+    assert llamada["inputs"]["modelo"]["default"] == ""
     assert list(_workflow()["jobs"]) == ["preparar"]
     assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
 
@@ -106,7 +108,7 @@ def test_saca_la_rama_por_defecto_con_todas_las_ramas_y_sin_credenciales() -> No
         p for p in _pasos() if "uses" in p and "checkout" in p["uses"]
     ]
     assert proyecto["with"] == {
-        "ref": "${{ github.event.repository.default_branch }}",
+        "ref": "${{ github.event.repository.default_branch || github.ref_name }}",
         "path": "proyecto",
         "fetch-depth": 0,
         "persist-credentials": False,
@@ -228,7 +230,10 @@ SIGUE: dict[str, Any] = {
 
 
 def _puerta(
-    tmp_path: Path, datos: dict[str, Any], codigo: int = 0
+    tmp_path: Path,
+    datos: dict[str, Any],
+    codigo: int = 0,
+    repaso: tuple[str, str] = ("", ""),
 ) -> tuple[int, dict[str, str], str]:
     cli_falsa = tmp_path / "menairos" / ".venv" / "bin" / "menairos"
     cli_falsa.parent.mkdir(parents=True)
@@ -257,6 +262,8 @@ def _puerta(
             "RUNNER_TEMP": str(temporal),
             "ENTRADA_PR": "22",
             "ENTRADA_SHA": SHA,
+            "ENTRADA_MODELO": repaso[0],
+            "ENTRADA_ESFUERZO": repaso[1],
         },
         capture_output=True,
         text=True,
@@ -335,3 +342,20 @@ def test_un_json_raro_no_llega_a_las_salidas(
 def test_el_hito_0_vale(tmp_path: Path) -> None:
     codigo, salidas, _ = _puerta(tmp_path, SIGUE | {"hito": 0})
     assert codigo == 0 and salidas["hito"] == "0"
+
+
+@requiere_jq
+def test_el_modelo_del_repaso_manda_sobre_el_de_revisor_pr(tmp_path: Path) -> None:
+    """T-13-D4: el escalón de una revisión cortada lo decide el repaso."""
+    codigo, salidas, salida = _puerta(
+        tmp_path, SIGUE | {"esfuerzo": "medium"}, repaso=("sonnet", "high")
+    )
+    assert codigo == 0, salida
+    assert (salidas["modelo"], salidas["esfuerzo"]) == ("sonnet", "high")
+    assert "modelo del repaso: sonnet/high (revisor_pr: opus/medium)" in salida
+
+
+def test_las_entradas_del_repaso_van_juntas_y_hasta_high() -> None:
+    orden = _paso("Entradas")["run"]
+    assert '[ -n "$ENTRADA_MODELO" ] || [ -n "$ENTRADA_ESFUERZO" ]' in orden
+    assert '"$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$' in orden

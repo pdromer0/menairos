@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 import yaml
 
-from menairos import cli, pr_merge, pr_rounds
+from menairos import attempts, cli, pr_merge, pr_rounds
 from menairos.environment import actions, github_apps
 
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
@@ -69,7 +69,19 @@ def _paso(nombre: str, job: str = "decidir") -> dict[str, Any]:
 
 def test_solo_lo_llama_otro_workflow_con_la_clave_de_la_app() -> None:
     llamada = _workflow()[True]["workflow_call"]
-    assert set(llamada["inputs"]) == {"evento", "rama", "sha", "app-client-id"}
+    assert set(llamada["inputs"]) == {
+        "evento",
+        "rama",
+        "sha",
+        "app-client-id",
+        "relanzar",
+    }
+    assert llamada["inputs"]["relanzar"] == {
+        "description": llamada["inputs"]["relanzar"]["description"],
+        "required": False,
+        "type": "boolean",
+        "default": False,
+    }
     assert llamada["secrets"] == {"MENAIROS_APP_PRIVATE_KEY": {"required": True}}
     assert list(_workflow()["jobs"]) == ["pr", "decidir"]
     texto = WORKFLOW.read_text(encoding="utf-8")
@@ -186,7 +198,8 @@ def test_saca_la_rama_por_defecto_con_todas_las_ramas_y_sin_credenciales() -> No
         p for p in _pasos() if "uses" in p and "checkout" in p["uses"]
     ]
     assert proyecto["with"] == {
-        "ref": "${{ github.event.repository.default_branch }}",
+        # Con schedule (el repaso, T-13), GITHUB_REF ya es la rama por defecto.
+        "ref": "${{ github.event.repository.default_branch || github.ref_name }}",
         "path": "proyecto",
         "fetch-depth": 0,
         "persist-credentials": False,
@@ -256,8 +269,9 @@ def test_las_opciones_que_pasa_existen(capsys: pytest.CaptureFixture[str]) -> No
     preparar = _paso(PREPARAR)["run"]
     contexto = _opciones(capsys, "contexto")
     topes = _opciones(capsys, "sesion", "topes")
+    escalon = _opciones(capsys, "sesion", "modelo")
     pasadas = set(re.findall(r"(?<![\w-])--[a-z]+", preparar))
-    assert pasadas <= contexto | topes
+    assert pasadas <= contexto | topes | escalon
     assert "--papel corregir" in preparar
 
 
@@ -481,7 +495,13 @@ DECISION: dict[str, Any] = {
     "rama": "feat/h2-saludo",
     "checks": {},
     "conservar": None,
-    "ronda": {"plan": "lanzar", "motivo": "cambios", "ronda": 1, "intento": 1},
+    "ronda": {
+        "plan": "lanzar",
+        "motivo": "cambios",
+        "ronda": 1,
+        "intento": 1,
+        "fallos": 0,
+    },
     "escalado": 0,
     "sesion": True,
 }
@@ -639,18 +659,41 @@ TOPES = {"timeout_min": 105, "timeout_sesion_min": 90, "max_turnos": 100}
 
 
 def _preparar(
-    tmp_path: Path, contexto: dict[str, Any] | str, codigo: int = 1
+    tmp_path: Path,
+    contexto: dict[str, Any] | str,
+    codigo: int = 1,
+    fallos: int = 0,
 ) -> tuple[int, dict[str, str], str]:
-    _menairos_falso(
-        tmp_path,
-        {
-            "contexto 19": (contexto, codigo),
-            "sesion topes --papel corregir": (TOPES, 0),
-        },
-    )
+    respuestas: dict[str, tuple[Any, int]] = {
+        "contexto 19": (contexto, codigo),
+        "sesion topes --papel corregir": (TOPES, 0),
+    }
+    if isinstance(contexto, dict):
+        # El escalón de verdad (attempts.retry_step), con el modelo base ya
+        # rebajado a high: el falso solo responde a esos argumentos.
+        base = contexto["modelo"]["implementacion"]
+        esfuerzo = "high" if base["esfuerzo"] in ("xhigh", "max") else base["esfuerzo"]
+        paso = attempts.retry_step(
+            "corregir", fallos, {"modelo": base["modelo"], "esfuerzo": esfuerzo}
+        )
+        orden = (
+            f"sesion modelo --papel corregir --fallos {fallos} "
+            f"--modelo {base['modelo']} --esfuerzo {esfuerzo}"
+        )
+        respuestas[orden] = (
+            {
+                "modelo": paso.model,
+                "esfuerzo": paso.effort,
+                "otro_enfoque": paso.other_approach,
+            },
+            0,
+        )
+    _menairos_falso(tmp_path, respuestas)
     temporal = tmp_path / "t"
     temporal.mkdir(exist_ok=True)
-    (temporal / "decision.json").write_text(json.dumps(DECISION), encoding="utf-8")
+    ronda = {**DECISION["ronda"], "fallos": fallos}
+    decision = DECISION | {"ronda": ronda}
+    (temporal / "decision.json").write_text(json.dumps(decision), encoding="utf-8")
     return _ejecuta(tmp_path, _paso(PREPARAR)["run"], {})
 
 
@@ -674,6 +717,7 @@ def test_la_correccion_lleva_el_modelo_de_implementacion_y_los_topes_de_corregir
     llamadas = (tmp_path / "llamadas").read_text(encoding="utf-8").splitlines()
     assert llamadas == [
         "contexto 19 --json --raiz proyecto",
+        "sesion modelo --papel corregir --fallos 0 --modelo opus --esfuerzo high",
         "sesion topes --papel corregir --raiz proyecto",
     ]
 
@@ -888,7 +932,8 @@ def test_el_fino_llama_a_fusionar_con_el_evento_la_rama_y_la_cabeza() -> None:
         f"pdromer0/menairos/.github/workflows/fusionar.yml@{SHA_FINO}"
     )
     entradas = _workflow()[True]["workflow_call"]["inputs"]
-    assert set(job["with"]) == set(entradas)
+    # relanzar es solo del repaso (T-13): el fino de la fusión no la pasa.
+    assert set(job["with"]) == set(entradas) - {"relanzar"}
     assert job["with"]["evento"] == "${{ github.event_name }}"
     assert job["with"]["rama"] == "${{ github.event.workflow_run.head_branch }}"
     assert job["with"]["sha"] == (
@@ -957,3 +1002,48 @@ def test_la_clave_de_claude_solo_va_a_la_sesion() -> None:
     texto = actions.render(FUSION, "3.1.0-dev", SHA_FINO)
     assert texto.count("CLAUDE_CODE_OAUTH_TOKEN }}") == 1
     assert texto.count("secrets.MENAIROS_APP_PRIVATE_KEY") == 2
+
+
+# ── T-13: relanzar, el escalón de corregir y el intento ≥ 1 ─────────────────
+
+
+@requiere_jq
+def test_con_relanzar_decidir_pasa_relanzar(tmp_path: Path) -> None:
+    _menairos_falso(tmp_path, {"fusion": (DECISION, 0)})
+    _git_falso(tmp_path)
+    codigo, _, _ = _ejecuta(
+        tmp_path,
+        _paso(DECIDIR)["run"],
+        {
+            "ENTRADA_PR": "22",
+            "ENTRADA_EVENTO": "schedule",
+            "ENTRADA_RELANZAR": "true",
+        },
+    )
+    assert codigo == 0
+    llamadas = (tmp_path / "llamadas").read_text(encoding="utf-8").strip()
+    assert llamadas == (
+        "fusion 22 --repo ejemplo/ejemplo --raiz proyecto --evento schedule --relanzar"
+    )
+
+
+@requiere_jq
+def test_el_intento_3_de_una_ronda_con_cuota_pasa(tmp_path: Path) -> None:
+    ronda = DECISION["ronda"] | {"motivo": "otro-intento", "intento": 3, "fallos": 1}
+    codigo, salidas, _ = _decidir(tmp_path, DECISION | {"ronda": ronda})
+    assert codigo == 0 and salidas["lanzar"] == "true"
+
+
+@requiere_jq
+def test_la_correccion_relanzada_sube_un_escalon(tmp_path: Path) -> None:
+    contexto = {"modelo": {"implementacion": {"modelo": "sonnet", "esfuerzo": "high"}}}
+    codigo, salidas, salida = _preparar(tmp_path, contexto, fallos=1)
+    assert codigo == 0, salida
+    assert (salidas["modelo"], salidas["esfuerzo"]) == ("opus", "high")
+    assert "sonnet/high pasa a opus/high" in salida
+
+
+def test_el_aplicar_admite_cualquier_intento_y_la_ronda_hasta_2() -> None:
+    orden = _paso(APLICAR)["run"]
+    assert '[[ "$intento" =~ ^[1-9][0-9]*$ ]]' in orden
+    assert '[[ "$ronda" =~ ^[12]$ ]]' in orden

@@ -56,6 +56,11 @@ on:
         description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
         required: true
         type: string
+      relanzar:
+        description: El repaso (T-13) relanza otro intento de una corrección que murió sin publicar
+        required: false
+        type: boolean
+        default: false
     outputs:
       resultado:
         description: Lo que hizo menairos fusion --aplicar (corregir lanza la sesión)
@@ -91,7 +96,7 @@ on:
         description: Con corregir, cambios o conflicto
         value: ${{ jobs.decidir.outputs.motivo }}
       modelo:
-        description: Con corregir, el modelo (modelo.implementacion)
+        description: Con corregir, el modelo (modelo.implementacion con su escalón)
         value: ${{ jobs.decidir.outputs.modelo }}
       esfuerzo:
         description: Con corregir, su esfuerzo (como mucho high)
@@ -131,7 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_RAMA: ${{ inputs.rama }}
           ENTRADA_SHA: ${{ inputs.sha }}
-          POR_DEFECTO: ${{ github.event.repository.default_branch }}
+          POR_DEFECTO: ${{ github.event.repository.default_branch || github.ref_name }}
         run: |
           lista="$RUNNER_TEMP/prs.json"
           patron_pr='^refs/pull/([1-9][0-9]{0,8})/head$'
@@ -230,10 +235,11 @@ jobs:
           exit "$fallo"
 
       # La rama por defecto, con todas las ramas: la del PR, solo como objetos.
+      # Con schedule (el repaso, T-13), GITHUB_REF ya es la rama por defecto.
       - name: El proyecto, en su rama por defecto
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
           path: proyecto
           fetch-depth: 0
           persist-credentials: false
@@ -286,9 +292,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_PR: ${{ needs.pr.outputs.pr }}
           ENTRADA_EVENTO: ${{ inputs.evento }}
+          ENTRADA_RELANZAR: ${{ inputs.relanzar }}
         run: |
           datos="$RUNNER_TEMP/decision.json"
-          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" fusion "$ENTRADA_PR" --repo "$GITHUB_REPOSITORY" --raiz proyecto --evento "$ENTRADA_EVENTO" > "$datos"
+          opciones=(--repo "$GITHUB_REPOSITORY" --raiz proyecto --evento "$ENTRADA_EVENTO")
+          # Solo el repaso relanza otro intento de una corrección muerta (T-13).
+          if [ "$ENTRADA_RELANZAR" = true ]; then opciones+=(--relanzar); fi
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" fusion "$ENTRADA_PR" "${opciones[@]}" > "$datos"
           accion="$(jq -r '.accion' "$datos")"
           [[ "$accion" =~ ^(nada|fusionar|actualizar|corregir|escalar|avisar)$ ]]
           [ "$(jq -r '.pr' "$datos")" = "$ENTRADA_PR" ]
@@ -307,7 +317,10 @@ jobs:
             [[ "$(jq -r '.sha' "$datos")" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza no válida"; exit 1; }
             [ "$(jq -r '.main' "$datos")" = "$(git -C proyecto rev-parse HEAD)" ] || { echo "main no es el del checkout"; exit 1; }
             [[ "$(jq -r '.ronda.ronda' "$datos")" =~ ^[12]$ ]] || { echo "ronda no válida"; exit 1; }
-            [[ "$(jq -r '.ronda.intento' "$datos")" =~ ^[12]$ ]] || { echo "intento no válido"; exit 1; }
+            # Un corte por la cuota no gasta intento y sí número (T-16): el intento
+            # puede pasar de 2 (T-13-D5).
+            [[ "$(jq -r '.ronda.intento' "$datos")" =~ ^[1-9][0-9]*$ ]] || { echo "intento no válido"; exit 1; }
+            [[ "$(jq -r '.ronda.fallos' "$datos")" =~ ^[01]$ ]] || { echo "fallos no válidos"; exit 1; }
           fi
           echo "#$ENTRADA_PR: $accion ($motivo); conservar: $conservar; corrección posible: $lanzar"
           # Lo que vio de cada check obligatorio en esa cabeza (el más reciente
@@ -349,6 +362,17 @@ jobs:
             echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
             esfuerzo=high
           fi
+          # El escalón de T-16 sobre el modelo base, con los fallos de la ronda
+          # (T-13-D4): con un PR abierto, contexto da el base, sin escalón.
+          fallos="$(jq -r '.ronda.fallos' "$RUNNER_TEMP/decision.json")"
+          [[ "$fallos" =~ ^[01]$ ]] || { echo "fallos no válidos"; exit 1; }
+          escalon="$("$menairos" sesion modelo --papel corregir --fallos "$fallos" --modelo "$modelo" --esfuerzo "$esfuerzo")"
+          base="$modelo/$esfuerzo"
+          modelo="$(jq -r '.modelo' <<< "$escalon")"
+          esfuerzo="$(jq -r '.esfuerzo' <<< "$escalon")"
+          [[ "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; exit 1; }
+          [[ "$esfuerzo" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; exit 1; }
+          echo "corregir con $fallos fallos en la ronda: $base pasa a $modelo/$esfuerzo"
           topes="$("$menairos" sesion topes --papel corregir --raiz proyecto)"
           timeout_min="$(jq -r '.timeout_min' <<< "$topes")"
           timeout_sesion_min="$(jq -r '.timeout_sesion_min' <<< "$topes")"
@@ -417,7 +441,7 @@ jobs:
           [[ "$main" =~ ^[0-9a-f]{40}$ ]] || { echo "main no válido"; exit 1; }
           [ "$main" = "$(git -C proyecto rev-parse HEAD)" ] || { echo "main no es el del checkout"; exit 1; }
           [[ "$ronda" =~ ^[12]$ ]] || { echo "ronda no válida"; exit 1; }
-          [[ "$intento" =~ ^[12]$ ]] || { echo "intento no válido"; exit 1; }
+          [[ "$intento" =~ ^[1-9][0-9]*$ ]] || { echo "intento no válido"; exit 1; }
           [[ "$motivo" =~ ^(cambios|conflicto)$ ]] || { echo "motivo no válido"; exit 1; }
           echo "corregir $tarea (#$issue), ronda $ronda, intento $intento, por $motivo, desde $cabeza"
           {
