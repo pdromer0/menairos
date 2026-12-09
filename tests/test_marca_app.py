@@ -133,7 +133,8 @@ def test_el_escalado_pone_letra_a_cada_opcion_y_todos_sus_textos_en_codigo() -> 
     fuera = [ln.text for ln in markdown.parse(cuerpo).lines if not ln.in_code]
     assert not any("oculto" in t or "@" in t for t in fuera)
     assert "Tareas que bloquea: `T-07`, `T-08`." in fuera
-    partido = ac.wrap(PELIGROSO)
+    assert ac.ANSWER_HOW in fuera
+    partido = ac.wrap(PELIGROSO, ac.ESCALATION_WIDTH)
     assert ac.texts(cuerpo) == {
         "contexto": partido,
         "pregunta": "¿A o B?",
@@ -143,6 +144,30 @@ def test_el_escalado_pone_letra_a_cada_opcion_y_todos_sus_textos_en_codigo() -> 
         "consecuencia_b": "otra",
         "recomendacion": "La A",
     }
+
+
+def test_el_escalado_va_a_30_columnas_con_la_pregunta_delante() -> None:
+    marca = ac.Mark("escalado", 1, "T-05", "implementar", 1, 1, HUELLA)
+    escalado = {
+        "contexto": "contexto " * 40,
+        "pregunta": "¿Se llama SALUDO o SALUDO_BASE la constante del saludo?",
+        "opciones": [{"texto": "a", "consecuencia": "b"}] * 2,
+        "recomendacion": "r",
+        "bloquea": [],
+    }
+    cuerpo = ac.escalation_comment(marca, escalado)
+    dentro = [ln.text for ln in markdown.parse(cuerpo).lines if ln.in_code]
+    assert max(len(t) for t in dentro if not t.startswith("```")) <= 30
+    encabezados = [ln for ln in cuerpo.split("\n") if ln.startswith("#### ")]
+    assert encabezados == [
+        "#### Pregunta",
+        "#### Opción A",
+        "#### Consecuencia de A",
+        "#### Opción B",
+        "#### Consecuencia de B",
+        "#### Recomendación",
+        "#### Contexto",
+    ]
 
 
 def test_un_escalado_que_no_bloquea_nada_lo_dice() -> None:
@@ -201,8 +226,10 @@ def _bytes(texto: str) -> int:
     return len(texto.encode("utf-8"))
 
 
-@pytest.mark.parametrize("relleno", ["x", "a " + "b" * 99])
+@pytest.mark.parametrize("relleno", ["x", "a " + "b" * 99, "a " + "b" * 28])
 def test_los_textos_mas_largos_del_esquema_caben_sin_aviso(relleno: str) -> None:
+    """El peor relleno a 100 columnas y el del escalado, a 30 (T-14)."""
+
     def largo(n: int) -> str:
         return (relleno * n)[:n]
 

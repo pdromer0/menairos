@@ -289,7 +289,7 @@ def test_como_mucho_dos_rondas_y_a_la_tercera_necesita_pedro(
         for c in proyecto.doble.comments[1]
         if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
     ]
-    assert "ya gastó sus 2 rondas" in escalado["body"]
+    assert "ya gastó sus 2 rondas" in _plano(escalado)
     assert len(reservas(proyecto)) == 2
     # Con la etiqueta, nada más: ni otra corrección ni otro escalado.
     assert decide(proyecto).reason == "necesita-pedro"
@@ -424,7 +424,7 @@ def test_un_conflicto_con_las_rondas_gastadas_escala(proyecto: Proyecto) -> None
         for c in proyecto.doble.comments[1]
         if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
     ]
-    assert "conflicto con main" in escalado["body"]
+    assert "conflicto con main" in _plano(escalado)
 
 
 def test_un_conflicto_con_check_run_espera(proyecto: Proyecto) -> None:
@@ -677,7 +677,7 @@ def test_una_correccion_que_muere_dos_veces_escala(proyecto: Proyecto) -> None:
         for c in proyecto.doble.comments[1]
         if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
     ]
-    assert "murió 2 veces sin publicar" in escalado["body"]
+    assert "murió 2 veces sin publicar" in _plano(escalado)
     assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
 
 
@@ -745,8 +745,8 @@ def test_un_conflicto_que_murio_dos_veces_escala_por_intentos(
         for c in proyecto.doble.comments[1]
         if (m := ac.read_mark(c["body"])) is not None and m.kind == "escalado"
     ]
-    assert "murió 2 veces sin publicar" in escalado["body"]
-    assert "conflicto con main" in escalado["body"]
+    assert "murió 2 veces sin publicar" in _plano(escalado)
+    assert "conflicto con main" in _plano(escalado)
 
 
 def _rota(p: Proyecto) -> None:
@@ -806,6 +806,11 @@ def test_un_intento_mayor_que_el_tope_no_se_acepta(proyecto: Proyecto) -> None:
 # ── La respuesta de Pedro en la puerta de la fusión (R-12, T-14) ────────────
 
 
+def _plano(comentario: dict[str, Any]) -> str:
+    """El contexto de un escalado sin los saltos que añade wrap (que no quita nada)."""
+    return ac.texts(comentario["body"])["contexto"].replace("\n", "")
+
+
 def _escalados(p: Proyecto) -> list[dict[str, Any]]:
     return [
         c
@@ -837,8 +842,9 @@ def test_la_retirada_sin_comentario_vuelve_a_preguntar_sin_sesion(
     textos = ac.texts(segundo["body"])
     assert textos["pregunta"] == ac.texts(primero["body"])["pregunta"]
     assert textos["opcion_a"] == ac.texts(primero["body"])["opcion_a"]
-    assert pr_rounds.AGAIN.split(":")[0] in textos["contexto"].replace("\n", " ")
-    assert primero["html_url"] in textos["contexto"]
+    contexto = textos["contexto"].replace("\n", "")  # wrap no quita nada
+    assert pr_rounds.AGAIN in contexto
+    assert primero["html_url"] in contexto
     assert "necesita-pedro" in _etiquetas(proyecto)
     assert len(reservas(proyecto)) == 2  # ni sesión ni ronda nueva
     # Repetir la decisión no duplica el escalado.
