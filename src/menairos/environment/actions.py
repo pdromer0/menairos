@@ -52,6 +52,12 @@ MENAIROS = stacks.MARKETPLACE_REPO
 MARK = "# Lo genera «menairos entorno»"
 """The first line of a generated thin workflow: the generator may regenerate it."""
 PLACEHOLDER = "@SHA"
+CRON = "@CRON"
+"""Where the cron of a scheduled thin workflow goes (the repaso, T-13)."""
+CRON_MINUTE = 23
+"""The minute of the repaso: not the start of the hour, when GitHub delays
+scheduled runs the most («Events that trigger workflows», ``schedule``)."""
+_CRON_LINE = re.compile(r'^\s*- cron: "([^"]*)"\s*$', re.MULTILINE)
 TEMPLATES: Traversable = files("menairos") / "plantillas" / "workflows"
 _PEP440 = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(\.dev[0-9]+)?")
 
@@ -133,10 +139,53 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
             "avisar-orquestador.yml",
         ),
     ),
+    ThinWorkflow(
+        "repaso",
+        ".github/workflows/repaso.yml",
+        "repaso.yml.plantilla",
+        (
+            "repasar.yml",
+            "preparar.yml",
+            "sesion.yml",
+            "publicar.yml",
+            "preparar-revision.yml",
+            "sesion.yml",
+            "publicar.yml",
+            "fusionar.yml",
+            "sesion.yml",
+            "publicar.yml",
+            "avisar-orquestador.yml",
+        ),
+    ),
 )
-"""The thin workflows; repaso (T-13) and cerrar (T-18) add theirs. A reusable
-called twice (the orquestador's ``sesion.yml`` and ``publicar.yml``) is listed
-once per call, in their order."""
+"""The thin workflows; cerrar (T-18) adds its own. A reusable called more than
+once (``sesion.yml`` and ``publicar.yml``) is listed once per call, in their
+order."""
+
+
+def repaso_cron(config: Mapping[str, Any]) -> tuple[str, str | None]:
+    """The cron of the repaso from ``guardarrailes.repaso_horas``, and a warning.
+
+    Every ``h`` hours from midnight UTC at minute :data:`CRON_MINUTE` while ``h``
+    is below 24, and once a day from 24 on (cron cannot say «every 30 hours»).
+    An ``h`` that does not divide 24 leaves one shorter gap before midnight.
+    """
+    hours = int(apply_defaults("menairos", config)["guardarrailes"]["repaso_horas"])
+    if hours >= 24:
+        warning = (
+            None
+            if hours == 24
+            else f"repaso_horas = {hours}: el cron no lo puede decir, y el repaso "
+            "corre una vez al día"
+        )
+        return f"{CRON_MINUTE} 0 * * *", warning
+    warning = (
+        None
+        if 24 % hours == 0
+        else f"repaso_horas = {hours} no divide 24: el último hueco del día es más "
+        "corto"
+    )
+    return f"{CRON_MINUTE} */{hours} * * *", warning
 
 
 class _Stop(Exception):
@@ -149,14 +198,23 @@ class _Stop(Exception):
 
 
 def render(
-    workflow: ThinWorkflow, version: str, sha: str, root: Traversable = TEMPLATES
+    workflow: ThinWorkflow,
+    version: str,
+    sha: str,
+    root: Traversable = TEMPLATES,
+    cron: str | None = None,
 ) -> str:
-    """``workflow`` pinned to ``sha``, with the mark of the generator."""
+    """``workflow`` pinned to ``sha``, with the mark of the generator; a
+    template with :data:`CRON` takes ``cron`` (the repaso, T-13)."""
     body = (root / workflow.template).read_text(encoding="utf-8")
     if body.count(PLACEHOLDER) != len(workflow.reusables):
         raise ValueError(
             f"{workflow.template}: {PLACEHOLDER} no sale una vez por llamada"
         )
+    if CRON in body:
+        if cron is None:
+            raise ValueError(f"{workflow.template}: lleva un cron y no se le da")
+        body = body.replace(CRON, cron)
     header = (
         f"{MARK} para Menairos {version}, fijado al commit\n"
         f"# {sha}.\n"
@@ -258,10 +316,13 @@ def actions_layer(
             steps[workflow.name] = maker(LAYER, workflow.name)("manual", detail, order)
     else:
         pins = _Pins(client or GitHub(read_only=check_only), version, ref)
+        cron, cron_warning = repaso_cron(config)
         for workflow in checked:
             steps[workflow.name] = thin_workflow_step(
-                where, workflow, pins, check_only, rerun, templates
+                where, workflow, pins, check_only, rerun, templates, cron
             )
+            if cron_warning is not None and _has_cron(workflow, templates):
+                steps[workflow.name].warnings.append(cron_warning)
         # revisar and politica run on pull_request_target: their Actions policy
         # (T-08-D19, T-09).
         needed = [w.path for w in checked if w.path in actions_policy.WORKFLOWS]
@@ -311,6 +372,10 @@ def _present(root: Path, path: str) -> bool:
     return True
 
 
+def _has_cron(workflow: ThinWorkflow, templates: Traversable) -> bool:
+    return CRON in (templates / workflow.template).read_text(encoding="utf-8")
+
+
 def thin_workflow_step(
     root: Path,
     workflow: ThinWorkflow,
@@ -318,6 +383,7 @@ def thin_workflow_step(
     check_only: bool,
     rerun: str = RERUN,
     templates: Traversable = TEMPLATES,
+    cron: str | None = None,
 ) -> Step:
     """One thin workflow: ``ok``, written, regenerated or a conflict."""
     make = maker(LAYER, workflow.name)
@@ -351,8 +417,12 @@ def thin_workflow_step(
                 "versión no trae los workflows reutilizables"
                 + (CHOOSE if source == KEPT else ""),
             )
-        wanted = render(workflow, pins.version, sha, templates)
-        if source == KEPT and seen != wanted.encode("utf-8"):
+        wanted = render(workflow, pins.version, sha, templates, cron)
+        if (
+            source == KEPT
+            and seen != wanted.encode("utf-8")
+            and not _only_cron(workflow, pins.version, sha, templates, seen)
+        ):
             raise _Stop(
                 "manual",
                 f"no es el que se generaría con el commit que ya tiene ({sha}), y "
@@ -369,6 +439,24 @@ def thin_workflow_step(
     if step.state in GREEN:  # only a pin that holds: ok or written
         step.warnings[:0] = warnings
     return step
+
+
+def _only_cron(
+    workflow: ThinWorkflow,
+    version: str,
+    sha: str,
+    templates: Traversable,
+    seen: bytes | None,
+) -> bool:
+    """Whether ``seen`` is this template at ``sha`` with another cron: only
+    ``repaso_horas`` changed, not the template (T-07-D20 holds; T-13)."""
+    if seen is None or not _has_cron(workflow, templates):
+        return False
+    text = seen.decode("utf-8", errors="replace")
+    found = _CRON_LINE.findall(text)
+    if len(found) != 1:
+        return False
+    return render(workflow, version, sha, templates, found[0]) == text
 
 
 def _existing(root: Path, path: str) -> bytes | None:

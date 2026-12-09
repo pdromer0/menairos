@@ -285,8 +285,14 @@ def test_sin_marca_y_con_un_orquestador_en_marcha_espera(p: Proyecto) -> None:
 def test_sin_marca_ni_ejecuciones_relanza_sin_contar_fallo(p: Proyecto) -> None:
     n = p.issue(1, "en-curso")
     p.doble.workflow_runs["repaso.yml"] = [
-        {"id": 999, "status": "in_progress", "created_at": "2026-12-09T11:00:00Z"}
+        {
+            "id": 999,
+            "status": "in_progress",
+            "created_at": "2026-12-09T11:00:00Z",
+            "updated_at": "2026-12-09T11:00:00Z",
+        }
     ]  # la propia ejecución no cuenta
+    p.doble.run_jobs[999] = []  # aún sin sesión: no cuenta en el tope diario
     d = p.decide()
     assert d.session is not None
     assert (d.session.issue, d.session.attempt, d.session.model) == (n, 1, "sonnet")
