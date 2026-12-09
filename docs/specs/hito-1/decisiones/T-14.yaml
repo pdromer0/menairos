@@ -1,0 +1,161 @@
+# Registro de decisiones de T-14 (escalado). Formato: decisiones.schema.json. Lo que está en el
+# plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la implementación
+# sin estar en el plan, con decidido_por: agente.
+tarea: T-14
+decisiones:
+  - id: T-14-D1
+    decision: T-14 va en dos PR en la rama feat/h1-escalado. El 1.º («Parte 1 de #87», sin palabras de cierre) trae todo el código, la skill, el manual, las decisiones y la entrada «1.ª parte» del anexo. El 2.º (Closes #87) trae las pruebas reales en menairos-prueba, con los finos fijados al squash del 1.º, lo que corrijan y la entrada «2.ª parte»
+    motivo: Las pruebas reales corren sobre código ya fusionado, sin subir la rama antes de la N3, que R-21 no permite a T-14 (P7, nota 6)
+    alternativas:
+      - Un solo PR, con las pruebas reales sobre la rama
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D2
+    decision: 'Una sola función (escalation.py) dice qué respuesta vale (R-12). El escalado vigente es el comentario más reciente de la App (is_app) con la marca escalado, por created_at y luego id. Pedro es la cuenta del dueño, estricta: login en ASCII sin distinguir mayúsculas, tipo User e id del dueño (nunca la App, otra cuenta ni un repo de organización). La retirada es el último unlabeled de necesita-pedro de Pedro desde el escalado, con la etiqueta quitada ahora. La respuesta es su último comentario en la ventana: created_at estrictamente posterior al escalado y menor o igual que la retirada. Cada escalado tiene su ventana, que acaba en el siguiente. La usan contexto, la fusión y el publicador'
+    motivo: Una definición para todos; el empate en el mismo segundo con la retirada vale porque lo normal es comentar y luego quitar la etiqueta, y GitHub da segundos (nota 1, P9)
+    alternativas:
+      - Comparar con < la retirada
+      - Que cada lector tenga su regla
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D3
+    decision: 'La ventana se mide con created_at. Una respuesta cuyo updated_at es posterior a la retirada no vale (editada): no se toma la anterior y se vuelve a preguntar. Una edición anterior a la retirada vale. Una respuesta ya usada no se invalida: en la fusión, si hay una reserva con la clave de su escalado; en la sesión, si la cabeza ya tiene una decisión con esa respuesta'
+    motivo: No se sabe qué texto había al quitar la etiqueta (falla cerrado), y una errata corregida después no debe volver a escalar un PR sano (nota 1, P3; interpretación del revisor del plan)
+    alternativas:
+      - Leer el texto actual y anotar cuándo se editó
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D4
+    decision: 'Respondido exige el comentario de Pedro también en menairos fusion: amplía T-10-D22. Si Pedro quita la etiqueta sin un comentario en la ventana, o lo edita después, el job de fusión vuelve a escalar con texto fijo (respuesta-ausente o respuesta-editada): la misma pregunta, opciones y recomendación copiadas del escalado anterior, con su enlace, marca escalado y papel fusion, una vez por escalado; sin sesión y sin rondas nuevas'
+    motivo: §2.3 cuenta las rondas desde la respuesta de Pedro, y así no se gasta una sesión para volver a preguntar (P1)
+    alternativas:
+      - Que la sesión corregir relanzada vuelva a escalar (§4.5 al pie de la letra)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D5
+    decision: Sin PR abierto, la nueva pregunta tras una retirada sin respuesta la hace la sesión implementar relanzada, como dice §4.5; el orquestador de T-11 no cambia
+    motivo: Es lo que dice la especificación, no toca el orquestador y es un caso raro (P2)
+    alternativas:
+      - Una puerta en menairos siguiente, sin sesión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D6
+    decision: 'La respuesta llega a la sesión por contexto.json: menairos contexto gana la clave escalado (null sin escalado) con estado, comentario, textos, retirada y respuesta, aparte de comentarios.validos y marcada como de Pedro. automatico.md: con respondido la aplica y la registra con decidido_por pedro y respuesta; con cualquier otro estado no decide nada y vuelve a escalar con la misma pregunta. entradas.json no cambia'
+    motivo: Una sola fuente, ya filtrada, que se genera antes de cada implementar y corregir; es el «entradas» de T-11-D11 (nota 1, P10)
+    alternativas:
+      - Pasar la respuesta en entradas.json
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D7
+    decision: 'El comentario de escalado sigue con los textos del modelo en bloques de código, partidos a 30 columnas; primero la pregunta, las opciones con su consecuencia y la recomendación, y el contexto al final. La cabecera fija dice cómo responder: un comentario en el issue y después quitar la etiqueta'
+    motivo: Dentro de un bloque no viven menciones, referencias, enlaces ni HTML, y el texto no puede cerrar su valla; 30 columnas caben en el móvil de Pedro sin desplazarse (nota 2, P4, V0)
+    alternativas:
+      - Un código en línea por cada línea, que se ajusta solo al ancho
+      - 36 columnas, el cálculo con el CSS de la web
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D8
+    decision: 'El esquema de decisiones gana respuesta (la URL de un comentario de issue), solo con decidido_por pedro. El publicador, con pr-listo, lee todos los ficheros de decisiones que cambian entre la base (el main esperado o la cabeza del PR) y la punta: una decisión de Pedro nueva o cambiada tiene que citar la respuesta de Pedro a algún escalado del issue; si no, o si algo no se puede leer, no sube nada (decision-sin-respuesta o decisiones-ilegibles)'
+    motivo: Es lo que hace crítica a la tarea; todos los ficheros, porque una decisión inventada en el de otra tarea pasaría (P5, hallazgo I4 del revisor del plan)
+    alternativas:
+      - Solo la regla en automatico.md
+      - Mirar solo el fichero de la tarea
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D9
+    decision: En los escalados de texto fijo del job de fusión, bloquea son las tareas del YAML de main que dependen directamente de esta, y las dos opciones piden comentar la letra antes de quitar la etiqueta
+    motivo: Es la ampliación que T-10-D21 dejaba a T-14; sin pedir el comentario, la opción B daría sin-respuesta (P6, hallazgo I3 del revisor del plan)
+    alternativas:
+      - bloquea vacío, como hasta ahora
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D10
+    decision: En Actions el anti-bucle dice que es un escalado (resultado escalado, con qué falla y qué se probó) y, en los papeles que no lo admiten (revisar, cerrar y corregir del cierre), fallo; fuera de Actions sigue diciendo que se pregunte a Pedro
+    motivo: En el H1 toda sesión en Actions es automática, y nadie contesta en ella; el esquema prohíbe escalado en esos papeles (criterio 4, hallazgo I2 del revisor del plan)
+    alternativas:
+      - Leer el modo efectivo en el hook
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D11
+    decision: Con revisar, sesion.yml quita también la clave escalado de contexto.json, como ya vaciaba comentarios.validos; y withhold_texts la quita cuando hay errores
+    motivo: Sus textos los escribió una sesión del modelo (T-08) (hallazgo I1 del revisor del plan)
+    alternativas:
+      - Dejar que revisar los lea como datos
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D12
+    decision: 'Pruebas reales en el hito 2 de menairos-prueba, dos tareas en cadena: T-07 (normal, Sonnet), un escalado sin PR con una retirada sin respuesta y dos respuestas; y T-08 (crítica, Opus), las rondas 1 y 2 por conflictos que provoca Pedro, el escalado de la tercera, la respuesta y corregir con dos rondas nuevas. 12 sesiones: 3 de Sonnet y 9 de Opus. El conflicto que corregir no resuelve se cubre con el doble y va al anexo como no probado en real'
+    motivo: La tarea crítica deja a Pedro actuar a tiempo; quitar la prueba 3 ahorra 5 sesiones de Opus (nota 5, P8)
+    alternativas:
+      - Tres pruebas, 17 sesiones
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D13
+    decision: task_context importa escalation dentro de escalation_item, y escalation importa is_app de task_context, en vez de mover is_app a otro módulo
+    motivo: Evita la importación circular sin tocar los quince módulos que importan is_app de task_context
+    alternativas:
+      - Mover is_app a github_settings, como proponía el revisor del plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una forma de organizar el código, sin efecto en lo que se decide
+    agente: claude-opus-5-5
+
+  - id: T-14-D14
+    decision: La skill manual (SKILL.md) no gana la línea del escalado que decía el plan; solo automatico.md lo explica
+    motivo: SKILL.md tenía 9 996 de sus 10 000 caracteres (lo que conserva tras compactar); en manual Pedro está en la sesión y contexto da el escalado igual
+    alternativas:
+      - Recortar otra línea de SKILL.md
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: El modo manual no depende de la línea, y el tope lo vigila un test
+    agente: claude-opus-5-5
+
+  - id: T-14-D15
+    decision: 'En contexto, la respuesta va entera solo con respondido; con editada va sin texto (para reconocer si ya se aplicó). Si la sesión ve pendiente, acaba con fallo (no debería estar corriendo); si el escalado no tiene fecha legible, ilegible sin textos'
+    motivo: Falla cerrado y sin dar a la sesión un texto que no vale
+    alternativas:
+      - Dar el texto editado
+      - Escalar con pendiente
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Concreta estados que el plan ya decidía, siempre hacia no decidir
+    agente: claude-opus-5-5
+
+  - id: T-14-D16
+    decision: Si el YAML de tareas de main no se puede leer, el escalado de texto fijo sale con bloquea vacío; y un fallo de GitHub al leer las respuestas en el publicador sale con 2, sin publicar nada
+    motivo: bloquea solo informa a Pedro, y el escalado tiene que salir igual; sin las respuestas no se puede comprobar nada
+    alternativas:
+      - Parar el escalado
+      - Publicar el comentario de fallo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No cambia qué se sube ni qué cuenta como respuesta
+    agente: claude-opus-5-5

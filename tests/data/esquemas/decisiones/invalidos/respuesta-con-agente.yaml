@@ -1,0 +1,15 @@
+# Inválido: una decisión del agente no lleva la respuesta de Pedro.
+# regla: decisiones[].respuesta
+# error: decisiones[0] not
+tarea: T-07
+decisiones:
+  - id: T-07-D1
+    decision: La constante se llama SALUDO_BASE
+    motivo: Respuesta de Pedro al escalado
+    alternativas:
+      - SALUDO
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Lo dijo Pedro
+    respuesta: https://github.com/ejemplo/ejemplo/issues/3#issuecomment-123

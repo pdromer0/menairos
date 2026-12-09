@@ -89,6 +89,8 @@ class Context:
     drift: Item | None = None
     models: Item | None = None
     review: Item | None = None
+    escalation: Item | None = None
+    """The escalation in force and Pedro's answer (T-14, :func:`escalation_item`)."""
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
 
@@ -103,6 +105,7 @@ class Context:
             self.issue["cuerpo"] = None
         self.comments = None
         self.specification = None
+        self.escalation = None
 
 
 def is_trusted(item: Any, owner: str) -> bool:
@@ -197,16 +200,21 @@ def build_context(
     return context
 
 
-def read_comments(client: GitHub, repo: str, number: int) -> Item:
+def read_comments(
+    client: GitHub, repo: str, number: int, listed: Sequence[Any] | None = None
+) -> Item:
     """The trusted comments of an issue, and how many others were ignored.
 
     A comment of the App counts as somebody else's unless it starts with its
-    mark (hito-1.md 1.3): the App writes nothing else in an issue.
+    mark (hito-1.md 1.3): the App writes nothing else in an issue. ``listed``
+    are the issue's comments, if they were already read.
     """
     owner = repo.split("/")[0]
     trusted: list[Item] = []
     ignored = 0
-    for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
+    if listed is None:
+        listed = list(client.get_all(f"repos/{repo}/issues/{number}/comments"))
+    for comment in listed:
         if not is_trusted(comment, owner) or (
             is_app(comment) and app_comments.read_mark(comment.get("body")) is None
         ):
@@ -221,6 +229,94 @@ def read_comments(client: GitHub, repo: str, number: int) -> Item:
             }
         )
     return {"validos": trusted, "ignorados": ignored}
+
+
+def escalation_item(
+    client: GitHub, repo: str, number: int, listed: Sequence[Any]
+) -> Item | None:
+    """The escalation in force of an issue and Pedro's answer, for the session.
+
+    ``None`` with no escalation. The answer (R-12, :mod:`menairos.escalation`)
+    goes apart from the comments, marked as Pedro's: it is the only thing the
+    session may take as his decision, and only with ``respondido``. With
+    ``editada`` the answer comes without its text: it was edited after the
+    label was taken off, so it is not taken. If what is needed cannot be read,
+    the state is ``ilegible``: the session does not decide, it asks again.
+    """
+    from menairos import escalation as esc  # it reads is_app from this module
+
+    try:
+        found = esc.escalations(listed)
+    except esc.EscalationError:
+        return {**_NO_ESCALATION, "estado": esc.UNREADABLE}
+    if not found:
+        return None
+    newest, mark = found[-1]
+    item: Item = {
+        "estado": esc.UNREADABLE,
+        "comentario": {
+            "id": newest.get("id"),
+            "url": newest.get("html_url"),
+            "fecha": newest.get("created_at"),
+            "papel": mark.role,
+            "intento": mark.attempt,
+        },
+        "textos": _escalation_texts(newest.get("body")),
+        "retirada": None,
+        "respuesta": None,
+    }
+    try:
+        current = esc.current(esc.read(client, repo, number, comments=listed))
+    except esc.EscalationError, GitHubError:
+        return item
+    if current is None or current.id != newest.get("id"):
+        return item  # cannot be, but it fails closed
+    item["estado"] = current.state
+    item["retirada"] = current.removal
+    answer = current.answer
+    if answer is not None and current.state in (esc.ANSWERED, esc.EDITED):
+        item["respuesta"] = {
+            "autor": repo.split("/")[0],
+            "id": answer.id,
+            "url": answer.url,
+            "fecha": answer.created_at,
+            "editado_en": answer.updated_at,
+            "texto": normalize_body(answer.body)
+            if current.state == esc.ANSWERED
+            else None,
+        }
+    return item
+
+
+_NO_ESCALATION: Item = {
+    "comentario": None,
+    "textos": None,
+    "retirada": None,
+    "respuesta": None,
+}
+
+
+def _escalation_texts(body: Any) -> Item:
+    """The texts of an escalation comment, by name, as the App cut them."""
+    texts = app_comments.texts(normalize_body(body if isinstance(body, str) else ""))
+    options: list[Item] = []
+    for letter in app_comments.LETTERS:
+        text = texts.get(f"opcion_{letter.lower()}")
+        if text is None:
+            break
+        options.append(
+            {
+                "letra": letter,
+                "texto": text,
+                "consecuencia": texts.get(f"consecuencia_{letter.lower()}"),
+            }
+        )
+    return {
+        "pregunta": texts.get("pregunta"),
+        "opciones": options,
+        "recomendacion": texts.get("recomendacion"),
+        "contexto": texts.get("contexto"),
+    }
 
 
 class _Builder:
@@ -258,7 +354,11 @@ class _Builder:
         self._specification(tasks_file, task)
         self._dependencies(self.client.get_all(f"{path}/dependencies/blocked_by"))
         if self.out.ok:
-            self.out.comments = read_comments(self.client, self.repo, number)
+            listed = list(self.client.get_all(f"{path}/comments"))
+            self.out.comments = read_comments(self.client, self.repo, number, listed)
+            self.out.escalation = escalation_item(
+                self.client, self.repo, number, listed
+            )
 
     def _warn(self, code: str, message: str) -> None:
         self.out.warnings.append(notice(code, message))

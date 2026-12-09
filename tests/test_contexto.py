@@ -375,6 +375,166 @@ def test_al_dueno_no_se_le_pide_marca(doble: FakeGitHub, raiz: Path) -> None:
 def test_sin_comentarios(doble: FakeGitHub, raiz: Path) -> None:
     contexto = build_context(raiz, _publica(doble, raiz))
     assert contexto.comments == {"validos": [], "ignorados": 0}
+    assert contexto.escalation is None
+
+
+# ── El escalado y la respuesta de Pedro (T-14) ──────────────────────────────
+
+ESCALADO = (
+    "<!-- menairos:comentario tipo=escalado hito=0 tarea=T-01 papel=implementar "
+    "intento=2 ejecucion=123 huella=44136fa355b3678a -->"
+)
+"""La marca de un escalado de la App, literal."""
+
+
+def _escala(doble: FakeGitHub, n: int, cuando: str = "2026-12-09T10:00:00Z") -> Any:
+    from menairos import app_comments as ac
+
+    mark = ac.read_mark(ESCALADO)
+    assert mark is not None
+    cuerpo = ac.escalation_comment(
+        mark,
+        {
+            "contexto": "Falta un dato.",
+            "pregunta": "¿SALUDO o SALUDO_BASE?",
+            "opciones": [
+                {"texto": "SALUDO", "consecuencia": "Más corto."},
+                {"texto": "SALUDO_BASE", "consecuencia": "Más claro."},
+            ],
+            "recomendacion": "A.",
+            "bloquea": [],
+        },
+    )
+    return doble.add_comment(n, cuerpo, APP, created_at=cuando)
+
+
+def test_la_respuesta_de_pedro_va_aparte_y_marcada(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    escalado = _escala(doble, n)
+    doble.add_comment(n, "A", created_at="2026-12-09T10:05:00Z")
+    respuesta = doble.add_comment(
+        n, "B,\r\nen mayúsculas", created_at="2026-12-09T10:06:00Z"
+    )
+    doble.add_comment(n, SECRETO, AJENO, created_at="2026-12-09T10:07:00Z")
+    doble.add_event(n, "unlabeled", "necesita-pedro", created_at="2026-12-09T10:30:00Z")
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.escalation == {
+        "estado": "respondido",
+        "comentario": {
+            "id": escalado["id"],
+            "url": escalado["html_url"],
+            "fecha": "2026-12-09T10:00:00Z",
+            "papel": "implementar",
+            "intento": 2,
+        },
+        "textos": {
+            "pregunta": "¿SALUDO o SALUDO_BASE?",
+            "opciones": [
+                {"letra": "A", "texto": "SALUDO", "consecuencia": "Más corto."},
+                {"letra": "B", "texto": "SALUDO_BASE", "consecuencia": "Más claro."},
+            ],
+            "recomendacion": "A.",
+            "contexto": "Falta un dato.",
+        },
+        "retirada": "2026-12-09T10:30:00Z",
+        "respuesta": {
+            "autor": DUENO,
+            "id": respuesta["id"],
+            "url": respuesta["html_url"],
+            "fecha": "2026-12-09T10:06:00Z",
+            "editado_en": "2026-12-09T10:06:00Z",
+            "texto": "B,\nen mayúsculas",
+        },
+    }
+    assert SECRETO not in str(contexto)
+    _solo_lee(doble)
+
+
+def test_una_respuesta_editada_despues_llega_sin_texto(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _escala(doble, n)
+    doble.add_comment(
+        n,
+        "A",
+        created_at="2026-12-09T10:05:00Z",
+        updated_at="2026-12-09T10:40:00Z",
+    )
+    doble.add_event(n, "unlabeled", "necesita-pedro", created_at="2026-12-09T10:30:00Z")
+    escalado = build_context(raiz, n).escalation
+    assert escalado is not None
+    assert escalado["estado"] == "editada"
+    assert escalado["respuesta"]["texto"] is None
+    assert escalado["respuesta"]["editado_en"] == "2026-12-09T10:40:00Z"
+
+
+@pytest.mark.parametrize(
+    ("etiqueta", "actor", "estado"),
+    [
+        (True, None, "pendiente"),
+        (False, OWNER, "sin-respuesta"),
+        (False, AJENO, "retirada-ajena"),
+        (False, None, "cortado"),
+    ],
+    ids=["pendiente", "sin-respuesta", "ajena", "cortado"],
+)
+def test_sin_respuesta_valida_no_hay_respuesta(
+    doble: FakeGitHub, raiz: Path, etiqueta: bool, actor: Any, estado: str
+) -> None:
+    n = _publica(doble, raiz)
+    _escala(doble, n)
+    if actor is not None:
+        doble.add_event(
+            n,
+            "unlabeled",
+            "necesita-pedro",
+            actor=actor,
+            created_at="2026-12-09T10:30:00Z",
+        )
+    if etiqueta:
+        doble.add_event(n, "labeled", "necesita-pedro", actor=APP)
+    escalado = build_context(raiz, n).escalation
+    assert escalado is not None
+    assert escalado["estado"] == estado
+    assert escalado["respuesta"] is None
+    assert escalado["textos"]["pregunta"] == "¿SALUDO o SALUDO_BASE?"
+
+
+def test_si_no_se_leen_los_eventos_el_escalado_es_ilegible(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _escala(doble, n)
+    doble.add_comment(n, "A", created_at="2026-12-09T10:05:00Z")
+    doble.add_event(n, "unlabeled", "necesita-pedro", created_at="2026-12-09T10:30:00Z")
+    doble.fail(403, path=f"repos/{REPO}/issues/{n}/events", times=None)
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.escalation is not None
+    assert contexto.escalation["estado"] == "ilegible"
+    assert contexto.escalation["respuesta"] is None
+    assert contexto.escalation["textos"]["pregunta"] == "¿SALUDO o SALUDO_BASE?"
+
+
+def test_un_escalado_sin_fecha_es_ilegible_y_sin_textos(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _escala(doble, n, cuando="ayer")
+    escalado = build_context(raiz, n).escalation
+    assert escalado is not None
+    assert escalado["estado"] == "ilegible"
+    assert escalado["respuesta"] is None and escalado["textos"] is None
+
+
+def test_con_errores_el_escalado_no_sale(doble: FakeGitHub, raiz: Path) -> None:
+    contexto = Context("a/b", escalation={"estado": "respondido"})
+    contexto.withhold_texts()
+    assert contexto.escalation is None
 
 
 @pytest.mark.parametrize(
@@ -1339,6 +1499,7 @@ CLAVES = [
     "entorno",
     "desfase",
     "comentarios",
+    "escalado",
     "especificacion",
 ]
 
@@ -1366,7 +1527,8 @@ def test_cli_json_con_todos_los_campos(
     datos = json.loads(salida)
     assert list(datos) == CLAVES
     assert datos["ok"] is True and datos["errores"] == [] and datos["avisos"] == []
-    assert all(datos[clave] is not None for clave in CLAVES)
+    assert all(datos[clave] is not None for clave in CLAVES if clave != "escalado")
+    assert datos["escalado"] is None  # sin escalado, null
     assert datos["tarea"]["id"] == "T-02"
     assert [c["texto"] for c in datos["comentarios"]["validos"]] == [
         "del dueño",

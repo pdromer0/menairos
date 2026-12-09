@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
+from menairos import escalation as esc
 from menairos import labels
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
@@ -86,6 +87,8 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _EXTERNAL = re.compile(r"([1-9][0-9]*)\.([1-9][0-9]*)\.[0-9a-f]{16}")
 """``external_id`` of the App's check: run, attempt and digest of the file."""
 _TASK = re.compile(r"T-(?:[0-9]{2}|[1-9][0-9]{2})")
+_DECISIONS = re.compile(rf"{re.escape(SPECS_DIR)}/hito-[0-9]+/decisiones/[^/]+\.ya?ml")
+"""A decisions file of any milestone and task (T-14: all of them are checked)."""
 _IDENTITY = (
     ("issue", "issue"),
     ("tarea", "task"),
@@ -347,6 +350,7 @@ class _Publisher:
         if tip is None:
             raise _Rejected("bundle-invalido")
         allowed, foreign = self._branch_pulls(branch)
+        start = self.inputs.head or ""
         if self.inputs.role in ("implementar", "cerrar"):
             if not work.contains(tip, main):
                 raise _Rejected("base-ajena")
@@ -357,13 +361,14 @@ class _Publisher:
             if foreign and not allowed:
                 raise _Rejected("pr-ajeno")
         else:
-            start = self.inputs.head or ""
             if tip == start:
                 raise _Rejected("sin-commits")
             if not allowed:
                 raise _Rejected("pr-ajeno" if foreign else "sin-pr")
             if not work.contains(tip, start) or remote not in (start, tip):
                 raise _Rejected("no-avance-rapido")
+        base = main if self.inputs.role in ("implementar", "cerrar") else start
+        self._pedro_decisions(work, base, tip)
         if remote == tip:
             self._pushed = True
             self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {tip[:7]}")
@@ -373,6 +378,56 @@ class _Publisher:
             raise _Rejected("push-rechazado")
         self._pushed = True
         self.out.step("rama", DONE, f"{tip[:7]} subido a «{branch}»")
+
+    def _pedro_decisions(self, work: Workspace, base: str, tip: str) -> None:
+        """Each decision of Pedro new in the branch cites his answer (T-14).
+
+        In automatic mode Pedro approves no plan: a decision with
+        ``decidido_por: pedro`` that is new or changed in the branch, in **any**
+        decisions file, has to carry in ``respuesta`` the URL of Pedro's answer
+        to an escalation of this issue (:func:`menairos.escalation.answer_urls`).
+        If not, or if a file or the answers cannot be read, nothing goes up (it
+        fails closed). A decision that is already, the same, in ``base`` or in
+        the expected ``main`` is not new: a correction that merges ``main``
+        brings the decisions other tasks took with Pedro. ``revision`` does not
+        count: it is Pedro's verdict, which the closing writes.
+        """
+        changed = work.changed(base, tip)
+        if changed is None:
+            raise _Rejected("decisiones-ilegibles")
+        answers: set[str] | None = None
+        checked = 0
+        for path in (p for p in changed if _DECISIONS.fullmatch(p)):
+            text = work.show(tip, path)
+            if text is None:
+                continue  # removed in the branch: nothing new of Pedro's
+            new = _decisions(text)
+            if new is None:
+                raise _Rejected("decisiones-ilegibles")
+            known: list[dict[str, Any]] = []
+            for commit in (base, self.inputs.main):
+                before = work.show(commit, path)
+                known += (_decisions(before) if before is not None else None) or []
+            seen = [_without_verdict(d) for d in known]
+            for decision in new:
+                if decision.get("decidido_por") != "pedro":
+                    continue
+                if _without_verdict(decision) in seen:
+                    continue
+                checked += 1
+                if answers is None:
+                    try:
+                        answers = esc.answer_urls(
+                            esc.read(self.client, self.inputs.repo, self.inputs.issue)
+                        )
+                    except esc.EscalationError:
+                        raise _Rejected("decisiones-ilegibles") from None
+                if decision.get("respuesta") not in answers:
+                    raise _Rejected("decision-sin-respuesta")
+        if checked:
+            self.out.step("decisiones", DONE, f"{checked} de Pedro citan su respuesta")
+        else:
+            self.out.step("decisiones", UNCHANGED, "ninguna decisión de Pedro nueva")
 
     def _workspace(self, tmp: Path) -> Workspace:
         """An empty repository with ``main``, which has the expected ``main``."""
@@ -665,6 +720,23 @@ class _Publisher:
             if error.status != 404:
                 raise
         self.out.step("etiquetas", DONE, f"«{labels.IN_PROGRESS}» quitada")
+
+
+def _decisions(text: str) -> list[dict[str, Any]] | None:
+    """The decisions of a decisions file, or ``None`` if it cannot be read."""
+    try:
+        document = load_text(text, ".yaml")
+    except Exception:  # whatever the branch holds: it fails closed
+        return None
+    found: Any = document.get("decisiones") if isinstance(document, dict) else None  # pyright: ignore[reportUnknownMemberType]
+    if not isinstance(found, list) or not all(isinstance(d, dict) for d in found):  # pyright: ignore[reportUnknownVariableType]
+        return None
+    return found  # pyright: ignore[reportUnknownVariableType]
+
+
+def _without_verdict(decision: Mapping[str, Any]) -> dict[str, Any]:
+    """A decision without ``revision``, Pedro's verdict at the closing."""
+    return {key: value for key, value in decision.items() if key != "revision"}
 
 
 def _utc_now() -> datetime:

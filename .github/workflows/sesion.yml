@@ -490,10 +490,10 @@ jobs:
           echo "menairos contexto salió con $codigo"
           # Con 1 el JSON trae los motivos y la sesión los lee; con 2 no hay JSON.
           [ "$codigo" -ne 2 ]
-          # Con revisar, sin comentarios: los de la App los escribió la sesión del
-          # modelo que hizo el PR que se revisa (T-08).
+          # Con revisar, sin comentarios ni escalado: los de la App los escribió la
+          # sesión del modelo que hizo el PR que se revisa (T-08, T-14).
           if [ "$ENTRADA_PAPEL" = revisar ]; then
-            jq '.comentarios.validos = []' .cache/menairos/contexto.json > "$RUNNER_TEMP/contexto.json"
+            jq '.comentarios.validos = [] | .escalado = null' .cache/menairos/contexto.json > "$RUNNER_TEMP/contexto.json"
             mv "$RUNNER_TEMP/contexto.json" .cache/menairos/contexto.json
           fi
 

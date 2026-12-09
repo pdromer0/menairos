@@ -3270,6 +3270,7 @@ def _context_json(context: Context) -> dict[str, object]:
         "entorno": context.environment,
         "desfase": context.drift,
         "comentarios": context.comments,
+        "escalado": context.escalation,
         "especificacion": context.specification,
     }
 
@@ -3311,6 +3312,8 @@ def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
     if context.comments is not None:
         valid = len(context.comments["validos"])
         yield "Comentarios", f"{valid} (ignorados: {context.comments['ignorados']})"
+    if context.escalation is not None:
+        yield "Escalado", context.escalation["estado"]
     for section in context.specification or ():
         size = f"{section['caracteres']} caracteres"
         if section["texto"] is None:

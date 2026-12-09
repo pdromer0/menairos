@@ -1,0 +1,13 @@
+# Válido: una decisión de Pedro en modo automático, con su respuesta a un escalado.
+# regla: decisiones[].respuesta
+tarea: T-07
+decisiones:
+  - id: T-07-D1
+    decision: La constante se llama SALUDO_BASE
+    motivo: Respuesta de Pedro al escalado
+    alternativas:
+      - SALUDO
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+    respuesta: https://github.com/ejemplo/ejemplo/issues/3#issuecomment-123

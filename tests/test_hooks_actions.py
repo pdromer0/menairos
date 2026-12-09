@@ -162,6 +162,17 @@ def test_la_cuarta_vez_sin_cambios_se_deniega(raiz: Path) -> None:
     assert [_intento(raiz) for _ in range(4)] == [False, False, False, True]
 
 
+def test_en_actions_el_mensaje_manda_escalar_y_no_preguntar(raiz: Path) -> None:
+    """En modo automático nadie responde en la sesión: escala (T-14)."""
+    for _ in range(3):
+        _intento(raiz)
+    previo = ejecutar("anti-bucle", _bash(raiz, "PreToolUse"), ACTIONS)
+    razon = json.loads(previo.out)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "resultado: escalado" in razon
+    assert "`resultado: fallo`" in razon  # revisar, cerrar y corregir del cierre
+    assert "pregúntale" not in razon
+
+
 def test_un_fichero_cambiado_rompe_la_racha(raiz: Path) -> None:
     for _ in range(3):
         assert not _intento(raiz)

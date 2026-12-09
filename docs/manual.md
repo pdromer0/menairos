@@ -182,8 +182,8 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   - **Con cambios pedidos o un conflicto,** lanza una sesión `corregir` en la misma rama, que pasa
     otra vez por la revisión. Como mucho dos rondas: a la tercera pone `necesita-pedro` en el issue
     de la tarea y escala.
-- **Qué te pide:** responder a un escalado quitando `necesita-pedro` con tu cuenta (si la quita otra
-  cuenta, no cuenta como respuesta). La pausa del modo automático (`MENAIROS_PAUSA`) no la frena.
+- **Qué te pide:** responder a un escalado (ver «Responder a un escalado»). La pausa del modo
+  automático (`MENAIROS_PAUSA`) no la frena.
 - **Tus PR:** el ruleset del modo automático exige los cuatro checks, y los tuyos no reciben
   `revision` ni `politica`. Eres la única excepción del ruleset, y solo a través de un PR: fusiónalos
   en la web marcando «bypass rules», después de ver `ci` y `CodeQL` en verde. La App no es
@@ -217,6 +217,29 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Pausar y reanudar:** `gh variable set MENAIROS_PAUSA --body 1` pausa; `gh variable delete
   MENAIROS_PAUSA` la quita, y después lanzas el orquestador. Otro valor que no sea `1` también
   pausa, con un aviso.
+
+### Responder a un escalado
+
+- **Cuándo:** una sesión, o el job de fusión, no puede seguir sin ti. La App pone `necesita-pedro`
+  en el issue de la tarea y escribe allí la pregunta: primero la pregunta, las opciones con su
+  consecuencia y la recomendación, y el contexto al final, en bloques de código de 30 columnas para
+  leerlo en el móvil.
+- **Cómo respondes:** con un comentario **en ese issue** (la letra de la opción o un matiz) y,
+  **después**, quitas `necesita-pedro` con tu cuenta.
+- **Qué cuenta** (R-12): tu último comentario entre ese escalado y la retirada de la etiqueta.
+  - **No cuentan:** los comentarios en el PR, los anteriores al escalado (una respuesta a un
+    escalado no vale para el siguiente) ni los de otra cuenta.
+  - **Una edición:** antes de quitar la etiqueta, vale. Después, no vale y se te vuelve a preguntar,
+    salvo que tu respuesta ya se hubiera aplicado.
+  - **La etiqueta:** si la quita otra cuenta, no es una respuesta.
+- **Qué pasa después:**
+  - **Con el PR abierto,** el orquestador lanza `corregir` sobre su cabeza, con tu respuesta y dos
+    rondas nuevas.
+  - **Sin PR,** la tarea se vuelve a lanzar con tu respuesta.
+  - **En los dos casos,** la sesión la registra como decisión con `decidido_por: pedro` y la URL de
+    tu comentario en `respuesta`. El publicador no sube una decisión tuya que no la cite.
+- **Si quitas la etiqueta sin responder:** se te vuelve a preguntar lo mismo. Con el PR abierto, lo
+  hace el job de fusión, sin sesión y sin gastar rondas; sin PR, la sesión relanzada.
 
 ### /sincronizar
 

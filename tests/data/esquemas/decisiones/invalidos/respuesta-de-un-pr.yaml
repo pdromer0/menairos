@@ -1,0 +1,14 @@
+# Inválido: la respuesta es un comentario de un issue, no de un PR ni otra URL.
+# regla: decisiones[].respuesta
+# error: decisiones[0].respuesta pattern
+tarea: T-07
+decisiones:
+  - id: T-07-D1
+    decision: La constante se llama SALUDO_BASE
+    motivo: Respuesta de Pedro al escalado
+    alternativas:
+      - SALUDO
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+    respuesta: https://github.com/ejemplo/ejemplo/pull/3#issuecomment-123

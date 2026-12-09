@@ -31,12 +31,12 @@ if not, escalation.
 """
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 from menairos import app_comments as ac
+from menairos import escalation as esc
 from menairos import markdown
 from menairos.github import GitHub, GitHubError
 from menairos.task_context import is_app
@@ -47,6 +47,7 @@ ATTEMPTS = 2
 """Attempts of one round at most: one relaunch, and escalation at the second
 failure, as the policy of T-16 that the repaso runs (§3.3)."""
 ANSWERED, PENDING, FOREIGN, CUT = "respondido", "pendiente", "ajeno", "cortado"
+UNANSWERED, EDITED = esc.UNANSWERED, esc.EDITED
 """How the escalation in force stands (:func:`escalation`)."""
 NEEDS_PEDRO = "necesita-pedro"
 CHANGES, CONFLICT = "cambios", "conflicto"
@@ -155,48 +156,35 @@ def escalation(
 ) -> tuple[int, str]:
     """The escalation in force in the task's issue, and how it stands.
 
-    It is the newest comment of the App with the mark ``escalado`` (0 if there
-    is none: :data:`ANSWERED`). With ``necesita-pedro`` on the issue,
-    :data:`PENDING`. Without it: :data:`ANSWERED` if, after the comment, the
-    owner's account (login, ``User`` and id) took it off (P14);
-    :data:`FOREIGN` if only another account did (not an answer); :data:`CUT`
-    if nobody did: the escalation was cut between its comment and its label.
+    It is :func:`menairos.escalation.read` (R-12, T-14), the same rule that
+    ``menairos contexto`` gives the session: the newest comment of the App with
+    the mark ``escalado`` (0 if there is none: :data:`ANSWERED`). With
+    ``necesita-pedro`` on the issue, :data:`PENDING`. Without it:
+    :data:`ANSWERED` only if the owner's account (login, ``User`` and id) took
+    it off **and** his last comment before that is the answer (T-10-D22
+    widened: an answer is a comment); :data:`UNANSWERED` if he took it off
+    with no comment, :data:`EDITED` if his answer was edited after;
+    :data:`FOREIGN` if only another account did; :data:`CUT` if nobody did:
+    the escalation was cut between its comment and its label. What cannot be
+    read is a :class:`RoundsError`: no round starts again without Pedro.
     """
-    comments = [
-        comment
-        for comment in client.get_all(f"repos/{repo}/issues/{issue}/comments")
-        if isinstance(comment, dict) and is_app(comment)
-    ]
-    newest: dict[str, Any] | None = None
-    for comment in comments:  # pyright: ignore[reportUnknownVariableType]
-        mark = ac.read_mark(_dig(comment, "body"))
-        if mark is not None and mark.kind == "escalado":
-            if newest is None or _int(comment.get("id")) > _int(newest.get("id")):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-                newest = comment  # pyright: ignore[reportUnknownVariableType]
-    if newest is None:
+    try:
+        found = esc.current(esc.read(client, repo, issue, owner))
+    except esc.EscalationError as error:
+        raise RoundsError(str(error)) from None
+    if found is None:
         return 0, ANSWERED
-    ident = _int(newest.get("id"))
-    labels = _dig(client.get(f"repos/{repo}/issues/{issue}"), "labels")
-    if isinstance(labels, list) and any(
-        _dig(label, "name") == NEEDS_PEDRO
-        for label in labels  # pyright: ignore[reportUnknownVariableType]
-    ):
-        return ident, PENDING
-    since = _when(newest.get("created_at"))
-    if since is None:
-        raise RoundsError("un escalado de la App no dice cuándo se escribió")
-    state = CUT
-    for event in client.get_all(f"repos/{repo}/issues/{issue}/events"):
-        if (
-            _dig(event, "event") == "unlabeled"
-            and _dig(event, "label", "name") == NEEDS_PEDRO
-            and (moment := _when(_dig(event, "created_at"))) is not None
-            and moment >= since
-        ):
-            if _is_owner(_dig(event, "actor"), owner):
-                return ident, ANSWERED
-            state = FOREIGN
-    return ident, state
+    state = {
+        esc.PENDING: PENDING,
+        esc.ANSWERED: ANSWERED,
+        esc.UNANSWERED: UNANSWERED,
+        esc.EDITED: EDITED,
+        esc.FOREIGN: FOREIGN,
+        esc.CUT: CUT,
+    }.get(found.state)
+    if state is None:
+        raise RoundsError(f"un escalado en un estado que no se espera: {found.state}")
+    return found.id, state
 
 
 def alive(client: GitHub, repo: str, run: int) -> bool:
@@ -275,10 +263,17 @@ def reservation_comment(
 
 
 def escalation_text(
-    number: int, head: str, reason: str, *, attempts: bool = False
+    number: int,
+    head: str,
+    reason: str,
+    *,
+    attempts: bool = False,
+    blocked: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The escalation of the third round, or of a round whose correction died
-    :data:`ATTEMPTS` times, with fixed text (T-14 widens it)."""
+    :data:`ATTEMPTS` times, with fixed text. Both options ask for a comment
+    before the label is taken off: without one there is no answer (R-12, T-14).
+    ``blocked`` are the tasks that depend on this one."""
     why = (
         "la revisión sigue pidiendo cambios"
         if reason == CHANGES
@@ -297,7 +292,8 @@ def escalation_text(
         "opciones": [
             {
                 "texto": (
-                    "Responde con un matiz para la corrección y quita necesita-pedro."
+                    "Comenta aquí «A» con un matiz para la corrección y después "
+                    "quita necesita-pedro."
                 ),
                 "consecuencia": (
                     "Se lanza corregir sobre la cabeza actual con tu respuesta, con "
@@ -305,43 +301,92 @@ def escalation_text(
                 ),
             },
             {
-                "texto": "Arregla tú la rama del PR y quita necesita-pedro.",
+                "texto": (
+                    "Arregla tú la rama del PR, comenta aquí «B» y después quita "
+                    "necesita-pedro."
+                ),
                 "consecuencia": "La cabeza nueva se revisa de nuevo.",
             },
         ],
         "recomendacion": "A, con lo que falta según la última revisión del PR.",
-        "bloquea": [],
+        "bloquea": list(blocked),
+    }
+
+
+AGAIN = (
+    "Quitaste `necesita-pedro` sin responder en este issue, o editaste tu "
+    "respuesta después de quitarla: la pregunta sigue abierta. Responde con un "
+    "comentario y después quita la etiqueta."
+)
+"""The context of an escalation asked again with no answer (T-14)."""
+
+
+def again_text(
+    previous: Mapping[str, str] | None,
+    previous_url: str,
+    *,
+    blocked: Sequence[str] = (),
+) -> dict[str, Any]:
+    """The same question again, after a removal with no valid answer (T-14).
+
+    ``previous`` are the texts of the escalation in force
+    (:func:`menairos.app_comments.texts`); its question, options and
+    recommendation are copied. A text left out because it did not fit
+    (:data:`~menairos.app_comments.NOTICE`) counts as missing. Without them,
+    no other question is made up: Pedro is sent to the previous one, by its
+    link, with options that only say how to answer it.
+    """
+    context = f"{AGAIN}\n\nEl escalado anterior: {previous_url}"
+    texts = {
+        key: value for key, value in (previous or {}).items() if value != ac.NOTICE
+    }
+    options: list[dict[str, str]] = []
+    for letter in ac.LETTERS:
+        text = texts.get(f"opcion_{letter.lower()}")
+        then = texts.get(f"consecuencia_{letter.lower()}")
+        if text is None or then is None:
+            break
+        options.append({"texto": text, "consecuencia": then})
+    question, advice = texts.get("pregunta"), texts.get("recomendacion")
+    if len(options) < 2 or question is None or advice is None:
+        return {
+            "contexto": context,
+            "pregunta": (
+                "La del escalado anterior, en el enlace del contexto: no se ha "
+                "podido copiar aquí."
+            ),
+            "opciones": [
+                {
+                    "texto": (
+                        "Comenta aquí tu respuesta a esa pregunta y después quita "
+                        "necesita-pedro."
+                    ),
+                    "consecuencia": (
+                        "Se lanza corregir sobre la cabeza actual con tu respuesta, "
+                        f"con {ROUNDS} rondas nuevas."
+                    ),
+                },
+                {
+                    "texto": (
+                        "Arregla tú la rama del PR, comenta aquí «B» y después "
+                        "quita necesita-pedro."
+                    ),
+                    "consecuencia": "La cabeza nueva se revisa de nuevo.",
+                },
+            ],
+            "recomendacion": "A, con tu respuesta a la pregunta del escalado anterior.",
+            "bloquea": list(blocked),
+        }
+    return {
+        "contexto": context,
+        "pregunta": question,
+        "opciones": options,
+        "recomendacion": advice,
+        "bloquea": list(blocked),
     }
 
 
 # ── Small helpers ───────────────────────────────────────────────────────────
-
-
-def _is_owner(actor: Any, owner: Mapping[str, Any]) -> bool:
-    login, wanted = _dig(actor, "login"), owner.get("login")
-    return (
-        isinstance(login, str)
-        and isinstance(wanted, str)
-        and login.isascii()
-        and login.lower() == wanted.lower()
-        and _dig(actor, "type") == "User"
-        and type(_dig(actor, "id")) is int
-        and _dig(actor, "id") == owner.get("id")
-    )
-
-
-def _when(value: Any) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return moment if moment.tzinfo is not None else None
-
-
-def _int(value: Any) -> int:
-    return value if type(value) is int else -1
 
 
 def _dig(value: Any, *keys: str) -> Any:

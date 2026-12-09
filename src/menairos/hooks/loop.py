@@ -63,6 +63,21 @@ ACTIONS_LOG = "menairos-anti-bucle.jsonl"
 WALK_LIMIT = 50_000
 """Entries the tree walk looks at; past it, no fingerprint (the guard is off)."""
 
+MANUAL = (
+    "Para: no lo lances otra vez. Cuéntale a Pedro qué falla y qué has probado, y "
+    "pregúntale cómo seguir."
+)
+"""What the guard says out of Actions: Pedro is in the session."""
+AUTOMATIC = (
+    "Es un escalado (modo automático): no lo lances otra vez ni por otra vía. "
+    "Acaba con `resultado: escalado` si tu papel lo admite (`implementar`, o "
+    "`corregir` de una tarea), y cuenta en el contexto qué falla y qué has "
+    "probado; si no (`revisar`, `cerrar` o `corregir` del cierre), con "
+    "`resultado: fallo` y ese motivo."
+)
+"""What it says in Actions, where every session is automatic (T-14): nobody
+answers in the session, so it escalates instead of stopping (hito-1.md 4.1)."""
+
 _EXIT_CODE = re.compile(r"Exit code (\d+)")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -106,17 +121,17 @@ def _check(ctx: Context, session: str, command: str, fingerprint: str) -> Result
         n["exit"] != 0 and n["tree"] == fingerprint for n in last
     ):
         return Result()
+    what = (
+        f"Menairos (anti-bucle): `{_shown(command)}` ya ha fallado {repetitions} "
+        "veces seguidas sin que cambie ningún fichero. "
+    )
     return answer(
         {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
-                "permissionDecisionReason": (
-                    f"Menairos (anti-bucle): `{_shown(command)}` ya ha fallado "
-                    f"{repetitions} veces seguidas sin que cambie ningún fichero. "
-                    "Para: no lo lances otra vez. Cuéntale a Pedro qué falla y qué "
-                    "has probado, y pregúntale cómo seguir."
-                ),
+                "permissionDecisionReason": what
+                + (AUTOMATIC if ctx.actions else MANUAL),
             }
         }
     )

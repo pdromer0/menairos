@@ -43,6 +43,9 @@ COMMENT_MAX = 65535
 """Bytes of a comment or a body: the ``summary`` of a check (T-04-D12)."""
 LINE_WIDTH = 100
 """Columns of a line inside a code block."""
+ESCALATION_WIDTH = 30
+"""Columns of the texts of an escalation: Pedro reads it on his phone, where a
+code block shows about 30 without scrolling (T-14, his measure)."""
 NOTICE = "(texto omitido: no cabe en un comentario de GitHub)"
 """What replaces a text that does not fit."""
 BODY_NOTICE = (
@@ -165,9 +168,9 @@ def fence_for(text: str) -> str:
     return "`" * max(3, longest + 1)
 
 
-def block(text: str) -> list[str]:
-    """``text``, cut at 100 columns, in a code block that it cannot close."""
-    cut = wrap(text)
+def block(text: str, width: int = LINE_WIDTH) -> list[str]:
+    """``text``, cut at ``width`` columns, in a code block that it cannot close."""
+    cut = wrap(text, width)
     fence = fence_for(cut)
     return [f"{fence}text", cut, fence]
 
@@ -181,8 +184,11 @@ class Section:
     text: str
 
 
-def render(head: Sequence[str], sections: Sequence[Section]) -> str:
-    """A comment: ``head`` (its mark first), then each text under its heading.
+def render(
+    head: Sequence[str], sections: Sequence[Section], width: int = LINE_WIDTH
+) -> str:
+    """A comment: ``head`` (its mark first), then each text under its heading,
+    cut at ``width`` columns.
 
     Over :data:`COMMENT_MAX` bytes, the longest text left is replaced by
     :data:`NOTICE`, until it fits.
@@ -191,14 +197,14 @@ def render(head: Sequence[str], sections: Sequence[Section]) -> str:
     while True:
         lines = list(head)
         for section, text in zip(sections, texts, strict=True):
-            lines += ["", section.heading, "", *block(text)]
+            lines += ["", section.heading, "", *block(text, width)]
         body = "\n".join(lines) + "\n"
         if _size(body) <= COMMENT_MAX:
             return body
         candidates = [i for i, text in enumerate(texts) if text != NOTICE]
         if not candidates:
             return body  # only headings: they always fit (a test checks it)
-        longest = max(candidates, key=lambda i: _size(wrap(texts[i])))
+        longest = max(candidates, key=lambda i: _size(wrap(texts[i], width)))
         texts[longest] = NOTICE
 
 
@@ -298,12 +304,24 @@ def session_comment(mark: Mark, output: Mapping[str, Any]) -> str | None:
     return render(head, sections)
 
 
+ANSWER_HOW = (
+    "Responde **en este issue** con un comentario (la letra de la opción o un "
+    "matiz) y **después** quita `necesita-pedro`. Vale tu último comentario antes "
+    "de quitarla; si lo editas después, o la quitas sin responder, vuelvo a "
+    "preguntar."
+)
+"""How Pedro answers an escalation (R-12, T-14): fixed text, ours."""
+
+
 def escalation_comment(mark: Mark, escalation: Mapping[str, Any]) -> str:
-    """The question for Pedro (point 15): context, question, options and more."""
-    sections = [
-        Section(_CONTEXT, "contexto", escalation["contexto"]),
-        Section(_QUESTION, "pregunta", escalation["pregunta"]),
-    ]
+    """The question for Pedro (point 15), to read on the phone (T-14).
+
+    The short parts first: the question, each option with its consequence and
+    the recommendation; the context last. The texts of the model stay in code
+    blocks (no mention, reference, link or HTML is alive there, and a text
+    cannot close its fence), cut at :data:`ESCALATION_WIDTH` columns.
+    """
+    sections = [Section(_QUESTION, "pregunta", escalation["pregunta"])]
     for letter, option in zip(LETTERS, escalation["opciones"], strict=False):
         sections.append(
             Section(
@@ -320,17 +338,17 @@ def escalation_comment(mark: Mark, escalation: Mapping[str, Any]) -> str:
     sections.append(
         Section(_RECOMMENDATION, "recomendacion", escalation["recomendacion"])
     )
+    sections.append(Section(_CONTEXT, "contexto", escalation["contexto"]))
     blocked = ", ".join(f"`{task}`" for task in escalation["bloquea"]) or "ninguna"
     head = [
         mark.text,
         f"### Escalado · `{mark.role}` · intento {mark.attempt}",
         "",
-        "Responde con un comentario (la letra de la opción o un matiz) y quita "
-        "`necesita-pedro`.",
+        ANSWER_HOW,
         "",
         f"Tareas que bloquea: {blocked}.",
     ]
-    return render(head, sections)
+    return render(head, sections, ESCALATION_WIDTH)
 
 
 DECISIONS = "Decisiones marcadas:"
@@ -472,6 +490,14 @@ REASONS: Mapping[str, str] = {
     "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
     "push-rechazado": "GitHub rechazó el push",
     "bundle-en-revision": "una revisión no sube código, y el artefacto trae una rama",
+    "decision-sin-respuesta": (
+        "una decisión con `decidido_por: pedro` no cita una respuesta de Pedro a "
+        "un escalado de este issue"
+    ),
+    "decisiones-ilegibles": (
+        "un fichero de decisiones de la rama, o las respuestas de Pedro, no se "
+        "pueden leer"
+    ),
 }
 """Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
 
