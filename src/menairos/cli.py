@@ -17,6 +17,7 @@ from typing import Any, NoReturn, TextIO
 
 from menairos import (
     __version__,
+    attempts,
     consumption,
     environment,
     hooks,
@@ -654,6 +655,38 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(topes)
     topes.set_defaults(run=_sesion_topes)
+    escalon: _Parser = sesion_commands.add_parser(
+        "modelo",
+        help="el modelo del siguiente intento de un papel (el escalón de T-16)",
+        description=(
+            "Da en JSON el modelo, el esfuerzo y si toca otro enfoque para el "
+            "siguiente intento de --papel, con --fallos intentos fallidos sobre el "
+            "modelo base --modelo y --esfuerzo (la política de intentos, T-16): sin "
+            "fallos, el base; con uno, un escalón más (Sonnet pasa a Opus), o el "
+            "mismo con otro enfoque si ya es el más alto. El esfuerzo no sube. No "
+            "lee nada. Sale con 0, o con 2 si los fallos ya escalan."
+        ),
+    )
+    escalon.options.add_argument(
+        "--papel", required=True, choices=attempts.ROLES, help="el papel de la sesión"
+    )
+    escalon.options.add_argument(
+        "--fallos",
+        required=True,
+        type=int,
+        metavar="N",
+        help="los intentos fallidos de su ventana o su ronda",
+    )
+    escalon.options.add_argument(
+        "--modelo", required=True, metavar="MODELO", help="el modelo base del papel"
+    )
+    escalon.options.add_argument(
+        "--esfuerzo",
+        required=True,
+        choices=("low", "medium", "high"),
+        help="el esfuerzo base (como mucho high)",
+    )
+    escalon.set_defaults(run=_sesion_modelo)
     revisar: _Parser = sesion_commands.add_parser(
         "revisar",
         help="decide si un PR de la App tiene sesión de revisión (la puerta)",
@@ -1806,6 +1839,26 @@ def _sesion_topes(args: argparse.Namespace) -> int:
         print(f"menairos sesion topes: error: {error}", file=sys.stderr)
         return 2
     print(json.dumps(session_settings.limits(config, args.papel)))
+    return 0
+
+
+def _sesion_modelo(args: argparse.Namespace) -> int:
+    if not re.fullmatch(r"[a-z][a-z0-9.-]*", args.modelo):
+        print("menairos sesion modelo: error: modelo no válido", file=sys.stderr)
+        return 2
+    try:
+        step = attempts.retry_step(
+            args.papel, args.fallos, {"modelo": args.modelo, "esfuerzo": args.esfuerzo}
+        )
+    except ValueError as error:
+        print(f"menairos sesion modelo: error: {error}", file=sys.stderr)
+        return 2
+    answer = {
+        "modelo": step.model,
+        "esfuerzo": step.effort,
+        "otro_enfoque": step.other_approach,
+    }
+    print(json.dumps(answer, ensure_ascii=False))
     return 0
 
 

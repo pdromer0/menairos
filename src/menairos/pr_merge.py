@@ -183,6 +183,7 @@ class Decision:
                 "motivo": self.round.reason,
                 "ronda": self.round.round,
                 "intento": self.round.attempt,
+                "fallos": self.round.failures,
             },
             "escalado": self.escalation,
             "sesion": self.session,
@@ -619,17 +620,22 @@ def _round(raw: Any, bad: Callable[[str], MergeError]) -> pr_rounds.Plan | None:
     reason = raw.get("motivo")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     number = raw.get("ronda")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     attempt = raw.get("intento")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    failures = raw.get("fallos", 0)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     if kind not in (pr_rounds.LAUNCH, pr_rounds.WAIT, pr_rounds.ESCALATE):
         raise bad("ronda.plan")
     if _ROUND_KINDS.get(str(reason)) != kind:  # pyright: ignore[reportUnknownArgumentType]
         raise bad("ronda.motivo")
     if type(number) is not int or not 0 <= number <= pr_rounds.ROUNDS:
         raise bad("ronda.ronda")
-    if type(attempt) is not int or not 0 <= attempt <= pr_rounds.ATTEMPTS:
+    # Any attempt from 1: the ones the plan's quota cut take a number and spend
+    # none (T-16), so a round can reach the third or the fourth (T-13).
+    if type(attempt) is not int or attempt < 0:
         raise bad("ronda.intento")
+    if type(failures) is not int or not 0 <= failures <= pr_rounds.ATTEMPTS:
+        raise bad("ronda.fallos")
     if kind == pr_rounds.LAUNCH and (number < 1 or attempt < 1):
         raise bad("ronda que lanzar sin ronda o sin intento")
-    return pr_rounds.Plan(str(kind), str(reason), number, attempt)  # pyright: ignore[reportUnknownArgumentType]
+    return pr_rounds.Plan(str(kind), str(reason), number, attempt, failures)  # pyright: ignore[reportUnknownArgumentType]
 
 
 # ── Writing ─────────────────────────────────────────────────────────────────
@@ -907,6 +913,10 @@ def escalate(
                     sha,
                     reason,
                     attempts=why == "intentos-agotados",
+                    tries=max(
+                        decision.round.attempt if decision.round else 0,
+                        pr_rounds.ATTEMPTS,
+                    ),
                     blocked=blocked,
                 )
             body = ac.escalation_comment(mark, text)
