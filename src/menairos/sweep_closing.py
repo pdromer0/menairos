@@ -124,6 +124,7 @@ class Verdict:
             "fallos": [
                 {"intento": f.attempt, "ejecucion": f.run} for f in self.failures
             ],
+            "semilla": self.seed,
         }
 
 

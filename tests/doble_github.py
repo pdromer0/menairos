@@ -1458,12 +1458,16 @@ class FakeGitHub:
         return Response(200, {}, data)
 
     def _list_workflow_runs(self, call: Call, name: str) -> Response:
-        """``GET actions/workflows/{file}/runs`` with ``created`` (T-11, GitHub's
-        documentation): an object with ``total_count`` and ``workflow_runs``."""
-        self._only(call, "created")
+        """``GET actions/workflows/{file}/runs`` with ``created`` (T-11) and
+        ``head_sha`` (T-13), from GitHub's documentation («List workflow runs for a
+        workflow»): an object with ``total_count`` and ``workflow_runs``."""
+        self._only(call, "created", "head_sha")
         if name not in self.workflow_runs:
             raise _Reply(404)
         runs = self.workflow_runs[name]
+        head = call.query.get("head_sha")
+        if head is not None:
+            runs = [r for r in runs if r.get("head_sha") == head]
         created = call.query.get("created")
         if created is not None:
             if not re.fullmatch(r">=[0-9]{4}-[0-9]{2}-[0-9]{2}", created):

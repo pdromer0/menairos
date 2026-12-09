@@ -21,6 +21,7 @@ from menairos import (
     consumption,
     environment,
     hooks,
+    launches,
     menairos_ref,
     milestone_status,
     orchestrator,
@@ -44,6 +45,7 @@ from menairos import (
     spec_secrets,
     spec_state,
     stacks,
+    sweep,
     tracking_sync,
 )
 from menairos.app_comments import REASONS
@@ -1325,6 +1327,64 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(next_parser)
     next_parser.set_defaults(run=_siguiente)
+    sweep_parser: _Parser = commands.add_parser(
+        "repaso",
+        help="lo que termina el repaso programado: decide o escribe",
+        description=(
+            "El repaso (hito-1.md 3.3), sin modelo, en dos formas. Sin --aplicar, "
+            "decide con un token de lectura y lo da en JSON: los recordatorios de "
+            "necesita-pedro sin respuesta (también con la pausa); los escalados "
+            "que hay que escribir o completar; la sesión que relanza (revisar de "
+            "un PR sin su revisión, o el implementar de un en-curso sin ejecución "
+            "viva, con la política de intentos y su escalón de modelo) o la "
+            "siguiente tarea, como el orquestador; el PR cuyo job de fusión lanza "
+            "(la red de seguridad: el repaso no fusiona); y el cierre de cada hito. "
+            "Como mucho una sesión y una fusión por repaso. Con --aplicar, escribe "
+            "con el token de la App, en el --ambito tareas (issues de tarea) o "
+            "seguimiento (issues de seguimiento), tras releer que nada cambió. Sale "
+            "con 0 o, si no puede, con 2."
+        ),
+    )
+    sweep_parser.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, proyecto.repo de menairos.toml)",
+    )
+    sweep_parser.options.add_argument(
+        "--pausa",
+        metavar="VALOR",
+        help=(
+            "al decidir, MENAIROS_PAUSA tal cual: vacía, todo; 1, solo "
+            "recordatorios; otra cosa, solo recordatorios y el aviso pausa-ilegible"
+        ),
+    )
+    sweep_parser.options.add_argument(
+        "--evento",
+        choices=sweep.EVENTS,
+        default=sweep.SCHEDULE,
+        help="el evento del repaso (por defecto, schedule)",
+    )
+    sweep_parser.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="la decisión (el JSON de la forma sin --aplicar) que se escribe",
+    )
+    sweep_parser.options.add_argument(
+        "--ambito",
+        choices=sweep.SCOPES,
+        default=sweep.TASKS,
+        help="con --aplicar: tareas (por defecto) o seguimiento",
+    )
+    sweep_parser.options.add_argument(
+        "--ejecucion",
+        type=_run_id,
+        metavar="N",
+        help="el run_id del job: al decidir no es otra ejecución viva; al aplicar, "
+        "va en las marcas",
+    )
+    _root_option(sweep_parser)
+    sweep_parser.set_defaults(run=_repaso)
     consumption_parser = commands.add_parser(
         "consumo",
         help="el consumo del modo automático: las sesiones del día",
@@ -3293,6 +3353,53 @@ def _siguiente(args: argparse.Namespace) -> int:
                 args.raiz, repo, event, today=args.dia
             ).as_json()
     except (UsageError, GitHubError, ForbiddenRequest) as error:
+        return fail(str(error))
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _repaso(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos repaso: error: {message}", file=sys.stderr)
+        return 2
+
+    applying = args.aplicar is not None
+    if applying and args.ejecucion is None:
+        return fail("--aplicar va con --ejecucion")
+    if applying == (args.pausa is not None):
+        return fail("--pausa va al decidir, y solo al decidir")
+    if not applying and args.ambito != sweep.TASKS:
+        return fail("--ambito va con --aplicar")
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        if applying:
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            if not isinstance(data, dict):
+                return fail("la decisión no es un objeto JSON")
+            answer = sweep.apply(
+                data, args.raiz, repo, args.ejecucion, scope=args.ambito
+            )
+        else:
+            answer = sweep.decide(
+                args.raiz,
+                repo,
+                pause=args.pausa,
+                event=args.evento,
+                run=args.ejecucion,
+            ).as_json()
+    except (
+        UsageError,
+        GitHubError,
+        ForbiddenRequest,
+        launches.LaunchError,
+        attempts.AttemptsError,
+        pr_rounds.RoundsError,
+    ) as error:
         return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))
     return 0

@@ -113,7 +113,7 @@ class Decision:
 
 
 @dataclass
-class _Task:
+class Task:
     """A task of an active milestone with its issue and its row."""
 
     milestone: int
@@ -156,19 +156,19 @@ def decide(
 
     try:
         seen = status.snapshot(reader, repo)
-        tasks = _tasks(reader, root, seen)
+        listed = tasks(reader, root, seen)
     except GitHubError:
         return unreadable()
 
     if event.name == ISSUES:
         found = next(
-            (t for t in tasks if t.issue is not None and t.number == event.issue),
+            (t for t in listed if t.issue is not None and t.number == event.issue),
             None,
         )
         if found is None:
             return Decision(NOTHING, NOT_A_TASK, event.issue, parallel=parallel)
         if event.action == UNLABELED and event.label == NEEDS_PEDRO:
-            opened = _open_pull(seen, found)
+            opened = open_pull(seen, found)
             if opened is not None:
                 return Decision(
                     CORRECT,
@@ -184,15 +184,15 @@ def decide(
 
     found_notices: list[notices.Notice] = []
     assign: list[int] = []
-    for item in tasks:
+    for item in listed:
         if item.row.state == status.LOCAL and item.issue is not None:
             found_notices.append(
                 notices.local(item.milestone, str(item.task["id"]), item.number)
             )
             if not _assigned(item.issue, seen.owner):
                 assign.append(item.number)
-    for milestone in sorted({t.milestone for t in tasks}):
-        rows = [t for t in tasks if t.milestone == milestone]
+    for milestone in sorted({t.milestone for t in listed}):
+        rows = [t for t in listed if t.milestone == milestone]
         if status.STOPPED in status.row_notices(tuple(t.row for t in rows)):
             found_notices.append(
                 notices.stopped(
@@ -217,8 +217,8 @@ def decide(
     )
     occupied = sum(
         1
-        for t in tasks
-        if t.row.state == status.RUNNING and _launchable(t, default_mode)
+        for t in listed
+        if t.row.state == status.RUNNING and launchable(t, default_mode)
     )
     base = Decision(
         NOTHING,
@@ -234,11 +234,11 @@ def decide(
     candidate = next(
         (
             t
-            for t in tasks
+            for t in listed
             if t.row.state == status.PENDING
             and t.row.step == status.READY
             and t.issue is not None
-            and _launchable(t, default_mode)
+            and launchable(t, default_mode)
         ),
         None,
     )
@@ -418,20 +418,20 @@ def checked(data: Any) -> Decision:
     )
 
 
-def _tasks(client: GitHub, root: Path, seen: status.Snapshot) -> list[_Task]:
+def tasks(client: GitHub, root: Path, seen: status.Snapshot) -> list[Task]:
     """The tasks of the active milestones, lowest first, in their file's order."""
-    found: list[_Task] = []
+    found: list[Task] = []
     issues = status.task_issues(seen)
     for milestone in sorted(status.active(root, seen)):
         read = status.read_status(client, root, seen, milestone)
         for task, row in zip(status.tasks_of(root, milestone), read.rows, strict=True):
             issue = issues.get((task["id"], milestone))
             labels = _labels(issue) if issue is not None else set[str]()
-            found.append(_Task(milestone, task, issue, row, labels))
+            found.append(Task(milestone, task, issue, row, labels))
     return found
 
 
-def _launchable(item: _Task, default_mode: str) -> bool:
+def launchable(item: Task, default_mode: str) -> bool:
     """Whether the orchestrator may launch ``item`` (not local, codex or manual)."""
     if item.task["donde"] == "local" or item.issue is None:
         return False
@@ -440,7 +440,7 @@ def _launchable(item: _Task, default_mode: str) -> bool:
     )
 
 
-def _open_pull(seen: status.Snapshot, item: _Task) -> dict[str, Any] | None:
+def open_pull(seen: status.Snapshot, item: Task) -> dict[str, Any] | None:
     """The open pull request of ours from ``item``'s branch, the newest."""
     own = [
         p
@@ -459,7 +459,7 @@ def _assigned(issue: Mapping[str, Any], owner: str) -> bool:
     )
 
 
-def _next_attempt(client: GitHub, repo: str, item: _Task) -> int:
+def _next_attempt(client: GitHub, repo: str, item: Task) -> int:
     """1 + the highest attempt of the task's ``implementar``: of the App's
     comments and of its launch marks (:func:`menairos.launches.next_attempt`),
     the numbering the repaso uses too.
