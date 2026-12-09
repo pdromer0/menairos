@@ -1042,7 +1042,8 @@ def test_modelo_y_revision_de_cada_tarea(
 
 
 def test_la_orden_exacta(doble: FakeGitHub, raiz: Path) -> None:
-    """Lanza con el modelo del plan, no con el de la implementación (P4)."""
+    """Lanza con el modelo del plan, no con el de la implementación (P4); un
+    esfuerzo `max` del plan se rebaja a `high` (T-16)."""
     _con_toml(
         raiz,
         '[modelos]\nplan = { critica = { modelo = "haiku", esfuerzo = "max" } }\n'
@@ -1053,7 +1054,7 @@ def test_la_orden_exacta(doble: FakeGitHub, raiz: Path) -> None:
     con_modo = build_context(raiz, n, mode="didactico").models
     assert sin_modo is not None and con_modo is not None
     inicio = (
-        'claude --remote-control "menairos-prueba T-02" --model haiku --effort max '
+        'claude --remote-control "menairos-prueba T-02" --model haiku --effort high '
         "--permission-mode plan"
     )
     assert sin_modo["orden"] == f'{inicio} "/menairos:implementar {n}"'
@@ -1849,3 +1850,99 @@ def test_el_resumen_de_intentos_no_lleva_texto_del_modelo(
         "duracion_ms",
         "plan_aprobado",
     }
+
+
+# ── El esfuerzo máximo es high (T-16, hito-1.md 4.3) ────────────────────────
+
+
+@pytest.mark.parametrize("esfuerzo", ["xhigh", "max"])
+@pytest.mark.parametrize(
+    ("entrada", "donde", "campo"),
+    [
+        (
+            'plan = { critica = { modelo = "opus", esfuerzo = "{e}" } }',
+            "plan.critica",
+            "plan",
+        ),
+        (
+            'implementacion = { critica = { modelo = "opus", esfuerzo = "{e}" } }',
+            "implementacion.critica",
+            "implementacion",
+        ),
+        (
+            'revisor_plan = { modelo = "opus", esfuerzo = "{e}" }',
+            "revisor_plan",
+            "revisor_plan",
+        ),
+    ],
+)
+def test_un_esfuerzo_xhigh_o_max_se_rebaja_a_high_y_avisa(
+    doble: FakeGitHub, raiz: Path, esfuerzo: str, entrada: str, donde: str, campo: str
+) -> None:
+    _con_toml(raiz, "[modelos]\n" + entrada.replace("{e}", esfuerzo))
+    n = _publica(doble, raiz, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert contexto.models[campo]["esfuerzo"] == "high"
+    avisos = [a for a in contexto.warnings if a["codigo"] == "esfuerzo-rebajado"]
+    assert [a["mensaje"] for a in avisos] == [
+        f"el esfuerzo {esfuerzo} de modelos.{donde} se rebaja a high: "
+        "ninguna sesión pasa de high"
+    ]
+    assert contexto.ok
+
+
+def test_la_orden_de_lanzar_no_lleva_un_esfuerzo_mayor_que_high(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    _con_toml(
+        raiz, '[modelos]\nplan = { critica = { modelo = "opus", esfuerzo = "max" } }'
+    )
+    n = _publica(doble, raiz, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert "--effort high" in contexto.models["orden"]
+    assert "max" not in contexto.models["orden"]
+
+
+@pytest.mark.parametrize("esfuerzo", ["low", "medium", "high"])
+def test_un_esfuerzo_hasta_high_no_cambia_ni_avisa(
+    doble: FakeGitHub, raiz: Path, esfuerzo: str
+) -> None:
+    _con_toml(
+        raiz,
+        "[modelos]\nimplementacion = "
+        f'{{ critica = {{ modelo = "opus", esfuerzo = "{esfuerzo}" }} }}',
+    )
+    n = _publica(doble, raiz, "T-02")
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert contexto.models["implementacion"]["esfuerzo"] == esfuerzo
+    assert "esfuerzo-rebajado" not in _codigos(contexto.warnings)
+
+
+def test_el_esquema_sigue_admitiendo_xhigh_y_max() -> None:
+    """Se quitan del enum en la próxima mayor (abiertas.md): T-16 no lo cambia."""
+    modelo = load_schema("menairos")["$defs"]["modelo"]
+    assert modelo["properties"]["esfuerzo"]["enum"] == [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+    ]
+
+
+def test_el_escalon_de_modelo_no_sube_un_esfuerzo_rebajado(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    _con_toml(
+        raiz,
+        "[modelos]\nimplementacion = "
+        '{ normal = { modelo = "sonnet", esfuerzo = "max" } }',
+    )
+    n = _publica(doble, raiz)
+    _falla(doble, n, 1)
+    contexto = build_context(raiz, n)
+    assert contexto.models is not None
+    assert contexto.models["implementacion"] == {"modelo": "opus", "esfuerzo": "high"}

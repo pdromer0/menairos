@@ -30,7 +30,7 @@ from typing import Any
 from menairos import app_comments, labels, markdown
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
-from menairos.models import COMMAND_MODES, launch_command, model_choice
+from menairos.models import COMMAND_MODES, cap_effort, launch_command, model_choice
 from menairos.schemas import apply_defaults
 from menairos.session_place import (
     ACTIONS_VARIABLE as ACTIONS_VARIABLE,
@@ -618,7 +618,7 @@ class _Builder:
         key = "critica" if critical or delicate else "normal"
         reason = "critica" if critical else "delicada" if delicate else "normal"
         models = self.config["modelos"]
-        plan = model_choice(models["plan"][key])
+        plan = self._capped(models["plan"][key], f"plan.{key}")
         # /implementar does not work in the automatic mode: it would only stop.
         mode = self.out.mode["efectivo"] if self.out.mode is not None else None
         launchable = mode is None or mode in COMMAND_MODES
@@ -626,8 +626,10 @@ class _Builder:
             "clave": key,
             "motivo": reason,
             "plan": plan,
-            "implementacion": model_choice(models["implementacion"][key]),
-            "revisor_plan": model_choice(models["revisor_plan"]),
+            "implementacion": self._capped(
+                models["implementacion"][key], f"implementacion.{key}"
+            ),
+            "revisor_plan": self._capped(models["revisor_plan"], "revisor_plan"),
             "orden": launch_command(
                 plan,
                 repo=self.repo,
@@ -644,6 +646,13 @@ class _Builder:
             "revisor_plan": critical and reviewer,
             "code_review": "high" if critical else "medium",
         }
+
+    def _capped(self, value: str | Mapping[str, Any], where: str) -> dict[str, str]:
+        """The model of ``[modelos]`` with its effort at most ``high``, warning."""
+        choice, warning = cap_effort(model_choice(value), where)
+        if warning is not None:
+            self._warn("esfuerzo-rebajado", warning)
+        return choice
 
     def _environment(self, task: Item | None) -> None:
         session = place(self.environ)

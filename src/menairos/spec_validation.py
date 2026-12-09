@@ -3,7 +3,7 @@
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
 under a root folder and returns a :class:`Report` with the errors (E01–E15) and
-warnings (A01–A05). A05 reads ``.menairos/estado-spec.toml``, if there is one.
+warnings (A01–A06). A05 reads ``.menairos/estado-spec.toml``, if there is one.
 E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has, and
 E15 ``docs/specs/revision-hito-N.md``, which only a reviewed milestone has.
 
@@ -28,6 +28,7 @@ from typing import Any
 import yaml
 
 from menairos import markdown, spec_mvp, spec_review, spec_state, stacks
+from menairos.models import MAX_EFFORT, OVER_MAX
 from menairos.schemas import (
     DuplicateKeyError,
     SchemaName,
@@ -156,6 +157,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
         warnings += _motivo_without_critica(tasks["tareas"], tasks_file)
     if config_eff is not None:
         warnings += _config_coherence(config_eff)
+        warnings += _effort_over_max(config_eff)
     if config_eff is not None and tasks_eff is not None:
         warnings += _area_with_parallelism(tasks["tareas"], config_eff, tasks_file)
         warnings += _codex_outside_manual(tasks_eff["tareas"], config_eff, tasks_file)
@@ -771,6 +773,35 @@ def _config_coherence(config: Mapping[str, Any]) -> Iterator[Finding]:
             "hito 0 confirme que puede ser un check bloqueante, el revisor es Claude"
         )
         yield Finding("A03", message, CONFIG_FILE, "revisores.pr")
+
+
+def _effort_over_max(config: Mapping[str, Any]) -> Iterator[Finding]:
+    """A06: an ``esfuerzo`` of ``[modelos]`` over ``high`` (hito-1.md 4.3, T-16).
+
+    The schema still admits ``xhigh`` and ``max`` (they leave in the next major
+    version); ``menairos contexto`` and the sessions lower them to ``high``.
+    """
+    for where, entry in _model_entries(config.get("modelos", {}), ("modelos",)):
+        effort = entry.get("esfuerzo")
+        if effort in OVER_MAX:
+            message = (
+                f"el esfuerzo {effort} de {where} se rebaja a {MAX_EFFORT}: "
+                f"ninguna sesión pasa de {MAX_EFFORT}"
+            )
+            yield Finding("A06", message, CONFIG_FILE, where)
+
+
+def _model_entries(
+    value: Any, path: tuple[str, ...]
+) -> Iterator[tuple[str, Mapping[str, Any]]]:
+    """Every table of ``[modelos]`` that names a model, with its dotted path."""
+    if not isinstance(value, dict):
+        return
+    if "modelo" in value:
+        yield ".".join(path), value  # pyright: ignore[reportUnknownArgumentType]
+        return
+    for key, inner in value.items():  # pyright: ignore[reportUnknownVariableType]
+        yield from _model_entries(inner, (*path, str(key)))  # pyright: ignore[reportUnknownArgumentType]
 
 
 def _codex_outside_manual(

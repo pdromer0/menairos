@@ -1298,3 +1298,52 @@ def test_e13_se_comprueba_si_solo_falla_e02(tmp_path: Path) -> None:
     informe = validate_spec(_proyecto(tmp_path, toml=toml, tareas={"hito": 1}))
     assert "E13" in [f.code for f in informe.errors]
     assert informe.skipped == DATA_CHECKS
+
+
+# ── A06: el esfuerzo máximo es high (T-16) ──────────────────────────────────
+
+
+@pytest.mark.parametrize("esfuerzo", ["xhigh", "max"])
+def test_a06_un_esfuerzo_por_encima_de_high_avisa(
+    tmp_path: Path, esfuerzo: str
+) -> None:
+    toml = TOML + (
+        "\n[modelos]\n"
+        f'crear_spec = {{ modelo = "opus", esfuerzo = "{esfuerzo}" }}\n'
+        f'plan = {{ critica = {{ modelo = "opus", esfuerzo = "{esfuerzo}" }} }}\n'
+        f'revisor_pr = {{ modelo = "opus", esfuerzo = "{esfuerzo}" }}\n'
+    )
+    informe = validate_spec(_proyecto(tmp_path, toml=toml))
+    assert informe.ok
+    assert _codigos(informe) == [
+        ("A06", "menairos.toml", "modelos.crear_spec"),
+        ("A06", "menairos.toml", "modelos.plan.critica"),
+        ("A06", "menairos.toml", "modelos.revisor_pr"),
+    ]
+    assert informe.warnings[0].message == (
+        f"el esfuerzo {esfuerzo} de modelos.crear_spec se rebaja a high: "
+        "ninguna sesión pasa de high"
+    )
+
+
+@pytest.mark.parametrize("esfuerzo", ["low", "medium", "high"])
+def test_a06_hasta_high_no_avisa(tmp_path: Path, esfuerzo: str) -> None:
+    toml = TOML + (
+        "\n[modelos]\nplan = "
+        f'{{ normal = {{ modelo = "sonnet", esfuerzo = "{esfuerzo}" }} }}\n'
+        'revisor_plan = "opus"\n'
+    )
+    assert _codigos(validate_spec(_proyecto(tmp_path, toml=toml))) == []
+
+
+def test_a06_no_cambia_el_esquema_ni_el_valor_leido(tmp_path: Path) -> None:
+    toml = TOML + '\n[modelos]\ncrear_spec = { modelo = "opus", esfuerzo = "max" }\n'
+    informe = validate_spec(_proyecto(tmp_path, toml=toml))
+    assert informe.errors == ()  # el esquema sigue admitiéndolo
+
+
+def test_a06_con_un_menairos_toml_invalido_no_se_comprueba(tmp_path: Path) -> None:
+    toml = TOML + '\n[modelos]\ncrear_spec = { modelo = "gpt", esfuerzo = "max" }\n'
+    informe = validate_spec(_proyecto(tmp_path, toml=toml))
+    assert [f.code for f in informe.errors] == ["E01"]
+    assert all(f.code != "A06" for f in informe.warnings)

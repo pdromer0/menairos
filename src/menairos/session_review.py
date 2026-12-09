@@ -39,7 +39,7 @@ from typing import Any
 from menairos import markdown, pr_diff, session_settings, tracking
 from menairos.github import GitHub
 from menairos.milestone_closing import closing_branch
-from menairos.models import model_choice
+from menairos.models import cap_effort, model_choice
 from menairos.schemas import apply_defaults
 from menairos.session_bundle import git_environment
 from menairos.session_output import CLOSING_TASK
@@ -47,8 +47,6 @@ from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError, load_re
 from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
 
-MAX_EFFORT = "high"
-"""No session goes over ``high`` (topic 9)."""
 _SHA = re.compile(r"[0-9a-f]{40}")
 _CLOSES = re.compile(r"## Closes #([1-9][0-9]*)")
 _CLOSING = re.compile(r"chore/h([0-9]+)-cierre")
@@ -209,14 +207,9 @@ def prepare(
     ):
         return stop(UNCHANGED, previous=last.sha, **found)
 
-    choice = model_choice(config["modelos"]["revisor_pr"])
-    effort, warning = choice["esfuerzo"], None
-    if effort in ("xhigh", "max"):
-        warning = (
-            f"el esfuerzo {effort} de modelos.revisor_pr se rebaja a {MAX_EFFORT}: "
-            f"ninguna sesión pasa de {MAX_EFFORT}"
-        )
-        effort = MAX_EFFORT
+    choice, warning = cap_effort(
+        model_choice(config["modelos"]["revisor_pr"]), "revisor_pr"
+    )
     limits = session_settings.limits(config, "revisar")
     return Gate(
         True,
@@ -231,7 +224,7 @@ def prepare(
         branch=branch,
         previous=last.sha if last is not None else None,
         model=choice["modelo"],
-        effort=effort,
+        effort=choice["esfuerzo"],
         warning=warning,
         timeout_min=limits["timeout_min"],
         timeout_session_min=limits["timeout_sesion_min"],
