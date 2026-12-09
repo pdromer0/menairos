@@ -91,6 +91,9 @@ class Context:
     review: Item | None = None
     escalation: Item | None = None
     """The escalation in force and Pedro's answer (T-14, :func:`escalation_item`)."""
+    attempts: Item | None = None
+    """The policy of attempts for the next ``implementar`` (T-16,
+    :mod:`menairos.attempts`); ``None`` if the task has an open pull request."""
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
 
@@ -358,6 +361,59 @@ class _Builder:
             self.out.comments = read_comments(self.client, self.repo, number, listed)
             self.out.escalation = escalation_item(
                 self.client, self.repo, number, listed
+            )
+            self._attempts(number, listed)
+
+    def _attempts(self, number: int, listed: Sequence[Any]) -> None:
+        """The policy of attempts, and the model of this attempt (T-16).
+
+        Only while the task has no open pull request of its branch: that is
+        when ``implementar`` is launched. With one, the sessions are
+        ``corregir`` and ``revisar``, whose attempts the rounds count
+        (:mod:`menairos.pr_rounds`) and which keep their model. A failed
+        attempt moves ``modelo.implementacion`` one step up the ladder; a
+        policy that waits or escalates leaves it and warns.
+        """
+        from menairos import attempts  # lazy: it reads is_app from this module
+        from menairos.milestone_metrics import is_own_pull
+
+        task, models = self.out.task, self.out.models
+        if task is None or models is None:
+            return
+        branch = str(task["rama"])
+        owner = self.repo.split("/")[0]
+        pulls = self.client.get_all(
+            f"repos/{self.repo}/pulls", {"state": "open", "head": f"{owner}:{branch}"}
+        )
+        if any(is_own_pull(p, self.repo, branch) for p in pulls):
+            return
+        try:
+            found = attempts.read(
+                self.client,
+                self.repo,
+                number,
+                milestone=task["hito"],
+                task=task["id"],
+                comments=listed,
+            )
+        except attempts.AttemptsError as error:
+            self._warn("intentos-ilegibles", f"no se cuentan los intentos: {error}")
+            return
+        verdict = attempts.decide(found, models["implementacion"])
+        self.out.attempts = verdict.as_json()
+        if verdict.action == attempts.LAUNCH and verdict.step is not None:
+            models["implementacion"] = {
+                "modelo": verdict.step.model,
+                "esfuerzo": verdict.step.effort,
+            }
+        else:
+            self._warn(
+                "intentos-agotados"
+                if verdict.action == attempts.ESCALATE
+                else "intentos-en-espera",
+                f"la política de intentos dice «{verdict.action}» "
+                f"({verdict.reason}; {verdict.failures} de {attempts.ATTEMPTS} "
+                "intentos fallidos): ninguna sesión automática sigue sin Pedro",
             )
 
     def _warn(self, code: str, message: str) -> None:

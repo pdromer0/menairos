@@ -44,7 +44,7 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import escalation as esc
-from menairos.github import GitHub
+from menairos.github import GitHub, GitHubError
 from menairos.task_context import is_app
 
 ATTEMPTS = 2
@@ -307,8 +307,8 @@ def read(
     """:func:`history` with what GitHub gives for ``issue`` of ``repo``.
 
     With no comment, nothing more is read. An escalation that cannot be read
-    holds everything (:data:`HOLDING`); a comment without a date is an
-    :class:`AttemptsError`.
+    (a date, or the events or labels GitHub does not give) holds everything
+    (:data:`HOLDING`); a comment without a date is an :class:`AttemptsError`.
     """
     listed = (
         list(comments)
@@ -319,7 +319,7 @@ def read(
         return History((), 0, None, None)
     try:
         standing = esc.read(client, repo, issue, owner, comments=listed)
-    except esc.EscalationError:
+    except esc.EscalationError, GitHubError:
         return history(
             listed, milestone=milestone, task=task, role=role, unreadable=True
         )

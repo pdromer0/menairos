@@ -3271,6 +3271,7 @@ def _context_json(context: Context) -> dict[str, object]:
         "desfase": context.drift,
         "comentarios": context.comments,
         "escalado": context.escalation,
+        "intentos": context.attempts,
         "especificacion": context.specification,
     }
 
@@ -3314,6 +3315,15 @@ def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
         yield "Comentarios", f"{valid} (ignorados: {context.comments['ignorados']})"
     if context.escalation is not None:
         yield "Escalado", context.escalation["estado"]
+    if (tries := context.attempts) is not None:
+        step = tries["modelo"]
+        then = f"{step['modelo']} {step['esfuerzo']}" if step else "no se lanza"
+        again = ", otro enfoque" if tries["otro_enfoque"] else ""
+        yield (
+            "Intentos",
+            f"{tries['fallos']} de {tries['maximo']} fallidos; {tries['accion']}: "
+            f"{then}{again}, desde el {tries['desde']}",
+        )
     for section in context.specification or ():
         size = f"{section['caracteres']} caracteres"
         if section["texto"] is None:
