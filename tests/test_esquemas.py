@@ -86,6 +86,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "decisiones[].impacto",
         "decisiones[].decidido_por",
         "decisiones[].por_que_no_escalo",
+        "decisiones[].respuesta",
         "decisiones[].agente",
         "decisiones[].revisor",
         "decisiones[].revision",
@@ -145,6 +146,7 @@ REGLAS: dict[SchemaName, set[str]] = {
 SIN_DEFAULT: set[tuple[SchemaName, str]] = {
     ("tareas", "motivo_critica"),
     ("decisiones", "por_que_no_escalo"),
+    ("decisiones", "respuesta"),
     ("decisiones", "agente"),
     ("decisiones", "revisor"),
     # Manifiesto de plantilla (T-10): las herramientas, las órdenes y la propiedad

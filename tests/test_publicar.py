@@ -907,3 +907,198 @@ def test_corregir_con_el_pr_de_la_app_actualiza_ese(
     assert esc.publica(capsys, papel="corregir", cabeza=cabeza)[0] == 0
     [pr] = esc.doble.pulls.values()
     assert closing_issue(pr["body"]) == (ISSUE, 1)
+
+
+# ── Las decisiones de Pedro citan su respuesta (T-14) ───────────────────────
+
+DECISIONES = "docs/specs/hito-1/decisiones/T-05.yaml"
+
+
+def _decision(ident: str, por: str = "pedro", respuesta: str | None = None) -> str:
+    lineas = [
+        f"  - id: {ident}",
+        "    decision: La constante se llama SALUDO_BASE",
+        "    motivo: Lo respondió Pedro",
+        "    alternativas: [SALUDO]",
+        "    reversibilidad: reversible",
+        "    impacto: bajo",
+        f"    decidido_por: {por}",
+    ]
+    if por == "agente":
+        lineas.append("    por_que_no_escalo: Reversible y de impacto bajo")
+    if respuesta is not None:
+        lineas.append(f"    respuesta: {respuesta}")
+    return "\n".join(lineas) + "\n"
+
+
+def _fichero(tarea: str, *decisiones: str) -> str:
+    return f"tarea: {tarea}\ndecisiones:\n" + "".join(decisiones)
+
+
+def _con_ficheros(esc: Escenario, desde: str, ficheros: dict[str, str]) -> str:
+    """Un commit en la rama de T-05 con esos ficheros; su punta."""
+    git(esc.trabajo, "switch", "-q", "-C", RAMA, desde)
+    for ruta, texto in ficheros.items():
+        destino = esc.trabajo / ruta
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(texto, encoding="utf-8")
+        git(esc.trabajo, "add", ruta)
+    git(esc.trabajo, "commit", "-q", "-m", "feat: decisiones")
+    return git(esc.trabajo, "rev-parse", "HEAD")
+
+
+def _responde(esc: Escenario, escalado: str = "10:00:00") -> str:
+    """Un escalado de la App y la respuesta de Pedro; la URL de la respuesta."""
+    marca = ac.Mark("escalado", 1, "T-05", "implementar", 1, 7, "0" * 16)
+    esc.doble.add_comment(
+        ISSUE,
+        f"{marca.text}\n### Escalado\n",
+        APP_BOT,
+        created_at=f"2026-12-05T{escalado}Z",
+    )
+    hora = int(escalado[:2])
+    respuesta = esc.doble.add_comment(
+        ISSUE, "B, en mayúsculas", created_at=f"2026-12-05T{hora:02d}:05:00Z"
+    )
+    esc.doble.add_event(
+        ISSUE, "unlabeled", "necesita-pedro", created_at=f"2026-12-05T{hora:02d}:06:00Z"
+    )
+    return respuesta["html_url"]
+
+
+def test_una_decision_de_pedro_con_su_respuesta_se_sube(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = _responde(esc)
+    punta = _con_ficheros(
+        esc,
+        esc.main,
+        {DECISIONES: _fichero("T-05", _decision("T-05-D1", respuesta=url))},
+    )
+    esc.bundle()
+    esc.escribe(salida())
+    assert esc.publica(capsys)[0] == 0
+    assert esc.punta() == punta
+
+
+@pytest.mark.parametrize(
+    "respuesta",
+    [
+        None,
+        "https://github.com/ejemplo/ejemplo/issues/1#issuecomment-1",
+        "https://github.com/ejemplo/ejemplo/issues/2#issuecomment-9001",
+    ],
+    ids=["sin-respuesta", "un-comentario-que-no-es-respuesta", "de-otro-issue"],
+)
+def test_una_decision_de_pedro_sin_su_respuesta_no_se_sube(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], respuesta: str | None
+) -> None:
+    _responde(esc)
+    _con_ficheros(
+        esc,
+        esc.main,
+        {DECISIONES: _fichero("T-05", _decision("T-05-D1", respuesta=respuesta))},
+    )
+    esc.bundle()
+    esc.escribe(salida())
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "decision-sin-respuesta"
+    assert esc.punta() is None and esc.doble.pulls == {}
+
+
+def test_la_respuesta_editada_despues_no_respalda_la_decision(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = _responde(esc)
+    [respuesta] = [c for c in esc.doble.comments[ISSUE] if c["html_url"] == url]
+    respuesta["updated_at"] = "2026-12-05T11:00:00Z"
+    _con_ficheros(
+        esc,
+        esc.main,
+        {DECISIONES: _fichero("T-05", _decision("T-05-D1", respuesta=url))},
+    )
+    esc.bundle()
+    esc.escribe(salida())
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "decision-sin-respuesta"
+    assert esc.punta() is None and esc.doble.pulls == {}
+
+
+def test_una_decision_de_pedro_inventada_en_otro_fichero_no_se_sube(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    otro = "docs/specs/hito-0/decisiones/T-04.yaml"
+    _con_ficheros(esc, esc.main, {otro: _fichero("T-04", _decision("T-04-D1"))})
+    esc.bundle()
+    esc.escribe(salida())
+    _solo_el_fallo(esc, "decision-sin-respuesta", esc.publica(capsys)[1])
+
+
+def test_la_respuesta_a_un_escalado_anterior_tambien_vale(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    primera = _responde(esc, "10:00:00")
+    segunda = _responde(esc, "12:00:00")
+    punta = _con_ficheros(
+        esc,
+        esc.main,
+        {
+            DECISIONES: _fichero(
+                "T-05",
+                _decision("T-05-D1", respuesta=primera),
+                _decision("T-05-D2", respuesta=segunda),
+            )
+        },
+    )
+    esc.bundle()
+    esc.escribe(salida())
+    assert esc.publica(capsys)[0] == 0
+    assert esc.punta() == punta
+
+
+def test_sin_decisiones_de_pedro_no_se_leen_las_respuestas(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _con_ficheros(
+        esc, esc.main, {DECISIONES: _fichero("T-05", _decision("T-05-D1", "agente"))}
+    )
+    esc.bundle()
+    esc.escribe(salida())
+    assert esc.publica(capsys)[0] == 0
+    assert not any(c.path.endswith("/events") for c in esc.doble.calls)
+
+
+def test_un_fichero_de_decisiones_ilegible_no_se_sube(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _con_ficheros(esc, esc.main, {DECISIONES: "tarea: T-05\ndecisiones: [\n"})
+    esc.bundle()
+    esc.escribe(salida())
+    _solo_el_fallo(esc, "decisiones-ilegibles", esc.publica(capsys)[1])
+
+
+def test_corregir_no_vuelve_a_pedir_la_respuesta_de_una_decision_de_la_cabeza(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La decisión ya estaba en la cabeza del PR: solo se miran las nuevas."""
+    url = _responde(esc)
+    viejo = _fichero("T-05", _decision("T-05-D1", respuesta=url))
+    cabeza = _con_ficheros(esc, esc.main, {DECISIONES: viejo})
+    esc.sube(RAMA, cabeza)
+    esc.doble.add_pull(
+        RAMA,
+        ac.pull_body(salida()["pr"]["cuerpo"], ISSUE, "2026-12-01T09:00:00Z"),
+        title="feat: publicador (T-05)",
+        head_sha=cabeza,
+    )
+    esc.doble.comments[ISSUE] = []  # las respuestas ya no se ven: no hacen falta
+    nuevo = viejo + _decision("T-05-D2", "agente")
+    punta = _con_ficheros(esc, cabeza, {DECISIONES: nuevo})
+    esc.bundle()
+    corregida = salida(papel="corregir", plan=None)
+    del corregida["plan"]
+    esc.escribe(corregida)
+    assert esc.publica(capsys, papel="corregir", cabeza=cabeza)[0] == 0
+    assert esc.punta() == punta

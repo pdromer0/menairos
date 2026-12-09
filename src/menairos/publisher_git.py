@@ -159,3 +159,23 @@ class Workspace:
         """A file of a commit, or ``None`` if it is not there."""
         done = self._git("show", f"{commit}:{path}")
         return done.out if done.code == 0 else None
+
+    def changed(self, base: str, tip: str) -> list[str] | None:
+        """The paths that change from ``base`` to ``tip``; ``None`` if git fails.
+
+        Without renames: a moved file is a path that goes and one that comes.
+        """
+        done = self._git(
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            base,
+            tip,
+            "--",
+        )
+        if done.code != 0:
+            return None
+        return [path for path in done.out.split("\0") if path]

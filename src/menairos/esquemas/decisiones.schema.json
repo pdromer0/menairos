@@ -29,7 +29,7 @@
       "pattern": "[^\\s\\uFEFF]"
     },
     "decision": {
-      "description": "Una decisión. Si la tomó el agente, por_que_no_escalo es obligatorio.",
+      "description": "Una decisión. Si la tomó el agente, por_que_no_escalo es obligatorio y respuesta no va.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -70,12 +70,17 @@
           "enum": ["bajo", "alto"]
         },
         "decidido_por": {
-          "description": "pedro: lo aprobado en el plan; agente: lo decidido durante la implementación (5.4).",
+          "description": "pedro: lo aprobado en el plan o, en modo automático, la respuesta de Pedro a un escalado (con respuesta); agente: lo decidido durante la implementación (5.4).",
           "enum": ["agente", "pedro"]
         },
         "por_que_no_escalo": {
           "description": "Por qué el agente no se lo preguntó a Pedro. Obligatorio si decidido_por es agente; sin valor por defecto.",
           "$ref": "#/$defs/texto_no_vacio"
+        },
+        "respuesta": {
+          "description": "La URL del comentario de Pedro que respondió a un escalado (R-12, T-14); solo con decidido_por pedro; sin valor por defecto. En modo automático, el publicador exige que sea su respuesta a un escalado del issue.",
+          "type": "string",
+          "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/issues/[1-9][0-9]*#issuecomment-[1-9][0-9]*$"
         },
         "agente": {
           "description": "Qué agente la tomó; sin valor por defecto.",
@@ -96,7 +101,8 @@
         "required": ["decidido_por"]
       },
       "then": {
-        "required": ["por_que_no_escalo"]
+        "required": ["por_que_no_escalo"],
+        "not": {"required": ["respuesta"]}
       }
     }
   }

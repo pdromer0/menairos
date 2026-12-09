@@ -490,6 +490,14 @@ REASONS: Mapping[str, str] = {
     "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
     "push-rechazado": "GitHub rechazó el push",
     "bundle-en-revision": "una revisión no sube código, y el artefacto trae una rama",
+    "decision-sin-respuesta": (
+        "una decisión con `decidido_por: pedro` no cita una respuesta de Pedro a "
+        "un escalado de este issue"
+    ),
+    "decisiones-ilegibles": (
+        "un fichero de decisiones de la rama, o las respuestas de Pedro, no se "
+        "pueden leer"
+    ),
 }
 """Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
 
