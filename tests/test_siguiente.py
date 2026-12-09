@@ -884,3 +884,24 @@ def test_sin_poder_leer_el_intento_conserva_los_avisos(
     assert notices.local(1, "T-01", 1) in decision.notices
     assert notices.closed(notices.UNREADABLE_SLOTS, DIA, 1) in decision.notices
     assert decision.assign == (1,)
+
+
+def test_una_marca_que_no_se_ve_sale_con_2_sin_traza(
+    p: Proyecto, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Hallazgo de /code-review de T-13: LaunchError falla cerrado, con 2."""
+    p.issue(1)
+    fichero = tmp_path / "decision.json"
+    fichero.write_text(json.dumps(p.decide().as_json()), encoding="utf-8")
+    p.doble.writer = None  # la lista nunca la muestra como de la App
+    orden = ["siguiente", "--raiz", str(p.raiz), "--aplicar", str(fichero)]
+    assert cli.main([*orden, "--ejecucion", "9"]) == 2
+    salida = capsys.readouterr()
+    assert salida.out == "" and "no se ve tras escribirla" in salida.err
+
+
+def test_un_implementar_sin_hito_no_se_acepta(p: Proyecto) -> None:
+    p.issue(1)
+    datos = p.decide().as_json() | {"hito": None}
+    with pytest.raises(UsageError):
+        orchestrator.checked(datos)

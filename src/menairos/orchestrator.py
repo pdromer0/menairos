@@ -334,11 +334,12 @@ def apply(
             path=f"repos/{repo}/issues",
         )
     assert decision.task is not None and decision.attempt is not None
+    assert decision.milestone is not None
     launches.write(
         writer,
         repo,
         number,
-        milestone=decision.milestone or 0,
+        milestone=decision.milestone,
         task=decision.task,
         role=IMPLEMENT,
         attempt=decision.attempt,
@@ -393,6 +394,8 @@ def checked(data: Any) -> Decision:
     if type(parallel) is not int or type(occupied) is not int or parallel < 1:
         raise bad
     milestone = item.get("hito")
+    if milestone is None and implementing:
+        raise bad  # the launch mark needs it (T-13)
     if milestone is not None and (type(milestone) is not int or milestone < 0):
         raise bad
     task = text("tarea", required=implementing)

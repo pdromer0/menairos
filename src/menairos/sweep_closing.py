@@ -14,7 +14,8 @@ launched by its event or by the repaso (R-39).
 **The signal of a live run** covers both: whoever launches a session of
 ``cerrar`` writes first the launch mark in the tracking issue
 (:mod:`menairos.launches`, role ``cerrar``, task ``cierre``), as the
-orchestrator does for ``implementar``. T-18 writes it from its event too.
+orchestrator does for ``implementar``. The job that launches it is T-18's, from
+the repaso and from its event, and it writes the mark: T-13 only decides.
 
 **The policy of T-16** (:mod:`menairos.attempts`), with its step of model from
 ``modelos.informe``: relaunched once, escalated at the second failure. The
@@ -29,8 +30,8 @@ nothing.
 
 **What stops it**, and what it says instead (``nada`` and a reason): the label
 on the tracking issue, the branch or any closing pull request, a live run. With
-the branch and no pull request (the publisher pushed it and was cut) it does
-not relaunch: it escalates (R-30).
+the branch and no pull request and no live run (the publisher pushed it and was
+cut) it does not relaunch: it escalates (R-30).
 
 **The escalation** (R-32) is fixed text, with the mark of §4.1 (``tipo=escalado``,
 role ``repaso``, task ``cierre``) and the ``run_id`` of the last two failures:
@@ -170,6 +171,14 @@ def decide(
 
     if any(_from_branch(pull, repo, branch) for pull in seen.pulls):
         return nothing(PULL)
+    # A live run first: its publisher may have pushed the branch and not yet
+    # opened the pull request (that is no cut closing, R-30).
+    comments = list(client.get_all(f"repos/{repo}/issues/{number}/comments"))
+    state = launches.status(
+        client, repo, comments, milestone=milestone, task=CLOSING_TASK, role=ROLE
+    )
+    if state.alive is not None:
+        return nothing(ALIVE)
     labelled = esc.NEEDS_PEDRO in _labels(tracking)
     if _branch_exists(client, repo, branch):
         if labelled:
@@ -185,16 +194,10 @@ def decide(
         )
     if labelled:
         return nothing(LABELLED)
-    comments = list(client.get_all(f"repos/{repo}/issues/{number}/comments"))
     events = list(client.get_all(f"repos/{repo}/issues/{number}/events"))
     removal, foreign = _removal(comments, events, owner)
     if foreign:
         return nothing(FOREIGN)
-    state = launches.status(
-        client, repo, comments, milestone=milestone, task=CLOSING_TASK, role=ROLE
-    )
-    if state.alive is not None:
-        return nothing(ALIVE)
     lost = [x for x in state.lost if removal is None or x.when > removal]
     history = attempts.history(
         comments, milestone=milestone, task=CLOSING_TASK, role=ROLE

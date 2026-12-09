@@ -519,7 +519,9 @@ class _Look:
                 issue,
                 milestone,
                 task,
-                failures + 1,
+                launches.next_attempt(
+                    comments, milestone=milestone, task=task, role=REVIEW
+                ),
                 step.model,
                 step.effort,
                 step.other_approach,
@@ -1246,6 +1248,8 @@ def _session_of(raw: Mapping[str, Any]) -> Session:
     if type(other) is not bool:
         raise ValueError("otro_enfoque")
     pr = raw["pr"]
+    if (pr is None) != (role == IMPLEMENT):
+        raise ValueError("pr")
     return Session(
         role,
         _int(raw["issue"]),

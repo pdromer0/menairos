@@ -350,3 +350,11 @@ def test_escalado_cortado_sin_etiqueta_vuelve_a_escalar_con_la_misma_huella(
     )
     otra = c.decide()
     assert (otra.action, otra.seed) == ("escalar", v.seed)
+
+
+def test_la_rama_con_un_cerrar_vivo_no_escala(c: Cierre) -> None:
+    """Hallazgo de /code-review: el publicador subió la rama y aún abre el PR."""
+    c.lanzamiento(1, 101, "2026-12-09T10:00:00Z")
+    c.corre(101)
+    c.ramas[RAMA] = "a" * 40
+    assert (c.decide().action, c.decide().reason) == ("nada", "cerrar-vivo")

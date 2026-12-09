@@ -14,7 +14,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-13-D2
-    decision: 'La ejecución viva de una sesión se sabe por una marca de lanzamiento: un comentario de la App de tipo lanzamiento, con el papel, el intento y la ejecución. La escriben quien lanza implementar (el orquestador y el repaso) y quien lanza revisar o cerrar desde el repaso, y T-18 desde el evento de cerrar. Se relee antes de soltar menairos-plaza. Está viva si GET actions/runs/{run} no da completed'
+    decision: 'La ejecución viva de una sesión se sabe por una marca de lanzamiento: un comentario de la App de tipo lanzamiento, con el papel, el intento y la ejecución. La escriben quien lanza implementar (el orquestador y el repaso) y el repaso cuando relanza revisar. La de cerrar la escribe el job de T-18 que lanza la sesión, desde el repaso y desde su evento: sin ese job, una marca sin lanzamiento ensuciaría el seguimiento en cada repaso. Se relee antes de soltar menairos-plaza. Está viva si GET actions/runs/{run} no da completed'
     motivo: GitHub no dice qué ejecución lleva la sesión de un issue. Es el mismo método que la reserva de una corrección (T-10), y sin la marca del orquestador una sesión suya muerta sin comentario no contaría, y el repaso relanzaría dos veces antes de escalar (P2)
     alternativas:
       - Buscar la ejecución por el nombre de sus jobs

@@ -1354,8 +1354,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--pausa",
         metavar="VALOR",
         help=(
-            "al decidir, MENAIROS_PAUSA tal cual: vacía, todo; 1, solo "
-            "recordatorios; otra cosa, solo recordatorios y el aviso pausa-ilegible"
+            "obligatoria al decidir: MENAIROS_PAUSA tal cual (vacía, todo; 1, solo "
+            "recordatorios; otra cosa, solo recordatorios y el aviso pausa-ilegible)"
         ),
     )
     sweep_parser.options.add_argument(
@@ -1380,8 +1380,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--ejecucion",
         type=_run_id,
         metavar="N",
-        help="el run_id del job: al decidir no es otra ejecución viva; al aplicar, "
-        "va en las marcas",
+        help="obligatoria: el run_id del job (al decidir no cuenta como otra "
+        "ejecución viva; al aplicar, va en las marcas)",
     )
     _root_option(sweep_parser)
     sweep_parser.set_defaults(run=_repaso)
@@ -3352,7 +3352,7 @@ def _siguiente(args: argparse.Namespace) -> int:
             answer = orchestrator.decide(
                 args.raiz, repo, event, today=args.dia
             ).as_json()
-    except (UsageError, GitHubError, ForbiddenRequest) as error:
+    except (UsageError, GitHubError, ForbiddenRequest, launches.LaunchError) as error:
         return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))
     return 0
@@ -3364,10 +3364,15 @@ def _repaso(args: argparse.Namespace) -> int:
         return 2
 
     applying = args.aplicar is not None
-    if applying and args.ejecucion is None:
-        return fail("--aplicar va con --ejecucion")
-    if applying == (args.pausa is not None):
-        return fail("--pausa va al decidir, y solo al decidir")
+    if args.ejecucion is None:
+        return fail(
+            "falta --ejecucion: al decidir, la propia ejecución no cuenta como viva; "
+            "al aplicar, va en las marcas"
+        )
+    if not applying and args.pausa is None:
+        return fail("al decidir falta --pausa (vacía si no hay pausa)")
+    if applying and args.pausa is not None:
+        return fail("--pausa va al decidir, no con --aplicar")
     if not applying and args.ambito != sweep.TASKS:
         return fail("--ambito va con --aplicar")
     try:
@@ -3388,7 +3393,7 @@ def _repaso(args: argparse.Namespace) -> int:
             answer = sweep.decide(
                 args.raiz,
                 repo,
-                pause=args.pausa,
+                pause=str(args.pausa),
                 event=args.evento,
                 run=args.ejecucion,
             ).as_json()

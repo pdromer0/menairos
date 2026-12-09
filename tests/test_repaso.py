@@ -820,3 +820,49 @@ def test_un_escalado_cortado_al_aplicar_no_se_duplica(p: Proyecto) -> None:
     p.aplica(d)
     assert len(p.comentarios(n, "escalado")) == 1
     assert p.etiquetas(n) == {"necesita-pedro"}
+
+
+def test_revisar_numera_con_comentarios_y_marcas(p: Proyecto) -> None:
+    """Hallazgo de /code-review: tras un intento cortado por la cuota, el número
+    sigue (3), aunque los fallos que cuentan para el escalón sean uno."""
+    n = p.issue(1)
+    pr = p.pr(1)
+    p.fusion.sin_revision(pr)
+    p.doble.workflow_runs["revisar.yml"] = []
+    _revisar_cortada(p, 300, "2026-12-09T09:00:00Z")
+    p.doble.add_comment(
+        n,
+        launches.launch_comment(1, "T-01", "revisar", 2, 301, "u", CABEZA),
+        APP_BOT,
+        created_at="2026-12-09T10:00:00Z",
+    )
+    p.muere(301, "revision")
+    p.fallo(n, 2, 301, "2026-12-09T10:30:00Z", papel="revisar", motivo=ac.QUOTA_REASON)
+    d = p.decide()
+    assert d.session is not None and d.session.attempt == 3
+    assert d.session.other_approach  # un fallo que cuenta: el escalón
+
+
+def test_una_sesion_revisar_sin_pr_no_se_acepta(p: Proyecto) -> None:
+    p.issue(1)
+    pr = p.pr(1)
+    p.fusion.sin_revision(pr)
+    p.doble.workflow_runs["revisar.yml"] = []
+    datos = p.decide().as_json()
+    datos["sesion"]["pr"] = None
+    with pytest.raises(UsageError):
+        sweep.checked(datos)
+
+
+@pytest.mark.parametrize(
+    ("extra", "mensaje"),
+    [
+        (["--pausa", ""], "falta --ejecucion"),
+        (["--ejecucion", "1"], "al decidir falta --pausa"),
+    ],
+)
+def test_la_orden_dice_lo_que_falta(
+    p: Proyecto, capsys: pytest.CaptureFixture[str], extra: list[str], mensaje: str
+) -> None:
+    assert cli.main(["repaso", "--raiz", str(p.raiz), *extra]) == 2
+    assert mensaje in capsys.readouterr().err
