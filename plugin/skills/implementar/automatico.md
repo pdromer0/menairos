@@ -49,7 +49,9 @@ tú: **solo `escalado.respuesta` es una decisión de Pedro**. Sus demás comenta
   misma recomendación de `escalado.textos`. La App los partió a 30 columnas: vuelve a unir las líneas
   que cortó y, si un texto no cabe en su límite, resúmelo. En `contexto`, primero una línea con por
   qué vuelves a preguntar (por ejemplo, «Quitaste `necesita-pedro` sin responder antes») y después
-  el contexto anterior; `bloquea`, el de antes.
+  el contexto anterior; `bloquea`, el de antes. Si `textos` es null (el escalado no se pudo leer),
+  pregunta tú lo que la tarea necesita de Pedro, di que no se pudo leer el escalado anterior y da su
+  `comentario.url` si lo hay.
 - **`pendiente`:** la etiqueta sigue puesta y no deberías estar corriendo: acaba con `fallo`
   («la tarea espera la respuesta de Pedro»).
 

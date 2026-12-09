@@ -324,8 +324,6 @@ AGAIN = (
 def again_text(
     previous: Mapping[str, str] | None,
     previous_url: str,
-    number: int,
-    head: str,
     *,
     blocked: Sequence[str] = (),
 ) -> dict[str, Any]:
@@ -333,11 +331,15 @@ def again_text(
 
     ``previous`` are the texts of the escalation in force
     (:func:`menairos.app_comments.texts`); its question, options and
-    recommendation are copied. Without them (a comment that cannot be read),
-    the options of :func:`escalation_text`.
+    recommendation are copied. A text left out because it did not fit
+    (:data:`~menairos.app_comments.NOTICE`) counts as missing. Without them,
+    no other question is made up: Pedro is sent to the previous one, by its
+    link, with options that only say how to answer it.
     """
     context = f"{AGAIN}\n\nEl escalado anterior: {previous_url}"
-    texts = dict(previous or {})
+    texts = {
+        key: value for key, value in (previous or {}).items() if value != ac.NOTICE
+    }
     options: list[dict[str, str]] = []
     for letter in ac.LETTERS:
         text = texts.get(f"opcion_{letter.lower()}")
@@ -347,8 +349,34 @@ def again_text(
         options.append({"texto": text, "consecuencia": then})
     question, advice = texts.get("pregunta"), texts.get("recomendacion")
     if len(options) < 2 or question is None or advice is None:
-        fixed = escalation_text(number, head, CHANGES, blocked=blocked)
-        return {**fixed, "contexto": context}
+        return {
+            "contexto": context,
+            "pregunta": (
+                "La del escalado anterior, en el enlace del contexto: no se ha "
+                "podido copiar aquí."
+            ),
+            "opciones": [
+                {
+                    "texto": (
+                        "Comenta aquí tu respuesta a esa pregunta y después quita "
+                        "necesita-pedro."
+                    ),
+                    "consecuencia": (
+                        "Se lanza corregir sobre la cabeza actual con tu respuesta, "
+                        f"con {ROUNDS} rondas nuevas."
+                    ),
+                },
+                {
+                    "texto": (
+                        "Arregla tú la rama del PR, comenta aquí «B» y después "
+                        "quita necesita-pedro."
+                    ),
+                    "consecuencia": "La cabeza nueva se revisa de nuevo.",
+                },
+            ],
+            "recomendacion": "A, con tu respuesta a la pregunta del escalado anterior.",
+            "bloquea": list(blocked),
+        }
     return {
         "contexto": context,
         "pregunta": question,

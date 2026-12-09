@@ -888,8 +888,6 @@ def escalate(
                 text = pr_rounds.again_text(
                     ac.texts(body) if isinstance(body, str) else None,
                     str(_dig(previous, "html_url") or ""),
-                    decision.pull,
-                    sha,
                     blocked=blocked,
                 )
             else:

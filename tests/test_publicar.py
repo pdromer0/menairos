@@ -1102,3 +1102,74 @@ def test_corregir_no_vuelve_a_pedir_la_respuesta_de_una_decision_de_la_cabeza(
     esc.escribe(corregida)
     assert esc.publica(capsys, papel="corregir", cabeza=cabeza)[0] == 0
     assert esc.punta() == punta
+
+
+def _paso(informe: dict[str, Any] | None, nombre: str) -> dict[str, str]:
+    assert informe is not None
+    [paso] = [p for p in informe["pasos"] if p["paso"] == nombre]
+    return paso
+
+
+def test_sin_decisiones_de_pedro_nuevas_el_paso_no_dice_que_se_comprobaran(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lista(esc)
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 0
+    paso = _paso(informe, "decisiones")
+    assert (paso["estado"], paso["mensaje"]) == (
+        "sin cambios",
+        "ninguna decisión de Pedro nueva",
+    )
+
+
+def test_corregir_que_trae_main_no_pide_respuesta_a_las_decisiones_de_main(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Un conflicto: la sesión incorpora main, con decisiones de Pedro de otra tarea
+    aprobadas en un plan (sin respuesta). No son de esta corrección."""
+    cabeza = _con_pr(esc)
+    otra = "docs/specs/hito-1/decisiones/T-04.yaml"
+    en_main = _con_ficheros(
+        esc, esc.main, {otra: _fichero("T-04", _decision("T-04-D1"))}
+    )
+    esc.sube("main", en_main)
+    esc.main = en_main
+    git(esc.trabajo, "switch", "-q", RAMA)
+    git(esc.trabajo, "reset", "-q", "--hard", cabeza)
+    git(esc.trabajo, "merge", "-q", "--no-edit", en_main)
+    punta = git(esc.trabajo, "rev-parse", "HEAD")
+    esc.bundle()
+    corregida = salida(papel="corregir", plan=None)
+    del corregida["plan"]
+    esc.escribe(corregida)
+    codigo, informe, _ = esc.publica(capsys, papel="corregir", cabeza=cabeza)
+    assert codigo == 0, informe
+    assert esc.punta() == punta
+
+
+@pytest.mark.parametrize(
+    ("cambio", "motivo"),
+    [("    revision: aceptada\n", None), ("", "decision-sin-respuesta")],
+    ids=["solo-el-veredicto", "otro-impacto"],
+)
+def test_el_veredicto_del_cierre_no_hace_nueva_una_decision_de_pedro(
+    esc: Escenario, capsys: pytest.CaptureFixture[str], cambio: str, motivo: str | None
+) -> None:
+    """El cierre escribe revision en las decisiones; no cuenta como cambio. Otro
+    cambio de una decisión de Pedro sí la hace nueva."""
+    otra = "docs/specs/hito-1/decisiones/T-04.yaml"
+    en_main = _con_ficheros(
+        esc, esc.main, {otra: _fichero("T-04", _decision("T-04-D1"))}
+    )
+    esc.sube("main", en_main)
+    esc.main = en_main
+    decision = _decision("T-04-D1") + cambio
+    if not cambio:
+        decision = decision.replace("impacto: bajo", "impacto: alto")
+    _con_ficheros(esc, en_main, {otra: _fichero("T-04", decision)})
+    esc.bundle()
+    esc.escribe(salida())
+    codigo, informe, _ = esc.publica(capsys)
+    assert informe is not None
+    assert (codigo, informe["motivo"]) == ((0, None) if motivo is None else (1, motivo))

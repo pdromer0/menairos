@@ -975,3 +975,33 @@ def test_el_escalado_de_texto_fijo_lleva_las_tareas_que_bloquea(
     assert "Tareas que bloquea: `T-06`." in escalado["body"]
     assert pr_merge.dependents(p.raiz, 1, "T-05") == ["T-06"]
     assert pr_merge.dependents(p.raiz, 7, "T-05") == []  # sin YAML, ninguna
+
+
+@pytest.mark.parametrize(
+    "textos",
+    [
+        None,
+        {"pregunta": "¿A o B?", "recomendacion": "A"},
+        {
+            "pregunta": ac.NOTICE,
+            "opcion_a": "a",
+            "consecuencia_a": "b",
+            "opcion_b": "c",
+            "consecuencia_b": "d",
+            "recomendacion": "A",
+        },
+    ],
+    ids=["ilegible", "sin-opciones", "pregunta-omitida"],
+)
+def test_sin_la_pregunta_anterior_no_se_inventa_otra(
+    textos: dict[str, str] | None,
+) -> None:
+    url = "https://github.com/ejemplo/ejemplo/issues/1#issuecomment-5"
+    texto = pr_rounds.again_text(textos, url, blocked=["T-06"])
+    assert url in texto["contexto"]
+    assert "escalado anterior" in texto["pregunta"]
+    assert ac.NOTICE not in json.dumps(texto, ensure_ascii=False)
+    assert "revisión" not in texto["pregunta"]
+    assert texto["bloquea"] == ["T-06"]
+    for opcion in texto["opciones"]:
+        assert "después quita necesita-pedro" in opcion["texto"]

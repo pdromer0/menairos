@@ -383,16 +383,20 @@ class _Publisher:
         """Each decision of Pedro new in the branch cites his answer (T-14).
 
         In automatic mode Pedro approves no plan: a decision with
-        ``decidido_por: pedro`` that is new or changed from ``base`` to ``tip``,
-        in **any** decisions file, has to carry in ``respuesta`` the URL of
-        Pedro's answer to an escalation of this issue
-        (:func:`menairos.escalation.answer_urls`). If not, or if a file or the
-        answers cannot be read, nothing goes up (it fails closed).
+        ``decidido_por: pedro`` that is new or changed in the branch, in **any**
+        decisions file, has to carry in ``respuesta`` the URL of Pedro's answer
+        to an escalation of this issue (:func:`menairos.escalation.answer_urls`).
+        If not, or if a file or the answers cannot be read, nothing goes up (it
+        fails closed). A decision that is already, the same, in ``base`` or in
+        the expected ``main`` is not new: a correction that merges ``main``
+        brings the decisions other tasks took with Pedro. ``revision`` does not
+        count: it is Pedro's verdict, which the closing writes.
         """
         changed = work.changed(base, tip)
         if changed is None:
             raise _Rejected("decisiones-ilegibles")
         answers: set[str] | None = None
+        checked = 0
         for path in (p for p in changed if _DECISIONS.fullmatch(p)):
             text = work.show(tip, path)
             if text is None:
@@ -400,11 +404,17 @@ class _Publisher:
             new = _decisions(text)
             if new is None:
                 raise _Rejected("decisiones-ilegibles")
-            before = work.show(base, path)
-            old = (_decisions(before) if before is not None else None) or []
+            known: list[dict[str, Any]] = []
+            for commit in (base, self.inputs.main):
+                before = work.show(commit, path)
+                known += (_decisions(before) if before is not None else None) or []
+            seen = [_without_verdict(d) for d in known]
             for decision in new:
-                if decision.get("decidido_por") != "pedro" or decision in old:
+                if decision.get("decidido_por") != "pedro":
                     continue
+                if _without_verdict(decision) in seen:
+                    continue
+                checked += 1
                 if answers is None:
                     try:
                         answers = esc.answer_urls(
@@ -414,7 +424,10 @@ class _Publisher:
                         raise _Rejected("decisiones-ilegibles") from None
                 if decision.get("respuesta") not in answers:
                     raise _Rejected("decision-sin-respuesta")
-        self.out.step("decisiones", DONE, "las de Pedro citan su respuesta")
+        if checked:
+            self.out.step("decisiones", DONE, f"{checked} de Pedro citan su respuesta")
+        else:
+            self.out.step("decisiones", UNCHANGED, "ninguna decisión de Pedro nueva")
 
     def _workspace(self, tmp: Path) -> Workspace:
         """An empty repository with ``main``, which has the expected ``main``."""
@@ -719,6 +732,11 @@ def _decisions(text: str) -> list[dict[str, Any]] | None:
     if not isinstance(found, list) or not all(isinstance(d, dict) for d in found):  # pyright: ignore[reportUnknownVariableType]
         return None
     return found  # pyright: ignore[reportUnknownVariableType]
+
+
+def _without_verdict(decision: Mapping[str, Any]) -> dict[str, Any]:
+    """A decision without ``revision``, Pedro's verdict at the closing."""
+    return {key: value for key, value in decision.items() if key != "revision"}
 
 
 def _utc_now() -> datetime:
