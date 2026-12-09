@@ -199,7 +199,8 @@ def policy_blocker(
     (the label taken off by another account, or cut, or unreadable): the task
     waits for Pedro, as the repaso (T-13) writes the escalation. An answered
     escalation, or one he took the label off with no answer, does not hold it
-    (hito-1.md 4.5). A history that cannot be read holds it too.
+    (hito-1.md 4.5). A history with an undated comment holds it too; GitHub
+    failing is an error of the caller, as for the sessions of the row.
     """
     if issue.get("comments") == 0:
         return None

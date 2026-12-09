@@ -1698,7 +1698,7 @@ def _salida_completar(args: argparse.Namespace) -> int:
         window = session_complete.record_quota(args.ejecucion, destination)
     except session_complete.CompletionError as error:
         window = None
-        print(f"  no se deja la señal de cuota: {error}")
+        print(f"menairos salida completar: aviso: {error}", file=sys.stderr)
     if window is not None:
         print(f"  cuota de Max agotada (ventana {window}): no gasta intento")
     try:

@@ -596,3 +596,81 @@ def test_la_ronda_toma_el_tope_de_la_politica(monkeypatch: pytest.MonkeyPatch) -
         [_reserva(1), _reserva(2)], CABEZA, 0, lambda run: False, relaunch=True
     )
     assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
+
+
+# ── Los hallazgos de /code-review de T-16 ───────────────────────────────────
+
+
+def test_las_rondas_no_gastan_intento_en_un_corte_de_cuota() -> None:
+    cortes = frozenset({101})
+    plan = pr_rounds.plan(
+        [_reserva(1), _reserva(2)],
+        CABEZA,
+        0,
+        lambda run: False,
+        relaunch=True,
+        quota_runs=cortes,
+    )
+    assert plan == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
+    ambos = pr_rounds.plan(
+        [_reserva(1), _reserva(2)],
+        CABEZA,
+        0,
+        lambda run: False,
+        relaunch=True,
+        quota_runs=frozenset({101, 102}),
+    )
+    assert ambos == pr_rounds.Plan("lanzar", "otro-intento", 1, 3)
+
+
+def test_quota_runs_da_las_ejecuciones_cortadas_por_la_cuota_del_papel() -> None:
+    comentarios = [
+        fallo(10, t("10:00:00"), 1, motivo=ac.QUOTA_REASON),
+        fallo(11, t("11:00:00"), 2),
+        sesion(12, t("12:00:00"), 3, "fallo", papel="corregir"),
+    ]
+    assert at.quota_runs(
+        comentarios, milestone=1, task="T-07", role="implementar"
+    ) == frozenset({101})
+    assert (
+        at.quota_runs(comentarios, milestone=1, task="T-07", role="corregir")
+        == frozenset()
+    )
+
+
+def test_un_escalado_con_plan_no_es_un_plan_aprobado() -> None:
+    """Con el plan rechazado dos veces, la sesión escala con ese plan; si Pedro
+    quita la etiqueta sin responder, ese intento sigue en la ventana."""
+    veredicto = decide(
+        [
+            sesion(10, t("09:00:00"), 1, "fallo"),
+            sesion(11, t("10:00:00"), 2, "escalado", plan=True),
+            escalado(12, t("10:00:01"), 2),
+        ],
+        [retirada(1, t("10:30:00"))],
+    )
+    assert veredicto.failures == 1
+    assert [a.approved_plan for a in veredicto.attempts] == [False, False]
+    assert veredicto.start_from == at.FROM_PLAN
+
+
+def test_un_fallo_con_plan_o_un_pr_listo_si_dejan_un_plan_aprobado() -> None:
+    assert (
+        decide([sesion(10, t("10:00:00"), 1, "fallo", plan=True)])
+        .attempts[0]
+        .approved_plan
+    )
+    listo = decide([sesion(10, t("10:00:00"), 1, "pr-listo", plan=True)])
+    assert listo.attempts[0].approved_plan
+
+
+def test_la_fecha_de_un_intento_es_la_de_su_resultado_y_no_la_de_las_metricas() -> None:
+    """Las métricas pueden llegar tras la respuesta de Pedro: no cambian la ventana."""
+    comentarios = [
+        sesion(10, t("09:00:00"), 1, "fallo"),
+        escalado(11, t("09:30:00"), 2),
+        de_pedro(12, t("09:40:00")),
+        metricas(13, t("10:05:00"), 1),  # las del intento 1, tarde
+    ]
+    veredicto = decide(comentarios, [retirada(1, t("09:50:00"))])
+    assert veredicto.failures == 0

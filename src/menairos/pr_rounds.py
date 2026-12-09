@@ -31,7 +31,7 @@ if not, escalation.
 """
 
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -209,8 +209,14 @@ def plan(
     is_alive: Callable[[int], bool],
     *,
     relaunch: bool = False,
+    quota_runs: Collection[int] = (),
 ) -> Plan:
-    """What to do with a correction due at ``head``; see the module."""
+    """What to do with a correction due at ``head``; see the module.
+
+    ``quota_runs`` are the runs of the correction cut by the plan's quota
+    (:func:`menairos.attempts.quota_runs`): an infrastructure failure, so it
+    does not spend an attempt of the round (it still takes an attempt number).
+    """
     current = [r for r in found if r.escalation == escalation_id]
     mine = [r for r in current if r.head == head]
     if mine:
@@ -219,8 +225,9 @@ def plan(
             return Plan(WAIT, "correccion-viva", last.round, last.attempt)
         if not relaunch:
             return Plan(WAIT, "correccion-muerta", last.round, last.attempt)
-        # Every earlier attempt of the round died: that many failures.
-        if attempts.after_failure(last.attempt) == ESCALATE:
+        # Every earlier attempt of the round died; the quota's are not failures.
+        failures = sum(r.run not in quota_runs for r in mine)
+        if attempts.after_failure(failures) == ESCALATE:
             return Plan(ESCALATE, attempts.EXHAUSTED, last.round, last.attempt)
         return Plan(LAUNCH, attempts.AGAIN, last.round, last.attempt + 1)
     spent = max((r.round for r in current), default=0)

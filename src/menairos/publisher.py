@@ -81,6 +81,9 @@ NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
 DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
+_CUT_REASONS = frozenset({"sin-salida", "salida-ilegible", "salida-invalida"})
+"""The rejections that a session cut by the quota can cause (T-16): its
+``salida.json`` is missing, truncated or incomplete."""
 
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -259,7 +262,10 @@ class _Publisher:
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._review(output["revision"], Path(tmp))
         except _Rejected as rejected:
-            reason = ac.QUOTA_REASON if quota_window else rejected.reason
+            # Only a session that left no usable file is cut by the quota; the
+            # other rejections (a foreign branch, a decision…) keep their reason.
+            cut = quota_window and rejected.reason in _CUT_REASONS
+            reason = ac.QUOTA_REASON if cut else rejected.reason
             self._failure(reason)
             self._closing_notice(reason)
             return

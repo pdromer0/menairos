@@ -298,3 +298,30 @@ def test_salida_completar_sin_cuota_no_deja_bandera(
     )
     assert "cuota" not in capsys.readouterr().out
     assert not (destino / quota.QUOTA_FILE).exists()
+
+
+def test_si_no_se_puede_dejar_la_bandera_se_avisa_por_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proyecto = tmp_path / "proyecto"
+    proyecto.mkdir()
+    ejecucion = _ejecucion(tmp_path, [INICIO, rechazo(), resultado()])
+    destino = tmp_path / "temp" / "artefacto"
+    destino.mkdir(parents=True)
+    (destino / quota.QUOTA_FILE).write_text("ya estaba", encoding="utf-8")
+    cli.main(
+        [
+            "salida",
+            "completar",
+            str(proyecto / "no-hay.json"),
+            "--ejecucion",
+            str(ejecucion),
+            "--destino",
+            str(destino),
+            "--raiz",
+            str(proyecto),
+        ]
+    )
+    salida = capsys.readouterr()
+    assert "no se puede escribir" in salida.err
+    assert "aviso" in salida.err and "cuota" not in salida.out

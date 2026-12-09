@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import pr_diff, pr_policy, pr_rounds, session_review
+from menairos import attempts, pr_diff, pr_policy, pr_rounds, session_review
 from menairos.environment.github_ruleset import AUTOMATIC_CHECKS, REVIEW_CHECK
 from menairos.github import GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults
@@ -317,12 +317,23 @@ def decide(
     checks = tuple(states.items())
 
     def correction() -> pr_rounds.Plan:
+        # Only a relaunch counts the attempts of a round (the repaso, T-13); the
+        # ones the plan's quota cut are not failures (T-16).
+        cut: frozenset[int] = frozenset()
+        if relaunch:
+            cut = attempts.quota_runs(
+                reader.get_all(f"repos/{repo}/issues/{found['issue']}/comments"),
+                milestone=found["milestone"],
+                task=found["task"],
+                role="corregir",
+            )
         return pr_rounds.plan(
             pr_rounds.reservations(reader, repo, number),
             sha,
             escalation,
             lambda run: pr_rounds.alive(reader, repo, run),
             relaunch=relaunch,
+            quota_runs=cut,
         )
 
     if states[REVIEW_CHECK] == CHANGES:

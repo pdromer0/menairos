@@ -165,3 +165,32 @@ def test_la_cuota_no_gasta_intento_y_dos_fallos_de_verdad_si(
         1,
         attempts.Step("opus", "high"),
     )
+
+
+# ── Los hallazgos de /code-review de T-16 ───────────────────────────────────
+
+
+def test_un_rechazo_que_no_es_de_una_sesion_cortada_conserva_su_motivo(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Una rama ajena es un rechazo de seguridad: la cuota no lo disfraza ni lo
+    deja pasar sin gastar intento."""
+    punta = esc.commit(esc.main, "a.txt", rama="feat/h1-otra")
+    del punta
+    esc.bundle("refs/heads/feat/h1-otra")
+    esc.escribe(salida())
+    _bandera(esc)
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 1 and informe is not None
+    assert informe["motivo"] == "rama-ajena"
+    assert _motivos(esc) == ["rama-ajena"]
+    assert _historia(esc).attempts[0].outcome == attempts.FAILED
+
+
+def test_una_salida_cortada_a_medias_con_la_bandera_es_la_cuota(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    esc.escribe('{"version": 1, "tarea": "T-05", "res')
+    _bandera(esc)
+    assert esc.publica(capsys)[0] == 1
+    assert _motivos(esc) == [ac.QUOTA_REASON]

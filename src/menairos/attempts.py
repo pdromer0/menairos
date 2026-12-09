@@ -208,9 +208,12 @@ def history(
         when = _when(comment.get("created_at"))  # pyright: ignore[reportUnknownMemberType]
         entry = found.setdefault(
             (mark.run, mark.attempt),
-            {"outcomes": set[str](), "when": when, "reason": None, "approved": False},
+            {"outcomes": set[str](), "when": None, "reason": None, "approved": False},
         )
-        entry["when"] = max(entry["when"], when)
+        if mark.kind != "metricas":
+            # An attempt is dated by the comment that gives its outcome: the
+            # metrics can come after Pedro's answer and are not the attempt.
+            entry["when"] = max(entry["when"] or when, when)
         _read(mark.kind, text, entry, comment)  # pyright: ignore[reportUnknownArgumentType]
     attempts = tuple(
         sorted(
@@ -267,7 +270,10 @@ def _read(
             outcomes.add(DONE)
         entry["reason"] = entry["reason"] or result
         entry["url"] = comment.get("html_url") or entry.get("url")
-        if result != "plan-rechazado" and "plan" in ac.texts(text):
+        # The plan of an escalation may be the one the reviewer rejected twice
+        # (automatico.md): only a ``fallo`` or a ``pr-listo`` went on after the
+        # review passed.
+        if result in ("fallo", "pr-listo") and "plan" in ac.texts(text):
             entry["approved"] = True
     elif kind == "metricas":
         entry["duration"] = ac.metrics_duration(text)
@@ -291,6 +297,18 @@ def _when(value: Any) -> datetime:
             if moment.tzinfo is not None:
                 return moment
     raise AttemptsError("un comentario de la App no dice cuándo se escribió")
+
+
+def quota_runs(
+    comments: Iterable[Any], *, milestone: int, task: str, role: str
+) -> frozenset[int]:
+    """The runs whose attempt of ``role`` the plan's quota cut (they spend none).
+
+    For a policy that counts its own attempts, as the correction rounds do
+    (:func:`menairos.pr_rounds.plan`).
+    """
+    found = history(comments, milestone=milestone, task=task, role=role)
+    return frozenset(a.run for a in found.attempts if a.outcome == QUOTA)
 
 
 def read(

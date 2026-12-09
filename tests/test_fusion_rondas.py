@@ -681,6 +681,51 @@ def test_una_correccion_que_muere_dos_veces_escala(proyecto: Proyecto) -> None:
     assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
 
 
+def _cuota_de_corregir(p: Proyecto, intento: int, run: int) -> None:
+    """El publicador dejó el fallo de la cuota de ese intento de corregir (T-16)."""
+    [reserva, *_] = [
+        ac.read_mark(c["body"])
+        for c in p.doble.comments[p.pr]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "reserva"
+    ]
+    assert reserva is not None
+    marca = ac.Mark(
+        "fallo", reserva.milestone, reserva.task, "corregir", intento, run, "0" * 16
+    )
+    cuerpo = ac.failure_comment(marca, 1, "https://x/run", ac.QUOTA_REASON)
+    p.doble.add_comment(1, cuerpo, APP_BOT)
+
+
+def test_una_correccion_cortada_por_la_cuota_no_gasta_intento(
+    proyecto: Proyecto,
+) -> None:
+    """T-16: la cuota agotada no cuenta para el tope de dos de la ronda."""
+    _muerta(proyecto)
+    _cuota_de_corregir(proyecto, 1, 101)
+    aplica(proyecto, decide(proyecto, relanzar=True), 201)  # el intento 2
+    proyecto.doble.runs[201] = "completed"
+    decision = decide(proyecto, relanzar=True)
+    assert decision.action == "corregir"
+    # El número sigue (3); el gasto, no: solo cuenta el intento 2.
+    assert decision.round == Plan("lanzar", "otro-intento", 1, 3)
+
+
+def test_dos_cortes_de_cuota_y_un_fallo_de_verdad_aun_dejan_otro_intento(
+    proyecto: Proyecto,
+) -> None:
+    _muerta(proyecto)
+    _cuota_de_corregir(proyecto, 1, 101)
+    aplica(proyecto, decide(proyecto, relanzar=True), 201)
+    proyecto.doble.runs[201] = "completed"
+    # El intento 2 murió sin dejar el fallo de cuota: un fallo de verdad.
+    decision = decide(proyecto, relanzar=True)
+    assert decision.action == "corregir"
+    aplica(proyecto, decision, 301)
+    proyecto.doble.runs[301] = "completed"
+    final = decide(proyecto, relanzar=True)
+    assert (final.action, final.reason) == ("escalar", "intentos-agotados")
+
+
 @pytest.mark.parametrize("desfasada", [False, True])
 def test_no_se_fusiona_ni_actualiza_con_una_correccion_viva(
     proyecto: Proyecto, desfasada: bool
