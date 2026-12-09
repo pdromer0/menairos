@@ -2480,6 +2480,71 @@ en `test_workflow_orquestar.py`.
 - **Para T-14:** la respuesta de Pedro en `corregir` y en el `implementar` relanzado (D11).
 - **Para T-15:** `aviso_presupuesto_pct` (D9).
 
+### T-14 — Escalado (1.ª parte)
+
+*Hecha el 2026-12-09.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (5 importantes, 7 menores, 5 interpretaciones y 3 valores: todos aplicados) y lo
+aprobó Pedro con P1 a P10; P8 sin la prueba 3, V0 a 30 columnas y V1 sin medir. Va en dos PR en la
+misma rama (T-14-D1): esta parte trae todo el código, sin pruebas reales.
+
+**Qué se hizo**
+
+- **`escalation.py`, una sola regla (R-12, D2 y D3):**
+  - el escalado vigente;
+  - la retirada de `necesita-pedro` por la cuenta del dueño (login, `User` e id);
+  - su último comentario en la ventana: después del escalado, hasta la retirada incluida.
+
+  Una respuesta editada tras la retirada no vale y se vuelve a preguntar, salvo si ya se usó. La
+  usan `contexto`, la fusión y el publicador.
+- **`menairos contexto`:** clave `escalado`, con el estado, el comentario y sus textos, la retirada
+  y la respuesta, aparte de los comentarios y marcada como de Pedro (D6). Con `revisar`,
+  `sesion.yml` la quita (D11).
+- **La fusión:** «respondido» exige el comentario (amplía T-10-D22). Sin él, el job vuelve a
+  preguntar con texto fijo, sin sesión y sin rondas nuevas (D4). El texto fijo pide comentar antes
+  de quitar la etiqueta y lleva `bloquea` del YAML (D9).
+- **El comentario de escalado:** en bloques de código a 30 columnas, con la pregunta delante y la
+  cabecera de cómo responder (D7).
+- **`decidido_por: pedro` con respaldo (D8):** el esquema de decisiones gana `respuesta`. El
+  publicador no sube una decisión de Pedro nueva, en ningún fichero, que no cite una respuesta suya
+  a un escalado del issue.
+- **El anti-bucle en Actions** manda escalar, o acabar en `fallo` en los papeles que no escalan
+  (D10).
+- **`automatico.md`:** solo `escalado.respuesta` es una decisión de Pedro; con cualquier otro estado
+  no inventa nada y vuelve a escalar con la misma pregunta. En el manual, «Responder a un escalado».
+
+**Decisiones del diff:** T-14-D1 a D12, de Pedro (el plan); D13 a D16, del agente: la importación
+diferida, `SKILL.md` sin la línea del escalado (le quedaban 4 caracteres), los estados `editada` y
+`pendiente` en la sesión, y `bloquea` vacío si el YAML no se lee.
+
+**Medidas:** 11 commits; +866 −124 líneas en `src/`, `plugin/` y `.github/`, y +1 265 −21 en `tests/`.
+38 tests en `test_escalado.py`. El doble da a los comentarios `created_at` y `updated_at`, al dueño
+su id y responde `GET repos/R`.
+
+**Versiones incorrectas:** 42, todas cazadas, y repetidas tras la revisión: las 32 del plan (algunas
+en dos variantes) y 4 de las correcciones.
+
+**Revisión:** `/code-review high`, 5 hallazgos, todos corregidos.
+- **Importantes (2):** una corrección que incorpora `main` traía decisiones de Pedro de otras tareas,
+  aprobadas en un plan, y el publicador la rechazaba; y el veredicto que el cierre escribe en
+  `revision` las hacía nuevas. Ahora cuenta como nueva solo la que no está, igual y sin `revision`,
+  en la base ni en el `main` esperado.
+- **Menores (3):** la pregunta de reserva de la fusión, que podía preguntar otra cosa o copiar
+  «texto omitido»; `ilegible` sin textos en la skill; y el paso del log que decía «comprobado» sin
+  comprobar nada.
+
+**Pendiente**
+
+- **Para la 2.ª parte:** las pruebas reales en `menairos-prueba` (D12), con los finos fijados al
+  squash de este PR.
+- **No probado en real:** el conflicto que `corregir` no resuelve (P8); solo con el doble.
+- **Límites:**
+  - si una reacción cambia `updated_at`, sin medir (V1). Si lo cambiara, una reacción de Pedro a su
+    respuesta tras quitar la etiqueta la invalidaría y se le volvería a preguntar (falla cerrado);
+  - un comentario borrado no se ve: si Pedro borra su última respuesta, la anterior pasa a valer.
+- **Para T-13:** el escalado de un cierre fallido en el seguimiento puede leer su respuesta con
+  `escalation.read`.
+- **Para T-16:** la política de intentos sigue siendo la de T-10-D27.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
