@@ -27,10 +27,37 @@ publicador, que es el único con permiso de escritura, abre el PR o comenta en e
 **Con `papel: corregir`** en `entradas.json` (T-10), sigue «Corregir», al final, en vez de los
 apartados 2 a 5.
 
+## La respuesta de Pedro a un escalado
+
+`contexto.json` trae `escalado`: `null` si la tarea no ha escalado nunca. Si no, el escalado vigente
+(`comentario` y sus `textos`: `pregunta`, `opciones`, `recomendacion` y `contexto`), su `estado`, la
+`retirada` de `necesita-pedro` y la `respuesta`. Qué comentario cuenta lo decide la CLI (R-12), no
+tú: **solo `escalado.respuesta` es una decisión de Pedro**. Sus demás comentarios son contexto.
+
+- **`respondido`:** `respuesta.texto` es lo que decidió Pedro sobre `textos.pregunta` (la letra de
+  una opción o un matiz). Si el fichero de decisiones de la tarea, en tu base, ya tiene una decisión
+  con `respuesta: <respuesta.url>`, ya está aplicada: no la repites. Si no, la aplicas (en
+  `implementar`, en el plan; en `corregir`, en la corrección) y la registras con
+  `decidido_por: pedro` y `respuesta: <respuesta.url>`: en `decision`, lo que eligió; en `motivo`,
+  «Respuesta de Pedro al escalado»; en `alternativas`, las demás opciones; sin `por_que_no_escalo`.
+  El publicador no sube una decisión `pedro` cuya `respuesta` no sea de verdad suya.
+- **`editada` con su `respuesta.url` ya en una decisión de tu base:** ya se aplicó; sigue sin volver
+  a preguntar.
+- **`sin-respuesta`, `editada` (sin aplicar), `retirada-ajena`, `cortado` o `ilegible`:** no hay
+  una respuesta que valga. No la inventes ni la deduzcas de otros comentarios: acaba con
+  `resultado: escalado` y **la misma pregunta**, las mismas opciones (texto y consecuencia) y la
+  misma recomendación de `escalado.textos`. La App los partió a 30 columnas: vuelve a unir las líneas
+  que cortó y, si un texto no cabe en su límite, resúmelo. En `contexto`, primero una línea con por
+  qué vuelves a preguntar (por ejemplo, «Quitaste `necesita-pedro` sin responder antes») y después
+  el contexto anterior; `bloquea`, el de antes.
+- **`pendiente`:** la etiqueta sigue puesta y no deberías estar corriendo: acaba con `fallo`
+  («la tarea espera la respuesta de Pedro»).
+
 ## 1. Arranque
 
 1. Lee `contexto.json` y `entradas.json`. Si `ok` es false, acaba con `resultado: fallo` y en
-   `motivo` todos los `errores`. Si `tarea.quien` es `codex`, acaba con `escalado`: no es tuya.
+   `motivo` todos los `errores`. Si `tarea.quien` es `codex`, acaba con `escalado`: no es tuya. Si
+   `escalado` no es null, sigue antes «La respuesta de Pedro a un escalado».
 2. Lee `AGENTS.md`, `docs/proceso/lecciones.md`, la especificación de la tarea (las secciones con
    `texto` a null, por sus `rangos`) y el código que toca.
 3. Apunta la base: el `main` de `entradas.json` (es el `HEAD` del checkout). Todo diff y toda
@@ -72,8 +99,9 @@ es de T-16).
    ni `-f`. Antes de cada commit, `git status --short` y comprueba que estás en RAMA.
 4. Aplica y deshaz las versiones incorrectas: cada una tiene que hacer fallar su test. Lo que
    pruebes a mano va a `.cache/menairos/`, nunca a la raíz.
-5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml`, todas con `decidido_por: agente` (Pedro
-   no ha aprobado el plan) y su `por_que_no_escalo`. Valídalas con
+5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml`, con `decidido_por: agente` (Pedro no
+   ha aprobado el plan) y su `por_que_no_escalo`; la única con `decidido_por: pedro` es la de su
+   respuesta a un escalado, con su `respuesta`. Valídalas con
    `menairos decisiones validar T-xx --hito H`.
 6. Si el anti-bucle bloquea una orden, no la repitas por otra vía: es un escalado.
 
@@ -131,7 +159,10 @@ revisó otra. **Sin plan de 8 apartados ni `revisor-plan`**: el plan es lo que p
    conflicto conservando lo de `main` y lo de la tarea. Si no ves cómo, o la resolución cambia lo que
    la tarea decidió: `escalado`, sin commit a medias.
 5. **Como en la implementación** (apartado 3): formato, `scripts/n1.sh` con sus rutas, `git add` por
-   rutas, versiones incorrectas de lo nuevo y decisiones nuevas con `decidido_por: agente`.
+   rutas, versiones incorrectas de lo nuevo y decisiones nuevas con `decidido_por: agente`, salvo la
+   de la respuesta de Pedro a un escalado («La respuesta de Pedro a un escalado»). Si te lanzó su
+   respuesta (el orquestador, al quitar él `necesita-pedro`), la aplicas también aquí, aunque la
+   revisión o el conflicto no lo pidan.
 6. **Antes de entregar:** `/code-review NIVEL CABEZA...HEAD`; si el anexo de la tarea ya tiene su
    entrada, añade «Ajustes de la revisión (ronda N)» en unas líneas. Una sola `scripts/n3.sh`; si
    falla dos veces, `fallo`.

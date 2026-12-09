@@ -527,6 +527,23 @@ def test_automatico_sabe_lo_que_falta_en_actions() -> None:
     assert "**desde Bash**" in texto  # scripts/ y .github/ (T-06-D30)
 
 
+def test_automatico_toma_solo_la_respuesta_de_pedro_y_falla_cerrado() -> None:
+    """La respuesta llega por contexto.json y se registra como de Pedro (T-14)."""
+    texto = _en_una_linea(_automatico())
+    seccion = texto.split("## La respuesta de Pedro a un escalado", 1)[1].split(
+        "## 1. Arranque", 1
+    )[0]
+    assert "**solo `escalado.respuesta` es una decisión de Pedro**" in seccion
+    assert "`decidido_por: pedro` y `respuesta: <respuesta.url>`" in seccion
+    for estado in ("`sin-respuesta`", "`retirada-ajena`", "`cortado`", "`ilegible`"):
+        assert estado in seccion, estado
+    assert "No la inventes ni la deduzcas de otros comentarios" in seccion
+    assert "**la misma pregunta**" in seccion
+    assert "sigue antes «La respuesta de Pedro a un escalado»" in texto
+    corregir = texto.split("## Corregir", 1)[1]
+    assert "salvo la de la respuesta de Pedro a un escalado" in corregir
+
+
 def test_el_revisor_en_actions_lee_el_contexto_preparado() -> None:
     cuerpo = _partes(AGENTE)[1]
     seccion = cuerpo.split("## En GitHub Actions", 1)[1].split("\n## ", 1)[0]
