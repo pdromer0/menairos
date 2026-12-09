@@ -2532,11 +2532,74 @@ en dos variantes) y 4 de las correcciones.
   «texto omitido»; `ilegible` sin textos en la skill; y el paso del log que decía «comprobado» sin
   comprobar nada.
 
+**Pendiente:** nada; lo que quedaba está en la 2.ª parte.
+
+### T-14 — Escalado (2.ª parte, Closes #87)
+
+*Hecha el 2026-12-09.* La misma sesión y el mismo plan que la 1.ª parte, desde el squash del #114
+(`4854f94`): las pruebas reales en `menairos-prueba`, sin cambios de código.
+
+**Preparación** (escrituras del agente, anunciadas):
+
+- **PR #63 de Pedro**, preparado por el agente y fusionado por Pedro con `--admin`. Fija los seis
+  finos a `4854f94` (`menairos entorno actions --ref`; el diff solo cambia el SHA) y añade al hito 2:
+  - **T-07, la bienvenida:** normal, Sonnet; escala para que Pedro elija el texto;
+  - **T-08, el registro de las rondas:** crítica, Opus, depende de T-07.
+- **Las comprobaciones:**
+  - antes, `entorno --comprobar` en verde;
+  - `spec publicar --hito 2`, primero en seco, crea #64 y #65;
+  - en solo lectura, `siguiente` elige #64 y `contexto 19` no tiene escalado.
+- **La pausa:** Pedro la quitó antes del `workflow_dispatch` y la volvió a poner tras la fusión de
+  T-08.
+
+**Prueba 1, escalado sin PR (T-07, #64):**
+
+- **El escalado.** El orquestador 48314280387 (`workflow_dispatch`) lanzó `implementar`, que escaló
+  (intento 1). El comentario va a 30 columnas, con la pregunta delante; Pedro lo leyó en el
+  móvil sin desplazarse (confirmado por Pedro).
+- **La retirada sin respuesta.** Pedro quitó la etiqueta sin comentar. El orquestador 48318036423
+  relanzó `implementar`, y la sesión volvió a escalar con la misma pregunta (intento 2). El contexto
+  empezaba con por qué preguntaba otra vez.
+- **Las dos respuestas.** Pedro comentó «A» y después «B, mejor la cercana», y quitó la etiqueta.
+  `contexto` dio `respondido`, con el segundo comentario. El orquestador 48319310218 lanzó el
+  intento 3.
+- **El PR.** La sesión abrió el PR #66, con `bienvenida()` = «Te damos la bienvenida.» y T-07-D1:
+  `decidido_por: pedro` y `respuesta` el URL de ese comentario. El publicador escribió «decisiones ·
+  hecho · 1 de Pedro citan su respuesta».
+- **La fusión.** Tras `revisar` (48320585826), la fusión 48321161534 lo fusionó sola (`204d90b`), y
+  el cierre del #64 lanzó T-08 (orquestador 48321284531).
+
+**Prueba 2, rondas y escalado a la tercera (T-08, #65, PR #67):**
+
+- **La espera.** `revisar` (48323302397) dio `success`. `politica` retuvo el PR y lo asignó a
+  Pedro.
+- **Ronda 1.** Conflicto #68 (preparado por el agente y fusionado por Pedro) y su `aprobado-pedro`.
+  La fusión 48324574491 actualizó, chocó y reservó ronda 1, escalado 0, `conflicto`. `corregir`
+  subió un avance rápido a `d914042`, con la línea de T-08 la última, y `revisar` (48325581146) dio
+  `success`.
+- **Ronda 2.** Conflicto #69; Pedro quitó y volvió a poner la etiqueta. La fusión 48326885042
+  reservó ronda 2 y el avance rápido llevó a `fd7d3b0`; `revisar` (48327892986) dio `success`.
+- **La tercera.** Conflicto #70 y la aprobación. La fusión 48329308560 (por el `check_run` de
+  `politica`) escaló con texto fijo, papel `fusion` y sin sesión: «¿Cómo sigue la tarea?», con las
+  dos opciones pidiendo el comentario. La cabeza siguió en `fd7d3b0`, con 2 reservas.
+- **La respuesta.** Pedro comentó «A, deja la línea de T-08 la última» y quitó la etiqueta. El
+  orquestador 48331605769 (evento `issues`) pasó por `fusionar.yml`, que reservó **ronda 1 con el
+  escalado `7555028160`**, y `corregir` resolvió con la respuesta. El avance rápido llevó a
+  `985ebbe`, con T-08-D2, de `decidido_por: pedro` y la `respuesta` de Pedro. `revisar`
+  (48332788995) dio `success`.
+- **La fusión.** Pedro revisó el diff y quitó y volvió a poner la etiqueta; la fusión 48333763654
+  fusionó el PR (`d5198aa`) y el #65 se cerró. El orquestador siguiente (48333878744) dio «nada
+  (sin-tareas)».
+
+**Sesiones con modelo:** 12, las del plan. Fueron 3 `implementar` con Sonnet y, con Opus,
+1 `implementar`, 3 `corregir` y 5 `revisar`.
+
+**No probado en real:** el conflicto que `corregir` no resuelve (P8). Queda cubierto con el doble.
+
 **Pendiente**
 
-- **Para la 2.ª parte:** las pruebas reales en `menairos-prueba` (D12), con los finos fijados al
-  squash de este PR.
-- **No probado en real:** el conflicto que `corregir` no resuelve (P8); solo con el doble.
+- **En `menairos-prueba`:** nada. Los finos ya apuntan al squash de la 1.ª parte, y esta parte no
+  cambia código. La pausa sigue puesta.
 - **Límites:**
   - si una reacción cambia `updated_at`, sin medir (V1). Si lo cambiara, una reacción de Pedro a su
     respuesta tras quitar la etiqueta la invalidaría y se le volvería a preguntar (falla cerrado);
