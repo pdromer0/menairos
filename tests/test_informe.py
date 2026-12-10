@@ -242,6 +242,7 @@ def test_el_informe_tiene_sus_secciones_en_orden(tmp_path: Path) -> None:
         "## Consumo y guardarraíles",
         "## Desviaciones y pendientes",
         "## Disparadores del método",
+        "## Ajustes propuestos",
         "## Lecciones del método",
     ]
     assert texto.endswith("\n") and not texto.endswith("\n\n")

@@ -20,6 +20,7 @@ from menairos import (
     attempts,
     closing_checks,
     closing_data,
+    closing_marks,
     consumption,
     environment,
     hooks,
@@ -1097,6 +1098,17 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "escribe el informe con lo que guardó --recoger, sin red, y con el "
             "resultado que guardó --comprobacion para cada ✅ (sin él, no-ejecutada)"
+        ),
+    )
+    informe.options.add_argument(
+        "--aplicar-marcas",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "aplica al informe, al YAML del N.1 y a menairos.toml las marcas del "
+            "«Request changes» de Pedro (el JSON de «sesion cambios --revision»), "
+            "sin red: todas o ninguna; sale con 0, 1 con los motivos si no se puede "
+            "aplicar ninguna, o 2"
         ),
     )
     informe.set_defaults(run=_informe)
@@ -3160,17 +3172,19 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
 def _informe(args: argparse.Namespace) -> int:
     chosen = [
         name
-        for name in ("comprobacion", "recoger", "datos")
+        for name in ("comprobacion", "recoger", "datos", "aplicar_marcas")
         if getattr(args, name) is not None
     ]
     if len(chosen) > 1:
-        shown = " y ".join(f"--{name}" for name in chosen)
+        shown = " y ".join(f"--{name.replace('_', '-')}" for name in chosen)
         print(f"menairos informe: error: {shown} no van juntas", file=sys.stderr)
         return 2
     if args.comprobacion is not None:
         return _informe_check(args)
     if args.recoger is not None:
         return _informe_collect(args)
+    if args.aplicar_marcas is not None:
+        return _informe_marks(args)
     try:
         data = None
         if args.datos is not None:
@@ -3210,6 +3224,68 @@ def _informe(args: argparse.Namespace) -> int:
     else:
         _print_milestone_report(report, written, sys.stdout)
     return 0 if report.ok and not report.failed else 1
+
+
+def _informe_marks(args: argparse.Namespace) -> int:
+    try:
+        raw = json.loads(args.aplicar_marcas.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        print(
+            f"menairos informe: error: no se puede leer «{args.aplicar_marcas}»: "
+            f"{error}",
+            file=sys.stderr,
+        )
+        return 2
+    body = raw.get("cuerpo") if isinstance(raw, dict) else None
+    if not isinstance(body, str):
+        print(
+            f"menairos informe: error: «{args.aplicar_marcas}» no tiene «cuerpo»",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        applied = closing_marks.apply_marks(args.raiz, args.numero, body)
+    except closing_marks.MarksError as error:
+        data = {"ok": False, "motivos": list(error.problems)}
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print("No se aplica ninguna marca:", file=sys.stderr)
+            for problem in error.problems:
+                print(f"- {problem}", file=sys.stderr)
+        return 1
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(
+            f"menairos informe: error: no se puede escribir: {reason}", file=sys.stderr
+        )
+        return 2
+    data = {
+        "ok": True,
+        "comprobaciones": {
+            ident: {
+                "resultado": r.result,
+                "siguiente": r.next_milestone,
+                "pedro": r.by_pedro,
+            }
+            for ident, r in applied.checks.items()
+        },
+        "aceptados": list(applied.accepted),
+        "rechazados": list(applied.rejected),
+        "informe": str(applied.report),
+        "menairos_toml": None if applied.config is None else str(applied.config),
+        "n1": _n1_json(applied.correction),
+    }
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        marks = ", ".join(applied.checks) or "ninguna comprobación"
+        accepted = ", ".join(applied.accepted) or "ninguno"
+        print(f"Marcas aplicadas: {marks}; ajustes aceptados: {accepted}.")
+    return 0
 
 
 def _n1_json(path: Path | None) -> str | None:

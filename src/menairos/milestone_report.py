@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from menairos import closing_adjustments as ca
 from menairos import closing_checks as cc
 from menairos import closing_n1, guardrails, markdown
 from menairos.app_comments import Trip
@@ -170,6 +171,8 @@ class MilestoneReport:
     consumption: Consumption = NO_CONSUMPTION
     trips: tuple[Trip, ...] = ()
     """The trip of the milestone (``hito-sesiones``), if it was reached."""
+    adjustments: tuple[ca.Adjustment, ...] = ()
+    """The proposed adjustments of ``menairos.toml``: the script of T-19."""
 
     @property
     def ok(self) -> bool:
@@ -551,6 +554,7 @@ def render_report(report: MilestoneReport) -> str:
         *_consumption_section(report.consumption, report.trips),
         *_annex_section(report.annex),
         *_modules_section(report.modules),
+        *ca.section(report.adjustments),
         *_lessons_section(),
     ]
     return "\n".join(out).rstrip("\n") + "\n"
@@ -613,6 +617,10 @@ def _checks_section(checks: Sequence[Check]) -> list[str]:
         "El agente ha ejecutado cada ✅: `[x]` es que su orden pasó. Las 👁 son tuyas: "
         "marca `[x]` lo que funciona (con un matiz, añade `nota: …` detrás), o cambia "
         "`[ ]` por `[!]` y añade `fallo: …` con lo que has visto.",
+        "",
+        "En el PR de cierre de Actions, marca cada ✅ por su id en tu «Request "
+        "changes»: `V2: al siguiente hito` para una que falla, y `V3: relanzar`, "
+        "`V3: pasa` o `V3: falla` para una no-ejecutada.",
         "",
     ]
     for check in checks:
