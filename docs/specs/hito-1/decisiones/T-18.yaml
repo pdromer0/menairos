@@ -1,0 +1,146 @@
+# Registro de decisiones de T-18 (workflow cerrar). Formato: decisiones.schema.json. Lo que está
+# en el plan aprobado va con decidido_por: pedro (P1 a P16 y los añadidos A1 a A5 del 2026-12-10);
+# lo que el agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-18
+decisiones:
+  - id: T-18-D1
+    decision: Dos PR en la misma rama. El primero trae la CLI (sin palabra de cierre seguida del número del issue); el segundo, los workflows, la skill, el manual y las pruebas reales en menairos-prueba
+    motivo: P1. Como T-13, la CLI se revisa sola antes de las pruebas reales
+    alternativas:
+      - Un solo PR, con las pruebas reales antes de la revisión del código
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D2
+    decision: Cada ✅ de la validación funcional tiene el id Vk (V1, V2…, numeradas solo las ✅, en su orden). El informe lleva debajo de cada casilla una línea con su resultado y una marca menairos:comprobacion, que es la que cuenta; el texto visible tiene que ser el que da la marca
+    motivo: P2 y R-27. Un id corto que Pedro cita en su «Request changes» y que se compara entero (V1 no es V11)
+    alternativas:
+      - Un id por la huella del texto, estable si se reordena la lista pero difícil de citar
+      - Numerar todas las casillas, con huecos en las ✅
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D3
+    decision: no-ejecutada es solo lo que no llegó a ejecutarse (una orden vacía o no válida, el programa que falta, el tope de 600 s, un error del sistema, o ningún resultado guardado). Un 124 o un 127 de la propia orden es falla. El ejecutor lo dice con Result.ran
+    motivo: P11 y R-07. Antes, 124 y 127 se clasificaban por el código y no por su origen (hallazgo I3 de revisor-plan)
+    alternativas:
+      - Clasificar por el código de salida, como antes
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D4
+    decision: El YAML del N.1 es docs/specs/hito-N/correccion.tareas.yaml, con hito N, título «Hito N.1 — Corrección», una tarea por ✅ que falla con id T-(máximo del hito + k), rama fix/hN.1-vk y el campo opcional nuevo comprobacion en tareas.schema.json. Solo lo escribe el camino de Actions (informe --datos)
+    motivo: P3 y P14. No cambia el hito más alto, los ids no chocan con los del hito y siguen igual al reescribirlo. Coste para T-19, en su anexo, porque siete lectores buscan la tarea en hito-N.tareas.yaml
+    alternativas:
+      - Un hito-N.1.tareas.yaml, que no cabe en el esquema (hito es entero)
+      - Ids desde T-01, que chocarían con las marcas de los issues del hito N
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D5
+    decision: La sesión de cerrar no lee GitHub. Un paso del workflow, con token de solo lectura, ejecuta informe N --recoger antes de la sesión, y la sesión escribe el informe con informe N --datos, sin red. Las ✅ se ejecutan una a una con informe N --comprobacion Vk, que guarda su resultado
+    motivo: Hallazgos B1 e I2 de revisor-plan. La barrera de la sesión no tiene red ni GH_TOKEN, y una llamada a Bash dura como mucho 900 s, sin segundo plano
+    alternativas:
+      - Dar a la sesión un token de lectura, que rompe la barrera de T-06
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D6
+    decision: informe --recoger solo guarda lo que escribió un autor de confianza o lo que lleva la marca de la App (con su id), es decir, métricas de los PR, decisiones marcadas por el revisor, comentarios metricas y avisos de presupuesto cuyo día da la huella de su marca
+    motivo: A3. A la sesión no llega texto de terceros
+    alternativas:
+      - Filtrar solo por el login de la App
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D7
+    decision: La sección «Consumo y guardarraíles» del informe agrega los comentarios metricas de las tareas y del seguimiento (sesiones, duración, turnos, tokens por modelo, disparos y denegaciones), los avisos de presupuesto y el disparo hito-sesiones, que cuenta solo las sesiones de las tareas
+    motivo: Lo que dejó T-15 «Para T-18»
+    alternativas:
+      - Contar también las sesiones del cierre en hito-sesiones
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D8
+    decision: Las marcas del «Request changes» de Pedro, una por línea (Vk al siguiente hito, relanzar, pasa o falla; Ak acepto o rechazo), se aplican todas o ninguna. Toda línea que empieza por V o A y una cifra, con viñeta o sin ella, es una marca, y si no encaja es un error. Al siguiente hito solo vale para una falla; relanzar, pasa y falla, para una no-ejecutada. Las citas y el código no son marcas
+    motivo: P4, P16, R-05 y R-27, y el hallazgo I6 de revisor-plan (una marca mal escrita no se pierde sin aviso)
+    alternativas:
+      - Aplicar las válidas y avisar de las demás
+      - Que el modelo interprete el texto libre
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D9
+    decision: Los ajustes tienen una línea con marca menairos:ajuste en la sección «Ajustes propuestos», que llenará el script de T-19. Un ajuste aceptado se escribe en menairos.toml por líneas, sin dependencias nuevas, solo con valores escalares; el resultado tiene que ser exactamente el anterior con los aceptados y cumplir el esquema (change_problems, que reutilizará --aprobar). El que no se cita queda rechazado
+    motivo: P10 y P16, y el hallazgo M8 de revisor-plan (se crea la tabla que falta)
+    alternativas:
+      - Añadir tomlkit
+      - Reescribir el fichero entero desde el TOML leído, perdiendo sus comentarios
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D10
+    decision: El corregir del PR de cierre sigue el «Request changes» de Pedro, que sesion cambios --revision vuelve a comprobar por la API (el PR de cierre de la App de este repo, la cuenta del dueño por login, tipo e id, CHANGES_REQUESTED y la cabeza actual), porque el workflow_dispatch que lo pide lo puede lanzar a mano cualquiera con escritura
+    motivo: P5 y A2
+    alternativas:
+      - Fiarse del filtro del job que recibe pull_request_review
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D11
+    decision: El papel cerrar tiene la barrera de implementar y los topes de corregir (implementacion + 15 min, 105/90/100), sin claves nuevas en menairos.toml, así que sus sesiones registran sesion-turnos y sesion-tiempo. El anti-bucle no se registra en el informe
+    motivo: P7 y P8. En automático, un bloqueo del anti-bucle acaba en escalado o fallo, que ya se cuentan
+    alternativas:
+      - Claves propias de cerrar en guardarrailes
+      - Contar los bloqueos del anti-bucle en las métricas de la sesión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D12
+    decision: sesion cerrar decide con sweep_closing.decide (la misma función que el repaso) desde el evento y desde el repaso, dentro del grupo del hito, y solo con relanzar escribe la marca de lanzamiento. Un issue que no es una tarea publicada, como el seguimiento al fusionarse el PR de cierre, no lanza nada. No hay entradas de modelo y esfuerzo
+    motivo: Plan, punto 9 y «Diferencias con las notas». Decidir otra vez dentro del grupo evita que el repaso y el evento no coincidan
+    alternativas:
+      - Pasar desde el repaso el intento, el modelo y el esfuerzo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-18-D13
+    decision: El repaso recupera el revisar cortado del PR de cierre leyendo el check revision de la App en su cabeza, sin pr_merge, con la identidad de cierre. Al segundo fallo deja un aviso en el seguimiento, con marca y huella de la cabeza y las ejecuciones, que menciona a Pedro, sin necesita-pedro, y no lo relanza más. cerrar va aparte de la sesión por repaso de las tareas, con uno como mucho
+    motivo: P6 y P15, y los hallazgos I4 e I5 de revisor-plan
+    alternativas:
+      - Escalar con necesita-pedro, que en el seguimiento solo significa un cierre fallido (R-35)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-18-D14
+    decision: Con un error de marcas o un relanzar sin resultado guardado, informe --aplicar-marcas sale con 1 y no escribe nada; la sesión acaba en fallo con los motivos y el publicador lo comenta en el PR de cierre (closing_failure_notice, de T-05)
+    motivo: Así Pedro ve en el PR por qué no se aplicó, sin un job nuevo que escriba
+    alternativas:
+      - Un job sin modelo que compruebe las marcas antes de la sesión y comente en el PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo, y usa el comentario de fallo que ya existe
+
+  - id: T-18-D15
+    decision: El doble de test_repaso_cierre.py escribe sus marcas de lanzamiento con closing_launch.write, la función del job, y luego les pone la hora que necesita cada test
+    motivo: Lo que pidió el anexo de T-13 sin perder los tests que dependen del orden en el tiempo
+    alternativas:
+      - Seguir escribiendo el comentario a mano
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo, y solo cambia un doble de test
