@@ -2967,6 +2967,75 @@ validación y para en `sin-repo`.
 - **Sin probar:** que el revisor redacte las paradas como preguntas; lo probará el siguiente
   `/validar-spec`. Si no lo hace, se le pide una vez más, como con cualquier fallo de formato.
 
+### T-18 — Workflow cerrar (1.ª parte)
+
+*Hecha el 2026-12-10.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (1 bloqueante, 5 importantes, 6 menores y 4 sospechas, todos aplicados) y lo aprobó
+Pedro con P1 a P16 y los añadidos A1 a A5. Va en dos PR en la misma rama (T-18-D1): esta parte trae
+la CLI, sin workflows.
+
+**Qué se hizo**
+
+- **El papel `cerrar`** (D11): la barrera de `implementar` y los topes de `corregir` (105/90/100), así
+  que registra `sesion-turnos` y `sesion-tiempo`.
+- **Id y resultado de cada ✅** (`closing_checks.py`, D2 y D3): `V1`, `V2`… y, debajo de la casilla,
+  una línea «Comprobación Vk: falla» con la marca `menairos:comprobacion` (`id` y `resultado`).
+  `no-ejecutada` es lo que no llegó a ejecutarse (`Result.ran`). `informe N --comprobacion Vk` ejecuta
+  una y guarda su resultado; el `--aprobar` del H0 lee el registro.
+- **Sin red en la sesión** (`closing_data.py`, D5 a D7): `informe --recoger` (solo lo de confianza o
+  con la marca de la App) e `informe --datos`, con la sección «Consumo y guardarraíles».
+- **El YAML del N.1** (`closing_n1.py`, D4): `docs/specs/hito-N/correccion.tareas.yaml`, campo nuevo
+  `comprobacion` en `tareas.schema.json`.
+- **Las marcas de Pedro y los ajustes** (`closing_marks.py`, `closing_adjustments.py`, D8, D9 y D16):
+  `informe --aplicar-marcas`, todas o ninguna.
+- **El `corregir` del cierre**: `sesion cambios --revision` lo comprueba todo por la API (D10, A2).
+- **El lanzamiento**: `sesion cerrar` decide con `sweep_closing.decide` y escribe la marca (D12); el
+  doble de `test_repaso_cierre.py` la escribe con esa función (D15).
+- **El repaso**: recupera el `revisar` cortado del PR de cierre y, al segundo fallo, avisa sin
+  `necesita-pedro` (D13); la decisión da `cierre`.
+
+**Verificado:** las citas de la documentación de GitHub (el `neutral` en la protección de ramas y no
+en los rulesets, `pull_request_review`, la concurrencia con `needs`, el `GITHUB_TOKEN` y
+`workflow_dispatch`, el permiso `Workflows` de una App y el bloqueo del 2026-12-02, solo de
+`pull_request_target`) están en el plan y en el PR. Los enums de `review.state` no están documentados:
+lo confirma la prueba real de la 2.ª parte.
+
+**Decisiones del diff:** T-18-D1 a D13, de Pedro (el plan); D14 a D16, del agente.
+
+**Medidas:** 10 commits; +2 417 −86 líneas en `src/` y +2 007 −34 en `tests/`; 8 ficheros de tests
+nuevos.
+
+**Versiones incorrectas:** 37, todas cazadas. Seis sobrevivieron al principio (`V1` sin `V1`, el PR de
+una tarea, el texto del aviso, el cierre que escala, el ajuste no citado y el de la v30b) y se
+reforzaron sus tests. Tras la revisión se repitieron todas.
+
+**Revisión:** `/code-review high`, 9 hallazgos, clasificados antes de corregir.
+
+- **Corregidos (7):**
+  - **Importantes (4):** el enlace del N.1 (`../hito-N.md`), la rama con `_` en los datos, y en una
+    segunda ronda los ajustes no citados y las marcas repetidas (D16);
+  - **Menores (3):** `relanzar` con un resultado viejo, y dos excepciones sin capturar.
+- **Para T-19 (1):** `closing_report` (el lector del H0) da C03 con `falla · al siguiente hito`.
+- **No se cambia (1):** con errores en el informe, el N.1 viejo se queda igual que el informe.
+
+Las correcciones son 71 líneas de `src/`: sin segunda revisión.
+
+**Pendiente**
+
+- **Para la 2.ª parte:** `preparar-cierre.yml`, `sesion.yml` con `cerrar` y el `corregir` del cierre, el
+  fino `cerrar` (evento, `pull_request_review` → `workflow_dispatch`), los jobs del repaso (y su
+  `seguimiento` con los avisos del PR de cierre), la skill, el manual, la tabla de §1.5 y las pruebas
+  reales en `menairos-prueba`.
+- **Para T-19:**
+  - siete lectores buscan la tarea en `hito-N.tareas.yaml` (`task_context`, `pr_policy`, `pr_merge`,
+    `session_review`, `publisher`, `synchronization` y `milestone_status`): tienen que leer también
+    `correccion.tareas.yaml`;
+  - el formato del registro, las marcas y los ajustes (`closing_checks`, `closing_marks` y
+    `closing_adjustments`), y `change_problems` para comprobar `menairos.toml`;
+  - leer en el PR de cierre de Actions las ✅ marcadas «al siguiente hito» y juzgadas por Pedro sin C03.
+- **Límite:** dos «Request changes» seguidos sobre la misma cabeza dan un segundo `corregir` que no es
+  avance rápido; una ✅ que necesita red falla en el sandbox.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

@@ -144,3 +144,13 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es reversible y de impacto bajo, y solo cambia un doble de test
+
+  - id: T-18-D16
+    decision: En una segunda ronda de «Request changes», una marca que deja su comprobación o su ajuste como ya estaba no es un error, y un ajuste no citado conserva su estado. Un ajuste aceptado ya está en menairos.toml y no se puede rechazar después
+    motivo: Hallazgos de /code-review. Copiar la revisión anterior no bloquea la nueva, y el informe no dice rechazado de un valor que sigue en menairos.toml
+    alternativas:
+      - Deshacer en menairos.toml el valor de un ajuste rechazado después de aceptarlo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, de impacto bajo y no cambia lo aprobado en la primera ronda
