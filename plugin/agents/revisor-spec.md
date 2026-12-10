@@ -34,7 +34,8 @@ dilo y para.
 6. **Etiqueta `critica`:** falta en una tarea que puede perder datos o dinero, tocar seguridad o
    permisos o ser difícil de revertir, o sobra.
 7. **Predicción de paradas:** en qué tareas es probable que un agente pare y por qué (una decisión
-   sin tomar, un dato que falta, un permiso, algo que no puede comprobar).
+   sin tomar, un dato que falta, un permiso, algo que no puede comprobar). Cada parada es una
+   pregunta que Pedro tiene que responder antes de publicar el hito: pon solo las probables.
 
 **Si dos hallazgos se contradicen** (o dos documentos piden cosas opuestas y no se sabe cuál vale),
 van los dos a «Preguntas para Pedro».
@@ -71,7 +72,7 @@ sin líneas en blanco dentro:
   sección o la tarea (`T-02`), sin guiones largos.
 - Los ids empiezan en el del encargo y siguen de uno en uno entre las cuatro secciones, sin repetir.
 - Cada hallazgo lleva un `**Cambio:**` y un `**Estado:**`, y el estado es siempre `abierto`. En una
-  pregunta, el cambio es la respuesta que recomiendas; en una parada, la pregunta que conviene hacer
-  antes de empezar.
-- **Bloqueantes** es solo lo que impide publicar el hito: algo que haría implementar mal una tarea o
-  no poder darla por terminada. Lo demás, a «Mejoras».
+  pregunta, el cambio es la respuesta que recomiendas; en una parada, la pregunta para Pedro, escrita
+  entre «¿» y «?», y después la respuesta que recomiendas.
+- **Bloqueantes** es solo algo que haría implementar mal una tarea o no poder darla por terminada.
+  Lo demás, a «Mejoras».

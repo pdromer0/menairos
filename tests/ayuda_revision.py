@@ -16,11 +16,19 @@ def hallazgo(
     numero: int,
     estado: str = "abierto",
     documento: str = "docs/specs/hito-1.md",
+    cambio: str = "Decirlo igual en los dos sitios.",
 ) -> str:
     """Un hallazgo con la forma del formato, en dos líneas."""
     return (
         f"- **R-{numero:02d}** · `{documento}` § Objetivo — Algo no cuadra.\n"
-        f"  **Cambio:** Decirlo igual en los dos sitios. **Estado:** {estado}"
+        f"  **Cambio:** {cambio} **Estado:** {estado}"
+    )
+
+
+def parada(numero: int, estado: str = "abierto") -> str:
+    """Una parada como las pide el prompt: con su pregunta para Pedro."""
+    return hallazgo(
+        numero, estado, cambio="¿Qué valor usamos? Recomiendo el de la especificación."
     )
 
 

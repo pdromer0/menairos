@@ -15,6 +15,7 @@ Messages are in Spanish, because they are shown to the user.
 """
 
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -26,6 +27,7 @@ from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
 _PROMPT = files("menairos") / "plantillas" / "revisor" / "revisor-spec.md"
+_QUESTION = re.compile(r"¿[^?]+\?")
 
 
 class ReviewRefused(Exception):
@@ -116,6 +118,9 @@ def check_returned(
 ) -> tuple[spec_review.Review, spec_review.Review | None]:
     """What the reviewer returned, checked, and the report it adds to (if any).
 
+    A new predicted stop has to be a question for Pedro (hito-1.md 4.4). It is
+    only asked of what the reviewer returns, so older reports are still read.
+
     Raises :class:`ReviewRefused`: ``ronda`` if the report allows no more rounds,
     ``formato`` if the text does not follow it.
     """
@@ -134,6 +139,11 @@ def check_returned(
         if item.number < first:
             problems.append(
                 f"{item.id}: los ids empiezan en {spec_review.finding_id(first)}"
+            )
+        if item.section == spec_review.STOPS and not _QUESTION.search(item.change):
+            problems.append(
+                f"{item.id}: una parada es una pregunta para Pedro: su «**Cambio:**» "
+                "la lleva escrita entre «¿» y «?»"
             )
     if problems:
         raise ReviewRefused("formato", problems)

@@ -64,6 +64,8 @@ class Item:
     document: str
     heading: str
     """The section of the document it is about, as written after «§»."""
+    change: str
+    """What follows «**Cambio:**»; in a stop, the question for Pedro."""
     state: str
     """``abierto``, ``resuelto`` or ``descartado: motivo``."""
     lines: tuple[str, ...]
@@ -284,6 +286,7 @@ def _finding(section: str, text: str, written: tuple[str, ...]) -> Item | str:
         int(head["number"]),
         head["document"],
         head["section"],
+        change,
         state,
         written,
     )
