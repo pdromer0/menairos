@@ -20,6 +20,7 @@ from menairos import (
     attempts,
     closing_checks,
     closing_data,
+    closing_launch,
     closing_marks,
     consumption,
     environment,
@@ -59,6 +60,7 @@ from menairos.decision_validation import (
     validate_decisions,
 )
 from menairos.environment import core
+from menairos.escalation import EscalationError
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
 from menairos.milestone_report import (
@@ -776,6 +778,44 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(cambios)
     cambios.set_defaults(run=_sesion_cambios)
+    cerrar: _Parser = sesion_commands.add_parser(
+        "cerrar",
+        help="si se lanza cerrar y, con --aplicar, su marca de lanzamiento",
+        description=(
+            "El primer job de preparar-cierre (T-18), en el grupo de concurrencia "
+            "del hito: con --issue (el issue que se cerró, su evento) o --hito (lo "
+            "relanza el repaso), decide como el repaso si se lanza cerrar y da en "
+            "JSON lanzar, hito, seguimiento, intento, modelo, esfuerzo y el motivo. "
+            "Un issue que no es una tarea publicada no lanza nada. Con --aplicar y "
+            "la decisión escribe la marca de lanzamiento en el seguimiento, con el "
+            "token de la App. Sale con 0 y con 2 si no puede decidir o escribir."
+        ),
+    )
+    cerrar.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, el de --raiz)",
+    )
+    cerrar.options.add_argument(
+        "--issue", type=int, metavar="N", help="el issue que se cerró (su evento)"
+    )
+    cerrar.options.add_argument(
+        "--hito", type=_milestone, metavar="N", help="el hito (desde el repaso)"
+    )
+    cerrar.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="escribe la marca de lanzamiento de la decisión de FICHERO",
+    )
+    cerrar.options.add_argument(
+        "--ejecucion",
+        type=int,
+        metavar="ID",
+        help="con --aplicar: la ejecución que lanza la sesión (GITHUB_RUN_ID)",
+    )
+    _root_option(cerrar)
+    cerrar.set_defaults(run=_sesion_cerrar)
     version: _Parser = sesion_commands.add_parser(
         "version",
         help="comprueba que el workflow es el de la versión de menairos.toml",
@@ -2051,6 +2091,50 @@ def _sesion_cambios(args: argparse.Namespace) -> int:
         return fail(str(error))
     except GitHubError as error:
         return fail(error.message)
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _sesion_cerrar(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos sesion cerrar: error: {message}", file=sys.stderr)
+        return 2
+
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        if args.aplicar is not None:
+            if args.issue is not None or args.hito is not None:
+                return fail("--aplicar va sin --issue ni --hito: los da la decisión")
+            if args.ejecucion is None or args.ejecucion < 1:
+                return fail("con --aplicar falta --ejecucion")
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            if not isinstance(data, dict):
+                return fail("la decisión no es un objeto JSON")
+            answer = closing_launch.apply(GitHub(), repo, data, args.ejecucion)
+        else:
+            if args.issue is not None and args.issue < 1:
+                return fail("el issue tiene que ser 1 o más")
+            answer = closing_launch.decide(
+                GitHub(read_only=True),
+                args.raiz,
+                repo,
+                issue=args.issue,
+                milestone=args.hito,
+            )
+    except (
+        UsageError,
+        GitHubError,
+        ForbiddenRequest,
+        launches.LaunchError,
+        attempts.AttemptsError,
+        EscalationError,
+    ) as error:
+        return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))
     return 0
 
