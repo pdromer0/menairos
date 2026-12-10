@@ -30,6 +30,16 @@ on:
         required: false
         type: number
         default: 0
+      modelo:
+        description: El modelo del intento que decidió el repaso (su escalón); vacío, el de menairos contexto
+        required: false
+        type: string
+        default: ""
+      esfuerzo:
+        description: Con modelo, su esfuerzo (como mucho high)
+        required: false
+        type: string
+        default: ""
     outputs:
       seguir:
         description: "true si contexto sale en verde: hay sesión"
@@ -108,19 +118,27 @@ jobs:
           ENTRADA_ISSUE: ${{ inputs.issue }}
           ENTRADA_INTENTO: ${{ inputs.intento }}
           ENTRADA_TOPE: ${{ inputs.tope_sesion_min }}
+          ENTRADA_MODELO: ${{ inputs.modelo }}
+          ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
         run: |
           fallo=0
           [[ "$ENTRADA_ISSUE" =~ ^[1-9][0-9]*$ ]] || { echo "issue no válido"; fallo=1; }
           [[ "$ENTRADA_INTENTO" =~ ^[1-9][0-9]*$ ]] || { echo "intento no válido"; fallo=1; }
           [[ "$ENTRADA_TOPE" =~ ^[0-9]+$ ]] || { echo "tope no válido"; fallo=1; }
+          # El modelo del repaso va con su esfuerzo, o no va ninguno (T-13).
+          if [ -n "$ENTRADA_MODELO" ] || [ -n "$ENTRADA_ESFUERZO" ]; then
+            [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
+            [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
+          fi
           exit "$fallo"
 
       # La rama por defecto, no github.sha: con workflow_dispatch desde otra
-      # rama (las pruebas de menairos-prueba), github.sha sería esa rama.
+      # rama (las pruebas de menairos-prueba), github.sha sería esa rama. Con
+      # schedule (el repaso, T-13), GITHUB_REF ya es la rama por defecto.
       - name: El proyecto, en su rama por defecto
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
           path: proyecto
           persist-credentials: false
 
@@ -179,6 +197,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_MODELO: ${{ inputs.modelo }}
+          ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
         run: |
           menairos="$GITHUB_WORKSPACE/menairos/.venv/bin/menairos"
           set +e
@@ -206,6 +226,13 @@ jobs:
             echo "Aviso: $aviso"
             echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
             esfuerzo=high
+          fi
+          # El repaso decide el escalón desde el modelo base y los intentos que
+          # murieron sin comentario, que contexto no ve (T-13-D4): manda el suyo.
+          if [ -n "$ENTRADA_MODELO" ]; then
+            echo "modelo del repaso: $ENTRADA_MODELO/$ENTRADA_ESFUERZO (contexto: $modelo/$esfuerzo)"
+            modelo="$ENTRADA_MODELO"
+            esfuerzo="$ENTRADA_ESFUERZO"
           fi
           if [ "$(jq -r '.ok' "$datos")" = true ]; then seguir=true; else seguir=false; fi
           echo "tarea $tarea (hito $hito), rama $rama, $modelo/$esfuerzo; sesión: $seguir"

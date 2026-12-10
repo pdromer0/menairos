@@ -165,6 +165,7 @@ def test_los_eventos_del_fino_sin_nada_de_pull_request() -> None:
             "politica",
             "fusion",
             "orquestador",
+            "repaso",
         ],
         "types": ["completed"],
     }

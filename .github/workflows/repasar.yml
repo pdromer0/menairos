@@ -1,0 +1,388 @@
+# El repaso, sin modelo (hito-1.md 3.3, T-13): decide con menairos repaso qué
+# termina el workflow fino repaso en la misma ejecución, como un job más.
+#
+# - repasar: en el grupo menairos-plaza, sin cortar ninguna ejecución y con todas
+#   en cola (queue: max), como el orquestador. Decide con github.token de lectura
+#   (actions: read para las ejecuciones vivas) y, solo si hay algo que escribir en
+#   los issues de tarea (un recordatorio, un escalado, la marca de lanzamiento y
+#   en-curso), escribe con el token de la App, solo con issues, y relee antes de
+#   soltar el grupo. Da al fino la sesión que lanza (implementar o revisar, con su
+#   modelo) y la cabeza del PR cuyo job de fusión lanza: el repaso no fusiona.
+# - seguimiento: lo que escribe en el issue de seguimiento (sus recordatorios y el
+#   escalado de un cierre fallido), en el grupo menairos-seguimiento (T-12), con
+#   el token de la App, solo con issues.
+# - MENAIROS_PAUSA llega como entrada del fino: con 1 (o un valor que no se
+#   entiende, que además avisa) solo recuerda; vacía, todo (3.ª validación, R-17
+#   y R-18). Lo decide menairos repaso.
+# - No ejecuta nada del repo (§1.5, 2.ª validación, R-15 y R-16): el proyecto se
+#   saca en su rama por defecto, con todas sus ramas (fetch-depth: 0) para que
+#   menairos fusion decida, así que los commits de los PR solo llegan como objetos
+#   de git; ni su uv sync, ni sus scripts, ni sus hooks (core.hooksPath vacío).
+#   La CLI sale del commit de este workflow (job.workflow_sha), con su uv.lock.
+# - Con schedule, la carga del evento puede no traer el repositorio: la rama por
+#   defecto sale de github.ref_name, que con schedule es esa rama.
+#
+# El workflow fino repaso.yml de cada proyecto lo llama por @SHA (T-06-D11). Lo
+# genera `menairos entorno actions`, con la plantilla
+# src/menairos/plantillas/workflows/repaso.yml.plantilla.
+# `test_workflow_repasar.py` lo comprueba.
+
+name: repasar
+
+on:
+  workflow_call:
+    inputs:
+      pausa:
+        description: MENAIROS_PAUSA del proyecto (vars), que pasa el fino; sin ella, falla cerrado
+        required: false
+        type: string
+        default: (sin leer)
+      evento:
+        description: El evento del fino (schedule o workflow_dispatch)
+        required: true
+        type: string
+      app-client-id:
+        description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    outputs:
+      accion:
+        description: La sesión que se lanza (implementar o revisar), o nada
+        value: ${{ jobs.repasar.outputs.accion }}
+      issue:
+        description: Con una sesión, el issue de la tarea
+        value: ${{ jobs.repasar.outputs.issue }}
+      intento:
+        description: Con implementar, el intento
+        value: ${{ jobs.repasar.outputs.intento }}
+      hito:
+        description: Con una sesión, el hito de la tarea
+        value: ${{ jobs.repasar.outputs.hito }}
+      modelo:
+        description: El modelo del intento con su escalón; vacío, el de contexto
+        value: ${{ jobs.repasar.outputs.modelo }}
+      esfuerzo:
+        description: Con modelo, su esfuerzo
+        value: ${{ jobs.repasar.outputs.esfuerzo }}
+      pr:
+        description: Con revisar, el PR
+        value: ${{ jobs.repasar.outputs.pr }}
+      sha:
+        description: Con revisar, la cabeza que se revisa
+        value: ${{ jobs.repasar.outputs.sha }}
+      fusion:
+        description: La cabeza del PR cuyo job de fusión se lanza; vacía si ninguno
+        value: ${{ jobs.repasar.outputs.fusion }}
+      nuevo:
+        description: true si el implementar lo eligió siguiente (puso en-curso ahora); false en un relanzamiento
+        value: ${{ jobs.repasar.outputs.nuevo }}
+      avisos:
+        description: Los avisos para el issue de seguimiento (JSON, una lista)
+        value: ${{ jobs.repasar.outputs.avisos }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  repasar:
+    name: repasar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: menairos-plaza
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      accion: ${{ steps.resultado.outputs.accion }}
+      issue: ${{ steps.resultado.outputs.issue }}
+      intento: ${{ steps.resultado.outputs.intento }}
+      hito: ${{ steps.resultado.outputs.hito }}
+      modelo: ${{ steps.resultado.outputs.modelo }}
+      esfuerzo: ${{ steps.resultado.outputs.esfuerzo }}
+      pr: ${{ steps.resultado.outputs.pr }}
+      sha: ${{ steps.resultado.outputs.sha }}
+      fusion: ${{ steps.resultado.outputs.fusion }}
+      nuevo: ${{ steps.resultado.outputs.nuevo }}
+      avisos: ${{ steps.decidir.outputs.avisos }}
+      seguimiento: ${{ steps.decidir.outputs.seguimiento }}
+      decision: ${{ steps.decidir.outputs.decision }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_EVENTO: ${{ inputs.evento }}
+        run: |
+          [[ "$ENTRADA_EVENTO" =~ ^(schedule|workflow_dispatch)$ ]] || { echo "evento no válido"; exit 1; }
+
+      # La rama por defecto, con todas las ramas: las de los PR, solo como objetos.
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          path: proyecto
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07).
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      # Con 2 (no pudo decidir) no lanza nada y lo dice como aviso sin-decidir.
+      - name: Decidir (menairos repaso)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAUSA: ${{ inputs.pausa }}
+          ENTRADA_EVENTO: ${{ inputs.evento }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" repaso --repo "$GITHUB_REPOSITORY" --raiz proyecto --pausa "$PAUSA" --evento "$ENTRADA_EVENTO" --ejecucion "$GITHUB_RUN_ID" > "$datos"
+          codigo=$?
+          set -e
+          if [ "$codigo" -ne 0 ]; then
+            echo "::error title=Menairos::menairos repaso salió con $codigo: no se lanza nada"
+            dia="$(date -u +%F)"
+            {
+              echo "tareas=false"
+              echo "seguimiento=false"
+              echo "avisos=$(jq -cn --arg dia "$dia" '[{codigo: "sin-decidir", hito: null, dia: $dia}]')"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pausa="$(jq -r '.pausa' "$datos")"
+          [[ "$pausa" =~ ^(sin-pausa|pausa|pausa-ilegible)$ ]]
+          tareas="$(jq -r '
+            if ([.recordatorios[] | select(.tarea != "cierre")] | length) > 0
+              or (.escalados | length) > 0
+              or .sesion != null
+              or (.siguiente != null and (.siguiente.accion == "implementar" or (.siguiente.asignar | length) > 0))
+            then "true" else "false" end' "$datos")"
+          seguimiento="$(jq -r '
+            if ([.recordatorios[] | select(.tarea == "cierre")] | length) > 0
+              or ([.cierres[] | select(.accion == "escalar")] | length) > 0
+            then "true" else "false" end' "$datos")"
+          # Lo que decidió, sin textos: los códigos y los números.
+          jq -r '"pausa: \(.pausa); recordatorios: \(.recordatorios | length); escalados: \(.escalados | length); sesión: \(.sesion.papel // "—") \(.sesion.issue // ""); siguiente: \(.siguiente.accion // "—") \(.siguiente.issue // ""); fusión: \(.fusion.accion // "—") \(.fusion.pr // "")"' "$datos"
+          jq -r '.cierres[] | "cierre del hito \(.hito): \(.accion) (\(.motivo))"' "$datos"
+          jq -r '.espera[] | "espera: \(.)"' "$datos"
+          jq -r '"- **Repaso:** pausa `\(.pausa)`, sesión `\(.sesion.papel // .siguiente.accion // "nada")`, fusión `\(.fusion.accion // "nada")`"' "$datos" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "tareas=$tareas"
+            echo "seguimiento=$seguimiento"
+            echo "avisos=$(jq -c '.avisos' "$datos")"
+            echo "decision=$(jq -c '.' "$datos")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.tareas == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      # Relee antes de escribir y no suelta el grupo hasta ver la marca de
+      # lanzamiento: si algo cambió, no lanza (T-13).
+      - name: Escribir (menairos repaso --aplicar, tareas)
+        id: aplicar
+        if: steps.decidir.outputs.tareas == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" repaso --repo "$GITHUB_REPOSITORY" --raiz proyecto --aplicar "$RUNNER_TEMP/decision.json" --ambito tareas --ejecucion "$GITHUB_RUN_ID" > "$RUNNER_TEMP/hecho.json"
+          jq -r '"recordatorios: \(.recordatorios | length); escalados: \(.escalados | length); sesión: \(.sesion.papel // "—") \(.sesion.issue // "")"' "$RUNNER_TEMP/hecho.json"
+
+      - name: Lo que se lanza
+        id: resultado
+        env:
+          ESCRITO: ${{ steps.aplicar.outcome }}
+        run: |
+          decision="$RUNNER_TEMP/decision.json"
+          hecho="$RUNNER_TEMP/hecho.json"
+          accion=nada
+          if [ "$ESCRITO" = success ] && [ "$(jq -r '.sesion != null' "$hecho")" = true ]; then
+            papel="$(jq -r '.sesion.papel' "$hecho")"
+            issue="$(jq -r '.sesion.issue' "$hecho")"
+            intento="$(jq -r '.sesion.intento' "$hecho")"
+            hito="$(jq -r '.sesion.hito' "$hecho")"
+            modelo="$(jq -r '.sesion.modelo // ""' "$hecho")"
+            esfuerzo="$(jq -r '.sesion.esfuerzo // ""' "$hecho")"
+            pr="$(jq -r '.sesion.pr // 0' "$hecho")"
+            sha="$(jq -r '.sesion.sha // ""' "$hecho")"
+            [[ "$papel" =~ ^(implementar|revisar)$ ]] || { echo "papel no válido"; exit 1; }
+            [[ "$issue" =~ ^[1-9][0-9]*$ ]] || { echo "issue no válido"; exit 1; }
+            [[ "$intento" =~ ^[1-9][0-9]*$ ]] || { echo "intento no válido"; exit 1; }
+            [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "hito no válido"; exit 1; }
+            [[ -z "$modelo" || "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; exit 1; }
+            [[ "$esfuerzo" =~ ^(|low|medium|high)$ ]] || { echo "esfuerzo no válido"; exit 1; }
+            [[ -z "$modelo" && -z "$esfuerzo" || -n "$modelo" && -n "$esfuerzo" ]] || { echo "modelo y esfuerzo van juntos"; exit 1; }
+            [[ "$pr" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "PR no válido"; exit 1; }
+            [[ -z "$sha" || "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza no válida"; exit 1; }
+            if [ "$papel" = revisar ]; then
+              [ "$pr" -gt 0 ] && [ -n "$sha" ] || { echo "revisar sin PR o sin cabeza"; exit 1; }
+            fi
+            accion="$papel"
+            {
+              echo "issue=$issue"
+              echo "intento=$intento"
+              echo "hito=$hito"
+              echo "modelo=$modelo"
+              echo "esfuerzo=$esfuerzo"
+              echo "pr=$pr"
+              echo "sha=$sha"
+            } >> "$GITHUB_OUTPUT"
+          fi
+          fusion=""
+          if [ -f "$decision" ] && [ "$(jq -r '.fusion != null' "$decision")" = true ]; then
+            fusion="$(jq -r '.fusion.sha' "$decision")"
+            [[ "$fusion" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza de la fusión no válida"; exit 1; }
+          fi
+          # Solo el en-curso que acaba de poner siguiente se suelta si el tope no deja
+          # arrancar la sesión; el de un relanzamiento ya estaba y se queda, para
+          # que el repaso siga contando sus intentos.
+          nuevo=false
+          if [ "$accion" = implementar ] && [ "$(jq -r '.siguiente != null' "$hecho")" = true ]; then
+            nuevo=true
+          fi
+          echo "Se lanza: $accion; fusión: ${fusion:-ninguna}; en-curso nuevo: $nuevo"
+          echo "accion=$accion" >> "$GITHUB_OUTPUT"
+          echo "fusion=$fusion" >> "$GITHUB_OUTPUT"
+          echo "nuevo=$nuevo" >> "$GITHUB_OUTPUT"
+
+  seguimiento:
+    name: seguimiento
+    needs: repasar
+    # También si un paso posterior a decidir falló: lo del seguimiento no depende
+    # de lo escrito en las tareas.
+    if: "!cancelled() && needs.repasar.outputs.seguimiento == 'true'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: menairos-seguimiento
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      issues: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: La decisión del repaso
+        env:
+          DECISION: ${{ needs.repasar.outputs.decision }}
+        run: |
+          jq -e 'type == "object"' <<< "$DECISION" > /dev/null || { echo "la decisión no es un objeto JSON"; exit 1; }
+          printf '%s' "$DECISION" > "$RUNNER_TEMP/decision.json"
+
+      - name: Token de la App
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      - name: Escribir (menairos repaso --aplicar, seguimiento)
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" repaso --repo "$GITHUB_REPOSITORY" --raiz proyecto --aplicar "$RUNNER_TEMP/decision.json" --ambito seguimiento --ejecucion "$GITHUB_RUN_ID" > "$RUNNER_TEMP/hecho.json"
+          jq -r '"recordatorios: \(.recordatorios | length); escalados: \(.escalados | length)"' "$RUNNER_TEMP/hecho.json"

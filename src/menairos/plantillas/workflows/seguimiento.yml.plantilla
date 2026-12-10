@@ -5,7 +5,7 @@
 #
 # Se regenera cuando cambian las etiquetas o el estado de un issue (solo si lo
 # hace el dueño o la App), cuando acaba ci, implementar, revisar, politica,
-# fusion u orquestador, y a mano (solo el dueño). Sin pull_request_target: con
+# fusion, orquestador o repaso, y a mano (solo el dueño). Sin pull_request_target: con
 # estos eventos, GitHub lee este fichero de la rama por defecto, y el ci de un
 # PR basta para verlo abierto. Un PR cerrado sin fusionar se ve en el siguiente evento.
 
@@ -15,7 +15,7 @@ on:
   issues:
     types: [labeled, unlabeled, closed, reopened]
   workflow_run:
-    workflows: [ci, implementar, revisar, politica, fusion, orquestador]
+    workflows: [ci, implementar, revisar, politica, fusion, orquestador, repaso]
     types: [completed]
   workflow_dispatch:
     inputs:

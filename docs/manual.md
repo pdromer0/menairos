@@ -220,7 +220,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
     (`fallo` o `plan-rechazado`) gasta uno; un escalado, no.
   - **El segundo intento sube un escalón de modelo:** Sonnet `high` pasa a Opus `high`; Opus
     `high` se repite con la orden de buscar otro enfoque. El esfuerzo nunca pasa de `high`.
-  - **El segundo fallo escala** con el historial (lo escribirá el repaso).
+  - **El segundo fallo escala** con el historial (lo escribe el repaso).
   - **Sin plan aprobado en el issue,** el reintento empieza por el plan; con uno, parte de él.
   - **La cuota de Max agotada no gasta intento:** la reconoce `menairos salida completar` en el
     `execution_file` con dos señales a la vez (el rechazo de una ventana del plan y un resultado
@@ -232,6 +232,42 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Pausar y reanudar:** `gh variable set MENAIROS_PAUSA --body 1` pausa; `gh variable delete
   MENAIROS_PAUSA` la quita, y después lanzas el orquestador. Otro valor que no sea `1` también
   pausa, con un aviso.
+
+### El repaso
+
+- **Para qué:** terminar lo que nadie terminó. Es el workflow fino `repaso`, sin modelo, que
+  corre cada `guardarrailes.repaso_horas` (3 h por defecto; `menairos entorno` escribe su cron, al
+  minuto 23) y a mano con tu `workflow_dispatch` (`gh workflow run repaso.yml`). Un repaso a la
+  vez.
+- **Qué hace, en este orden:**
+  1. **Te recuerda** un `necesita-pedro` sin respuesta a las `escalado.recordatorio_horas` (24 h)
+     de ponerse: un comentario que te menciona, una sola vez por cada vez que se pone la etiqueta.
+     También con la pausa.
+  2. **Termina sus escalados:** pone la etiqueta a uno que se cortó antes de ponerla, y te vuelve a
+     preguntar una vez si quitas la de uno suyo sin responder.
+  3. **Mira los PR abiertos de la App** (no el de cierre ni los que esperan con `necesita-pedro`)
+     con el job de fusión: si toca fusionar, actualizar la rama o corregir (también otro intento de
+     una corrección que murió sin publicar, o la que se te debía tras tu respuesta durante la
+     pausa), lanza ese job, que es quien lo hace. **El repaso no fusiona.** Si falta `revision` en
+     la cabeza y no hay una revisión en marcha, relanza `revisar`.
+  4. **Relanza un `implementar`** con `en-curso` sin PR ni ejecución viva: el intento siguiente
+     con su escalón de modelo, por debajo del tope diario.
+  5. **Lanza la siguiente tarea,** como el orquestador, si no hay nada que relanzar.
+  6. **El cierre del hito:** decide si `cerrar` falló y hay que relanzarlo o escalar en el
+     seguimiento (el job que lo lanza llega con T-18).
+- **Como mucho** una sesión y una llamada a la fusión por repaso; el resto, en el siguiente.
+- **Cómo sabe si una sesión sigue viva:** quien la lanza deja en el issue un comentario
+  «Lanzamiento» con la ejecución. Una ejecución acabada sin el comentario de su intento cuenta
+  como intento fallido, si su sesión llegó a arrancar; la que no arrancó (el tope diario, por
+  ejemplo) no cuenta.
+- **Los intentos:** los de arriba. Al segundo fallo, escala con el historial y las ejecuciones,
+  pone `necesita-pedro` y quita `en-curso`. Una sesión cortada por la cuota de Max no gasta
+  intento: la relanza el repaso siguiente.
+- **Con `MENAIROS_PAUSA`** solo recuerda. Al quitarla, el siguiente repaso lo retoma todo; si no
+  quieres esperar, lanza el orquestador o el repaso a mano.
+- **Coste:** un repaso sin nada que hacer es un job de 1 o 2 minutos. En un repo público no gasta
+  minutos de Actions; GitHub desactiva un workflow programado tras 60 días sin actividad en el
+  repo.
 
 ### Responder a un escalado
 

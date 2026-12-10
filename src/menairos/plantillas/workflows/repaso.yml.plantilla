@@ -1,0 +1,281 @@
+# El repaso (hito-1.md 3.3, T-13): cada guardarrailes.repaso_horas, termina lo que
+# nadie terminó, en la misma ejecución, como un job más. Todos los reutilizables
+# van fijados por el mismo commit de Menairos.
+#
+# - repasar decide con menairos repaso: los recordatorios de necesita-pedro sin
+#   respuesta (también con MENAIROS_PAUSA), los escalados que hay que escribir, la
+#   sesión que relanza (implementar o revisar, con el escalón de modelo de la
+#   política de intentos) o la siguiente tarea, y el PR cuyo job de fusión lanza.
+#   Como mucho una sesión y una fusión por repaso.
+# - implementar: preparar, sesion y publicar, con el modelo del repaso;
+#   sesion.yml comprueba antes el tope diario.
+# - revisar: preparar-revision, sesion (job revision) y publicar.
+# - La red de seguridad y las correcciones: fusionar con relanzar, y su
+#   corrección (sesion y publicar). El repaso no fusiona: lo hace ese job.
+# - avisar escribe los avisos en el issue de seguimiento y, si el tope no dejó
+#   arrancar la sesión de una tarea nueva, suelta su en-curso (el de un
+#   relanzamiento se queda).
+#
+# Se lanza con el cron (que escribe menairos entorno desde repaso_horas) y a mano
+# (solo el dueño). Un repaso a la vez: el siguiente espera al que corre.
+
+name: repaso
+
+on:
+  schedule:
+    - cron: "@CRON"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: menairos-repaso
+  cancel-in-progress: false
+
+jobs:
+  repasar:
+    if: >-
+      github.event_name == 'schedule'
+      || (github.event_name == 'workflow_dispatch'
+      && github.actor == github.repository_owner
+      && github.triggering_actor == github.repository_owner)
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/repasar.yml@SHA
+    with:
+      pausa: ${{ vars.MENAIROS_PAUSA }}
+      evento: ${{ github.event_name }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  preparar:
+    needs: repasar
+    if: needs.repasar.outputs.accion == 'implementar'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/preparar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.repasar.outputs.issue) }}
+      intento: ${{ fromJSON(needs.repasar.outputs.intento) }}
+      modelo: ${{ needs.repasar.outputs.modelo }}
+      esfuerzo: ${{ needs.repasar.outputs.esfuerzo }}
+
+  sesion:
+    needs: [repasar, preparar]
+    if: needs.preparar.outputs.seguir == 'true'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:implementar ${{ needs.repasar.outputs.issue }}
+      skill: implementar
+      issue: ${{ fromJSON(needs.repasar.outputs.issue) }}
+      ref: ${{ needs.preparar.outputs.main }}
+      modelo: ${{ needs.preparar.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
+      papel: implementar
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      intento: ${{ fromJSON(needs.repasar.outputs.intento) }}
+      rama: ${{ needs.preparar.outputs.rama }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [repasar, preparar, sesion]
+    if: >-
+      always() && needs.preparar.result == 'success'
+      && needs.sesion.outputs.tope != 'agotado'
+      && needs.sesion.outputs.tope != 'ilegible'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.repasar.outputs.issue) }}
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      papel: implementar
+      intento: ${{ fromJSON(needs.repasar.outputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  preparar-revision:
+    needs: repasar
+    if: needs.repasar.outputs.accion == 'revisar'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+    uses: pdromer0/menairos/.github/workflows/preparar-revision.yml@SHA
+    with:
+      pr: ${{ fromJSON(needs.repasar.outputs.pr) }}
+      sha: ${{ needs.repasar.outputs.sha }}
+      modelo: ${{ needs.repasar.outputs.modelo }}
+      esfuerzo: ${{ needs.repasar.outputs.esfuerzo }}
+
+  revision:
+    needs: [repasar, preparar-revision]
+    if: needs.preparar-revision.outputs.seguir == 'true'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:revisar ${{ needs.preparar-revision.outputs.issue }}
+      skill: revisar
+      issue: ${{ fromJSON(needs.preparar-revision.outputs.issue) }}
+      ref: ${{ needs.preparar-revision.outputs.main }}
+      modelo: ${{ needs.preparar-revision.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar-revision.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar-revision.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar-revision.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar-revision.outputs.max_turnos) }}
+      papel: revisar
+      tarea: ${{ needs.preparar-revision.outputs.tarea }}
+      intento: ${{ fromJSON(needs.preparar-revision.outputs.intento) }}
+      main: ${{ needs.preparar-revision.outputs.main }}
+      sha: ${{ needs.preparar-revision.outputs.sha }}
+      pr: ${{ fromJSON(needs.repasar.outputs.pr) }}
+      artefacto: ${{ needs.preparar-revision.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar-revision:
+    needs: [repasar, preparar-revision, revision]
+    if: >-
+      always() && needs.preparar-revision.result == 'success'
+      && needs.preparar-revision.outputs.seguir == 'true'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.preparar-revision.outputs.issue) }}
+      tarea: ${{ needs.preparar-revision.outputs.tarea }}
+      papel: revisar
+      intento: ${{ fromJSON(needs.preparar-revision.outputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar-revision.outputs.hito) }}
+      main: ${{ needs.preparar-revision.outputs.main }}
+      revisada: ${{ needs.preparar-revision.outputs.sha }}
+      artefacto: ${{ needs.preparar-revision.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  fusionar:
+    needs: repasar
+    if: needs.repasar.outputs.fusion != ''
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/fusionar.yml@SHA
+    with:
+      evento: ${{ github.event_name }}
+      sha: ${{ needs.repasar.outputs.fusion }}
+      relanzar: true
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  correccion:
+    needs: fusionar
+    if: needs.fusionar.outputs.resultado == 'corregir'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:implementar ${{ needs.fusionar.outputs.issue }}
+      skill: implementar
+      issue: ${{ fromJSON(needs.fusionar.outputs.issue) }}
+      ref: ${{ needs.fusionar.outputs.main }}
+      modelo: ${{ needs.fusionar.outputs.modelo }}
+      esfuerzo: ${{ needs.fusionar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.fusionar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.fusionar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.fusionar.outputs.max_turnos) }}
+      papel: corregir
+      tarea: ${{ needs.fusionar.outputs.tarea }}
+      intento: ${{ fromJSON(needs.fusionar.outputs.intento) }}
+      rama: ${{ needs.fusionar.outputs.rama }}
+      main: ${{ needs.fusionar.outputs.main }}
+      cabeza: ${{ needs.fusionar.outputs.cabeza }}
+      pr: ${{ fromJSON(needs.fusionar.outputs.pr) }}
+      motivo: ${{ needs.fusionar.outputs.motivo }}
+      ronda: ${{ fromJSON(needs.fusionar.outputs.ronda) }}
+      artefacto: ${{ needs.fusionar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar-correccion:
+    needs: [fusionar, correccion]
+    if: always() && needs.fusionar.result == 'success' && needs.fusionar.outputs.resultado == 'corregir'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.fusionar.outputs.issue) }}
+      tarea: ${{ needs.fusionar.outputs.tarea }}
+      papel: corregir
+      intento: ${{ fromJSON(needs.fusionar.outputs.intento) }}
+      hito: ${{ fromJSON(needs.fusionar.outputs.hito) }}
+      main: ${{ needs.fusionar.outputs.main }}
+      cabeza: ${{ needs.fusionar.outputs.cabeza }}
+      artefacto: ${{ needs.fusionar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  avisar:
+    needs: [repasar, sesion]
+    if: >-
+      always()
+      && (needs.repasar.result == 'failure'
+      || (needs.repasar.outputs.avisos != '' && needs.repasar.outputs.avisos != '[]')
+      || needs.sesion.outputs.tope == 'agotado'
+      || needs.sesion.outputs.tope == 'ilegible')
+    permissions:
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/avisar-orquestador.yml@SHA
+    with:
+      avisos: ${{ needs.repasar.outputs.avisos || '[]' }}
+      orquestar: ${{ needs.repasar.result }}
+      tope: ${{ needs.sesion.outputs.tope }}
+      consumo: ${{ needs.sesion.outputs.consumo }}
+      # Solo suelta el en-curso que puso siguiente en esta ejecución: el de un
+      # relanzamiento se queda, con sus intentos.
+      issue: ${{ fromJSON(needs.repasar.outputs.nuevo == 'true' && needs.repasar.outputs.issue || '0') }}
+      hito: ${{ fromJSON(needs.repasar.outputs.nuevo == 'true' && needs.repasar.outputs.hito || '0') }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

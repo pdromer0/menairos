@@ -48,17 +48,21 @@ REUTILIZABLES = [
     "regenerar-seguimiento.yml",
     "orquestar.yml",
     "avisar-orquestador.yml",
+    "repasar.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"
 FUSION = ".github/workflows/fusion.yml"
 SEGUIMIENTO = ".github/workflows/seguimiento.yml"
 ORQUESTADOR = ".github/workflows/orquestador.yml"
+REPASO = ".github/workflows/repaso.yml"
 DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
 PUBLICADA = "3.4.5"
 """La versión publicada de los casos con etiqueta, que es también la de la CLI."""
+CRON = "23 */3 * * *"
+"""El cron del repaso con repaso_horas por defecto (3)."""
 
 
 @pytest.fixture(autouse=True)
@@ -496,7 +500,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO, ORQUESTADOR}
+    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO, ORQUESTADOR, REPASO}
     assert faltaban <= set(despues)
     assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
@@ -603,11 +607,18 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    paso, revisar, fino_politica, fusion, seguimiento, orquestador, politica = capa[
-        "pasos"
-    ]
+    (
+        paso,
+        revisar,
+        fino_politica,
+        fusion,
+        seguimiento,
+        orquestador,
+        repaso,
+        politica,
+    ) = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    otros = (revisar, fino_politica, fusion, seguimiento, orquestador)
+    otros = (revisar, fino_politica, fusion, seguimiento, orquestador, repaso)
     assert {p["estado"] for p in otros} == {"hecho"}
     assert (politica["paso"], politica["estado"]) == (
         "politica-pull-request-target",
@@ -635,7 +646,7 @@ def test_el_registro_tiene_un_fino_por_nombre_y_ruta() -> None:
 def test_la_plantilla_llama_a_cada_reutilizable_de_menairos_por_su_sha(
     fino: actions.ThinWorkflow,
 ) -> None:
-    texto = actions.render(fino, DEV, RAMA)
+    texto = actions.render(fino, DEV, RAMA, cron=CRON)
     usos = re.findall(r"^\s*uses:\s*(\S+)\s*$", texto, flags=re.MULTILINE)
     esperados = [f"{MENAIROS}/.github/workflows/{r}@{RAMA}" for r in fino.reusables]
     assert usos == esperados
@@ -647,7 +658,7 @@ def test_cada_fino_da_a_cada_reutilizable_justo_los_permisos_que_pide(
     fino: actions.ThinWorkflow,
 ) -> None:
     """Un job llamado no puede pedir más de lo que le da su fino (checks, en sesion)."""
-    texto = actions.render(fino, DEV, RAMA)
+    texto = actions.render(fino, DEV, RAMA, cron=CRON)
     raiz = Path(__file__).resolve().parents[1] / ".github" / "workflows"
     for job in yaml.safe_load(texto)["jobs"].values():
         nombre = job["uses"].split("/")[-1].split("@")[0]
@@ -853,6 +864,7 @@ def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
         "fusion",
         "seguimiento",
         "orquestador",
+        "repaso",
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps
@@ -882,3 +894,90 @@ def test_la_politica_de_solo_revisar_no_cubre_el_fino_de_politica(
     politica = _capa(raiz).steps[-1]
     assert (politica.name, politica.state) == ("politica-pull-request-target", "manual")
     assert POLITICA in politica.detail
+
+
+# ── El cron del repaso (T-13) ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("horas", "cron", "avisa"),
+    [
+        (1, "23 */1 * * *", False),
+        (3, "23 */3 * * *", False),
+        (5, "23 */5 * * *", True),
+        (12, "23 */12 * * *", False),
+        (24, "23 0 * * *", False),
+        (30, "23 0 * * *", True),
+    ],
+)
+def test_el_cron_del_repaso_sale_de_repaso_horas(
+    horas: int, cron: str, avisa: bool
+) -> None:
+    config = {"guardarrailes": {"repaso_horas": horas}}
+    hecho, aviso = actions.repaso_cron(config)
+    assert hecho == cron and (aviso is not None) is avisa
+
+
+def _repaso_texto(raiz: Path) -> str:
+    return (raiz / REPASO).read_text(encoding="utf-8")
+
+
+def test_el_fino_del_repaso_lleva_el_cron_de_menairos_toml(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz, ref="feat/h1-workflows-finos")
+    texto = _repaso_texto(raiz)
+    assert yaml.safe_load(texto)[True]["schedule"] == [{"cron": CRON}]
+    assert "@CRON" not in texto
+
+
+def test_cambiar_repaso_horas_se_ve_al_comprobar_y_se_regenera(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """Criterio 14: --comprobar lo compara. Con -dev y el commit conservado
+    (T-07-D18), un cron cambiado no es una plantilla cambiada (T-07-D20)."""
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz, ref="feat/h1-workflows-finos")
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write("\n[guardarrailes]\nrepaso_horas = 1\n")
+    [repaso] = [p for p in _capa(raiz, comprobar=True).steps if p.name == "repaso"]
+    assert repaso.state != "ok"
+    assert "plantilla" not in repaso.detail
+    [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
+    assert repaso.state in ("hecho", "ok")
+    assert '- cron: "23 */1 * * *"' in _repaso_texto(raiz)
+    assert actions.pinned_commits(_repaso_texto(raiz)) == {RAMA}
+
+
+def test_una_plantilla_cambiada_con_el_commit_conservado_sigue_pidiendo_ref(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """El permiso del cron no abre la puerta a otra plantilla (T-07-D20)."""
+    raiz = proyecto(doble_sistema, version=DEV)
+    _capa(raiz, ref="feat/h1-workflows-finos")
+    texto = _repaso_texto(raiz).replace("name: repaso", "name: otro")
+    (raiz / REPASO).write_text(texto, encoding="utf-8")
+    [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
+    assert repaso.state == "manual" and "T-07-D20" in repaso.detail
+
+
+def test_el_aviso_del_cron_solo_sale_con_el_fino_en_verde(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """Hallazgo de /code-review: no se avisa del cron de un fichero que no se
+    escribió."""
+    raiz = proyecto(doble_sistema, version=DEV)
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write("\n[guardarrailes]\nrepaso_horas = 5\n")
+    [repaso] = [
+        p
+        for p in _capa(raiz, ref="feat/h1-workflows-finos").steps
+        if p.name == "repaso"
+    ]
+    assert any("no divide 24" in aviso for aviso in repaso.warnings)
+    texto = _repaso_texto(raiz).replace("name: repaso", "name: otro")
+    (raiz / REPASO).write_text(texto, encoding="utf-8")
+    [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
+    assert repaso.state == "manual"
+    assert not any("no divide 24" in aviso for aviso in repaso.warnings)

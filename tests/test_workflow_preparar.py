@@ -67,8 +67,17 @@ def _entradas(nombre: str) -> dict[str, Any]:
 def test_preparar_solo_lo_llama_otro_workflow_sin_secretos() -> None:
     llamada = _workflow()[True]["workflow_call"]
     assert "secrets" not in llamada
-    assert set(llamada["inputs"]) == {"issue", "intento", "tope_sesion_min"}
+    assert set(llamada["inputs"]) == {
+        "issue",
+        "intento",
+        "tope_sesion_min",
+        "modelo",
+        "esfuerzo",
+    }
     assert llamada["inputs"]["tope_sesion_min"]["default"] == 0
+    # El modelo del repaso (T-13) es opcional: sin él, el de contexto.
+    assert llamada["inputs"]["modelo"]["default"] == ""
+    assert llamada["inputs"]["esfuerzo"]["default"] == ""
     assert list(_workflow()["jobs"]) == ["preparar"]
 
 
@@ -142,9 +151,13 @@ def test_cada_accion_va_fijada_por_su_sha_con_su_version() -> None:
 
 
 def test_preparar_saca_el_proyecto_en_la_rama_por_defecto() -> None:
-    """Con workflow_dispatch desde otra rama, github.sha sería esa rama."""
+    """Con workflow_dispatch desde otra rama, github.sha sería esa rama; con
+    schedule (el repaso, T-13), la carga puede no traer el repositorio y
+    GITHUB_REF ya es la rama por defecto."""
     paso = _paso("El proyecto, en su rama por defecto")
-    assert paso["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+    assert paso["with"]["ref"] == (
+        "${{ github.event.repository.default_branch || github.ref_name }}"
+    )
 
 
 def test_preparar_saca_menairos_del_commit_del_workflow_y_lo_dice() -> None:
@@ -333,8 +346,11 @@ ESFUERZOS = next(
 HASTA_HIGH = ("low", "medium", "high")
 
 
-def _contexto(tmp_path: Path, esfuerzo: str) -> tuple[int, dict[str, str], str]:
-    """Ejecuta con bash el paso de contexto de preparar, con un menairos falso."""
+def _contexto(
+    tmp_path: Path, esfuerzo: str, repaso: tuple[str, str] = ("", "")
+) -> tuple[int, dict[str, str], str]:
+    """Ejecuta con bash el paso de contexto de preparar, con un menairos falso;
+    ``repaso`` son las entradas modelo y esfuerzo del repaso (T-13)."""
     datos = {
         "ok": True,
         "errores": [],
@@ -368,6 +384,8 @@ def _contexto(tmp_path: Path, esfuerzo: str) -> tuple[int, dict[str, str], str]:
             "GITHUB_STEP_SUMMARY": str(resumen),
             "RUNNER_TEMP": str(temporal),
             "ENTRADA_ISSUE": "19",
+            "ENTRADA_MODELO": repaso[0],
+            "ENTRADA_ESFUERZO": repaso[1],
         },
         capture_output=True,
         text=True,
@@ -419,3 +437,19 @@ def test_los_esfuerzos_del_esquema_son_los_que_preparar_conoce() -> None:
 @requiere_jq
 def test_preparar_rechaza_un_esfuerzo_que_no_existe(tmp_path: Path) -> None:
     assert _contexto(tmp_path, "altisimo")[0] == 1
+
+
+@requiere_jq
+def test_el_modelo_del_repaso_manda_sobre_el_de_contexto(tmp_path: Path) -> None:
+    """T-13-D4: el repaso calcula el escalón con los intentos que murieron sin
+    comentario, que contexto no ve."""
+    codigo, salidas, texto = _contexto(tmp_path, "medium", ("opus", "high"))
+    assert codigo == 0, texto
+    assert (salidas["modelo"], salidas["esfuerzo"]) == ("opus", "high")
+    assert "modelo del repaso: opus/high (contexto: opus/medium)" in texto
+
+
+def test_las_entradas_del_repaso_van_juntas_y_hasta_high() -> None:
+    orden = _paso("Entradas")["run"]
+    assert '[ -n "$ENTRADA_MODELO" ] || [ -n "$ENTRADA_ESFUERZO" ]' in orden
+    assert '"$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$' in orden

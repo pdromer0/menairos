@@ -32,6 +32,16 @@ on:
         description: La cabeza del PR en su evento
         required: true
         type: string
+      modelo:
+        description: El modelo que decidió el repaso (su escalón); vacío, el de modelos.revisor_pr
+        required: false
+        type: string
+        default: ""
+      esfuerzo:
+        description: Con modelo, su esfuerzo (como mucho high)
+        required: false
+        type: string
+        default: ""
     outputs:
       seguir:
         description: "true si hay sesión de revisar"
@@ -122,17 +132,25 @@ jobs:
         env:
           ENTRADA_PR: ${{ inputs.pr }}
           ENTRADA_SHA: ${{ inputs.sha }}
+          ENTRADA_MODELO: ${{ inputs.modelo }}
+          ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
         run: |
           fallo=0
           [[ "$ENTRADA_PR" =~ ^[1-9][0-9]*$ ]] || { echo "PR no válido"; fallo=1; }
           [[ "$ENTRADA_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha no válido"; fallo=1; }
+          # El modelo del repaso va con su esfuerzo, o no va ninguno (T-13).
+          if [ -n "$ENTRADA_MODELO" ] || [ -n "$ENTRADA_ESFUERZO" ]; then
+            [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
+            [[ "$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$ ]] || { echo "esfuerzo no válido"; fallo=1; }
+          fi
           exit "$fallo"
 
       # La rama por defecto, con todas las ramas: la del PR, solo como objetos.
+      # Con schedule (el repaso, T-13), GITHUB_REF ya es la rama por defecto.
       - name: El proyecto, en su rama por defecto
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
           path: proyecto
           fetch-depth: 0
           persist-credentials: false
@@ -184,6 +202,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_PR: ${{ inputs.pr }}
           ENTRADA_SHA: ${{ inputs.sha }}
+          ENTRADA_MODELO: ${{ inputs.modelo }}
+          ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
         run: |
           datos="$RUNNER_TEMP/puerta.json"
           set +e
@@ -231,6 +251,12 @@ jobs:
           if [ -n "$aviso" ]; then
             echo "::warning title=Menairos::$aviso"
             echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # El repaso decide el escalón de una revisión cortada (T-13-D4): manda el suyo.
+          if [ -n "$ENTRADA_MODELO" ]; then
+            echo "modelo del repaso: $ENTRADA_MODELO/$ENTRADA_ESFUERZO (revisor_pr: $modelo/$esfuerzo)"
+            modelo="$ENTRADA_MODELO"
+            esfuerzo="$ENTRADA_ESFUERZO"
           fi
           [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
           echo "#$ENTRADA_PR en ${sha:0:7}: $tarea (hito $hito, issue #$issue), $modelo/$esfuerzo, sesión de $timeout_sesion_min min y $max_turnos turnos"
