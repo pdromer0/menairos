@@ -45,8 +45,8 @@ guarda; tú llevas la conversación con Pedro y aplicas lo que decida. `--hito N
 
 `menairos spec validar --json`. Con errores que no sean E15, enséñalos y para: corrígelos con Pedro
 (solo lo que acepte) y repite; no pases a la capa 2 con errores. **E15 no para aquí:** son los
-bloqueantes abiertos del informe (o un informe roto, que se enseña a Pedro). Cuenta los avisos en
-una línea cada uno; un A05 es una fase de `/crear-spec` a revisar.
+bloqueantes y las paradas abiertos del informe (o un informe roto, que se enseña a Pedro). Cuenta
+los avisos en una línea cada uno; un A05 es una fase de `/crear-spec` a revisar.
 
 ## Capa 2
 
@@ -79,7 +79,8 @@ Por este orden, y sin tocar un documento antes de que Pedro decida:
    propone o a su manera) o rechazar. Aplica solo lo aceptado y márcalo `resuelto`; lo rechazado,
    `descartado: motivo`, con su motivo (una mejora para más adelante, también).
 2. **Preguntas para Pedro:** pregúntaselas. Aplica lo que su respuesta cambie.
-3. **Predicción de paradas:** son **preguntas adelantadas**. Pregúntalas todas antes de aprobar.
+3. **Predicción de paradas:** son **preguntas adelantadas**, la que trae cada «Cambio».
+   Pregúntalas todas. Una sin respuesta se queda `abierto`, y no se aprueba ni se publica (E15).
 4. Cada respuesta a una pregunta o a una parada queda en `docs/specs/hito-N.md`, en una sección
    `## Decisiones de Pedro` (antes de «Validación funcional»; créala si no está), un punto por
    respuesta con el id del hallazgo. **Quien implementa solo lee las secciones que enlaza su tarea:**

@@ -23,4 +23,7 @@ Borra estos comentarios: el informe no admite nada más que sus hallazgos.
 
 ## Predicción de paradas
 
-<!-- Las tareas en las que es probable que el agente pare y por qué. -->
+<!--
+Las tareas en las que es probable que el agente pare y por qué. Cada una lleva en su cambio la
+pregunta para Pedro, entre «¿» y «?»; mientras siga abierta, el hito no se publica.
+-->

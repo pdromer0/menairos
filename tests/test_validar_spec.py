@@ -168,7 +168,7 @@ def test_los_estados_que_cita_son_los_del_informe() -> None:
 def test_la_capa_1_para_con_errores_pero_no_con_e15() -> None:
     capa = _seccion("Capa 1")
     assert "Con errores que no sean E15, enséñalos y para" in capa
-    assert "**E15 no para aquí:**" in capa
+    assert "**E15 no para aquí:** son los bloqueantes y las paradas abiertos" in capa
 
 
 def test_el_revisor_recibe_solo_el_encargo() -> None:
@@ -192,7 +192,8 @@ def test_sin_codex_se_ofrece_claude_y_solo_con_ok() -> None:
 
 def test_las_paradas_son_preguntas_adelantadas_y_quedan_en_el_hito() -> None:
     aplicar = _seccion("Aplicar los hallazgos")
-    assert "**preguntas adelantadas**" in aplicar
+    assert "**preguntas adelantadas**, la que trae cada «Cambio»" in aplicar
+    assert "se queda `abierto`, y no se aprueba ni se publica (E15)" in aplicar
     assert "`## Decisiones de Pedro`" in aplicar
     assert "sin tocar un documento antes de que Pedro decida" in aplicar
 
