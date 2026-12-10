@@ -307,7 +307,7 @@ def test_si_tampoco_cabe_se_sustituyen_los_siguientes() -> None:
 def test_las_metricas_sin_dato_y_con_un_nombre_raro() -> None:
     marca = ac.Mark("metricas", 1, "T-05", "implementar", 1, 7, HUELLA)
     assert ac.metrics_comment(marca, None).endswith(
-        "Sin dato: la sesión no dejó mensaje `result`.\n"
+        "Sin dato: la sesión no dejó un `result` con sus métricas.\n"
     )
     metricas = {
         "duracion_ms": 723000,

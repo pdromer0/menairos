@@ -2911,6 +2911,8 @@ credencial sobrevivió al principio: faltaba el caso con un error de autenticaci
 - **No corregido (1):** dos publicadores a la vez pueden duplicar el aviso de credencial (aceptado
   en el plan; está en el manual).
 - Las correcciones fueron 11 líneas de código: sin segunda revisión.
+- La primera N3 falló en un test de `test_marca_app` que seguía esperando la frase antigua de
+  «sin dato»: los tests pasados tras corregir no incluían ese fichero. La segunda es la buena.
 
 **Pendiente**
 
