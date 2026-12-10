@@ -2928,6 +2928,45 @@ credencial sobrevivió al principio: faltaba el caso con un error de autenticaci
   ni `modulos.auto_merge`.
 - **`menairos-prueba`:** no se ha tocado; sus finos no ven estos cambios hasta refijarlos al squash.
 
+### T-17 — Paradas adelantadas en /validar-spec
+
+*Hecha el 2026-12-10.* En local, con Claude Code (Sonnet `high`), en modo manual; plan aprobado por
+Pedro con P1 sí, P2 sí y P3 no. Sin prueba con un revisor real (P3) ni en `menairos-prueba`.
+
+**Qué había y qué se hizo.** El revisor ya escribía la «Predicción de paradas» con su estado, la
+ronda 2 ya lo conservaba y `/validar-spec` ya las preguntaba. Faltaba que bloquearan.
+
+- **E15** también por cada parada `abierto` (`spec_review.open_stops`), así que ni `spec aprobar`
+  ni `spec publicar` siguen. No hay registro nuevo.
+- **Preguntas:** `spec revision guardar` rechaza una parada nueva sin «¿…?» en su cambio; el prompt
+  y el agente `revisor-spec` la piden, y solo paradas probables. Al leer no se exige.
+- **Salida de `guardar`:** lista las paradas abiertas (`paradas_abiertas` en el JSON).
+- **Textos:** `/validar-spec`, `/crear-spec` (un E15 de paradas no se arregla borrando el informe),
+  la plantilla del informe y el manual.
+
+**Prueba local de punta a punta**, sin GitHub ni modelo, sobre un proyecto sintético: parada sin
+«¿» rechazada; con pregunta, guardada; `spec publicar --seco` da E15; marcada `resuelto`, pasa la
+validación y para en `sin-repo`.
+
+**Decisiones del diff:** T-17-D1 a D4, del plan (`decidido_por: pedro`); D5 a D7, del agente.
+
+**Versiones incorrectas:** las 7 del plan, cazadas, antes y después de las correcciones.
+
+**Revisión:** `/code-review medium`, 5 hallazgos, clasificados antes de corregir.
+
+- **Importantes (2), los dos de este cambio:** `/crear-spec` mandaba borrar el informe por una
+  parada sin responder, y el paso 5 de `/validar-spec` no se podía cumplir con ella.
+- **Menores (2):** `guardar` no avisaba de las paradas, y «¿ ?» valía como pregunta.
+- **El quinto** era el registro de decisiones, que aún no estaba escrito.
+- Las correcciones fueron pocas líneas: sin segunda revisión.
+
+**Pendiente**
+
+- **Para T-20:** la nota de versión de v3.1.0 avisa de que E15 cubre también las paradas: un informe
+  anterior con una parada `abierto` pone en rojo `spec validar` (y la N3) al actualizar la CLI.
+- **Sin probar:** que el revisor redacte las paradas como preguntas; lo probará el siguiente
+  `/validar-spec`. Si no lo hace, se le pide una vez más, como con cualquier fallo de formato.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
