@@ -18,7 +18,8 @@ that asks for it, so everything is checked again by the API: the pull request
 is the App's closing one of this repository (``closing_branch`` and the tracking
 issue, :func:`menairos.session_review.identity`), the review is by the owner's
 account (login, ``User`` and id), it requests changes and it is of the current
-head. Its body is Pedro's: his marks and his instructions.
+head. Its body is Pedro's: his marks and his instructions. The session goes
+with ``modelos.informe`` (P12): no retries, so no step of model.
 """
 
 import re
@@ -30,10 +31,12 @@ from menairos import pr_diff
 from menairos.escalation import is_owner
 from menairos.github import GitHub
 from menairos.milestone_closing import closing_branch
+from menairos.milestone_status import config_of
 from menairos.pr_merge import KEPT_PREFIX
 from menairos.session_output import CLOSING_TASK
 from menairos.session_review import Refused, identity
 from menairos.spec_validation import UsageError
+from menairos.sweep_closing import base_model
 from menairos.task_context import is_app
 
 CHANGES_REQUESTED = "CHANGES_REQUESTED"
@@ -154,6 +157,7 @@ def pedro_changes(
             f"la revisión {review} no es de la cabeza actual de #{number} ({head[:7]})"
         )
     body = chosen.get("body")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    model = base_model(config_of(root))
     return {
         "pr": number,
         "cabeza": head,
@@ -163,6 +167,8 @@ def pedro_changes(
         "hito": milestone,
         "revision": review,
         "cuerpo": (body if isinstance(body, str) else "").replace("\r\n", "\n"),
+        "modelo": model["modelo"],
+        "esfuerzo": model["esfuerzo"],
     }
 
 

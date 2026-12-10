@@ -1,0 +1,344 @@
+# La puerta de cerrar, sin modelo (hito-1.md 5.1, T-18): decide si se lanza la
+# sesión que cierra un hito y escribe su marca de lanzamiento en el issue de
+# seguimiento, con menairos sesion cerrar.
+#
+# - Lo llaman el fino cerrar, con el issue que se cerró (su evento), y el fino
+#   repaso, con el hito que hay que relanzar (R-24). Los dos deciden con la misma
+#   función, dentro del grupo de concurrencia del hito (menairos-cierre-h<N>, en
+#   cola): dos cierres a la vez dan una sola sesión, porque el segundo ve la
+#   marca viva del primero, y una rama o un PR de cierre que ya existe lo para
+#   (R-02, R-28).
+# - hito: con el evento, de qué hito es la tarea cerrada (un issue que no es una
+#   tarea publicada, como el seguimiento, no lanza nada); con el repaso, el suyo.
+# - decidir: en el grupo, decide otra vez y, si se lanza, pide el token de la App
+#   solo con issues y escribe la marca, que relee antes de soltar el grupo. Da lo
+#   que necesitan sesion.yml y publicar.yml.
+# - Ninguno ejecuta nada del proyecto: lo sacan en su rama por defecto, la CLI
+#   sale del commit de este workflow (job.workflow_sha) con su uv.lock, y git
+#   corre sin hooks.
+# - MENAIROS_PAUSA no lo para (3.ª validación, R-17 y R-18): el repaso, que sí
+#   para con ella, no lo relanza mientras esté puesta.
+# `test_workflow_preparar_cierre.py` lo comprueba.
+
+name: preparar-cierre
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: El issue que se cerró (el evento del fino cerrar); 0 desde el repaso
+        required: false
+        type: number
+        default: 0
+      hito:
+        description: El hito que relanza el repaso; 0 desde el evento
+        required: false
+        type: number
+        default: 0
+      app-client-id:
+        description: El client ID de la App de Menairos (vars.MENAIROS_APP_CLIENT_ID)
+        required: true
+        type: string
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        required: true
+    outputs:
+      seguir:
+        description: "true si se lanza la sesión de cerrar"
+        value: ${{ jobs.decidir.outputs.seguir }}
+      hito:
+        description: El hito que se cierra
+        value: ${{ jobs.decidir.outputs.hito }}
+      issue:
+        description: El issue de seguimiento del hito
+        value: ${{ jobs.decidir.outputs.issue }}
+      intento:
+        description: El intento de cerrar, el de su marca de lanzamiento
+        value: ${{ jobs.decidir.outputs.intento }}
+      rama:
+        description: La rama de cierre (closing_branch)
+        value: ${{ jobs.decidir.outputs.rama }}
+      main:
+        description: El commit de la rama por defecto del que parte la sesión
+        value: ${{ jobs.decidir.outputs.main }}
+      modelo:
+        description: El modelo de la sesión (modelos.informe, con su escalón)
+        value: ${{ jobs.decidir.outputs.modelo }}
+      esfuerzo:
+        description: Su esfuerzo (como mucho high)
+        value: ${{ jobs.decidir.outputs.esfuerzo }}
+      timeout_min:
+        description: El tope del job de la sesión, en minutos
+        value: ${{ jobs.decidir.outputs.timeout_min }}
+      timeout_sesion_min:
+        description: El tope del paso de la sesión, en minutos
+        value: ${{ jobs.decidir.outputs.timeout_sesion_min }}
+      max_turnos:
+        description: Los turnos de la sesión
+        value: ${{ jobs.decidir.outputs.max_turnos }}
+      artefacto:
+        description: El nombre del artefacto de la sesión (único por intento de la ejecución)
+        value: ${{ jobs.decidir.outputs.artefacto }}
+
+permissions: {}
+
+jobs:
+  hito:
+    name: hito
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      hito: ${{ steps.hito.outputs.hito }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_HITO: ${{ inputs.hito }}
+        run: |
+          # Uno de los dos: el issue del evento o el hito del repaso.
+          [[ "$ENTRADA_ISSUE" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "issue no válido"; exit 1; }
+          [[ "$ENTRADA_HITO" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "hito no válido"; exit 1; }
+          if [ "$ENTRADA_ISSUE" -gt 0 ] && [ "$ENTRADA_HITO" -gt 0 ]; then
+            echo "el issue y el hito no van juntos"
+            exit 1
+          fi
+          if [ "$ENTRADA_ISSUE" -eq 0 ] && [ "$ENTRADA_HITO" -eq 0 ]; then
+            echo "falta el issue o el hito"
+            exit 1
+          fi
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      # Con el evento, el hito de la tarea cerrada; la decisión de verdad va en el
+      # grupo del hito (decidir).
+      - name: El hito (menairos sesion cerrar)
+        id: hito
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_ISSUE: ${{ inputs.issue }}
+          ENTRADA_HITO: ${{ inputs.hito }}
+        run: |
+          if [ "$ENTRADA_HITO" -gt 0 ]; then
+            echo "hito $ENTRADA_HITO, desde el repaso"
+            echo "hito=$ENTRADA_HITO" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          datos="$RUNNER_TEMP/hito.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion cerrar --repo "$GITHUB_REPOSITORY" --raiz proyecto --issue "$ENTRADA_ISSUE" > "$datos"
+          hito="$(jq -r '.hito // empty' "$datos")"
+          echo "#$ENTRADA_ISSUE: $(jq -r '.motivo' "$datos") · $(jq -r '.mensaje' "$datos")"
+          if [ -z "$hito" ]; then
+            echo "- **Cerrar:** #$ENTRADA_ISSUE no es una tarea publicada" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]
+          echo "hito=$hito" >> "$GITHUB_OUTPUT"
+
+  decidir:
+    name: decidir
+    needs: hito
+    if: needs.hito.outputs.hito != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: menairos-cierre-h${{ needs.hito.outputs.hito }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      seguir: ${{ steps.resultado.outputs.seguir }}
+      hito: ${{ steps.resultado.outputs.hito }}
+      issue: ${{ steps.resultado.outputs.issue }}
+      intento: ${{ steps.resultado.outputs.intento }}
+      rama: ${{ steps.resultado.outputs.rama }}
+      main: ${{ steps.resultado.outputs.main }}
+      modelo: ${{ steps.resultado.outputs.modelo }}
+      esfuerzo: ${{ steps.resultado.outputs.esfuerzo }}
+      timeout_min: ${{ steps.resultado.outputs.timeout_min }}
+      timeout_sesion_min: ${{ steps.resultado.outputs.timeout_sesion_min }}
+      max_turnos: ${{ steps.resultado.outputs.max_turnos }}
+      artefacto: ${{ steps.resultado.outputs.artefacto }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: Decidir (menairos sesion cerrar)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_HITO: ${{ needs.hito.outputs.hito }}
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion cerrar --repo "$GITHUB_REPOSITORY" --raiz proyecto --hito "$ENTRADA_HITO" > "$datos"
+          lanzar="$(jq -r '.lanzar' "$datos")"
+          motivo="$(jq -r '.motivo' "$datos")"
+          [[ "$motivo" =~ ^[a-z-]+$ ]]
+          echo "hito $ENTRADA_HITO: $(jq -r '.accion' "$datos") ($motivo) · $(jq -r '.mensaje' "$datos")"
+          echo "- **Cerrar, hito $ENTRADA_HITO:** \`$motivo\`" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$lanzar" =~ ^(true|false)$ ]]
+          echo "lanzar=$lanzar" >> "$GITHUB_OUTPUT"
+
+      - name: Token de la App
+        id: token
+        if: steps.decidir.outputs.lanzar == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      # La marca de lanzamiento, releída antes de soltar el grupo: así el segundo
+      # cierre la ve viva (T-13-D2).
+      - name: La marca de lanzamiento (menairos sesion cerrar --aplicar)
+        if: steps.decidir.outputs.lanzar == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion cerrar --repo "$GITHUB_REPOSITORY" --raiz proyecto --aplicar "$RUNNER_TEMP/decision.json" --ejecucion "$GITHUB_RUN_ID" > "$RUNNER_TEMP/hecho.json"
+          [ "$(jq -r '.lanzado' "$RUNNER_TEMP/hecho.json")" = true ]
+
+      - name: Lo que se lanza
+        id: resultado
+        if: steps.decidir.outputs.lanzar == 'true'
+        run: |
+          datos="$RUNNER_TEMP/decision.json"
+          hito="$(jq -r '.hito' "$datos")"
+          issue="$(jq -r '.seguimiento' "$datos")"
+          intento="$(jq -r '.intento' "$datos")"
+          rama="$(jq -r '.rama' "$datos")"
+          modelo="$(jq -r '.modelo' "$datos")"
+          esfuerzo="$(jq -r '.esfuerzo' "$datos")"
+          [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]
+          [[ "$issue" =~ ^[1-9][0-9]*$ ]]
+          [[ "$intento" =~ ^[1-9][0-9]*$ ]]
+          [ "$rama" = "chore/h$hito-cierre" ]
+          [[ "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]]
+          [[ "$esfuerzo" =~ ^(low|medium|high)$ ]]
+          topes="$("$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion topes --papel cerrar --raiz proyecto)"
+          timeout_min="$(jq -r '.timeout_min' <<< "$topes")"
+          timeout_sesion_min="$(jq -r '.timeout_sesion_min' <<< "$topes")"
+          max_turnos="$(jq -r '.max_turnos' <<< "$topes")"
+          [[ "$timeout_min" =~ ^[1-9][0-9]*$ ]]
+          [[ "$timeout_sesion_min" =~ ^[1-9][0-9]*$ ]]
+          [[ "$max_turnos" =~ ^[1-9][0-9]*$ ]]
+          main="$(git -C proyecto rev-parse HEAD)"
+          [[ "$main" =~ ^[0-9a-f]{40}$ ]]
+          echo "hito $hito, intento $intento en #$issue, $modelo/$esfuerzo, sesión de $timeout_sesion_min min y $max_turnos turnos, desde ${main:0:7}"
+          # seguir se escribe el último, con lo demás ya comprobado.
+          {
+            echo "hito=$hito"
+            echo "issue=$issue"
+            echo "intento=$intento"
+            echo "rama=$rama"
+            echo "main=$main"
+            echo "modelo=$modelo"
+            echo "esfuerzo=$esfuerzo"
+            echo "timeout_min=$timeout_min"
+            echo "timeout_sesion_min=$timeout_sesion_min"
+            echo "max_turnos=$max_turnos"
+            echo "artefacto=cierre-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            echo "seguir=true"
+          } >> "$GITHUB_OUTPUT"

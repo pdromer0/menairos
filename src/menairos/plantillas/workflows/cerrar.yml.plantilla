@@ -1,0 +1,208 @@
+# El cierre de un hito (hito-1.md 5.1, T-18): la sesión que ejecuta las ✅ de la
+# validación funcional, escribe el informe y el YAML del N.1 y abre el PR de
+# cierre, y la corrección que pide Pedro en ese PR. Todos los reutilizables van
+# fijados por el mismo commit de Menairos.
+#
+# - Con el cierre del issue de una tarea (por el dueño o la App), preparar-cierre
+#   decide en el grupo del hito si era la última (el issue de seguimiento no
+#   cuenta) y escribe la marca de lanzamiento; después, la sesión (job cierre,
+#   modelos.informe) y el publicador, que abre el PR de cierre. Si ya hay rama o
+#   PR de cierre, no hace nada. El repaso lo relanza si se corta (R-24).
+# - Con el «Request changes» de Pedro en el PR de cierre, pedir-correccion, sin
+#   secretos ni checkout, relanza este fino con workflow_dispatch (pr y revision)
+#   y el GITHUB_TOKEN: corregir no corre con un evento de PR (la acción copiaría
+#   ficheros en .claude-pr/, T-10). Una revisión de otra cuenta no lanza nada.
+# - Con ese workflow_dispatch, que puede lanzar a mano cualquiera con escritura,
+#   preparar-correccion-cierre lo comprueba todo otra vez por la API (el PR de
+#   cierre de la App, la cuenta del dueño, que pide cambios y la cabeza actual);
+#   después, la corrección (sus marcas y sus indicaciones) y el publicador, que
+#   solo sube un avance rápido de la rama de cierre. Sin rondas: si falla, lo
+#   comenta en el PR y nadie la relanza (R-37).
+#
+# Sin pull_request_target: con issues y workflow_dispatch GitHub lee este fichero
+# de la rama por defecto, y con pull_request_review, del commit de fusión del PR,
+# que la App no puede cambiar (no tiene el permiso Workflows).
+
+name: cerrar
+
+on:
+  issues:
+    types: [closed]
+  pull_request_review:
+    types: [submitted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: El PR de cierre
+        required: true
+        type: number
+      revision:
+        description: El id del «Request changes» de Pedro
+        required: true
+        type: number
+
+permissions: {}
+
+jobs:
+  preparar:
+    if: >-
+      github.event_name == 'issues'
+      && contains(github.event.issue.labels.*.name, 'tipo:tarea')
+      && ((github.event.sender.login == github.repository_owner
+      && github.event.sender.id == github.repository_owner_id)
+      || (github.event.sender.login == 'menairos-agente[bot]'
+      && github.event.sender.id == 362780672))
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/preparar-cierre.yml@SHA
+    with:
+      issue: ${{ github.event.issue.number }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  cierre:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:cerrar-hito ${{ needs.preparar.outputs.hito }}
+      skill: cerrar-hito
+      issue: ${{ fromJSON(needs.preparar.outputs.issue) }}
+      ref: ${{ needs.preparar.outputs.main }}
+      modelo: ${{ needs.preparar.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
+      papel: cerrar
+      tarea: cierre
+      intento: ${{ fromJSON(needs.preparar.outputs.intento) }}
+      rama: ${{ needs.preparar.outputs.rama }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [preparar, cierre]
+    if: >-
+      always() && needs.preparar.result == 'success'
+      && needs.preparar.outputs.seguir == 'true'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.preparar.outputs.issue) }}
+      tarea: cierre
+      papel: cerrar
+      intento: ${{ fromJSON(needs.preparar.outputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  pedir-correccion:
+    if: >-
+      github.event_name == 'pull_request_review'
+      && github.event.review.state == 'changes_requested'
+      && github.event.review.user.login == github.repository_owner
+      && github.event.review.user.type == 'User'
+      && github.event.review.user.id == github.repository_owner_id
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login == 'menairos-agente[bot]'
+      && github.event.pull_request.user.id == 362780672
+      && startsWith(github.event.pull_request.head.ref, 'chore/h')
+      && endsWith(github.event.pull_request.head.ref, '-cierre')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Pedir la corrección (workflow_dispatch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAMA_DEFECTO: ${{ github.event.repository.default_branch }}
+          PR: ${{ github.event.pull_request.number }}
+          REVISION: ${{ github.event.review.id }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+          [[ "$REVISION" =~ ^[1-9][0-9]*$ ]]
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/cerrar.yml/dispatches" -f "ref=$RAMA_DEFECTO" -f "inputs[pr]=$PR" -f "inputs[revision]=$REVISION"
+          echo "corrección pedida: #$PR, revisión $REVISION"
+
+  preparar-correccion:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/preparar-correccion-cierre.yml@SHA
+    with:
+      pr: ${{ inputs.pr }}
+      revision: ${{ inputs.revision }}
+
+  correccion:
+    needs: preparar-correccion
+    if: needs.preparar-correccion.outputs.seguir == 'true'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:cerrar-hito ${{ needs.preparar-correccion.outputs.hito }}
+      skill: cerrar-hito
+      issue: ${{ fromJSON(needs.preparar-correccion.outputs.issue) }}
+      ref: ${{ needs.preparar-correccion.outputs.main }}
+      modelo: ${{ needs.preparar-correccion.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar-correccion.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar-correccion.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar-correccion.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar-correccion.outputs.max_turnos) }}
+      papel: corregir
+      tarea: cierre
+      intento: ${{ fromJSON(needs.preparar-correccion.outputs.intento) }}
+      rama: ${{ needs.preparar-correccion.outputs.rama }}
+      main: ${{ needs.preparar-correccion.outputs.main }}
+      cabeza: ${{ needs.preparar-correccion.outputs.cabeza }}
+      pr: ${{ inputs.pr }}
+      motivo: revision-pedro
+      revision: ${{ inputs.revision }}
+      artefacto: ${{ needs.preparar-correccion.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar-correccion:
+    needs: [preparar-correccion, correccion]
+    if: >-
+      always() && needs.preparar-correccion.result == 'success'
+      && needs.preparar-correccion.outputs.seguir == 'true'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.preparar-correccion.outputs.issue) }}
+      tarea: cierre
+      papel: corregir
+      intento: ${{ fromJSON(needs.preparar-correccion.outputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar-correccion.outputs.hito) }}
+      main: ${{ needs.preparar-correccion.outputs.main }}
+      cabeza: ${{ needs.preparar-correccion.outputs.cabeza }}
+      artefacto: ${{ needs.preparar-correccion.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

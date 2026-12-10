@@ -1,0 +1,231 @@
+# La puerta del corregir del PR de cierre, sin modelo (hito-1.md 5.1, T-18): el
+# «Request changes» de Pedro lanza una sesión que aplica sus marcas y sus
+# indicaciones en la rama de cierre (R-04, R-05 y R-34).
+#
+# - Lo llama el fino cerrar con un workflow_dispatch (pr, revision), que lanza su
+#   job pedir-correccion al llegar la revisión: con un evento de PR, la acción
+#   copiaría ficheros en .claude-pr/ (T-10). Ese dispatch lo puede lanzar a mano
+#   cualquiera con escritura, así que aquí se comprueba todo otra vez por la API
+#   (menairos sesion cambios --revision): el PR de cierre de la App de este repo,
+#   la revisión de la cuenta del dueño, que pide cambios y es de la cabeza actual.
+#   Con cualquier otra cosa, seguir false: ni sesión ni publicador.
+# - Solo lectura: el token del job. Sin rondas ni reserva (R-37): un corregir del
+#   PR de cierre que falla lo comenta el publicador en el PR, y nadie lo relanza.
+# - Nada de la rama del PR se ejecuta ni se saca: el proyecto, en su rama por
+#   defecto; la CLI, del commit de este workflow; git, sin hooks.
+# `test_workflow_preparar_cierre.py` lo comprueba.
+
+name: preparar-correccion-cierre
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: El número del PR de cierre
+        required: true
+        type: number
+      revision:
+        description: El id del «Request changes» de Pedro
+        required: true
+        type: number
+    outputs:
+      seguir:
+        description: "true si hay sesión de corregir"
+        value: ${{ jobs.preparar.outputs.seguir }}
+      issue:
+        description: El issue de seguimiento del hito
+        value: ${{ jobs.preparar.outputs.issue }}
+      hito:
+        description: El hito
+        value: ${{ jobs.preparar.outputs.hito }}
+      rama:
+        description: La rama de cierre
+        value: ${{ jobs.preparar.outputs.rama }}
+      cabeza:
+        description: La cabeza del PR de la que parte la corrección
+        value: ${{ jobs.preparar.outputs.cabeza }}
+      main:
+        description: El commit de la rama por defecto (ref de sesion.yml y --main del publicador)
+        value: ${{ jobs.preparar.outputs.main }}
+      modelo:
+        description: El modelo de la sesión (modelos.informe)
+        value: ${{ jobs.preparar.outputs.modelo }}
+      esfuerzo:
+        description: Su esfuerzo (como mucho high)
+        value: ${{ jobs.preparar.outputs.esfuerzo }}
+      timeout_min:
+        description: El tope del job de la sesión, en minutos
+        value: ${{ jobs.preparar.outputs.timeout_min }}
+      timeout_sesion_min:
+        description: El tope del paso de la sesión, en minutos
+        value: ${{ jobs.preparar.outputs.timeout_sesion_min }}
+      max_turnos:
+        description: Los turnos de la sesión
+        value: ${{ jobs.preparar.outputs.max_turnos }}
+      artefacto:
+        description: El nombre del artefacto de la sesión (único por intento de la ejecución)
+        value: ${{ jobs.preparar.outputs.artefacto }}
+      intento:
+        description: El intento, el de esta ejecución
+        value: ${{ jobs.preparar.outputs.intento }}
+
+permissions: {}
+
+jobs:
+  preparar:
+    name: preparar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      seguir: ${{ steps.puerta.outputs.seguir }}
+      issue: ${{ steps.puerta.outputs.issue }}
+      hito: ${{ steps.puerta.outputs.hito }}
+      rama: ${{ steps.puerta.outputs.rama }}
+      cabeza: ${{ steps.puerta.outputs.cabeza }}
+      main: ${{ steps.puerta.outputs.main }}
+      modelo: ${{ steps.puerta.outputs.modelo }}
+      esfuerzo: ${{ steps.puerta.outputs.esfuerzo }}
+      timeout_min: ${{ steps.puerta.outputs.timeout_min }}
+      timeout_sesion_min: ${{ steps.puerta.outputs.timeout_sesion_min }}
+      max_turnos: ${{ steps.puerta.outputs.max_turnos }}
+      artefacto: ${{ steps.puerta.outputs.artefacto }}
+      intento: ${{ steps.puerta.outputs.intento }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Entradas
+        env:
+          ENTRADA_PR: ${{ inputs.pr }}
+          ENTRADA_REVISION: ${{ inputs.revision }}
+        run: |
+          fallo=0
+          [[ "$ENTRADA_PR" =~ ^[1-9][0-9]*$ ]] || { echo "PR no válido"; fallo=1; }
+          [[ "$ENTRADA_REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "revisión no válida"; fallo=1; }
+          exit "$fallo"
+
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          path: proyecto
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      - name: La puerta (menairos sesion cambios --revision)
+        id: puerta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_PR: ${{ inputs.pr }}
+          ENTRADA_REVISION: ${{ inputs.revision }}
+        run: |
+          menairos="$GITHUB_WORKSPACE/menairos/.venv/bin/menairos"
+          datos="$RUNNER_TEMP/cambios.json"
+          set +e
+          "$menairos" sesion cambios --repo "$GITHUB_REPOSITORY" --pr "$ENTRADA_PR" --revision "$ENTRADA_REVISION" --raiz proyecto > "$datos"
+          codigo=$?
+          set -e
+          echo "menairos sesion cambios salió con $codigo"
+          # Con 2 no se pudo leer: el job falla. Con 1, no es una revisión que se siga.
+          [ "$codigo" -ne 2 ]
+          if [ "$codigo" -eq 1 ]; then
+            echo "no se corrige: $(jq -r '.motivo' "$datos")"
+            echo "- **Corrección del cierre:** no se lanza" >> "$GITHUB_STEP_SUMMARY"
+            echo "seguir=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          issue="$(jq -r '.issue' "$datos")"
+          hito="$(jq -r '.hito' "$datos")"
+          rama="$(jq -r '.rama' "$datos")"
+          cabeza="$(jq -r '.cabeza' "$datos")"
+          modelo="$(jq -r '.modelo' "$datos")"
+          esfuerzo="$(jq -r '.esfuerzo' "$datos")"
+          [[ "$issue" =~ ^[1-9][0-9]*$ ]]
+          [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]
+          [ "$rama" = "chore/h$hito-cierre" ]
+          [[ "$cabeza" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$modelo" =~ ^[a-z][a-z0-9.-]*$ ]]
+          [[ "$esfuerzo" =~ ^(low|medium|high)$ ]]
+          topes="$("$menairos" sesion topes --papel corregir --raiz proyecto)"
+          timeout_min="$(jq -r '.timeout_min' <<< "$topes")"
+          timeout_sesion_min="$(jq -r '.timeout_sesion_min' <<< "$topes")"
+          max_turnos="$(jq -r '.max_turnos' <<< "$topes")"
+          [[ "$timeout_min" =~ ^[1-9][0-9]*$ ]]
+          [[ "$timeout_sesion_min" =~ ^[1-9][0-9]*$ ]]
+          [[ "$max_turnos" =~ ^[1-9][0-9]*$ ]]
+          main="$(git -C proyecto rev-parse HEAD)"
+          [[ "$main" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          echo "#$ENTRADA_PR en ${cabeza:0:7}: corregir del cierre del hito $hito (#$issue), $modelo/$esfuerzo"
+          # seguir se escribe el último, con lo demás ya comprobado.
+          {
+            echo "issue=$issue"
+            echo "hito=$hito"
+            echo "rama=$rama"
+            echo "cabeza=$cabeza"
+            echo "main=$main"
+            echo "modelo=$modelo"
+            echo "esfuerzo=$esfuerzo"
+            echo "timeout_min=$timeout_min"
+            echo "timeout_sesion_min=$timeout_sesion_min"
+            echo "max_turnos=$max_turnos"
+            echo "artefacto=correccion-cierre-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            echo "intento=$GITHUB_RUN_ATTEMPT"
+            echo "seguir=true"
+          } >> "$GITHUB_OUTPUT"

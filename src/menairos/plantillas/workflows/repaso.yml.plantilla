@@ -12,6 +12,9 @@
 # - revisar: preparar-revision, sesion (job revision) y publicar.
 # - La red de seguridad y las correcciones: fusionar con relanzar, y su
 #   corrección (sesion y publicar). El repaso no fusiona: lo hace ese job.
+# - El cierre cortado (T-18, R-24): preparar-cierre con el hito, que decide otra
+#   vez en el grupo del hito y escribe la marca; la sesión (job cierre) y el
+#   publicador, como el fino cerrar.
 # - avisar escribe los avisos en el issue de seguimiento y, si el tope no dejó
 #   arrancar la sesión de una tarea nueva, suelta su en-curso (el de un
 #   relanzamiento se queda).
@@ -249,6 +252,70 @@ jobs:
       main: ${{ needs.fusionar.outputs.main }}
       cabeza: ${{ needs.fusionar.outputs.cabeza }}
       artefacto: ${{ needs.fusionar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  preparar-cierre:
+    needs: repasar
+    if: needs.repasar.outputs.cierre != ''
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/preparar-cierre.yml@SHA
+    with:
+      hito: ${{ fromJSON(needs.repasar.outputs.cierre) }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  cierre:
+    needs: preparar-cierre
+    if: needs.preparar-cierre.outputs.seguir == 'true'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:cerrar-hito ${{ needs.preparar-cierre.outputs.hito }}
+      skill: cerrar-hito
+      issue: ${{ fromJSON(needs.preparar-cierre.outputs.issue) }}
+      ref: ${{ needs.preparar-cierre.outputs.main }}
+      modelo: ${{ needs.preparar-cierre.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar-cierre.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar-cierre.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar-cierre.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar-cierre.outputs.max_turnos) }}
+      papel: cerrar
+      tarea: cierre
+      intento: ${{ fromJSON(needs.preparar-cierre.outputs.intento) }}
+      rama: ${{ needs.preparar-cierre.outputs.rama }}
+      main: ${{ needs.preparar-cierre.outputs.main }}
+      artefacto: ${{ needs.preparar-cierre.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar-cierre:
+    needs: [preparar-cierre, cierre]
+    if: >-
+      always() && needs.preparar-cierre.result == 'success'
+      && needs.preparar-cierre.outputs.seguir == 'true'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.preparar-cierre.outputs.issue) }}
+      tarea: cierre
+      papel: cerrar
+      intento: ${{ fromJSON(needs.preparar-cierre.outputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar-cierre.outputs.hito) }}
+      main: ${{ needs.preparar-cierre.outputs.main }}
+      artefacto: ${{ needs.preparar-cierre.outputs.artefacto }}
       app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
     secrets:
       MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

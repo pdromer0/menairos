@@ -35,6 +35,14 @@
 #   schedule o issues): así la acción no copia nada en .claude-pr/, y el bundle
 #   lo rechaza igual. Con cambios pedidos, cambios.json trae el informe de la
 #   revisión (menairos sesion cambios); el bundle va desde la cabeza (--cabeza).
+# - Con cerrar (T-18) la sesión, con la identidad de cierre (tarea cierre y el
+#   issue de seguimiento, sin contexto), escribe el informe del hito en la rama
+#   de cierre desde main. No tiene red: antes, con el token del job,
+#   menairos informe --recoger deja en .cache/menairos/sesion/datos-informe.json
+#   lo que el informe necesita de GitHub (solo lo de confianza o de la App).
+# - El corregir del PR de cierre (motivo revision-pedro, T-18) sigue el «Request
+#   changes» de Pedro: cambios.json trae su cuerpo (menairos sesion cambios
+#   --revision, que lo vuelve a comprobar todo por la API). Sin ronda.
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
 #   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
 #   menairos sesion init): sin plugin, la sesión acaba en verde igual.
@@ -100,7 +108,7 @@ on:
         type: boolean
         default: false
       papel:
-        description: implementar, revisar o corregir (cerrar llega después); vacío, sin artefacto (el arnés)
+        description: implementar, revisar, corregir o cerrar; vacío, sin artefacto (el arnés)
         required: false
         type: string
         default: ""
@@ -115,7 +123,7 @@ on:
         type: number
         default: 0
       tarea:
-        description: La tarea (T-xx), para entradas.json
+        description: La tarea (T-xx), o cierre con la identidad de cierre, para entradas.json
         required: false
         type: string
         default: ""
@@ -145,12 +153,17 @@ on:
         type: string
         default: ""
       motivo:
-        description: Con corregir, cambios o conflicto
+        description: Con corregir, cambios, conflicto o revision-pedro (el PR de cierre)
         required: false
         type: string
         default: ""
       ronda:
-        description: Con corregir, la ronda (1 o 2); 0 con los demás
+        description: Con corregir, la ronda (1 o 2); 0 con los demás y con revision-pedro
+        required: false
+        type: number
+        default: 0
+      revision:
+        description: Con revision-pedro, el id del «Request changes» de Pedro; 0 con los demás
         required: false
         type: number
         default: 0
@@ -296,11 +309,12 @@ jobs:
           ENTRADA_CABEZA: ${{ inputs.cabeza }}
           ENTRADA_MOTIVO: ${{ inputs.motivo }}
           ENTRADA_RONDA: ${{ inputs.ronda }}
+          ENTRADA_REVISION: ${{ inputs.revision }}
           EVENTO: ${{ github.event_name }}
         run: |
           fallo=0
-          # implementar, revisar y corregir; cerrar, con su identidad de cierre, llega en T-18.
-          [[ "$ENTRADA_PAPEL" =~ ^(|implementar|revisar|corregir)$ ]] || { echo "papel no válido"; fallo=1; }
+          # implementar, revisar, corregir y cerrar (T-18, con su identidad de cierre).
+          [[ "$ENTRADA_PAPEL" =~ ^(|implementar|revisar|corregir|cerrar)$ ]] || { echo "papel no válido"; fallo=1; }
           if [ -n "$ENTRADA_PAPEL" ]; then
             # Con papel, el artefacto necesita todas sus entradas.
             [[ "$ENTRADA_INTENTO" =~ ^[1-9][0-9]*$ ]] || { echo "falta el intento"; fallo=1; }
@@ -322,19 +336,36 @@ jobs:
             [[ "$EVENTO" =~ ^(workflow_run|workflow_dispatch|schedule|issues)$ ]] || { echo "corregir no corre con el evento $EVENTO"; fallo=1; }
             [[ "$ENTRADA_CABEZA" =~ ^[0-9a-f]{40}$ ]] || { echo "falta la cabeza"; fallo=1; }
             [ "$ENTRADA_PR" -gt 0 ] || { echo "falta el PR"; fallo=1; }
-            [[ "$ENTRADA_MOTIVO" =~ ^(cambios|conflicto)$ ]] || { echo "motivo no válido"; fallo=1; }
-            [[ "$ENTRADA_RONDA" =~ ^[12]$ ]] || { echo "ronda no válida"; fallo=1; }
+            [[ "$ENTRADA_MOTIVO" =~ ^(cambios|conflicto|revision-pedro)$ ]] || { echo "motivo no válido"; fallo=1; }
+            # El PR de cierre: sin rondas, con la revisión de Pedro (T-18, R-37).
+            if [ "$ENTRADA_MOTIVO" = revision-pedro ]; then
+              [ "$ENTRADA_TAREA" = cierre ] || { echo "revision-pedro va con la tarea cierre"; fallo=1; }
+              [ "$ENTRADA_RONDA" -eq 0 ] || { echo "revision-pedro va sin ronda"; fallo=1; }
+              [ "$ENTRADA_REVISION" -gt 0 ] || { echo "falta la revisión de Pedro"; fallo=1; }
+            else
+              [[ "$ENTRADA_TAREA" =~ ^T-[0-9]{2,3}$ ]] || { echo "falta la tarea"; fallo=1; }
+              [[ "$ENTRADA_RONDA" =~ ^[12]$ ]] || { echo "ronda no válida"; fallo=1; }
+            fi
+            [ -n "$ENTRADA_RAMA" ] || { echo "falta la rama"; fallo=1; }
           else
             [ -z "$ENTRADA_CABEZA" ] || { echo "la cabeza solo va con corregir"; fallo=1; }
             [ -z "$ENTRADA_MOTIVO" ] || { echo "el motivo solo va con corregir"; fallo=1; }
             [ "$ENTRADA_RONDA" -eq 0 ] || { echo "la ronda solo va con corregir"; fallo=1; }
           fi
-          if [[ "$ENTRADA_PAPEL" =~ ^(|implementar)$ ]]; then
+          if [ "$ENTRADA_MOTIVO" != revision-pedro ]; then
+            [ "$ENTRADA_REVISION" -eq 0 ] || { echo "la revisión solo va con revision-pedro"; fallo=1; }
+          fi
+          if [[ "$ENTRADA_PAPEL" =~ ^(|implementar|cerrar)$ ]]; then
             [ "$ENTRADA_PR" -eq 0 ] || { echo "el PR solo va con revisar y corregir"; fallo=1; }
           fi
-          if [[ "$ENTRADA_PAPEL" =~ ^(implementar|corregir)$ ]]; then
+          if [ "$ENTRADA_PAPEL" = implementar ]; then
             [[ "$ENTRADA_TAREA" =~ ^T-[0-9]{2,3}$ ]] || { echo "falta la tarea"; fallo=1; }
             [ -n "$ENTRADA_RAMA" ] || { echo "falta la rama"; fallo=1; }
+          fi
+          # cerrar: la tarea fija de cierre y la rama de closing_branch (T-18).
+          if [ "$ENTRADA_PAPEL" = cerrar ]; then
+            [ "$ENTRADA_TAREA" = cierre ] || { echo "cerrar va con la tarea cierre"; fallo=1; }
+            [[ "$ENTRADA_RAMA" =~ ^chore/h(0|[1-9][0-9]*)-cierre$ ]] || { echo "cerrar va con la rama de cierre"; fallo=1; }
           fi
           [[ -z "$ENTRADA_TAREA" || "$ENTRADA_TAREA" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo "tarea no válida"; fallo=1; }
           [[ -z "$ENTRADA_RAMA" || "$ENTRADA_RAMA" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo "rama no válida"; fallo=1; }
@@ -471,13 +502,14 @@ jobs:
           ENTRADA_PAPEL: ${{ inputs.papel }}
         run: |
           papel=implementar
-          if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir)$ ]]; then papel="$ENTRADA_PAPEL"; fi
+          if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir|cerrar)$ ]]; then papel="$ENTRADA_PAPEL"; fi
           "$MENAIROS_CLI" sesion ajustes --papel "$papel" --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
           sudo install -o root -g root -m 644 "$RUNNER_TEMP/menairos-ajustes.json" /usr/local/lib/menairos/ajustes.json
           rm "$RUNNER_TEMP/menairos-ajustes.json"
 
+      # Con la tarea cierre no hay contexto: el issue es el de seguimiento (T-18).
       - name: Contexto de la tarea
-        if: inputs.issue != 0
+        if: inputs.issue != 0 && inputs.tarea != 'cierre'
         env:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_ISSUE: ${{ inputs.issue }}
@@ -512,6 +544,7 @@ jobs:
           ENTRADA_CABEZA: ${{ inputs.cabeza }}
           ENTRADA_MOTIVO: ${{ inputs.motivo }}
           ENTRADA_RONDA: ${{ inputs.ronda }}
+          ENTRADA_REVISION: ${{ inputs.revision }}
         run: |
           mkdir -p .cache/menairos/sesion
           jq -n \
@@ -526,6 +559,17 @@ jobs:
             jq --arg cabeza "$ENTRADA_CABEZA" --arg motivo "$ENTRADA_MOTIVO" \
               --argjson ronda "$ENTRADA_RONDA" \
               '. + {cabeza: $cabeza, motivo: $motivo, ronda: $ronda}' \
+              .cache/menairos/sesion/entradas.json > "$RUNNER_TEMP/entradas.json"
+            mv "$RUNNER_TEMP/entradas.json" .cache/menairos/sesion/entradas.json
+          fi
+          # Con la tarea cierre, el hito (de la rama de cierre) y, en una
+          # corrección, la revisión de Pedro (T-18).
+          if [ "$ENTRADA_TAREA" = cierre ]; then
+            hito="${ENTRADA_RAMA#chore/h}"
+            hito="${hito%-cierre}"
+            [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]
+            jq --argjson hito "$hito" --argjson revision "$ENTRADA_REVISION" \
+              '. + {hito: $hito, revision: $revision}' \
               .cache/menairos/sesion/entradas.json > "$RUNNER_TEMP/entradas.json"
             mv "$RUNNER_TEMP/entradas.json" .cache/menairos/sesion/entradas.json
           fi
@@ -550,6 +594,41 @@ jobs:
           fi
           [ "$codigo" -eq 0 ] || exit "$codigo"
           mv "$RUNNER_TEMP/cambios.json" .cache/menairos/sesion/cambios.json
+
+      # Con revision-pedro, el «Request changes» de Pedro en el PR de cierre (T-18):
+      # su cuerpo, con sus marcas. sesion cambios --revision lo comprueba todo otra
+      # vez por la API y la cabeza tiene que ser la de la puerta.
+      - name: Lo que pidió Pedro (menairos sesion cambios --revision)
+        if: inputs.papel == 'corregir' && inputs.motivo == 'revision-pedro'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_PR: ${{ inputs.pr }}
+          ENTRADA_REVISION: ${{ inputs.revision }}
+          ENTRADA_CABEZA: ${{ inputs.cabeza }}
+        run: |
+          set +e
+          "$MENAIROS_CLI" sesion cambios --repo "$GITHUB_REPOSITORY" --pr "$ENTRADA_PR" --revision "$ENTRADA_REVISION" --raiz "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/cambios.json"
+          codigo=$?
+          set -e
+          if [ "$codigo" -eq 1 ]; then
+            echo "::error title=Menairos::$(jq -r '.motivo' "$RUNNER_TEMP/cambios.json")"
+          fi
+          [ "$codigo" -eq 0 ] || exit "$codigo"
+          [ "$(jq -r '.cabeza' "$RUNNER_TEMP/cambios.json")" = "$ENTRADA_CABEZA" ]
+          mv "$RUNNER_TEMP/cambios.json" .cache/menairos/sesion/cambios.json
+
+      # Con cerrar, lo que el informe necesita de GitHub, con el token del job: la
+      # sesión no tiene red (T-18). Solo lo de confianza o con la marca de la App.
+      - name: Los datos del informe (menairos informe --recoger)
+        if: inputs.papel == 'cerrar'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENTRADA_RAMA: ${{ inputs.rama }}
+        run: |
+          hito="${ENTRADA_RAMA#chore/h}"
+          hito="${hito%-cierre}"
+          [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]
+          "$MENAIROS_CLI" informe "$hito" --raiz "$GITHUB_WORKSPACE" --recoger .cache/menairos/sesion/datos-informe.json
 
       # La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts): si
       # cambia su SHA, repite V4, V11 y V12 (anexo de T-06).
