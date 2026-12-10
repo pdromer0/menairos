@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import closing_checks as cc
-from menairos import guardrails, markdown
+from menairos import closing_n1, guardrails, markdown
 from menairos.app_comments import Trip
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
@@ -269,6 +269,25 @@ def write_report(root: Path, report: MilestoneReport) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_report(report), encoding="utf-8", newline="\n")
     return path
+
+
+def write_correction(root: Path, report: MilestoneReport) -> Path:
+    """Write the YAML of the N.1 of ``report``, or delete it with no failure.
+
+    Only the path of Actions calls it (``--datos``, P14). ``report`` must have no
+    errors.
+    """
+    root = Path(os.path.normpath(root))
+    tasks = load_required(
+        root, f"{SPECS_DIR}/hito-{report.milestone}.tareas.yaml", "tareas"
+    )["tareas"]
+    failed = [
+        closing_n1.Failed(c.id, c.text, cc.Record(c.id, c.result))
+        for c in report.checks
+        if c.id is not None and c.result is not None
+    ]
+    document = closing_n1.correction(report.milestone, tasks, failed)
+    return closing_n1.write(root, report.milestone, document)
 
 
 # ── Decisions ───────────────────────────────────────────────────────────────

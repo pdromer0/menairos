@@ -70,6 +70,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "tareas[].donde",
         "tareas[].quien",
         "tareas[].modo",
+        "tareas[].comprobacion",
         "tareas[].especificacion",
         "tareas[].criterios_aceptacion",
         "ultimo-elemento",
@@ -145,6 +146,8 @@ REGLAS: dict[SchemaName, set[str]] = {
 # Claves opcionales sin valor por defecto (decisión de Pedro, P2).
 SIN_DEFAULT: set[tuple[SchemaName, str]] = {
     ("tareas", "motivo_critica"),
+    # Solo en el N.1 (T-18): el id de la comprobación que corrige.
+    ("tareas", "comprobacion"),
     ("decisiones", "por_que_no_escalo"),
     ("decisiones", "respuesta"),
     ("decisiones", "agente"),

@@ -64,6 +64,7 @@ from menairos.milestone_report import (
     MilestoneReport,
     build_report,
     run_check,
+    write_correction,
     write_report,
 )
 from menairos.models import COMMAND_MODES
@@ -3184,9 +3185,12 @@ def _informe(args: argparse.Namespace) -> int:
         print(f"menairos informe: error: {error}", file=sys.stderr)
         return 2
     written = None
+    correction = None
     if report.ok:
         try:
             written = write_report(args.raiz, report)
+            if args.datos is not None:
+                correction = write_correction(args.raiz, report)
         except OSError as error:
             reason = error.strerror or str(error)
             print(
@@ -3197,12 +3201,20 @@ def _informe(args: argparse.Namespace) -> int:
     if args.json:
         print(
             json.dumps(
-                _milestone_report_json(report, written), ensure_ascii=False, indent=2
+                _milestone_report_json(report, written)
+                | ({} if args.datos is None else {"n1": _n1_json(correction)}),
+                ensure_ascii=False,
+                indent=2,
             )
         )
     else:
         _print_milestone_report(report, written, sys.stdout)
     return 0 if report.ok and not report.failed else 1
+
+
+def _n1_json(path: Path | None) -> str | None:
+    """The YAML of the N.1 if it was written (it is deleted with no failure)."""
+    return str(path) if path is not None and path.is_file() else None
 
 
 def _informe_collect(args: argparse.Namespace) -> int:
