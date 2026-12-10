@@ -15,6 +15,7 @@ Code                Key (once per…)                         Where
 =================== ======================================= ====================
 ``presupuesto``     milestone and UTC day                   the next task's one
 ``local``           milestone and task                      its milestone's one
+``credencial``      milestone and UTC day                   the task's milestone
 ``parado``          the rows left (task, state, step)       its milestone's one
 fail-closed codes   code, milestone and UTC day             each active one
 =================== ======================================= ====================
@@ -37,6 +38,8 @@ from menairos.task_context import is_app
 KIND = "aviso"
 ROLE = "orquestador"
 BUDGET, LOCAL, STOPPED = "presupuesto", "local", "parado"
+CREDENTIAL = "credencial"
+"""Written by the publisher alone (T-15): never in a file of notices."""
 UNREADABLE_PAUSE = "pausa-ilegible"
 UNREADABLE_SESSIONS = "sesiones-ilegibles"
 UNREADABLE_SLOTS = "plazas-ilegibles"
@@ -83,6 +86,8 @@ class Notice:
             return f"aviso presupuesto hito={milestone} dia={self.day}"
         if self.code == LOCAL:
             return f"aviso local hito={milestone} tarea={self.task}"
+        if self.code == CREDENTIAL:
+            return f"aviso credencial hito={milestone} dia={self.day}"
         if self.code == STOPPED:
             return f"aviso parado hito={milestone} filas={'|'.join(self.rows)}"
         return f"aviso {self.code} hito={milestone} dia={self.day}"
@@ -104,6 +109,13 @@ class Notice:
                 "(`guardarrailes.sesiones_dia`). No se lanza ningún `implementar` "
                 "más hasta el día siguiente (UTC); las revisiones, las correcciones "
                 "y el cierre siguen. Las sesiones locales de Claude Code no cuentan."
+            )
+        if self.code == CREDENTIAL:
+            return (
+                f"**Una sesión murió al arrancar sin coste** ({self.day}): "
+                f"{self.task}, en #{self.issue}. Lo más probable es que "
+                "`CLAUDE_CODE_OAUTH_TOKEN` haya caducado: renueva el secreto del "
+                f"repositorio. Mira la ejecución {run}."
             )
         if self.code == LOCAL:
             return (
@@ -145,6 +157,10 @@ class Notice:
 
 def budget(milestone: int, day: date, sessions: int, cap: int) -> Notice:
     return Notice(BUDGET, milestone, day.isoformat(), sessions=sessions, cap=cap)
+
+
+def credential(milestone: int, day: date, task: str, issue: int) -> Notice:
+    return Notice(CREDENTIAL, milestone, day.isoformat(), task=task, issue=issue)
 
 
 def local(milestone: int, task: str, issue: int) -> Notice:

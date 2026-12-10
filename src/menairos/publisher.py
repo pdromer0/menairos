@@ -37,6 +37,12 @@ trusted beyond what is checked here.
    ``necesita-pedro`` with ``escalado``, and ``en-curso`` taken off with
    ``pr-listo`` and ``escalado``.
 
+**The metrics comment goes out whatever happens** (T-15), with no data if the
+session left none, with the soft guardrails reached and the tools ``dontAsk``
+refused (:mod:`menairos.session_facts`, :mod:`menairos.guardrails`): they
+record and change nothing else. A session that died on arrival also gets a
+notice in the milestone's tracking issue.
+
 It never merges: its client has no ``allow_merge``. What it prints holds no free
 text of the model (only ``resultado``, an enum of the schema): a line that starts
 with ``::`` is an order to the runner. A ``corregir`` never opens a pull
@@ -45,6 +51,7 @@ request: if its own closes while publishing, it stops (:class:`Stopped`).
 
 import re
 import tempfile
+import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -53,13 +60,13 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import escalation as esc
-from menairos import labels, quota
+from menairos import guardrails, labels, menairos_ref, notices, quota, session_facts
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_closing import closing_branch
 from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
-from menairos.schemas import load_text
+from menairos.schemas import apply_defaults, load_text, validate
 from menairos.session_output import (
     CLOSING_TASK,
     SIZE_MAX,
@@ -67,10 +74,11 @@ from menairos.session_output import (
     check_output,
     read_output,
 )
-from menairos.spec_validation import SPECS_DIR, UsageError
+from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError
 from menairos.synchronization import is_branch_name
 from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
+from menairos.tracking import find as find_tracking
 from menairos.tracking import is_tracking
 
 OUTPUT_FILE = "salida.json"
@@ -82,8 +90,10 @@ WRITE_INTERVAL = 1.0
 
 DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
 _CUT_REASONS = frozenset({"sin-salida", "salida-ilegible", "salida-invalida"})
-"""The rejections that a session cut by the quota can cause (T-16): its
-``salida.json`` is missing, truncated or incomplete."""
+"""The rejections that a session cut by the quota (T-16) or that never started
+(T-15) can cause: its ``salida.json`` is missing, truncated or incomplete."""
+_SESSION_KINDS = ("sesion", "metricas", "fallo", "escalado")
+"""The marks that stand for a session of the task."""
 
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -246,12 +256,14 @@ class _Publisher:
         self.digest = ac.output_digest(b"")
         self._threads: dict[int, set[ac.Mark]] = {}
         self._pushed = False
+        self.facts: session_facts.Facts | None = None
 
     def run(self) -> None:
         self._check_issue()
         # The workflow wrote it, outside the sandbox, from the execution file
         # (T-16): the session ran out of the plan's quota.
         quota_window = quota.read_flag(self.inputs.artifact)
+        self.facts = session_facts.read(self.inputs.artifact)
         try:
             output = self._read_output()
             if output["resultado"] == "pr-listo":
@@ -264,10 +276,19 @@ class _Publisher:
         except _Rejected as rejected:
             # Only a session that left no usable file is cut by the quota; the
             # other rejections (a foreign branch, a decision…) keep their reason.
-            cut = quota_window and rejected.reason in _CUT_REASONS
-            reason = ac.QUOTA_REASON if cut else rejected.reason
+            cut = rejected.reason in _CUT_REASONS
+            never = self.facts is not None and self.facts.never_started
+            if cut and quota_window:
+                reason = ac.QUOTA_REASON
+            elif cut and never:
+                reason = ac.NEVER_STARTED_REASON
+            else:
+                reason = rejected.reason
             self._failure(reason)
             self._closing_notice(reason)
+            self._metrics(None)
+            if reason == ac.NEVER_STARTED_REASON:
+                self._credential_notice()
             return
         self._comments(output)
         if output["resultado"] == "fallo":
@@ -600,8 +621,89 @@ class _Publisher:
         if output["resultado"] == "escalado":
             mark = self._mark("escalado")
             self._post(mark, ac.escalation_comment(mark, output["escalado"]))
+        self._metrics(output["metricas"])
+
+    def _metrics(self, fallback: Mapping[str, Any] | None) -> None:
+        """«Métricas de la sesión», in every path. ``metricas.json`` is the
+        source; ``fallback``, ``salida.json``'s, if the workflow left none."""
         mark = self._mark("metricas")
-        self._post(mark, ac.metrics_comment(mark, output["metricas"]))
+        if mark in self._published(self.inputs.issue):
+            self.out.step("comentario metricas", UNCHANGED, "ya estaba publicado")
+            return
+        facts = self.facts
+        metrics = facts.metrics if facts is not None else fallback
+        observed = ac.Observed(
+            self._trips(metrics, facts),
+            facts.denials if facts is not None else None,
+        )
+        self._post(mark, ac.metrics_comment(mark, metrics, observed))
+
+    def _trips(
+        self,
+        metrics: Mapping[str, Any] | None,
+        facts: session_facts.Facts | None,
+    ) -> tuple[ac.Trip, ...] | None:
+        """The soft guardrails reached, or ``None`` if they cannot be evaluated."""
+        config = self._config()
+        if config is None:
+            return None
+        end = facts.end if facts is not None else None
+        found = guardrails.session(self.inputs.role, metrics, end, config)
+        if not self.inputs.closing:
+            found += guardrails.task(self._task_sessions(), config)
+        return tuple(found)
+
+    def _config(self) -> dict[str, Any] | None:
+        """The ``menairos.toml`` of the expected ``main``, with its defaults:
+        never the session's copy. ``None`` if it cannot be read or is invalid;
+        the publication goes on."""
+        try:
+            found = menairos_ref.read_file(
+                self.client, self.inputs.repo, CONFIG_FILE, self.inputs.main
+            )
+            if found is None:
+                return None
+            document = tomllib.loads(found.decode("utf-8-sig"))
+        except GitHubError, menairos_ref.RefError, ValueError:
+            return None
+        if validate("menairos", document):
+            return None
+        return apply_defaults("menairos", document)
+
+    def _task_sessions(self) -> int:
+        """The sessions of the task with comments in its issue, this one
+        included: one per role, run and attempt."""
+        i = self.inputs
+        seen = {
+            (mark.role, mark.run, mark.attempt)
+            for mark in self._published(i.issue)
+            if mark.kind in _SESSION_KINDS
+            and (mark.milestone, mark.task) == (i.milestone, i.task)
+        }
+        return len(seen | {(i.role, i.run, i.attempt)})
+
+    def _credential_notice(self) -> None:
+        """The notice of a session that died on arrival, once per milestone and
+        day, in the tracking issue. Without one, the failure comment stands."""
+        i = self.inputs
+        found = find_tracking(
+            self.client.get_all(f"repos/{i.repo}/issues", {"state": "all"}),
+            self.owner,
+            i.milestone,
+        )
+        if not found:
+            self.out.step("aviso", UNCHANGED, "el hito no tiene issue de seguimiento")
+            return
+        number = found[0]["number"]
+        path = f"repos/{i.repo}/issues/{number}/comments"
+        notice = notices.credential(i.milestone, self.now().date(), i.task, i.issue)
+        if notice.digest(i.milestone) in notices.posted(
+            self.client.get_all(path), i.milestone
+        ):
+            self.out.step("aviso", UNCHANGED, f"ya estaba en #{number}")
+            return
+        self.client.post(path, {"body": notice.body(i.milestone, i.run)})
+        self.out.step("aviso", DONE, f"credencial, en #{number}")
 
     def _failure(self, reason: str) -> None:
         self.out.code, self.out.reason = 1, reason

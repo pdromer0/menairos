@@ -22,6 +22,7 @@ from ayuda_publicar import (
     Escenario,
     crea,
     salida_revision,
+    sin_metricas,
 )
 from doble_github import APP_BOT, FakeGitHub, user
 
@@ -165,7 +166,7 @@ def test_cerrar_sin_artefacto_deja_el_fallo_en_el_seguimiento(
 ) -> None:
     codigo, informe, _ = _publica(esc, capsys)
     assert codigo == 1 and informe is not None and informe["motivo"] == "sin-salida"
-    assert _de(esc, SEGUIMIENTO) == [_fallo(esc, "sin-salida")]
+    assert sin_metricas(_de(esc, SEGUIMIENTO)) == [_fallo(esc, "sin-salida")]
     assert _de(esc, ISSUE) == [] and esc.doble.pulls == {}
     assert esc.sistema.git == []
 
@@ -290,7 +291,7 @@ def test_cerrar_con_el_bundle_de_la_rama_de_una_tarea(
     codigo, informe, _ = _publica(esc, capsys)
     assert codigo == 1 and informe is not None and informe["motivo"] == "rama-ajena"
     assert esc.punta(RAMA) is None and esc.punta(CIERRE) is None
-    assert _de(esc, SEGUIMIENTO) == [_fallo(esc, "rama-ajena")]
+    assert sin_metricas(_de(esc, SEGUIMIENTO)) == [_fallo(esc, "rama-ajena")]
 
 
 # ── revisar y corregir sobre el PR de cierre (criterio 11) ──────────────────
@@ -356,10 +357,12 @@ def test_una_correccion_del_cierre_que_no_es_avance_rapido_avisa_en_el_pr(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "no-avance-rapido"
     assert esc.punta(CIERRE) == cabeza
-    assert _de(esc, SEGUIMIENTO) == [_fallo(esc, "no-avance-rapido", "corregir")]
+    assert sin_metricas(_de(esc, SEGUIMIENTO)) == [
+        _fallo(esc, "no-avance-rapido", "corregir")
+    ]
     assert _de(esc, numero) == [_aviso(esc, "no-avance-rapido")]
     assert _publica(esc, capsys, "corregir", cabeza=cabeza)[0] == 1  # repetición
-    assert len(_de(esc, numero)) == 1 and len(_de(esc, SEGUIMIENTO)) == 1
+    assert len(_de(esc, numero)) == 1 and len(_de(esc, SEGUIMIENTO)) == 2
 
 
 def test_una_correccion_del_cierre_con_fallo_avisa_en_el_pr(
@@ -406,7 +409,9 @@ def test_una_salida_con_el_issue_de_una_tarea_es_de_otra_ejecucion(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "otra-ejecucion"
     assert esc.punta(CIERRE) == cabeza
-    assert _de(esc, SEGUIMIENTO) == [_fallo(esc, "otra-ejecucion", "corregir")]
+    assert sin_metricas(_de(esc, SEGUIMIENTO)) == [
+        _fallo(esc, "otra-ejecucion", "corregir")
+    ]
     assert _de(esc, ISSUE) == []
 
 

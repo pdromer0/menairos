@@ -20,6 +20,7 @@ from ayuda_publicar import (
     Escenario,
     crea,
     salida,
+    sin_metricas,
 )
 from ayuda_sincronizar import git
 from doble_github import APP_BOT, IMPOSTOR_BOT, FakeGitHub, user
@@ -214,11 +215,12 @@ def test_el_titulo_va_tal_cual_y_el_cuerpo_sin_nada_oculto(
 def _solo_el_fallo(esc: Escenario, motivo: str, informe: dict[str, Any] | None) -> None:
     assert informe is not None
     assert (informe["codigo"], informe["motivo"], informe["ok"]) == (1, motivo, False)
-    assert esc.comentarios() == [_fallo(esc, motivo)]
+    assert sin_metricas(esc.comentarios()) == [_fallo(esc, motivo)]
     assert esc.doble.pulls == {}
     assert esc.punta() is None
     assert esc.etiquetas() == ["tipo:tarea", "en-curso"]
-    assert _escrituras(esc.doble) == [f"POST {ISSUE_PATH}/comments"]
+    # El fallo y las métricas.
+    assert _escrituras(esc.doble) == [f"POST {ISSUE_PATH}/comments"] * 2
 
 
 @pytest.mark.parametrize(
@@ -391,7 +393,7 @@ def test_la_rama_ya_existe_en_github_con_otra_punta(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "rama-existente"
     assert esc.punta() == otra
-    assert esc.comentarios() == [_fallo(esc, "rama-existente")]
+    assert sin_metricas(esc.comentarios()) == [_fallo(esc, "rama-existente")]
 
 
 def test_github_rechaza_el_push(
@@ -408,7 +410,7 @@ def test_el_fallo_no_se_repite_al_repetir(
     esc.escribe("{roto")
     assert esc.publica(capsys)[0] == 1
     assert esc.publica(capsys)[0] == 1
-    assert len(esc.comentarios()) == 1
+    assert len(sin_metricas(esc.comentarios())) == 1
 
 
 # ── Los otros resultados: ningún código ─────────────────────────────────────
@@ -450,9 +452,7 @@ def test_las_metricas_sin_dato(
 ) -> None:
     _lista(esc, salida("fallo", metricas=None))
     assert esc.publica(capsys)[0] == 0
-    assert esc.comentarios()[1].endswith(
-        "Sin dato: la sesión no dejó mensaje `result`.\n"
-    )
+    assert "Sin dato: la sesión no dejó mensaje `result`.\n" in esc.comentarios()[1]
 
 
 # ── corregir ────────────────────────────────────────────────────────────────
@@ -534,7 +534,9 @@ def test_corregir_que_no_es_avance_rapido(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "no-avance-rapido"
     assert esc.punta() == cabeza
-    assert esc.comentarios() == [_fallo(esc, "no-avance-rapido", "corregir")]
+    assert sin_metricas(esc.comentarios()) == [
+        _fallo(esc, "no-avance-rapido", "corregir")
+    ]
 
 
 def test_corregir_cuando_la_rama_ya_se_movio(
@@ -842,8 +844,8 @@ def test_implementar_con_un_pr_ajeno_en_la_rama_no_sube(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "pr-ajeno"
     assert esc.punta() is None
-    assert esc.comentarios() == [_fallo(esc, "pr-ajeno")]
-    assert _escrituras(esc.doble) == [f"POST {ISSUE_PATH}/comments"]
+    assert sin_metricas(esc.comentarios()) == [_fallo(esc, "pr-ajeno")]
+    assert _escrituras(esc.doble) == [f"POST {ISSUE_PATH}/comments"] * 2
 
 
 def test_un_pr_ajeno_abierto_tras_el_push_es_un_fallo_y_no_un_bucle(
@@ -862,7 +864,7 @@ def test_un_pr_ajeno_abierto_tras_el_push_es_un_fallo_y_no_un_bucle(
     assert codigo == 1 and informe is not None
     assert informe["motivo"] == "pr-ajeno"
     assert esc.punta() == punta
-    [comentario] = esc.comentarios()
+    [comentario] = sin_metricas(esc.comentarios())
     huella = ac.output_digest((esc.artefacto / "salida.json").read_bytes())
     marca = ac.Mark("fallo", 1, "T-05", "implementar", 1, EJECUCION, huella)
     assert comentario == ac.failure_comment(
@@ -871,7 +873,7 @@ def test_un_pr_ajeno_abierto_tras_el_push_es_un_fallo_y_no_un_bucle(
     assert "subió la rama de la sesión" in comentario
     assert len(esc.doble.pulls) == 1
     assert esc.publica(capsys)[0] == 1  # repetirlo no escribe otro fallo
-    assert esc.comentarios() == [comentario]
+    assert sin_metricas(esc.comentarios()) == [comentario]
 
 
 @pytest.mark.parametrize(
