@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import quota
+from menairos import quota, session_facts
 from menairos.safe_read import NotReadable, read_no_follow
 from menairos.schemas import Issue
 from menairos.session_init import UnreadableExecution, read_messages
@@ -128,6 +128,22 @@ def record_quota(execution: Path, destination: Path) -> str | None:
     if window is not None:
         _write_new(destination / quota.QUOTA_FILE, quota.flag(window))
     return window
+
+
+def record_facts(execution: Path, destination: Path) -> session_facts.Facts:
+    """Leave ``metricas.json`` in ``destination``, whatever the session left.
+
+    It looks only at the execution file (:mod:`menairos.session_facts`); with
+    none to read, there is no data. Raises :class:`CompletionError` if the file
+    cannot be written.
+    """
+    try:
+        messages = read_messages(execution)
+    except UnreadableExecution:
+        messages = []
+    facts = session_facts.observe(messages, _metrics(execution, []))
+    _write_new(destination / session_facts.FACTS_FILE, facts.as_json())
+    return facts
 
 
 def _metrics(execution: Path, notes: list[str]) -> dict[str, Any] | None:

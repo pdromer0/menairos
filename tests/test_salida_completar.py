@@ -231,7 +231,7 @@ def test_un_fichero_del_modelo_no_valido_no_escribe_nada(
 ) -> None:
     caso.escribe(SESION | cambio)
     assert caso.lanza() == 1
-    assert not caso.destino.exists()
+    assert not (caso.destino / "salida.json").exists()
     assert "No se escribe nada" in capsys.readouterr().out
 
 
@@ -247,7 +247,7 @@ def test_no_pone_valores_del_fichero_en_la_salida(
 def test_sin_fichero_del_modelo_sale_con_2(caso: Caso) -> None:
     caso.sesion.unlink()
     assert caso.lanza() == 2
-    assert not caso.destino.exists()
+    assert not (caso.destino / "salida.json").exists()
 
 
 def test_un_json_roto_sale_con_2(caso: Caso) -> None:
@@ -261,7 +261,7 @@ def test_no_sigue_un_enlace_en_el_fichero(caso: Caso, tmp_path: Path) -> None:
     caso.sesion.unlink()
     caso.sesion.symlink_to(fuera)
     assert caso.lanza() == 2
-    assert not caso.destino.exists()
+    assert not (caso.destino / "salida.json").exists()
 
 
 def test_no_sigue_un_enlace_en_una_carpeta_de_la_ruta(
@@ -276,7 +276,7 @@ def test_no_sigue_un_enlace_en_una_carpeta_de_la_ruta(
     carpeta.rmdir()
     carpeta.symlink_to(otra / "sesion")
     assert caso.lanza() == 2
-    assert not caso.destino.exists()
+    assert not (caso.destino / "salida.json").exists()
 
 
 def test_una_fifo_no_se_lee(caso: Caso) -> None:
@@ -403,3 +403,61 @@ def test_sin_revision_el_sha_no_se_anade(caso: Caso) -> None:
     caso.escribe(fallo)
     assert caso.lanza("--sha", REVISADA) == 0
     assert "revision" not in caso.final()
+
+
+# ── metricas.json: lo que se ve de la sesión (T-15) ─────────────────────────
+
+
+def _hechos(caso: Caso) -> dict[str, Any]:
+    return json.loads((caso.destino / "metricas.json").read_text(encoding="utf-8"))
+
+
+def test_deja_metricas_json_junto_al_final(caso: Caso) -> None:
+    assert caso.lanza() == 0
+    hechos = _hechos(caso)
+    assert hechos["metricas"] == caso.final()["metricas"]
+    assert hechos["denegaciones"] == {}
+    assert hechos["sin_arrancar"] is False
+
+
+def test_sin_salida_del_modelo_deja_metricas_json(
+    caso: Caso, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caso.sesion.unlink()
+    caso.mensajes(
+        [
+            _result(
+                is_error=True,
+                total_cost_usd=0,
+                duration_ms=2000,
+                permission_denials=[{"tool_name": "Bash", "tool_input": {}}],
+            )
+        ]
+    )
+    assert caso.lanza() == 2
+    assert not (caso.destino / "salida.json").exists()
+    assert _hechos(caso)["denegaciones"] == {"Bash": 1}
+    assert _hechos(caso)["sin_arrancar"] is True
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in capsys.readouterr().out
+
+
+def test_con_un_fichero_no_valido_tambien_deja_metricas_json(caso: Caso) -> None:
+    caso.escribe({**SESION, "otra": 1})
+    assert caso.lanza() == 1
+    assert _hechos(caso)["metricas"] is not None
+
+
+@pytest.mark.parametrize("contenido", [None, "no es json"])
+def test_sin_execution_file_metricas_json_no_tiene_dato(
+    caso: Caso, contenido: str | None
+) -> None:
+    caso.ejecucion.unlink()
+    if contenido is not None:
+        caso.ejecucion.write_text(contenido, encoding="utf-8")
+    assert caso.lanza() == 0
+    assert _hechos(caso) == {
+        "metricas": None,
+        "denegaciones": {},
+        "fin": None,
+        "sin_arrancar": False,
+    }
