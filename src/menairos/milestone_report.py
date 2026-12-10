@@ -27,13 +27,15 @@ slow part.
 
 import os
 import re
-import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
+from menairos import closing_checks as cc
 from menairos import markdown
+from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
+from menairos.closing_checks import CommandRunner
 from menairos.decision_validation import validate_decisions
 from menairos.environment import core
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
@@ -53,8 +55,6 @@ from menairos.spec_validation import (
 )
 
 REPORT_NAME = "informe.md"
-COMMAND_TIMEOUT = 600.0
-"""Seconds each ✅ command may take."""
 
 PENDING = "pendiente"
 DECISION_LINES = (">", "- Tarea: ")
@@ -74,26 +74,12 @@ TRIGGERS = {
 NO_TRIGGER = "sin disparador definido"
 BY_HAND = "a mano"
 
-_TIMED_OUT = 124
-_NOT_FOUND = 127
 _DECISION_HEADING = re.compile(r"### (T-[0-9]{2,3}-D[1-9][0-9]*)")
 _VERDICT = re.compile(r"Veredicto:\s*(\S.*)")
 _ANNEX_ENTRY = re.compile(r"(T-[0-9]{2,3})\b")
 _LABEL = re.compile(r"\*\*([^*]+)\*\*(.*)")
 _DEVIATION_LABELS = ("Diferencias con", "Desviaci")
 _MAX_LOST = 5
-
-
-class CommandRunner(Protocol):
-    """What the ✅ checks need of the machine: ``environment.core.System`` has it."""
-
-    def run(
-        self,
-        argv: Sequence[str],
-        cwd: Path | None = None,
-        timeout: float = 120,
-        env: Mapping[str, str] | None = None,
-    ) -> core.Result: ...
 
 
 @dataclass(frozen=True)
@@ -130,8 +116,9 @@ class DecisionsSummary:
 class Check:
     """A check of «Validación funcional».
 
-    ``passed`` is ``None`` for a 👁 check (Pedro's) and for a ✅ that was not run.
-    ``note`` says why a ✅ did not pass.
+    ``passed`` is ``None`` for a 👁 check (Pedro's). A ✅ has its ``id`` and its
+    ``result`` (:mod:`menairos.closing_checks`); ``passed`` is whether it is
+    ``pasa``, and ``note`` says why it is not.
     """
 
     line: int
@@ -139,6 +126,8 @@ class Check:
     command: str | None
     passed: bool | None
     note: str | None = None
+    id: str | None = None
+    result: str | None = None
 
     @property
     def automatic(self) -> bool:
@@ -369,44 +358,79 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
 # ── Checks ──────────────────────────────────────────────────────────────────
 
 
-def _run_checks(
-    root: Path, document: markdown.Document, runner: CommandRunner | None
-) -> tuple[Check, ...]:
+def _section_checks(document: markdown.Document) -> list[tuple[int, str, str | None]]:
+    """(line, text, id) of each check of «Validación funcional», in order."""
     heading = next(h for h in document.headings if h.text == FUNCTIONAL_SECTION)
+    found = section_checks(document, heading)
+    ids = cc.check_ids([text for _, text in found])
+    return [(line, text, check) for (line, text), check in zip(found, ids, strict=True)]
+
+
+def _run_checks(
+    root: Path,
+    document: markdown.Document,
+    runner: CommandRunner | None,
+    saved: int | None = None,
+) -> tuple[Check, ...]:
+    """Run each ✅ or, with ``saved`` (the milestone), read what was saved for it."""
     machine = runner
     checks: list[Check] = []
-    for line, text in section_checks(document, heading):
-        command = check_command(text) if text.startswith("✅") else None
-        if command is None:
+    for line, text, check in _section_checks(document):
+        command = check_command(text) if check is not None else None
+        if check is None or command is None:
             checks.append(Check(line, text, None, None))
             continue
-        machine = machine if machine is not None else core.default_system()
-        passed, note = _run(command, root, machine)
-        checks.append(Check(line, text, command, passed, note))
+        if saved is not None:
+            outcome = cc.load(root, saved, check, command)
+        else:
+            machine = machine if machine is not None else core.default_system()
+            outcome = cc.run(command, root, machine)
+        checks.append(
+            Check(
+                line,
+                text,
+                command,
+                outcome.result == cc.PASS,
+                outcome.note,
+                check,
+                outcome.result,
+            )
+        )
     return tuple(checks)
 
 
-def _run(command: str, root: Path, machine: CommandRunner) -> tuple[bool, str | None]:
-    """Run one command with no shell: its words are the program and its arguments."""
-    try:
-        argv = shlex.split(command)
-    except ValueError as error:
-        return False, f"la orden no es válida: {error}"
-    if not argv:
-        return False, "la orden está vacía"
-    try:
-        result = machine.run(argv, cwd=root, timeout=COMMAND_TIMEOUT)
-    except OSError as error:
-        return False, f"no se pudo ejecutar: {error.strerror or error}"
-    match result.code:
-        case 0:
-            return True, None
-        case 124:
-            return False, f"no terminó en {COMMAND_TIMEOUT:g} s"
-        case 127:
-            return False, f"no se encontró el programa «{argv[0]}»"
-        case code:
-            return False, f"salió con código {code}"
+def run_check(
+    root: Path, milestone: int, check: str, runner: CommandRunner | None = None
+) -> tuple[Check, Path]:
+    """Run the ✅ ``check`` (``V3``) of ``milestone`` and save its result.
+
+    Raises :class:`UsageError` if the milestone's section is not valid or has no
+    such check.
+    """
+    root = Path(os.path.normpath(root))
+    spec_file = f"{SPECS_DIR}/hito-{milestone}.md"
+    if errors := check_functional_section(root, spec_file):
+        raise UsageError("; ".join(f.message for f in errors))
+    document = read_markdown(root / spec_file)
+    assert isinstance(document, markdown.Document)  # check_functional_section read it
+    for line, text, found in _section_checks(document):
+        command = check_command(text) if found == check else None
+        if command is None:
+            continue
+        machine = runner if runner is not None else core.default_system()
+        outcome = cc.run(command, root, machine)
+        path = cc.save(root, milestone, check, command, outcome)
+        done = Check(
+            line,
+            text,
+            command,
+            outcome.result == cc.PASS,
+            outcome.note,
+            check,
+            outcome.result,
+        )
+        return done, path
+    raise UsageError(f"el hito {milestone} no tiene la comprobación ✅ «{check}»")
 
 
 # ── The annex ───────────────────────────────────────────────────────────────
@@ -552,8 +576,10 @@ def _checks_section(checks: Sequence[Check]) -> list[str]:
     for check in checks:
         box = "x" if check.passed else " "
         out.append(f"- [{box}] {check.text}")
+        if check.id is not None and check.result is not None:
+            out.append(cc.Record(check.id, check.result).line())
         if check.automatic and not check.passed:
-            out.append(f"  No pasa: {check.note}.")
+            out.append(f"{cc.INDENT}No pasa: {check.note}.")
     return [*out, ""]
 
 

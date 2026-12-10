@@ -18,6 +18,7 @@ from typing import Any, NoReturn, TextIO
 from menairos import (
     __version__,
     attempts,
+    closing_checks,
     consumption,
     environment,
     hooks,
@@ -58,7 +59,12 @@ from menairos.decision_validation import (
 from menairos.environment import core
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
-from menairos.milestone_report import MilestoneReport, build_report, write_report
+from menairos.milestone_report import (
+    MilestoneReport,
+    build_report,
+    run_check,
+    write_report,
+)
 from menairos.models import COMMAND_MODES
 from menairos.notices import Notice
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
@@ -143,6 +149,15 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(2, f"{self.prog}: error: {_translate(message)}\n")
+
+
+def _check_id(text: str) -> str:
+    """A ✅ id (``V1``, ``V2``…) for ``informe --comprobacion``."""
+    if closing_checks.ID.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError(
+            f"«{text}» no es el id de una comprobación ✅ (V1, V2…)"
+        )
+    return text
 
 
 def _milestone(text: str) -> int:
@@ -1051,6 +1066,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("."),
         metavar="RUTA",
         help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    informe.options.add_argument(
+        "--comprobacion",
+        type=_check_id,
+        metavar="ID",
+        help=(
+            "solo ejecuta la ✅ con ese id (V1, V2…) y guarda su resultado en "
+            f"{closing_checks.RESULTS_DIR}/, sin escribir el informe: sale con 0 si "
+            "pasa, 1 si falla o no se pudo ejecutar y 2 si no existe"
+        ),
     )
     informe.set_defaults(run=_informe)
     cierre: _Parser = commands.add_parser(
@@ -3111,6 +3136,8 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
 
 
 def _informe(args: argparse.Namespace) -> int:
+    if args.comprobacion is not None:
+        return _informe_check(args)
     try:
         report = build_report(args.raiz, args.numero)
     except UsageError as error:
@@ -3136,6 +3163,34 @@ def _informe(args: argparse.Namespace) -> int:
     else:
         _print_milestone_report(report, written, sys.stdout)
     return 0 if report.ok and not report.failed else 1
+
+
+def _informe_check(args: argparse.Namespace) -> int:
+    try:
+        check, path = run_check(args.raiz, args.numero, args.comprobacion)
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(
+            f"menairos informe: error: no se puede guardar el resultado: {reason}",
+            file=sys.stderr,
+        )
+        return 2
+    data = {
+        "id": check.id,
+        "resultado": check.result,
+        "nota": check.note,
+        "orden": check.command,
+        "fichero": str(path),
+    }
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        note = f": {check.note}" if check.note else ""
+        print(f"{check.id}: {check.result}{note} (guardado en {path})")
+    return 0 if check.passed else 1
 
 
 def _milestone_report_json(
@@ -3167,6 +3222,8 @@ def _milestone_report_json(
                 "orden": c.command,
                 "pasa": c.passed,
                 "nota": c.note,
+                "id": c.id,
+                "resultado": c.result,
             }
             for c in report.checks
         ],
