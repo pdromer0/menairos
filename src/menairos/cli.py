@@ -760,8 +760,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--pr", required=True, type=int, metavar="N", help="el número del PR"
     )
     cambios.options.add_argument(
-        "--cabeza", required=True, metavar="SHA", help="la cabeza que se corrige"
+        "--cabeza", metavar="SHA", help="la cabeza que se corrige (sin --revision)"
     )
+    cambios.options.add_argument(
+        "--revision",
+        type=int,
+        metavar="ID",
+        help=(
+            "en el PR de cierre (T-18): el «Request changes» de Pedro con ese id, "
+            "en vez de la revisión de la App. Comprueba por la API que es el PR de "
+            "cierre de la App, que la revisión es de la cuenta del dueño, que pide "
+            "cambios y que es de la cabeza actual; da su cuerpo, la cabeza, el issue "
+            "de seguimiento y el hito, o sale con 1 y el motivo"
+        ),
+    )
+    _root_option(cambios)
     cambios.set_defaults(run=_sesion_cambios)
     version: _Parser = sesion_commands.add_parser(
         "version",
@@ -2018,10 +2031,19 @@ def _sesion_cambios(args: argparse.Namespace) -> int:
         return fail("el PR tiene que ser 1 o más")
     if not _REPO.fullmatch(args.repo):
         return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    if (args.cabeza is None) == (args.revision is None):
+        return fail("hace falta --cabeza o --revision, y solo una de las dos")
+    if args.revision is not None and args.revision < 1:
+        return fail("la revisión tiene que ser 1 o más")
     try:
-        answer = session_correct.requested_changes(
-            GitHub(read_only=True), args.repo, args.pr, args.cabeza
-        )
+        if args.revision is not None:
+            answer = session_correct.pedro_changes(
+                GitHub(read_only=True), args.repo, args.raiz, args.pr, args.revision
+            )
+        else:
+            answer = session_correct.requested_changes(
+                GitHub(read_only=True), args.repo, args.pr, args.cabeza
+            )
     except session_correct.NoReview as error:
         print(json.dumps({"cambios": None, "motivo": str(error)}, ensure_ascii=False))
         return 1

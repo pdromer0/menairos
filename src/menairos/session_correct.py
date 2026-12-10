@@ -10,17 +10,33 @@ model (T-03), here from the pull request.
 
 The report is a text of the reviewing model, cut at 100 columns: the session
 reads it as data, like the diff.
+
+**In the closing pull request** (T-18, R-34 and A2) a ``corregir`` follows
+Pedro's «Request changes», not the App's review: :func:`pedro_changes` reads his
+review by its id. Anybody who can write may launch the ``workflow_dispatch``
+that asks for it, so everything is checked again by the API: the pull request
+is the App's closing one of this repository (``closing_branch`` and the tracking
+issue, :func:`menairos.session_review.identity`), the review is by the owner's
+account (login, ``User`` and id), it requests changes and it is of the current
+head. Its body is Pedro's: his marks and his instructions.
 """
 
 import re
+from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
 from menairos import pr_diff
+from menairos.escalation import is_owner
 from menairos.github import GitHub
+from menairos.milestone_closing import closing_branch
 from menairos.pr_merge import KEPT_PREFIX
+from menairos.session_output import CLOSING_TASK
+from menairos.session_review import Refused, identity
 from menairos.spec_validation import UsageError
 from menairos.task_context import is_app
+
+CHANGES_REQUESTED = "CHANGES_REQUESTED"
 
 _VERDICT = re.compile(
     r"### Revisión · intento [1-9][0-9]* · veredicto `(aprobado|cambios)`"
@@ -87,3 +103,72 @@ def requested_changes(
 
 def _int(value: Any) -> int:
     return value if type(value) is int else -1
+
+
+def pedro_changes(
+    client: GitHub, repo: str, root: Path, number: int, review: int
+) -> dict[str, Any]:
+    """Pedro's «Request changes» ``review`` of the closing pull request ``number``.
+
+    :class:`NoReview` (exit code 1) with the reason when it is not one a
+    ``corregir`` may follow; nothing is launched then.
+    """
+    pull = client.get(f"repos/{repo}/pulls/{number}")
+    if not isinstance(pull, dict):
+        raise NoReview(f"#{number} no es un PR")
+    found: dict[str, Any] = pull  # pyright: ignore[reportUnknownVariableType]
+    head = _dig(found, "head", "sha")
+    branch = _dig(found, "head", "ref")
+    source = _dig(found, "head", "repo", "full_name")
+    if found.get("state") != "open":
+        raise NoReview(f"#{number} no está abierto")
+    if not is_app(found):
+        raise NoReview(f"#{number} no es un PR de la App")
+    if not isinstance(source, str) or source.lower() != repo.lower():
+        raise NoReview(f"la rama de #{number} no es de este repositorio")
+    if not isinstance(head, str) or not pr_diff.SHA.fullmatch(head):
+        raise NoReview(f"#{number} no tiene una cabeza legible")
+    if not isinstance(branch, str):
+        raise NoReview(f"#{number} no tiene rama")
+    try:
+        issue, task, milestone = identity(client, repo, root, found, branch)
+    except Refused as error:
+        raise NoReview(f"#{number} no es el PR de cierre ({error})") from None
+    if task != CLOSING_TASK or branch != closing_branch(milestone):
+        raise NoReview(f"#{number} no es el PR de cierre")
+    owner = _dig(client.get(f"repos/{repo}"), "owner")
+    listed = [
+        r
+        for r in client.get_all(f"repos/{repo}/pulls/{number}/reviews")
+        if isinstance(r, dict) and r.get("id") == review  # pyright: ignore[reportUnknownMemberType]
+    ]
+    if len(listed) != 1:
+        raise NoReview(f"#{number} no tiene la revisión {review}")
+    [chosen] = listed
+    if not isinstance(owner, dict) or not is_owner(chosen.get("user"), owner):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        raise NoReview(f"la revisión {review} no es de la cuenta del dueño")
+    if chosen.get("state") != CHANGES_REQUESTED:  # pyright: ignore[reportUnknownMemberType]
+        raise NoReview(f"la revisión {review} no pide cambios")
+    if chosen.get("commit_id") != head:  # pyright: ignore[reportUnknownMemberType]
+        raise NoReview(
+            f"la revisión {review} no es de la cabeza actual de #{number} ({head[:7]})"
+        )
+    body = chosen.get("body")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return {
+        "pr": number,
+        "cabeza": head,
+        "rama": branch,
+        "issue": issue,
+        "tarea": CLOSING_TASK,
+        "hito": milestone,
+        "revision": review,
+        "cuerpo": (body if isinstance(body, str) else "").replace("\r\n", "\n"),
+    }
+
+
+def _dig(value: Any, *keys: str) -> Any:
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return value  # pyright: ignore[reportUnknownVariableType]
