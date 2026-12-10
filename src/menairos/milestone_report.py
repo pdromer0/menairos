@@ -27,17 +27,22 @@ slow part.
 
 import os
 import re
-import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
-from menairos import markdown
+from menairos import closing_adjustments as ca
+from menairos import closing_checks as cc
+from menairos import closing_n1, guardrails, markdown
+from menairos.app_comments import Trip
+from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
+from menairos.closing_checks import CommandRunner
+from menairos.closing_data import NO_CONSUMPTION, Collected, Consumption, collect
 from menairos.decision_validation import validate_decisions
 from menairos.environment import core
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
-from menairos.milestone_metrics import Metrics, collect_metrics, reviewer_marks
+from menairos.milestone_metrics import Metrics
 from menairos.schemas import apply_defaults, is_marked
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -53,8 +58,6 @@ from menairos.spec_validation import (
 )
 
 REPORT_NAME = "informe.md"
-COMMAND_TIMEOUT = 600.0
-"""Seconds each ✅ command may take."""
 
 PENDING = "pendiente"
 DECISION_LINES = (">", "- Tarea: ")
@@ -74,26 +77,12 @@ TRIGGERS = {
 NO_TRIGGER = "sin disparador definido"
 BY_HAND = "a mano"
 
-_TIMED_OUT = 124
-_NOT_FOUND = 127
 _DECISION_HEADING = re.compile(r"### (T-[0-9]{2,3}-D[1-9][0-9]*)")
 _VERDICT = re.compile(r"Veredicto:\s*(\S.*)")
 _ANNEX_ENTRY = re.compile(r"(T-[0-9]{2,3})\b")
 _LABEL = re.compile(r"\*\*([^*]+)\*\*(.*)")
 _DEVIATION_LABELS = ("Diferencias con", "Desviaci")
 _MAX_LOST = 5
-
-
-class CommandRunner(Protocol):
-    """What the ✅ checks need of the machine: ``environment.core.System`` has it."""
-
-    def run(
-        self,
-        argv: Sequence[str],
-        cwd: Path | None = None,
-        timeout: float = 120,
-        env: Mapping[str, str] | None = None,
-    ) -> core.Result: ...
 
 
 @dataclass(frozen=True)
@@ -130,8 +119,9 @@ class DecisionsSummary:
 class Check:
     """A check of «Validación funcional».
 
-    ``passed`` is ``None`` for a 👁 check (Pedro's) and for a ✅ that was not run.
-    ``note`` says why a ✅ did not pass.
+    ``passed`` is ``None`` for a 👁 check (Pedro's). A ✅ has its ``id`` and its
+    ``result`` (:mod:`menairos.closing_checks`); ``passed`` is whether it is
+    ``pasa``, and ``note`` says why it is not.
     """
 
     line: int
@@ -139,6 +129,8 @@ class Check:
     command: str | None
     passed: bool | None
     note: str | None = None
+    id: str | None = None
+    result: str | None = None
 
     @property
     def automatic(self) -> bool:
@@ -176,6 +168,11 @@ class MilestoneReport:
     annex: tuple[AnnexBlock, ...]
     modules: tuple[ModuleRow, ...]
     errors: tuple[Finding, ...]
+    consumption: Consumption = NO_CONSUMPTION
+    trips: tuple[Trip, ...] = ()
+    """The trip of the milestone (``hito-sesiones``), if it was reached."""
+    adjustments: tuple[ca.Adjustment, ...] = ()
+    """The proposed adjustments of ``menairos.toml``: the script of T-19."""
 
     @property
     def ok(self) -> bool:
@@ -194,8 +191,13 @@ def build_report(
     *,
     client: GitHub | None = None,
     runner: CommandRunner | None = None,
+    data: Collected | None = None,
 ) -> MilestoneReport:
     """Gather the report of ``milestone`` under ``root``.
+
+    With ``data`` (``--datos``, in the session of ``cerrar``) nothing is asked
+    of GitHub and no command is run: each ✅ takes the result that ``--comprobacion``
+    saved, or ``no-ejecutada``.
 
     Raises :class:`UsageError` (exit code 2 in the CLI) if ``menairos.toml`` or
     the milestone's tasks file is missing or invalid. Anything else that stops
@@ -220,11 +222,12 @@ def build_report(
             milestone, file, decisions, (), nothing, (), modules, tuple(errors)
         )
 
+    saved = data is not None
     pairs = [(task["id"], task["rama"]) for task in tasks]
     try:
-        reader = client if client is not None else GitHub(read_only=True)
-        metrics = collect_metrics(reader, config["proyecto"]["repo"], pairs)
-        marks = reviewer_marks(reader, config["proyecto"]["repo"], pairs)
+        if data is None:
+            reader = client if client is not None else GitHub(read_only=True)
+            data = collect(reader, config["proyecto"]["repo"], milestone, pairs)
     except GitHubError as error:
         found = Finding("I02", error.message, "", "")
         return MilestoneReport(
@@ -237,7 +240,8 @@ def build_report(
             milestone, file, decisions, (), nothing, (), modules, (found,)
         )
 
-    decisions, errors = read_decisions(root, milestone, marks)
+    metrics, usage = data.metrics, data.consumption
+    decisions, errors = read_decisions(root, milestone, data.marks)
     errors += _marks_lost(root, file, decisions)
     if errors:
         return MilestoneReport(
@@ -245,10 +249,20 @@ def build_report(
         )
     document = read_markdown(root / spec_file)
     assert isinstance(document, markdown.Document)  # check_functional_section read it
-    checks = _run_checks(root, document, runner)
+    checks = _run_checks(root, document, runner, milestone if saved else None)
     annex = _annex(document)
+    trips = guardrails.milestone(usage.task_sessions, len(tasks), config)
     return MilestoneReport(
-        milestone, file, decisions, checks, metrics, annex, modules, ()
+        milestone,
+        file,
+        decisions,
+        checks,
+        metrics,
+        annex,
+        modules,
+        (),
+        usage,
+        tuple(trips),
     )
 
 
@@ -258,6 +272,25 @@ def write_report(root: Path, report: MilestoneReport) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_report(report), encoding="utf-8", newline="\n")
     return path
+
+
+def write_correction(root: Path, report: MilestoneReport) -> Path:
+    """Write the YAML of the N.1 of ``report``, or delete it with no failure.
+
+    Only the path of Actions calls it (``--datos``, P14). ``report`` must have no
+    errors.
+    """
+    root = Path(os.path.normpath(root))
+    tasks = load_required(
+        root, f"{SPECS_DIR}/hito-{report.milestone}.tareas.yaml", "tareas"
+    )["tareas"]
+    failed = [
+        closing_n1.Failed(c.id, c.text, cc.Record(c.id, c.result))
+        for c in report.checks
+        if c.id is not None and c.result is not None
+    ]
+    document = closing_n1.correction(report.milestone, tasks, failed)
+    return closing_n1.write(root, report.milestone, document)
 
 
 # ── Decisions ───────────────────────────────────────────────────────────────
@@ -369,44 +402,79 @@ def _marks_lost(root: Path, file: str, decisions: DecisionsSummary) -> list[Find
 # ── Checks ──────────────────────────────────────────────────────────────────
 
 
-def _run_checks(
-    root: Path, document: markdown.Document, runner: CommandRunner | None
-) -> tuple[Check, ...]:
+def _section_checks(document: markdown.Document) -> list[tuple[int, str, str | None]]:
+    """(line, text, id) of each check of «Validación funcional», in order."""
     heading = next(h for h in document.headings if h.text == FUNCTIONAL_SECTION)
+    found = section_checks(document, heading)
+    ids = cc.check_ids([text for _, text in found])
+    return [(line, text, check) for (line, text), check in zip(found, ids, strict=True)]
+
+
+def _run_checks(
+    root: Path,
+    document: markdown.Document,
+    runner: CommandRunner | None,
+    saved: int | None = None,
+) -> tuple[Check, ...]:
+    """Run each ✅ or, with ``saved`` (the milestone), read what was saved for it."""
     machine = runner
     checks: list[Check] = []
-    for line, text in section_checks(document, heading):
-        command = check_command(text) if text.startswith("✅") else None
-        if command is None:
+    for line, text, check in _section_checks(document):
+        command = check_command(text) if check is not None else None
+        if check is None or command is None:
             checks.append(Check(line, text, None, None))
             continue
-        machine = machine if machine is not None else core.default_system()
-        passed, note = _run(command, root, machine)
-        checks.append(Check(line, text, command, passed, note))
+        if saved is not None:
+            outcome = cc.load(root, saved, check, command)
+        else:
+            machine = machine if machine is not None else core.default_system()
+            outcome = cc.run(command, root, machine)
+        checks.append(
+            Check(
+                line,
+                text,
+                command,
+                outcome.result == cc.PASS,
+                outcome.note,
+                check,
+                outcome.result,
+            )
+        )
     return tuple(checks)
 
 
-def _run(command: str, root: Path, machine: CommandRunner) -> tuple[bool, str | None]:
-    """Run one command with no shell: its words are the program and its arguments."""
-    try:
-        argv = shlex.split(command)
-    except ValueError as error:
-        return False, f"la orden no es válida: {error}"
-    if not argv:
-        return False, "la orden está vacía"
-    try:
-        result = machine.run(argv, cwd=root, timeout=COMMAND_TIMEOUT)
-    except OSError as error:
-        return False, f"no se pudo ejecutar: {error.strerror or error}"
-    match result.code:
-        case 0:
-            return True, None
-        case 124:
-            return False, f"no terminó en {COMMAND_TIMEOUT:g} s"
-        case 127:
-            return False, f"no se encontró el programa «{argv[0]}»"
-        case code:
-            return False, f"salió con código {code}"
+def run_check(
+    root: Path, milestone: int, check: str, runner: CommandRunner | None = None
+) -> tuple[Check, Path]:
+    """Run the ✅ ``check`` (``V3``) of ``milestone`` and save its result.
+
+    Raises :class:`UsageError` if the milestone's section is not valid or has no
+    such check.
+    """
+    root = Path(os.path.normpath(root))
+    spec_file = f"{SPECS_DIR}/hito-{milestone}.md"
+    if errors := check_functional_section(root, spec_file):
+        raise UsageError("; ".join(f.message for f in errors))
+    document = read_markdown(root / spec_file)
+    assert isinstance(document, markdown.Document)  # check_functional_section read it
+    for line, text, found in _section_checks(document):
+        command = check_command(text) if found == check else None
+        if command is None:
+            continue
+        machine = runner if runner is not None else core.default_system()
+        outcome = cc.run(command, root, machine)
+        path = cc.save(root, milestone, check, command, outcome)
+        done = Check(
+            line,
+            text,
+            command,
+            outcome.result == cc.PASS,
+            outcome.note,
+            check,
+            outcome.result,
+        )
+        return done, path
+    raise UsageError(f"el hito {milestone} no tiene la comprobación ✅ «{check}»")
 
 
 # ── The annex ───────────────────────────────────────────────────────────────
@@ -483,8 +551,10 @@ def render_report(report: MilestoneReport) -> str:
         *_decisions_section(report.decisions),
         *_checks_section(report.checks),
         *_metrics_section(report.metrics),
+        *_consumption_section(report.consumption, report.trips),
         *_annex_section(report.annex),
         *_modules_section(report.modules),
+        *ca.section(report.adjustments),
         *_lessons_section(),
     ]
     return "\n".join(out).rstrip("\n") + "\n"
@@ -548,12 +618,18 @@ def _checks_section(checks: Sequence[Check]) -> list[str]:
         "marca `[x]` lo que funciona (con un matiz, añade `nota: …` detrás), o cambia "
         "`[ ]` por `[!]` y añade `fallo: …` con lo que has visto.",
         "",
+        "En el PR de cierre de Actions, marca cada ✅ por su id en tu «Request "
+        "changes»: `V2: al siguiente hito` para una que falla, y `V3: relanzar`, "
+        "`V3: pasa` o `V3: falla` para una no-ejecutada.",
+        "",
     ]
     for check in checks:
         box = "x" if check.passed else " "
         out.append(f"- [{box}] {check.text}")
+        if check.id is not None and check.result is not None:
+            out.append(cc.Record(check.id, check.result).line())
         if check.automatic and not check.passed:
-            out.append(f"  No pasa: {check.note}.")
+            out.append(f"{cc.INDENT}No pasa: {check.note}.")
     return [*out, ""]
 
 
@@ -579,6 +655,106 @@ def _metrics_section(metrics: Metrics) -> list[str]:
                 f"{pull.elapsed} | {pull.plan_approved} | {pull.n3} | "
                 f"{pull.changes_requested} | {'sí' if pull.adjusted else 'no'} |"
             )
+    return [*out, ""]
+
+
+CONSUMPTION_SECTION = "Consumo y guardarraíles"
+
+
+def _consumption_section(usage: Consumption, trips: Sequence[Trip]) -> list[str]:
+    """The metrics comments of the sessions and the budget notices (T-15, T-18)."""
+    out = [f"## {CONSUMPTION_SECTION}", ""]
+    if not usage.sessions:
+        out += ["Ninguna sesión con métricas.", ""]
+    else:
+        known = [r.metrics.duration_ms for r in usage.sessions]
+        turns = [r.metrics.turns for r in usage.sessions]
+        out += [
+            f"{len(usage.sessions)} sesiones con métricas ({usage.task_sessions} de "
+            f"las tareas); duración {_hms(sum(ms for ms in known if ms is not None))}"
+            f" y {sum(t for t in turns if t is not None)} turnos, sin dato en "
+            f"{sum(1 for ms in known if ms is None)} y "
+            f"{sum(1 for t in turns if t is None)}.",
+            "",
+            "| Tarea | Papel | Intento | Ejecución | Duración | Turnos |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for row in usage.sessions:
+            ms, turn = row.metrics.duration_ms, row.metrics.turns
+            out.append(
+                f"| {row.task} | {row.role} | {row.attempt} | {row.run} | "
+                f"{'sin dato' if ms is None else _hms(ms)} | "
+                f"{'sin dato' if turn is None else turn} |"
+            )
+        out += ["", *_tokens(usage), *_session_trips(usage), *_denials(usage)]
+    out += ["**Presupuesto del día**", ""]
+    if not usage.notices:
+        out += ["Ningún aviso.", ""]
+    else:
+        names = {"presupuesto": "agotado", "presupuesto-aviso": "cerca del tope"}
+        out += [f"- {n.day}: {names[n.code]}" for n in usage.notices] + [""]
+    out += ["**Hito**", ""]
+    if trips:
+        out += [f"- Disparo: `{t.code}` · {t.value} de {t.limit}" for t in trips]
+    else:
+        out.append(f"Sin disparo: {usage.task_sessions} sesiones de las tareas.")
+    return [*out, ""]
+
+
+def _hms(ms: int) -> str:
+    seconds = ms // 1000
+    return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
+def _tokens(usage: Consumption) -> list[str]:
+    totals: dict[str, list[int]] = {}
+    for row in usage.sessions:
+        for name, *counts in row.metrics.models:
+            found = totals.setdefault(name, [0, 0, 0, 0])
+            for index, count in enumerate(counts):
+                found[index] += count
+    if not totals:
+        return []
+    out = [
+        "**Tokens por modelo**",
+        "",
+        "| Modelo | Entrada | Salida | Caché leída | Caché creada |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for name in sorted(totals):
+        a, b, c, d = totals[name]
+        out.append(f"| `{name}` | {a} | {b} | {c} | {d} |")
+    return [*out, ""]
+
+
+def _session_trips(usage: Consumption) -> list[str]:
+    out = ["**Disparos de las sesiones**", ""]
+    found = [
+        f"- {row.task} · {row.role} · intento {row.attempt}: `{t.code}` · "
+        f"{t.value} de {t.limit}"
+        for row in usage.sessions
+        for t in row.metrics.trips or ()
+    ]
+    unknown = sum(1 for row in usage.sessions if row.metrics.trips is None)
+    out += found or ["Ninguno."]
+    if unknown:
+        out.append(f"Sin evaluar en {unknown} sesiones.")
+    return [*out, ""]
+
+
+def _denials(usage: Consumption) -> list[str]:
+    totals: dict[str, int] = {}
+    unknown = 0
+    for row in usage.sessions:
+        if row.metrics.denials is None:
+            unknown += 1
+            continue
+        for tool, count in row.metrics.denials.items():
+            totals[tool] = totals.get(tool, 0) + count
+    shown = ", ".join(f"`{tool}` {totals[tool]}" for tool in sorted(totals))
+    out = ["**Denegaciones**", "", shown or "Ninguna."]
+    if unknown:
+        out.append(f"Sin dato en {unknown} sesiones.")
     return [*out, ""]
 
 

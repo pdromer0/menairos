@@ -19,8 +19,7 @@ inside ``menairos-plaza`` and the one of the tracking issue inside
 3. **Its own escalations**: one cut between its comment and its label gets the
    label; one of the repaso that Pedro took off with no answer (or whose
    answer he edited) is asked again once, with the same question (T-14).
-4. **The open pull requests of the App** (never the closing one: it is no
-   task's branch; nothing with ``necesita-pedro``):
+4. **The open pull requests of the App** (nothing with ``necesita-pedro``):
    :func:`menairos.pr_merge.decide` with ``relaunch``, read-only. Anything to
    do (merge, a correction —a new round, another attempt of a dead one, the
    one the pause left after Pedro's answer—, update, escalate, a notice or a
@@ -28,6 +27,16 @@ inside ``menairos-plaza`` and the one of the tracking issue inside
    (the safety net, §2.3). With ``revision`` missing at the head, no kept
    verdict and no live ``revisar``, the policy of T-16 for that head:
    **relaunch ``revisar``** or **escalate**.
+
+   **The closing pull request** (T-18, hito-1.md 3.3 and 5.1): no merge job
+   (``--aprobar`` merges it) and never a correction (Pedro asks for it, R-37),
+   only a ``revisar`` that was cut: with no ``revision`` of the App at its
+   head (read here, not by :func:`menairos.pr_merge.decide`, which stops at
+   ``pr-de-cierre``) and no ``necesita-pedro`` on the tracking issue, the same
+   policy with the closing identity (the tracking issue and ``cierre``). At
+   the second failure it does not escalate (``necesita-pedro`` there only means
+   a failed closing, R-35): a notice in the tracking issue that mentions Pedro,
+   once per head and runs, and no more relaunches (P6).
 5. **An ``en-curso`` with no open pull request and no ``necesita-pedro``**
    (a task the orchestrator may launch): if no launch of it is alive
    (:mod:`menairos.launches`), :func:`menairos.attempts.decide` with the
@@ -37,6 +46,9 @@ inside ``menairos-plaza`` and the one of the tracking issue inside
 6. **The next task**: with no session chosen, what ``menairos siguiente``
    would launch (:func:`menairos.orchestrator.decide`), with its notices.
 7. **The closing** of each active milestone (:mod:`menairos.sweep_closing`).
+   The first one to relaunch goes in ``cierre``, for the job of T-18 that
+   calls ``preparar-cierre``: apart from the session of the tasks, at most one
+   per run (P15).
 
 At most **one session and one merge job per run**: ``revisar`` first, then a
 relaunched ``implementar``, then a new one; and the merge candidates in the
@@ -68,6 +80,7 @@ from menairos import milestone_status as status
 from menairos.environment.github_ruleset import REVIEW_CHECK
 from menairos.github import GitHub, GitHubError
 from menairos.labels import IN_PROGRESS
+from menairos.milestone_closing import closing_branch
 from menairos.milestone_metrics import is_own_pull
 from menairos.models import cap_effort, model_choice
 from menairos.session_output import CLOSING_TASK
@@ -238,6 +251,14 @@ class Decision:
             "siguiente": self.following.as_json() if self.following else None,
             "fusion": self.merge.as_json() if self.merge else None,
             "cierres": [c.as_json() for c in self.closings],
+            "cierre": next(
+                (
+                    c.milestone
+                    for c in self.closings
+                    if c.action == sweep_closing.RELAUNCH
+                ),
+                None,
+            ),
             "avisos": [n.as_json() for n in self.notices],
             "espera": list(self.waiting),
         }
@@ -308,6 +329,8 @@ def decide(
                 item, default_mode
             ):
                 look.implement(item, relaunches, raises)
+    for milestone in sorted(status.active(root, seen)):
+        look.closing_pull(milestone, reviews, raises)
     found_notices: list[notices.Notice] = []
     session = reviews[0] if reviews else None
     if session is None and relaunches:
@@ -436,18 +459,60 @@ class _Look:
             return
         if dict(found.checks).get(REVIEW_CHECK) != pr_merge.MISSING:
             return
-        self.review(item, number, found.sha, reviews, raises)
+        task = str(item.task["id"])
+        self.review(
+            item.number, item.milestone, task, number, found.sha, reviews, raises
+        )
+
+    def closing_pull(
+        self, milestone: int, reviews: list[Session], raises: list[Raise]
+    ) -> None:
+        """The ``revisar`` cut on the closing pull request of ``milestone``."""
+        tracking = status.tracking_issues(self.seen, milestone)
+        if not tracking or NEEDS_PEDRO in _labels(tracking[0]):
+            return
+        branch = closing_branch(milestone)
+        found = [
+            pull
+            for pull in self.seen.pulls
+            if _dig(pull, "state") == "open"
+            and is_app(pull)
+            and _dig(pull, "head", "ref") == branch
+            and str(_dig(pull, "head", "repo", "full_name") or "").lower()
+            == self.repo.lower()
+        ]
+        if len(found) != 1:
+            return
+        [pull] = found
+        number, head = _dig(pull, "number"), _dig(pull, "head", "sha")
+        if type(number) is not int or not isinstance(head, str):
+            return
+        try:
+            if pr_merge.read_checks(self.client, self.repo, head)[REVIEW_CHECK] != (
+                pr_merge.MISSING
+            ):
+                return
+        except GitHubError:
+            self.waiting.append(f"#{number}: no se pudieron leer sus checks")
+            return
+        issue = int(tracking[0]["number"])
+        self.review(issue, milestone, CLOSING_TASK, number, head, reviews, raises)
 
     def review(
         self,
-        item: orchestrator.Task,
+        issue: int,
+        milestone: int,
+        task: str,
         number: int,
         head: str,
         reviews: list[Session],
         raises: list[Raise],
     ) -> None:
-        """``revision`` is missing at ``head``: the policy of T-16 for it."""
-        issue, milestone, task = item.number, item.milestone, str(item.task["id"])
+        """``revision`` is missing at ``head``: the policy of T-16 for it.
+
+        ``issue`` and ``task`` are the task's, or the tracking issue and
+        ``cierre`` on the closing pull request.
+        """
         try:
             comments = self.comments(issue)
             history = attempts.read(
@@ -493,6 +558,22 @@ class _Look:
         failures = len(failed)
         if attempts.after_failure(failures) == attempts.ESCALATE:
             runs_text = [launches.run_url(self.repo, ident) for _, ident in failed]
+            if task == CLOSING_TASK:
+                raises.append(
+                    Raise(
+                        issue,
+                        milestone,
+                        task,
+                        REVIEW,
+                        EXHAUSTED,
+                        failures,
+                        f"{REVIEW} {EXHAUSTED} cierre cabeza={head} "
+                        f"ejecuciones={','.join(str(i) for _, i in failed)}",
+                        closing_review_text(number, head, runs_text),
+                        False,
+                    )
+                )
+                return
             raises.append(
                 Raise(
                     issue,
@@ -925,6 +1006,48 @@ def reminder_comment(reminder: Reminder, owner: str, hours: int, run: int) -> st
 # ── Escalation texts ────────────────────────────────────────────────────────
 
 
+CLOSING_REVIEW_NOTICE = "aviso"
+"""The kind of the notice of a closing review that died twice (no label, P6)."""
+
+
+def closing_review_text(number: int, head: str, runs: Sequence[str]) -> dict[str, Any]:
+    """The notice of a ``revisar`` of the closing pull request that died twice."""
+    listed = ", ".join(runs) or "ninguna con datos"
+    return {
+        "contexto": (
+            f"La revisión automática del PR de cierre #{number} no publicó su "
+            f"veredicto {len(runs)} veces en la cabeza {head}. Ejecuciones: {listed}."
+        ),
+    }
+
+
+def closing_review_comment(item: Raise, owner: str, run: int) -> tuple[ac.Mark, str]:
+    """The notice: fixed text that mentions the owner, with no label (P6)."""
+    mark = ac.Mark(
+        CLOSING_REVIEW_NOTICE,
+        item.milestone,
+        CLOSING_TASK,
+        ROLE,
+        max(item.attempt, 1),
+        run,
+        ac.output_digest((item.seed or "").encode()),
+    )
+    context = str((item.text or {}).get("contexto", ""))
+    body = "\n".join(
+        [
+            mark.text,
+            "### Revisión del PR de cierre sin veredicto",
+            "",
+            f"@{owner}, {context} El repaso no la vuelve a lanzar en esta cabeza y "
+            f"no pone `{NEEDS_PEDRO}`, que en este issue solo es un cierre fallido. "
+            "Para seguir, relanza en Actions una de esas ejecuciones de `revisar` "
+            "(«Re-run jobs»): sin `revision` en la cabeza, el PR de cierre no se "
+            "puede fusionar.",
+        ]
+    )
+    return mark, body + "\n"
+
+
 def review_escalation_text(
     number: int, head: str, runs: Sequence[str], blocked: Sequence[str]
 ) -> dict[str, Any]:
@@ -1001,6 +1124,11 @@ def apply(
         if _remind(writer, repo, reminder, owner, hours, run):
             done["recordatorios"].append(reminder.issue)
     if scope == TRACKING:
+        for item in decision.raises:
+            if item.task == CLOSING_TASK and _notify_closing_review(
+                writer, repo, item, owner, run
+            ):
+                done["escalados"].append(item.issue)
         for verdict in decision.closings:
             if verdict.action != sweep_closing.ESCALATE:
                 continue
@@ -1008,7 +1136,7 @@ def apply(
                 done["escalados"].append(verdict.tracking)
         return done
     for item in decision.raises:
-        if _raise(writer, repo, item, run):
+        if item.task != CLOSING_TASK and _raise(writer, repo, item, run):
             done["escalados"].append(item.issue)
     if decision.session is not None:
         launched = _launch(writer, repo, decision.session, run)
@@ -1086,6 +1214,27 @@ def _raise(client: GitHub, repo: str, item: Raise, run: int) -> bool:
         client.delete(f"{path}/labels/{IN_PROGRESS}")
         wrote = True
     return wrote
+
+
+def _notify_closing_review(
+    client: GitHub, repo: str, item: Raise, owner: str, run: int
+) -> bool:
+    """The notice of a dead closing review, once per head and runs (P6)."""
+    path = f"repos/{repo}/issues/{item.issue}"
+    if _dig(client.get(path), "state") != "open":
+        return False
+    mark, body = closing_review_comment(item, owner, run)
+    for comment in client.get_all(f"{path}/comments"):
+        found = ac.read_mark(_dig(comment, "body")) if is_app(comment) else None
+        if (
+            found is not None
+            and found.kind == mark.kind
+            and found.role == ROLE
+            and found.digest == mark.digest
+        ):
+            return False
+    client.post(f"{path}/comments", {"body": body})
+    return True
 
 
 def _escalate_closing(

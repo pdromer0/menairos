@@ -18,6 +18,10 @@ from typing import Any, NoReturn, TextIO
 from menairos import (
     __version__,
     attempts,
+    closing_checks,
+    closing_data,
+    closing_launch,
+    closing_marks,
     consumption,
     environment,
     hooks,
@@ -56,9 +60,16 @@ from menairos.decision_validation import (
     validate_decisions,
 )
 from menairos.environment import core
+from menairos.escalation import EscalationError
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
-from menairos.milestone_report import MilestoneReport, build_report, write_report
+from menairos.milestone_report import (
+    MilestoneReport,
+    build_report,
+    run_check,
+    write_correction,
+    write_report,
+)
 from menairos.models import COMMAND_MODES
 from menairos.notices import Notice
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
@@ -143,6 +154,15 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(2, f"{self.prog}: error: {_translate(message)}\n")
+
+
+def _check_id(text: str) -> str:
+    """A ✅ id (``V1``, ``V2``…) for ``informe --comprobacion``."""
+    if closing_checks.ID.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError(
+            f"«{text}» no es el id de una comprobación ✅ (V1, V2…)"
+        )
+    return text
 
 
 def _milestone(text: str) -> int:
@@ -742,9 +762,60 @@ def build_parser() -> argparse.ArgumentParser:
         "--pr", required=True, type=int, metavar="N", help="el número del PR"
     )
     cambios.options.add_argument(
-        "--cabeza", required=True, metavar="SHA", help="la cabeza que se corrige"
+        "--cabeza", metavar="SHA", help="la cabeza que se corrige (sin --revision)"
     )
+    cambios.options.add_argument(
+        "--revision",
+        type=int,
+        metavar="ID",
+        help=(
+            "en el PR de cierre (T-18): el «Request changes» de Pedro con ese id, "
+            "en vez de la revisión de la App. Comprueba por la API que es el PR de "
+            "cierre de la App, que la revisión es de la cuenta del dueño, que pide "
+            "cambios y que es de la cabeza actual; da su cuerpo, la cabeza, el issue "
+            "de seguimiento y el hito, o sale con 1 y el motivo"
+        ),
+    )
+    _root_option(cambios)
     cambios.set_defaults(run=_sesion_cambios)
+    cerrar: _Parser = sesion_commands.add_parser(
+        "cerrar",
+        help="si se lanza cerrar y, con --aplicar, su marca de lanzamiento",
+        description=(
+            "El primer job de preparar-cierre (T-18), en el grupo de concurrencia "
+            "del hito: con --issue (el issue que se cerró, su evento) o --hito (lo "
+            "relanza el repaso), decide como el repaso si se lanza cerrar y da en "
+            "JSON lanzar, hito, seguimiento, intento, modelo, esfuerzo y el motivo. "
+            "Un issue que no es una tarea publicada no lanza nada. Con --aplicar y "
+            "la decisión escribe la marca de lanzamiento en el seguimiento, con el "
+            "token de la App. Sale con 0 y con 2 si no puede decidir o escribir."
+        ),
+    )
+    cerrar.options.add_argument(
+        "--repo",
+        metavar="DUEÑO/REPO",
+        help="el repositorio (por defecto, el de --raiz)",
+    )
+    cerrar.options.add_argument(
+        "--issue", type=int, metavar="N", help="el issue que se cerró (su evento)"
+    )
+    cerrar.options.add_argument(
+        "--hito", type=_milestone, metavar="N", help="el hito (desde el repaso)"
+    )
+    cerrar.options.add_argument(
+        "--aplicar",
+        type=Path,
+        metavar="FICHERO",
+        help="escribe la marca de lanzamiento de la decisión de FICHERO",
+    )
+    cerrar.options.add_argument(
+        "--ejecucion",
+        type=int,
+        metavar="ID",
+        help="con --aplicar: la ejecución que lanza la sesión (GITHUB_RUN_ID)",
+    )
+    _root_option(cerrar)
+    cerrar.set_defaults(run=_sesion_cerrar)
     version: _Parser = sesion_commands.add_parser(
         "version",
         help="comprueba que el workflow es el de la versión de menairos.toml",
@@ -1051,6 +1122,47 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("."),
         metavar="RUTA",
         help="raíz del proyecto (por defecto, la carpeta actual)",
+    )
+    informe.options.add_argument(
+        "--comprobacion",
+        type=_check_id,
+        metavar="ID",
+        help=(
+            "solo ejecuta la ✅ con ese id (V1, V2…) y guarda su resultado en "
+            f"{closing_checks.RESULTS_DIR}/, sin escribir el informe: sale con 0 si "
+            "pasa, 1 si falla o no se pudo ejecutar y 2 si no existe"
+        ),
+    )
+    informe.options.add_argument(
+        "--recoger",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "solo lee de GitHub lo que el informe necesita (métricas de los PR, "
+            "decisiones marcadas por el revisor, métricas de las sesiones y avisos "
+            "de presupuesto) y lo guarda en FICHERO, sin escribir el informe: es el "
+            "paso del workflow antes de la sesión de cerrar"
+        ),
+    )
+    informe.options.add_argument(
+        "--datos",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "escribe el informe con lo que guardó --recoger, sin red, y con el "
+            "resultado que guardó --comprobacion para cada ✅ (sin él, no-ejecutada)"
+        ),
+    )
+    informe.options.add_argument(
+        "--aplicar-marcas",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "aplica al informe, al YAML del N.1 y a menairos.toml las marcas del "
+            "«Request changes» de Pedro (el JSON de «sesion cambios --revision»), "
+            "sin red: todas o ninguna; sale con 0, 1 con los motivos si no se puede "
+            "aplicar ninguna, o 2"
+        ),
     )
     informe.set_defaults(run=_informe)
     cierre: _Parser = commands.add_parser(
@@ -1959,10 +2071,19 @@ def _sesion_cambios(args: argparse.Namespace) -> int:
         return fail("el PR tiene que ser 1 o más")
     if not _REPO.fullmatch(args.repo):
         return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    if (args.cabeza is None) == (args.revision is None):
+        return fail("hace falta --cabeza o --revision, y solo una de las dos")
+    if args.revision is not None and args.revision < 1:
+        return fail("la revisión tiene que ser 1 o más")
     try:
-        answer = session_correct.requested_changes(
-            GitHub(read_only=True), args.repo, args.pr, args.cabeza
-        )
+        if args.revision is not None:
+            answer = session_correct.pedro_changes(
+                GitHub(read_only=True), args.repo, args.raiz, args.pr, args.revision
+            )
+        else:
+            answer = session_correct.requested_changes(
+                GitHub(read_only=True), args.repo, args.pr, args.cabeza
+            )
     except session_correct.NoReview as error:
         print(json.dumps({"cambios": None, "motivo": str(error)}, ensure_ascii=False))
         return 1
@@ -1970,6 +2091,50 @@ def _sesion_cambios(args: argparse.Namespace) -> int:
         return fail(str(error))
     except GitHubError as error:
         return fail(error.message)
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _sesion_cerrar(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos sesion cerrar: error: {message}", file=sys.stderr)
+        return 2
+
+    try:
+        repo: str = args.repo or milestone_status.project_repo(args.raiz)
+        if not _REPO.fullmatch(repo):
+            return fail(f"el repositorio «{repo}» no es DUEÑO/REPO")
+        if args.aplicar is not None:
+            if args.issue is not None or args.hito is not None:
+                return fail("--aplicar va sin --issue ni --hito: los da la decisión")
+            if args.ejecucion is None or args.ejecucion < 1:
+                return fail("con --aplicar falta --ejecucion")
+            try:
+                data = json.loads(args.aplicar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                return fail(f"no se pudo leer la decisión {args.aplicar}: {error}")
+            if not isinstance(data, dict):
+                return fail("la decisión no es un objeto JSON")
+            answer = closing_launch.apply(GitHub(), repo, data, args.ejecucion)
+        else:
+            if args.issue is not None and args.issue < 1:
+                return fail("el issue tiene que ser 1 o más")
+            answer = closing_launch.decide(
+                GitHub(read_only=True),
+                args.raiz,
+                repo,
+                issue=args.issue,
+                milestone=args.hito,
+            )
+    except (
+        UsageError,
+        GitHubError,
+        ForbiddenRequest,
+        launches.LaunchError,
+        attempts.AttemptsError,
+        EscalationError,
+    ) as error:
+        return fail(str(error))
     print(json.dumps(answer, ensure_ascii=False))
     return 0
 
@@ -3111,15 +3276,47 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
 
 
 def _informe(args: argparse.Namespace) -> int:
+    chosen = [
+        name
+        for name in ("comprobacion", "recoger", "datos", "aplicar_marcas")
+        if getattr(args, name) is not None
+    ]
+    if len(chosen) > 1:
+        shown = " y ".join(f"--{name.replace('_', '-')}" for name in chosen)
+        print(f"menairos informe: error: {shown} no van juntas", file=sys.stderr)
+        return 2
+    if args.comprobacion is not None:
+        return _informe_check(args)
+    if args.recoger is not None:
+        return _informe_collect(args)
+    if args.aplicar_marcas is not None:
+        return _informe_marks(args)
     try:
-        report = build_report(args.raiz, args.numero)
+        data = None
+        if args.datos is not None:
+            data = closing_data.read(
+                args.datos, milestone_status.project_repo(args.raiz), args.numero
+            )
+        report = build_report(args.raiz, args.numero, data=data)
+    except closing_data.BadData as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
     except UsageError as error:
         print(f"menairos informe: error: {error}", file=sys.stderr)
         return 2
     written = None
+    correction = None
     if report.ok:
         try:
             written = write_report(args.raiz, report)
+            if args.datos is not None:
+                correction = write_correction(args.raiz, report)
+        except (UsageError, ValueError) as error:
+            print(
+                f"menairos informe: error: no se puede escribir el N.1: {error}",
+                file=sys.stderr,
+            )
+            return 2
         except OSError as error:
             reason = error.strerror or str(error)
             print(
@@ -3130,12 +3327,146 @@ def _informe(args: argparse.Namespace) -> int:
     if args.json:
         print(
             json.dumps(
-                _milestone_report_json(report, written), ensure_ascii=False, indent=2
+                _milestone_report_json(report, written)
+                | ({} if args.datos is None else {"n1": _n1_json(correction)}),
+                ensure_ascii=False,
+                indent=2,
             )
         )
     else:
         _print_milestone_report(report, written, sys.stdout)
     return 0 if report.ok and not report.failed else 1
+
+
+def _informe_marks(args: argparse.Namespace) -> int:
+    try:
+        raw = json.loads(args.aplicar_marcas.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        print(
+            f"menairos informe: error: no se puede leer «{args.aplicar_marcas}»: "
+            f"{error}",
+            file=sys.stderr,
+        )
+        return 2
+    body = raw.get("cuerpo") if isinstance(raw, dict) else None
+    if not isinstance(body, str):
+        print(
+            f"menairos informe: error: «{args.aplicar_marcas}» no tiene «cuerpo»",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        applied = closing_marks.apply_marks(args.raiz, args.numero, body)
+    except closing_marks.MarksError as error:
+        data = {"ok": False, "motivos": list(error.problems)}
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print("No se aplica ninguna marca:", file=sys.stderr)
+            for problem in error.problems:
+                print(f"- {problem}", file=sys.stderr)
+        return 1
+    except (UsageError, ValueError) as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(
+            f"menairos informe: error: no se puede escribir: {reason}", file=sys.stderr
+        )
+        return 2
+    data = {
+        "ok": True,
+        "comprobaciones": {
+            ident: {
+                "resultado": r.result,
+                "siguiente": r.next_milestone,
+                "pedro": r.by_pedro,
+            }
+            for ident, r in applied.checks.items()
+        },
+        "aceptados": list(applied.accepted),
+        "rechazados": list(applied.rejected),
+        "informe": str(applied.report),
+        "menairos_toml": None if applied.config is None else str(applied.config),
+        "n1": _n1_json(applied.correction),
+    }
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        marks = ", ".join(applied.checks) or "ninguna comprobación"
+        accepted = ", ".join(applied.accepted) or "ninguno"
+        print(f"Marcas aplicadas: {marks}; ajustes aceptados: {accepted}.")
+    return 0
+
+
+def _n1_json(path: Path | None) -> str | None:
+    """The YAML of the N.1 if it was written (it is deleted with no failure)."""
+    return str(path) if path is not None and path.is_file() else None
+
+
+def _informe_collect(args: argparse.Namespace) -> int:
+    root = args.raiz
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+        tasks = load_required(
+            root, f"docs/specs/hito-{args.numero}.tareas.yaml", "tareas"
+        )["tareas"]
+        pairs = [(task["id"], task["rama"]) for task in tasks]
+        data = closing_data.collect(
+            GitHub(read_only=True), config["proyecto"]["repo"], args.numero, pairs
+        )
+        path = closing_data.write(args.recoger, data)
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    except GitHubError as error:
+        print(f"menairos informe: error: GitHub: {error.message}", file=sys.stderr)
+        return 2
+    except ForbiddenRequest as error:
+        message = f"la CLI rechazó una petición antes de enviarla: {error}"
+        print(f"menairos informe: error: {message}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(
+            f"menairos informe: error: no se pueden guardar los datos: {reason}",
+            file=sys.stderr,
+        )
+        return 2
+    sessions = len(data.consumption.sessions)
+    print(f"Datos del hito {args.numero} guardados en {path}: {sessions} sesiones.")
+    return 0
+
+
+def _informe_check(args: argparse.Namespace) -> int:
+    try:
+        check, path = run_check(args.raiz, args.numero, args.comprobacion)
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(
+            f"menairos informe: error: no se puede guardar el resultado: {reason}",
+            file=sys.stderr,
+        )
+        return 2
+    data = {
+        "id": check.id,
+        "resultado": check.result,
+        "nota": check.note,
+        "orden": check.command,
+        "fichero": str(path),
+    }
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        note = f": {check.note}" if check.note else ""
+        print(f"{check.id}: {check.result}{note} (guardado en {path})")
+    return 0 if check.passed else 1
 
 
 def _milestone_report_json(
@@ -3167,6 +3498,8 @@ def _milestone_report_json(
                 "orden": c.command,
                 "pasa": c.passed,
                 "nota": c.note,
+                "id": c.id,
+                "resultado": c.result,
             }
             for c in report.checks
         ],

@@ -1,0 +1,14 @@
+# Inválido: una comprobación sin su V delante.
+# regla: tareas[].comprobacion
+# error: tareas[0].comprobacion pattern
+hito: 1
+titulo: Hito 1 — Ejemplo
+tareas:
+  - id: T-01
+    titulo: Primera tarea
+    rama: feat/h1-primera
+    especificacion:
+      - hito-1.md#primera-tarea
+    criterios_aceptacion:
+      - La primera tarea funciona
+    comprobacion: "12"

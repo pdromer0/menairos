@@ -70,8 +70,16 @@ def test_el_tope_de_turnos_que_salta_se_registra_aunque_no_haya_metricas() -> No
     assert guardrails.session("revisar", None, None, _config()) == []
 
 
-def test_cerrar_todavia_no_tiene_topes_propios() -> None:
-    assert guardrails.session("cerrar", _metricas(999, 10**9), None, _config()) == []
+def test_cerrar_registra_turnos_y_tiempo_con_los_topes_de_corregir() -> None:
+    """Al 80 %: 80 turnos y 72 min (4 320 000 ms); con los de implementar, 100 y 76."""
+    assert guardrails.session("cerrar", _metricas(79, 4_319_999), None, _config()) == []
+    assert _codigos(
+        guardrails.session("cerrar", _metricas(80, 4_320_000), None, _config())
+    ) == ["sesion-turnos", "sesion-tiempo"]
+
+
+def test_un_papel_sin_topes_no_registra_nada() -> None:
+    assert guardrails.session("fusionar", _metricas(999, 10**9), None, _config()) == []
 
 
 def test_modo_observacion_no_cambia_lo_que_se_registra() -> None:

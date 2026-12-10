@@ -13,16 +13,19 @@ Every problem is a :class:`Finding` whose message says the line (6.7):
 
 The reading is strict: text that no mark explains (a note under a ✅, a 👁
 note without ``nota:``, a ``fallo:`` after a blank line) would be lost, so it is
-an error too. A 👁 marked ``[x]`` may carry a ``nota: …`` after its text, on its
-line or below and indented (#63): it stays in the report, and the closing does
-nothing else with it. Lines in code and in quotes are never marks: what other
-people write goes quoted.
+an error too. A ✅ carries the record of its result under its box (T-18,
+:mod:`menairos.closing_checks`); a result other than ``pasa`` is a ✅ that does
+not pass, like its «No pasa: …» line. A 👁 marked ``[x]`` may carry a
+``nota: …`` after its text, on its line or below and indented (#63): it stays
+in the report, and the closing does nothing else with it. Lines in code and in
+quotes are never marks: what other people write goes quoted.
 """
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from menairos import closing_checks as cc
 from menairos import markdown
 from menairos.milestone_report import (
     DECISION_LINES,
@@ -236,7 +239,7 @@ class _Reader:
     def failures(self, lines: _Lines) -> tuple[str, ...]:
         """The text of each check marked ``[!]``, with its indented lines."""
         return tuple(
-            " ".join(part for part in item.parts if part)
+            " ".join(part for part in item.parts if part and not cc.is_record(part))
             for item in self._items(lines)
             if item.mark == "!"
         )
@@ -369,8 +372,17 @@ class _Reader:
         first, *rest = item.parts
         failed = False
         if automatic:
+            records = [part for part in rest if cc.is_record(part)]
+            if len(records) > 1:
+                self._error("C03", "una ✅ con más de un registro", item.line)
+            for part in records:
+                try:
+                    failed = failed or cc.read_record(part).result != cc.PASS
+                except cc.BadRecord as error:
+                    self._error("C03", f"registro no válido: {error}", item.line)
+            rest = [part for part in rest if not cc.is_record(part)]
             kept = [part for part in rest if not part.startswith(_NOT_PASSING)]
-            failed, rest = len(kept) < len(rest), kept
+            failed, rest = failed or len(kept) < len(rest), kept
         body = " ".join([first, *rest]).strip()
         if item.mark == "!":
             if body.startswith(expected):

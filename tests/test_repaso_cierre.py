@@ -1,10 +1,10 @@
 """El cierre fallido de un hito: si el repaso relanza cerrar (T-13, criterio 7).
 
-hito-1.md 3.3 y 5.1 (3.ª validación, R-24, R-28 a R-32 y R-39). El job que
-llama a cerrar lo añade T-18; aquí se prueba la función que decide, con un
-doble de cerrar: sus marcas de lanzamiento en el seguimiento, sus ejecuciones,
-su job ``cierre / sesion`` y los fallos que deja el publicador. Datos
-sintéticos.
+hito-1.md 3.3 y 5.1 (3.ª validación, R-24, R-28 a R-32 y R-39). Aquí se prueba
+la función que decide, con un doble de cerrar: sus ejecuciones, su job
+``cierre / sesion`` y los fallos que deja el publicador. Sus marcas de
+lanzamiento las escribe la función del job de T-18 (``sesion cerrar
+--aplicar``), con la hora que necesita cada test. Datos sintéticos.
 """
 
 from pathlib import Path
@@ -14,7 +14,7 @@ import pytest
 from doble_github import APP_BOT, OWNER, OWNER_ID, FakeGitHub, user
 
 from menairos import app_comments as ac
-from menairos import launches
+from menairos import closing_launch
 from menairos import milestone_status as status
 from menairos import sweep_closing as sc
 from menairos.github import GitHub
@@ -84,10 +84,20 @@ class Cierre:
     # El doble de cerrar.
 
     def lanzamiento(self, intento: int, ejecucion: int, creado: str) -> None:
-        cuerpo = launches.launch_comment(
-            1, "cierre", "cerrar", intento, ejecucion, launches.run_url(REPO, ejecucion)
+        """La marca, escrita por la App con la función del job de T-18."""
+        self.doble.writer = APP_BOT
+        escritor = GitHub(self.doble, sleep=self.doble.sleeps.append)
+        closing_launch.write(
+            escritor,
+            REPO,
+            self.seguimiento,
+            milestone=1,
+            attempt=intento,
+            run=ejecucion,
         )
-        self.doble.add_comment(self.seguimiento, cuerpo, APP_BOT, created_at=creado)
+        self.doble.writer = None
+        escrito = self.doble.comments[self.seguimiento][-1]
+        escrito["created_at"] = escrito["updated_at"] = creado
 
     def corre(self, ejecucion: int) -> None:
         self.doble.runs[ejecucion] = "in_progress"

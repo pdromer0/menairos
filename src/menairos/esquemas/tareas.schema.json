@@ -109,6 +109,11 @@
           "type": "array",
           "minItems": 1,
           "items": {"$ref": "#/$defs/texto_no_vacio"}
+        },
+        "comprobacion": {
+          "description": "Solo en el N.1 (docs/specs/hito-N/correccion.tareas.yaml): el id de la comprobación ✅ que corrige la tarea (V1, V2…), el mismo del informe.",
+          "type": "string",
+          "pattern": "^V[1-9][0-9]*$"
         }
       },
       "if": {

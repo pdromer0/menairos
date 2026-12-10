@@ -88,10 +88,19 @@ HITO_MD = f"""\
 
 
 class _Maquina:
-    """Una máquina que anota cada orden y da el código que se le programa."""
+    """Una máquina que anota cada orden y da el código que se le programa.
 
-    def __init__(self, codigos: Mapping[str, int] | None = None) -> None:
+    En ``sin_terminar``, las órdenes que no llegaron a terminar (el programa no
+    está o saltó el tope): su ``Result`` lleva ``ran=False``, como el sistema real.
+    """
+
+    def __init__(
+        self,
+        codigos: Mapping[str, int] | None = None,
+        sin_terminar: Sequence[str] = (),
+    ) -> None:
         self.codigos = dict(codigos or {})
+        self.sin_terminar = set(sin_terminar)
         self.llamadas: list[tuple[tuple[str, ...], Path | None, float]] = []
         self.error: OSError | None = None
 
@@ -106,7 +115,13 @@ class _Maquina:
         self.llamadas.append((tuple(argv), cwd, timeout))
         if self.error is not None:
             raise self.error
-        return Result(self.codigos.get(" ".join(argv), 0), "SALIDA-DE-LA-ORDEN", "")
+        orden = " ".join(argv)
+        return Result(
+            self.codigos.get(orden, 0),
+            "SALIDA-DE-LA-ORDEN",
+            "",
+            ran=orden not in self.sin_terminar,
+        )
 
 
 def _decision(
@@ -217,15 +232,17 @@ def _secciones(texto: str) -> list[str]:
 # ── Las seis secciones y las decisiones ─────────────────────────────────────
 
 
-def test_el_informe_tiene_las_seis_secciones_en_orden(tmp_path: Path) -> None:
+def test_el_informe_tiene_sus_secciones_en_orden(tmp_path: Path) -> None:
     texto = _texto(_proyecto(tmp_path))
     assert texto.startswith("# Informe del hito 1\n")
     assert _secciones(texto) == [
         "## Decisiones marcadas",
         "## Validación funcional",
         "## Métricas",
+        "## Consumo y guardarraíles",
         "## Desviaciones y pendientes",
         "## Disparadores del método",
+        "## Ajustes propuestos",
         "## Lecciones del método",
     ]
     assert texto.endswith("\n") and not texto.endswith("\n\n")
@@ -316,12 +333,29 @@ def test_decisiones_invalidas_paran_sin_ejecutar_ni_llamar_a_github(
 # ── Las comprobaciones ──────────────────────────────────────────────────────
 
 
-def test_una_orden_que_pasa_deja_su_casilla_marcada(tmp_path: Path) -> None:
+def test_una_orden_que_pasa_deja_su_casilla_marcada_y_su_registro(
+    tmp_path: Path,
+) -> None:
     texto = _texto(_proyecto(tmp_path))
-    assert "- [x] ✅ La primera funciona — `uv run pytest tests/uno.py`\n" in texto
-    assert "- [x] ✅ La tercera también — `menairos entorno --comprobar`\n" in texto
-    assert "- [ ] 👁 La segunda se ve bien.\n" in texto
+    assert (
+        "- [x] ✅ La primera funciona — `uv run pytest tests/uno.py`\n"
+        "  Comprobación `V1`: pasa "
+        "<!-- menairos:comprobacion id=V1 resultado=pasa -->\n"
+        "- [ ] 👁 La segunda se ve bien.\n"
+        "- [x] ✅ La tercera también — `menairos entorno --comprobar`\n"
+        "  Comprobación `V2`: pasa "
+        "<!-- menairos:comprobacion id=V2 resultado=pasa -->\n"
+    ) in texto
     assert "No pasa" not in texto
+
+
+def test_los_ids_numeran_solo_las_comprobaciones_automaticas(tmp_path: Path) -> None:
+    informe = _informe(_proyecto(tmp_path))
+    assert [(c.id, c.result) for c in informe.checks] == [
+        ("V1", "pasa"),
+        (None, None),
+        ("V2", "pasa"),
+    ]
 
 
 def test_las_ordenes_se_ejecutan_sin_shell_en_la_raiz_con_su_tope(
@@ -356,43 +390,51 @@ def test_una_orden_que_falla_queda_sin_marcar_con_su_codigo_y_las_demas_siguen(
     texto = render_report(informe)
     assert (
         "- [ ] ✅ La primera funciona — `uv run pytest tests/uno.py`\n"
+        "  Comprobación `V1`: falla "
+        "<!-- menairos:comprobacion id=V1 resultado=falla -->\n"
         "  No pasa: salió con código 2.\n"
     ) in texto
     assert "- [x] ✅ La tercera también" in texto
 
 
 @pytest.mark.parametrize(
-    ("codigo", "nota"),
+    ("codigo", "terminada", "resultado", "nota"),
     [
-        (127, "no se encontró el programa «uv»"),
-        (124, "no terminó en 600 s"),
-        (1, "salió con código 1"),
+        (127, False, "no-ejecutada", "no se encontró el programa «uv»"),
+        (124, False, "no-ejecutada", "no terminó en 600 s"),
+        (127, True, "falla", "salió con código 127"),
+        (124, True, "falla", "salió con código 124"),
+        (1, True, "falla", "salió con código 1"),
     ],
 )
 def test_las_notas_de_una_orden_que_no_pasa(
-    tmp_path: Path, codigo: int, nota: str
+    tmp_path: Path, codigo: int, terminada: bool, resultado: str, nota: str
 ) -> None:
-    maquina = _Maquina({"uv run pytest tests/uno.py": codigo})
+    """Un 124 o un 127 de la propia orden es un fallo: sí se ejecutó (R-07)."""
+    orden = "uv run pytest tests/uno.py"
+    maquina = _Maquina({orden: codigo}, () if terminada else (orden,))
     informe = _informe(_proyecto(tmp_path), maquina)
-    assert informe.failed[0].note == nota
+    assert (informe.failed[0].result, informe.failed[0].note) == (resultado, nota)
 
 
-def test_una_orden_que_no_se_puede_trocear_falla_sin_ejecutarse(tmp_path: Path) -> None:
+def test_una_orden_que_no_se_puede_trocear_no_se_ejecuta(tmp_path: Path) -> None:
     md = HITO_MD.replace("`uv run pytest tests/uno.py`", "`echo 'sin cerrar`")
     maquina = _Maquina()
     informe = _informe(_proyecto(tmp_path, hito_md=md), maquina)
     (fallo,) = informe.failed
+    assert fallo.result == "no-ejecutada"
     assert fallo.note is not None and fallo.note.startswith("la orden no es válida")
     assert len(maquina.llamadas) == 1  # solo la otra ✅
 
 
-def test_un_error_del_sistema_al_ejecutar_es_una_orden_que_falla(
+def test_un_error_del_sistema_al_ejecutar_es_una_orden_no_ejecutada(
     tmp_path: Path,
 ) -> None:
     maquina = _Maquina()
     maquina.error = PermissionError(13, "Permission denied")
     informe = _informe(_proyecto(tmp_path), maquina)
     assert len(informe.failed) == 2
+    assert informe.failed[0].result == "no-ejecutada"
     assert informe.failed[0].note == "no se pudo ejecutar: Permission denied"
 
 

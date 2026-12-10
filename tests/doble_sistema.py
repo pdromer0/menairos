@@ -164,7 +164,7 @@ class FakeSystem:
         self.calls.append((words, cwd))
         self.envs.append(env)
         if words[0] not in self.programs:
-            return Result(127, "", f"no se encuentra «{words[0]}»")
+            return Result(127, "", f"no se encuentra «{words[0]}»", ran=False)
         if words[0] == "git":
             return self._git(words, cwd, timeout, env)
         if words not in self.answers:

@@ -60,7 +60,7 @@ def session(
 ) -> list[Trip]:
     """The trips of one session. ``config`` is valid and has its defaults.
 
-    A role without caps of its own (``cerrar``, until T-18) has none.
+    A role without caps of its own has none.
     """
     if role not in ROLES:
         return []

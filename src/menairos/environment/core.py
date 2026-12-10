@@ -163,11 +163,17 @@ class Report:
 
 @dataclass(frozen=True)
 class Result:
-    """What a program gave: its exit code and its output."""
+    """What a program gave: its exit code and its output.
+
+    ``ran`` is ``False`` when the program never ran to its end: it was not found
+    (``127``) or it hit its timeout (``124``). A program that exits with one of
+    those codes itself ran (T-18: a ✅ that fails, not one that was not run).
+    """
 
     code: int
     out: str = ""
     err: str = ""
+    ran: bool = True
 
     def tail(self) -> str:
         """The last lines of its output, for an error message."""
@@ -231,9 +237,11 @@ class RealSystem:
                 stdin=subprocess.DEVNULL,
             )
         except FileNotFoundError:
-            return Result(127, "", f"no se encuentra «{argv[0]}»")
+            return Result(127, "", f"no se encuentra «{argv[0]}»", ran=False)
         except subprocess.TimeoutExpired:
-            return Result(124, "", f"«{' '.join(argv)}» no terminó en {timeout:g} s")
+            return Result(
+                124, "", f"«{' '.join(argv)}» no terminó en {timeout:g} s", ran=False
+            )
         return Result(done.returncode, done.stdout, done.stderr)
 
     def resolve(self, path: Path) -> Path:
