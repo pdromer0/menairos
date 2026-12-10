@@ -86,8 +86,9 @@ Por este orden, y sin tocar un documento antes de que Pedro decida:
    respuesta con el id del hallazgo. **Quien implementa solo lee las secciones que enlaza su tarea:**
    añade `hito-N.md#decisiones-de-pedro` a la `especificacion` de cada tarea a la que afecte una
    respuesta. Marca el hallazgo `resuelto`, o `descartado: motivo`.
-5. `menairos spec validar` sin errores y, con todo tratado, commit de lo que cambiaste:
-   `docs: cambios de la revisión del hito N, ronda R`.
+5. `menairos spec validar` sin errores (solo vale el E15 de una parada que Pedro deje sin
+   responder) y commit de lo que cambiaste: `docs: cambios de la revisión del hito N, ronda R`.
+   Con alguna sin responder, para ahí.
 
 ## Segunda ronda
 

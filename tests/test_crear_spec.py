@@ -330,6 +330,8 @@ def test_al_terminar_valida_y_no_hace_push() -> None:
     assert "`menairos spec validar`" in final
     assert "`/preparar-entorno`" in final
     assert "No hagas push" in final
+    # Un E15 de paradas no se arregla borrando el informe, como el de bloqueantes.
+    assert "de paradas: se responden en `/validar-spec`" in " ".join(final.split())
 
 
 # ── Lo que prohíbe ──────────────────────────────────────────────────────────

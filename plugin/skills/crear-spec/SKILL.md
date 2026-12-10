@@ -125,6 +125,6 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 ## Al terminar
 
 Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (un A05 es una fase a
-revisar; un E15, bloqueantes de `/validar-spec`: Pedro borra ese informe cuando esté rehecho). Después
+revisar; un E15 de bloqueantes: Pedro borra su informe cuando esté rehecho; de paradas: se responden en `/validar-spec`). Luego
 `/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues.
 No hagas push: aquí no toca.

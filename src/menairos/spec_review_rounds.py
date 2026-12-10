@@ -27,7 +27,7 @@ from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
 _PROMPT = files("menairos") / "plantillas" / "revisor" / "revisor-spec.md"
-_QUESTION = re.compile(r"¿[^?]+\?")
+_QUESTION = re.compile(r"¿[^?\w]*\w[^?]*\?")
 
 
 class ReviewRefused(Exception):
@@ -64,6 +64,8 @@ class Saved:
     round: int
     added: dict[str, int]
     open_blockers: tuple[str, ...]
+    open_stops: tuple[str, ...] = ()
+    """Of the whole report: a stop of round 1 may still be unanswered."""
     withdrawn: bool = False
     """Whether an approval of the milestone, now out of date, was removed."""
 
@@ -171,6 +173,7 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         for item in items:
             lines += item.lines
     file = spec_review.report_file(milestone)
+    written = spec_review.Review((*old, *returned.items), round_number)
     # Before the report: if the state cannot be written, nothing is.
     withdrawn = _withdraw_approval(root, milestone)
     _write(root / file, "\n".join(lines) + "\n")
@@ -180,6 +183,7 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         round_number,
         {name: len(returned.of(name)) for name in spec_review.SECTIONS},
         tuple(i.id for i in spec_review.open_blockers(returned)),
+        tuple(i.id for i in spec_review.open_stops(written)),
         withdrawn,
     )
 

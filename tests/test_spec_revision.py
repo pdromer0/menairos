@@ -165,9 +165,17 @@ def test_lo_que_no_cumple_no_se_guarda(
         hallazgo(1, cambio="Preguntar qué valor usar."),
         hallazgo(1, cambio="¿Qué valor usar."),
         hallazgo(1, cambio="¿? Recomiendo el de la especificación."),
+        hallazgo(1, cambio="¿ … ? Recomiendo el de la especificación."),
         hallazgo(1).replace("Algo no cuadra.", "¿No cuadra?"),
     ],
-    ids=["sin-pregunta", "indirecta", "sin-cerrar", "vacia", "solo-en-el-problema"],
+    ids=[
+        "sin-pregunta",
+        "indirecta",
+        "sin-cerrar",
+        "vacia",
+        "sin-letras",
+        "en-problema",
+    ],
 )
 def test_una_parada_nueva_tiene_que_ser_una_pregunta(raiz: Path, devuelta: str) -> None:
     with pytest.raises(ReviewRefused) as caso:
@@ -206,6 +214,23 @@ def test_la_ronda_2_conserva_el_estado_de_cada_parada(raiz: Path) -> None:
     ]
     assert "\n".join([*anteriores, parada(5)]) in _leer(raiz)
     assert [i.id for i in spec_review.open_stops(leido)] == ["R-02", "R-05"]
+
+
+def test_la_orden_dice_que_paradas_quedan_sin_responder(
+    raiz: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """También las de la ronda 1: con una abierta no se publica."""
+    escribir(raiz, informe([hallazgo(1, "resuelto")], [], [], [parada(2)]))
+    devuelto = secciones([], [], [], [parada(3)])
+    assert _guardar(raiz, devuelto, tmp_path, "--json") == 0
+    assert json.loads(capsys.readouterr().out)["paradas_abiertas"] == ["R-02", "R-03"]
+
+
+def test_el_texto_de_la_orden_avisa_de_las_paradas(
+    raiz: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _guardar(raiz, secciones([], [], [], [parada(1)]), tmp_path) == 0
+    assert "Paradas sin responder: R-01." in capsys.readouterr().out
 
 
 def test_una_parada_antigua_sin_pregunta_no_impide_la_ronda_2(raiz: Path) -> None:
