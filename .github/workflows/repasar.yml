@@ -73,6 +73,9 @@ on:
       fusion:
         description: La cabeza del PR cuyo job de fusión se lanza; vacía si ninguno
         value: ${{ jobs.repasar.outputs.fusion }}
+      nuevo:
+        description: true si el implementar lo eligió siguiente (puso en-curso ahora); false en un relanzamiento
+        value: ${{ jobs.repasar.outputs.nuevo }}
       avisos:
         description: Los avisos para el issue de seguimiento (JSON, una lista)
         value: ${{ jobs.repasar.outputs.avisos }}
@@ -111,6 +114,7 @@ jobs:
       pr: ${{ steps.resultado.outputs.pr }}
       sha: ${{ steps.resultado.outputs.sha }}
       fusion: ${{ steps.resultado.outputs.fusion }}
+      nuevo: ${{ steps.resultado.outputs.nuevo }}
       avisos: ${{ steps.decidir.outputs.avisos }}
       seguimiento: ${{ steps.decidir.outputs.seguimiento }}
       decision: ${{ steps.decidir.outputs.decision }}
@@ -297,14 +301,24 @@ jobs:
             fusion="$(jq -r '.fusion.sha' "$decision")"
             [[ "$fusion" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza de la fusión no válida"; exit 1; }
           fi
-          echo "Se lanza: $accion; fusión: ${fusion:-ninguna}"
+          # Solo el en-curso que acaba de poner siguiente se suelta si el tope no deja
+          # arrancar la sesión; el de un relanzamiento ya estaba y se queda, para
+          # que el repaso siga contando sus intentos.
+          nuevo=false
+          if [ "$accion" = implementar ] && [ "$(jq -r '.siguiente != null' "$hecho")" = true ]; then
+            nuevo=true
+          fi
+          echo "Se lanza: $accion; fusión: ${fusion:-ninguna}; en-curso nuevo: $nuevo"
           echo "accion=$accion" >> "$GITHUB_OUTPUT"
           echo "fusion=$fusion" >> "$GITHUB_OUTPUT"
+          echo "nuevo=$nuevo" >> "$GITHUB_OUTPUT"
 
   seguimiento:
     name: seguimiento
     needs: repasar
-    if: needs.repasar.outputs.seguimiento == 'true'
+    # También si un paso posterior a decidir falló: lo del seguimiento no depende
+    # de lo escrito en las tareas.
+    if: "!cancelled() && needs.repasar.outputs.seguimiento == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:

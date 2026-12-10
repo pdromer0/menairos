@@ -89,7 +89,9 @@ def test_repasar_va_en_la_plaza_y_el_seguimiento_en_su_grupo() -> None:
         "queue": "max",
     }
     assert SEG["needs"] == "repasar"
-    assert SEG["if"] == "needs.repasar.outputs.seguimiento == 'true'"
+    # Aunque falle algo de las tareas después de decidir (hallazgo de
+    # /code-review de la 2.ª parte).
+    assert SEG["if"] == "!cancelled() && needs.repasar.outputs.seguimiento == 'true'"
 
 
 def test_lee_y_solo_escribe_issues_con_la_app() -> None:
@@ -386,6 +388,7 @@ def test_lanza_el_implementar_relanzado_con_su_modelo(tmp_path: Path) -> None:
         "sha": "",
         "accion": "implementar",
         "fusion": "",
+        "nuevo": "false",
     }
 
 
@@ -547,9 +550,12 @@ def test_el_publicador_no_publica_sin_sesion_por_el_tope() -> None:
     assert "needs.sesion.outputs.tope != 'ilegible'" in condicion
 
 
-def test_avisar_solo_suelta_el_en_curso_de_un_implementar() -> None:
+def test_avisar_solo_suelta_el_en_curso_que_puso_siguiente() -> None:
+    """El de un relanzamiento ya estaba: si el tope no deja arrancar, se queda y
+    el repaso sigue contando sus intentos (hallazgo de /code-review)."""
     entradas = FINO["jobs"]["avisar"]["with"]
-    assert "needs.repasar.outputs.accion == 'implementar'" in entradas["issue"]
+    assert "needs.repasar.outputs.nuevo == 'true'" in entradas["issue"]
+    assert "needs.repasar.outputs.nuevo == 'true'" in entradas["hito"]
     assert entradas["orquestar"] == "${{ needs.repasar.result }}"
 
 
@@ -557,3 +563,22 @@ def test_el_fino_no_lee_la_pausa_mas_que_para_pasarla() -> None:
     """La decide menairos repaso; el fino solo la pasa (3.ª validación, R-17)."""
     texto = actions.render(REPASO, "3.1.0-dev", SHA_FINO, cron="23 */3 * * *")
     assert texto.count("vars.MENAIROS_PAUSA") == 1
+
+
+@requiere_jq
+def test_solo_es_nuevo_el_implementar_que_eligio_siguiente(tmp_path: Path) -> None:
+    relanzado, salidas = _resultado(tmp_path, {"sesion": SESION})
+    assert relanzado.returncode == 0 and salidas["nuevo"] == "false"
+    nuevo, salidas = _resultado(
+        tmp_path,
+        {"sesion": SESION | {"intento": 1}, "siguiente": {"hecho": "lanzado"}},
+    )
+    assert nuevo.returncode == 0 and salidas["nuevo"] == "true"
+    revisar, salidas = _resultado(
+        tmp_path,
+        {
+            "sesion": SESION | {"papel": "revisar", "pr": 9, "sha": CABEZA},
+            "siguiente": None,
+        },
+    )
+    assert revisar.returncode == 0 and salidas["nuevo"] == "false"

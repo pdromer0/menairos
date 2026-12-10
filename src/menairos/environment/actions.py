@@ -321,8 +321,15 @@ def actions_layer(
             steps[workflow.name] = thin_workflow_step(
                 where, workflow, pins, check_only, rerun, templates, cron
             )
-            if cron_warning is not None and _has_cron(workflow, templates):
-                steps[workflow.name].warnings.append(cron_warning)
+            step = steps[workflow.name]
+            # Only on a pin that holds, as the step's own warnings; in green the
+            # template was read already, so reading it again cannot fail.
+            if (
+                cron_warning is not None
+                and step.state in GREEN
+                and _has_cron(workflow, templates)
+            ):
+                step.warnings.append(cron_warning)
         # revisar and politica run on pull_request_target: their Actions policy
         # (T-08-D19, T-09).
         needed = [w.path for w in checked if w.path in actions_policy.WORKFLOWS]

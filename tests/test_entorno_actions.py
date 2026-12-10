@@ -60,9 +60,9 @@ DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
 PUBLICADA = "3.4.5"
+"""La versión publicada de los casos con etiqueta, que es también la de la CLI."""
 CRON = "23 */3 * * *"
 """El cron del repaso con repaso_horas por defecto (3)."""
-"""La versión publicada de los casos con etiqueta, que es también la de la CLI."""
 
 
 @pytest.fixture(autouse=True)
@@ -960,3 +960,24 @@ def test_una_plantilla_cambiada_con_el_commit_conservado_sigue_pidiendo_ref(
     (raiz / REPASO).write_text(texto, encoding="utf-8")
     [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
     assert repaso.state == "manual" and "T-07-D20" in repaso.detail
+
+
+def test_el_aviso_del_cron_solo_sale_con_el_fino_en_verde(
+    doble_sistema: FakeSystem, menairos: FakeGitHub
+) -> None:
+    """Hallazgo de /code-review: no se avisa del cron de un fichero que no se
+    escribió."""
+    raiz = proyecto(doble_sistema, version=DEV)
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write("\n[guardarrailes]\nrepaso_horas = 5\n")
+    [repaso] = [
+        p
+        for p in _capa(raiz, ref="feat/h1-workflows-finos").steps
+        if p.name == "repaso"
+    ]
+    assert any("no divide 24" in aviso for aviso in repaso.warnings)
+    texto = _repaso_texto(raiz).replace("name: repaso", "name: otro")
+    (raiz / REPASO).write_text(texto, encoding="utf-8")
+    [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
+    assert repaso.state == "manual"
+    assert not any("no divide 24" in aviso for aviso in repaso.warnings)

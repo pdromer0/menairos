@@ -13,7 +13,8 @@
 # - La red de seguridad y las correcciones: fusionar con relanzar, y su
 #   corrección (sesion y publicar). El repaso no fusiona: lo hace ese job.
 # - avisar escribe los avisos en el issue de seguimiento y, si el tope no dejó
-#   arrancar la sesión, suelta su en-curso.
+#   arrancar la sesión de una tarea nueva, suelta su en-curso (el de un
+#   relanzamiento se queda).
 #
 # Se lanza con el cron (que escribe menairos entorno desde repaso_horas) y a mano
 # (solo el dueño). Un repaso a la vez: el siguiente espera al que corre.
@@ -271,8 +272,10 @@ jobs:
       orquestar: ${{ needs.repasar.result }}
       tope: ${{ needs.sesion.outputs.tope }}
       consumo: ${{ needs.sesion.outputs.consumo }}
-      issue: ${{ fromJSON(needs.repasar.outputs.accion == 'implementar' && needs.repasar.outputs.issue || '0') }}
-      hito: ${{ fromJSON(needs.repasar.outputs.accion == 'implementar' && needs.repasar.outputs.hito || '0') }}
+      # Solo suelta el en-curso que puso siguiente en esta ejecución: el de un
+      # relanzamiento se queda, con sus intentos.
+      issue: ${{ fromJSON(needs.repasar.outputs.nuevo == 'true' && needs.repasar.outputs.issue || '0') }}
+      hito: ${{ fromJSON(needs.repasar.outputs.nuevo == 'true' && needs.repasar.outputs.hito || '0') }}
       app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
     secrets:
       MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
