@@ -2773,12 +2773,97 @@ Las correcciones son 57 líneas de `src/`: sin segunda revisión.
   - **Resto:** el manual y las pruebas reales.
 - **Para T-18:** el job que llama a `cerrar` con la salida `cierres` de `menairos repaso` y escribe
   la marca de lanzamiento `cerrar`, desde el repaso y desde su evento; la recuperación de `revisar`
-  en el PR de cierre; y el hito 1 de `menairos-prueba`, que ya cumple las condiciones del cierre.
+  en el PR de cierre. (El hito 1 de `menairos-prueba` ya se cerró con el PR #12: ver la 2.ª parte.)
 - **Fuera de T-13:** `escalado.fallos_seguidos` y `escalado.rondas_pr` de `menairos.toml` no se
   leen (`attempts.ATTEMPTS` y `pr_rounds.ROUNDS` son constantes). Cambiarlos no tiene efecto y nada
   avisa.
 - **Límite:** el «otro enfoque» solo llega a `implementar`, y a `corregir` y `revisar` solo el
   modelo (P5).
+
+### T-13 — Workflow repaso (2.ª parte, Closes #86)
+
+*Hecha el 2026-12-10.* La misma sesión y el mismo plan que la 1.ª parte, desde el squash del #117: los
+workflows, el fino, el manual y las pruebas reales en `menairos-prueba`.
+
+**Qué se hizo**
+
+- **`repasar.yml`** (D20): un job decide y escribe lo de las tareas dentro de `menairos-plaza`, y otro
+  escribe lo del seguimiento dentro de `menairos-seguimiento`. Pide el token de la App solo con
+  `issues` y no ejecuta nada del repo.
+- **El fino `repaso`:** `schedule` y `workflow_dispatch` del dueño, un repaso a la vez. Lanza
+  `implementar`, `revisar` (job `revision`), la fusión con `relanzar` y los avisos. El cron sale de
+  `repaso_horas` (D16).
+- **Los reutilizables:** `preparar` y `preparar-revision` aceptan el modelo del repaso. `fusionar`
+  gana `relanzar`, el escalón de `corregir` y el intento ≥ 1. Con `schedule`, la rama por defecto
+  sale de `github.ref_name`. `seguimiento` escucha también a `repaso`. En el manual, «El repaso».
+
+**Pruebas reales** (#71 de Pedro: los finos en `989bfba`, `recordatorio_horas = 1` y
+`repaso_horas = 1`, T-09 #72 y T-10 #73; 0 de 15 sesiones al empezar; acciones REST del agente
+anunciadas, D17):
+
+- **El cierre del hito 1** de `menairos-prueba` es el PR #12 (de Pedro, fusionado el 2026-12-01, rama
+  borrada). La tabla del plan no lo vio porque solo miró los PR abiertos; la regla da «pr-de-cierre».
+- **`schedule`, sin ver en real** (D18). Ni el cron de las 07:23, ni el de las 09:23, ni el de las
+  10:23 crearon una ejecución, con `repaso` activo. El repo nunca ha tenido una con
+  `event=schedule`. Pregunta en `abiertas.md`; para la demo de T-20 y el manual, GitHub puede
+  saltarse las primeras ejecuciones programadas.
+- **R1** (T-10, porque la sesión de T-09 acabó antes del corte):
+  - el orquestador 48511772628 lanza el intento 1, que se corta con `cancel` y deja «Intento
+    fallido»;
+  - el repaso 48526204852 relanza el intento 2 con `opus/high` y «otro enfoque», cortado con
+    `force-cancel`, sin comentario;
+  - el repaso 48526810602 escala con los dos intentos, `necesita-pedro` y sin `en-curso`;
+  - tras la «A» de Pedro, el orquestador 48527270000 lanza el intento 3 con Opus.
+
+  El salto Sonnet → Opus de `implementar` no se ve en real (T-10 parte de Opus): lo cubren los tests.
+- **R2** (PR #74 de T-09):
+  - **El corte:** se cancela `revisar` 48501257276.
+  - **El relanzamiento:** el repaso 48501720565 la relanza en `1e19360d` con `opus/high`, sin
+    «cabeza-nueva». La revisión pide cambios.
+  - **El límite, visto en real** (D19): la fusión da `corregir-pendiente` y la corrección espera al
+    siguiente repaso. Encadenar `fusionar` tras `publicar-revision` queda como mejora futura.
+  - **La corrección:** el repaso 48503682300 lanza la ronda 1, el avance rápido llega a `42930abb` y
+    la fusión es de las 08:29:25, con la pausa puesta. El cierre del #72 da «MENAIROS_PAUSA puesta».
+- **R3** (PR #75 de T-10, crítica): `fusion` desactivado y `aprobado-pedro`. Con los cuatro checks en
+  verde, el repaso 48530230493 lanza el job de fusión, que fusiona (`62fdeaaa`). Después se reactiva
+  `fusion`.
+- **R4:** `necesita-pedro` en el #19 a las 08:21:41. El repaso 48526204852 escribe un recordatorio y
+  el 48526810602 no lo repite.
+- **La pausa:** un repaso con ella (48502541280) no hace nada.
+- **Una pasada en seco local** necesita las ramas de los PR: sin ellas, la fusión da
+  «cabeza-nueva». En Actions las trae `fetch-depth: 0`.
+
+**Decisiones del diff:** T-13-D16 a D19, de Pedro; D20, del agente.
+
+**Medidas:** 7 commits; +861 −20 líneas en `src/` y `.github/`, y +869 −31 en `tests/`; 49 tests en
+`test_workflow_repasar.py`.
+
+**Versiones incorrectas:** 11 de los workflows, todas cazadas. Las 33 de la 1.ª parte siguen cazadas
+tras la revisión.
+
+**Revisión:** `/code-review high`, 6 hallazgos.
+
+- **Corregidos (4):**
+  - con el tope agotado, `avisar` soltaba el `en-curso` de un relanzamiento (importante);
+  - el seguimiento no se escribía si fallaba algo de las tareas (importante);
+  - el aviso del cron salía en un paso en rojo;
+  - una constante mal colocada.
+- **No se cambian (2):**
+  - el «otro enfoque» no llega a la sesión ni tras una muerte sin comentario: es P5, aceptado
+    como límite;
+  - `revisar` publica con `GITHUB_RUN_ATTEMPT` (T-08) y su marca lleva `next_attempt`: los fallos
+    de `revisar` se cuentan por `run_id`.
+
+Las correcciones son 31 líneas: sin segunda revisión.
+
+**Pendiente**
+
+- **En `menairos-prueba`, tras la fusión:** un **PR de Pedro** que fija los finos al squash y devuelve
+  `recordatorio_horas` a 24 y `repaso_horas` a 3. `repaso` queda activo con la pausa hasta ver una
+  ejecución programada.
+- **Para T-18:** el hito 1 de `menairos-prueba` no relanzará `cerrar`, porque ya tiene su PR de
+  cierre (#12).
+- **Para T-20:** comprobar `schedule` en el repo de la demo (`abiertas.md`).
 
 ## Cobertura de la preparación
 
