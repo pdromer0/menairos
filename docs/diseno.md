@@ -373,6 +373,11 @@ informe` (un commit en la rama relanzaría la revisión).
   llevan (T-03). La marca es la primera línea del comentario, `<!-- menairos:comentario tipo=… hito=…
   tarea=… papel=… intento=… ejecucion=… huella=… -->`, y solo la escribe y la lee `app_comments`
   (T-05-D4). Los textos del modelo van en bloques de código, partidos a 100 columnas (T-05-D3).
+- **Métricas y guardarraíles suaves** (T-15): el publicador escribe «Métricas de la sesión» en todos
+  los caminos, también en los de fallo. `salida completar` deja además `metricas.json` (consumo,
+  denegaciones de `dontAsk` por herramienta y si la sesión murió al arrancar), que no depende de
+  `salida.json`. Los suaves solo registran: por sesión y tarea en ese comentario, el del día como
+  aviso en el seguimiento y el del hito en su informe. Los topes duros actúan siempre.
 - **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro. Se reconoce por la
   marca `tipo=seguimiento` en la primera línea de su cuerpo, nunca por el título, y con la tarea
   `cierre` el publicador, `revisar`, `politica` y la fusión la exigen. El cuerpo entero es del
