@@ -3311,6 +3311,12 @@ def _informe(args: argparse.Namespace) -> int:
             written = write_report(args.raiz, report)
             if args.datos is not None:
                 correction = write_correction(args.raiz, report)
+        except (UsageError, ValueError) as error:
+            print(
+                f"menairos informe: error: no se puede escribir el N.1: {error}",
+                file=sys.stderr,
+            )
+            return 2
         except OSError as error:
             reason = error.strerror or str(error)
             print(
@@ -3360,7 +3366,7 @@ def _informe_marks(args: argparse.Namespace) -> int:
             for problem in error.problems:
                 print(f"- {problem}", file=sys.stderr)
         return 1
-    except UsageError as error:
+    except (UsageError, ValueError) as error:
         print(f"menairos informe: error: {error}", file=sys.stderr)
         return 2
     except OSError as error:
@@ -3418,6 +3424,10 @@ def _informe_collect(args: argparse.Namespace) -> int:
         return 2
     except GitHubError as error:
         print(f"menairos informe: error: GitHub: {error.message}", file=sys.stderr)
+        return 2
+    except ForbiddenRequest as error:
+        message = f"la CLI rechazó una petición antes de enviarla: {error}"
+        print(f"menairos informe: error: {message}", file=sys.stderr)
         return 2
     except OSError as error:
         reason = error.strerror or str(error)

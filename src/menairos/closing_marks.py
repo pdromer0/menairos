@@ -22,6 +22,13 @@ marks; the rest of the text is free instructions for the session.
 not fit the check's result (``al siguiente hito`` only for a ``falla``;
 ``relanzar``, ``pasa`` and ``falla`` only for a ``no-ejecutada``) is an error,
 and with any error nothing is applied.
+
+**Later rounds.** A mark that leaves its check or adjustment as it already is
+(``V2: al siguiente hito`` again, Pedro's ``V4: pasa`` again, ``A1: acepto``
+on an accepted one) is no error and changes nothing, so a review may repeat the
+previous one. An adjustment that a review does not quote keeps its state; the
+first time, with no state, it is rejected. An accepted one is already in
+``menairos.toml`` and cannot be rejected later: that would need to undo it.
 """
 
 import re
@@ -92,11 +99,15 @@ class Marks:
     adjustments: Mapping[str, bool] = field(default_factory=dict[str, bool])
 
 
-def parse(body: str, results: Mapping[str, str], adjustments: Sequence[str]) -> Marks:
+def parse(
+    body: str,
+    records: Mapping[str, cc.Record],
+    adjustments: Mapping[str, str | None],
+) -> Marks:
     """The marks of ``body``; :class:`MarksError` with every problem.
 
-    ``results`` is the result of each ✅ of the report by id; ``adjustments``
-    the ids of its adjustments.
+    ``records`` is the record of each ✅ of the report by id; ``adjustments``
+    the state of each adjustment by id (``None`` if not decided yet).
     """
     problems: list[str] = []
     checks: dict[str, str] = {}
@@ -121,14 +132,16 @@ def parse(body: str, results: Mapping[str, str], adjustments: Sequence[str]) -> 
             order = _CHECK_ORDERS.get(what)
             if order is None:
                 problems.append(f"{where}: «{what}» no es una orden para {ident}")
-            elif ident not in results:
+            elif ident not in records:
                 problems.append(f"{where}: {ident} no es ninguna ✅ del informe")
             elif checks.setdefault(ident, order) != order:
                 problems.append(f"{where}: {ident} tiene dos órdenes distintas")
-            elif results[ident] not in _ALLOWED[order]:
+            elif records[ident].result not in _ALLOWED[order] and not _done(
+                records[ident], order
+            ):
                 problems.append(
-                    f"{where}: {ident} es «{results[ident]}» y «{what}» solo vale "
-                    f"para una comprobación «{_ALLOWED[order][0]}»"
+                    f"{where}: {ident} es «{records[ident].result}» y «{what}» solo "
+                    f"vale para una comprobación «{_ALLOWED[order][0]}»"
                 )
         else:
             verdict = _ADJUSTMENT_ORDERS.get(what)
@@ -138,9 +151,23 @@ def parse(body: str, results: Mapping[str, str], adjustments: Sequence[str]) -> 
                 problems.append(f"{where}: {ident} no es ningún ajuste del informe")
             elif verdicts.setdefault(ident, verdict) != verdict:
                 problems.append(f"{where}: {ident} se acepta y se rechaza a la vez")
+            elif not verdict and adjustments[ident] == ca.ACCEPTED:
+                problems.append(
+                    f"{where}: {ident} ya está aceptado y escrito en menairos.toml; "
+                    "no se puede rechazar después"
+                )
     if problems:
         raise MarksError(problems)
     return Marks(checks, verdicts)
+
+
+def _done(record: cc.Record, order: str) -> bool:
+    """Whether ``order`` was already applied to ``record`` (a repeated mark)."""
+    if order == NEXT:
+        return record.next_milestone
+    if order in (cc.PASS, cc.FAIL):
+        return record.by_pedro and record.result == order
+    return False
 
 
 # ── The report ──────────────────────────────────────────────────────────────
@@ -282,8 +309,11 @@ def apply_marks(root: Path, milestone: int, body: str) -> Applied:
     except FileNotFoundError:
         raise MarksError([f"no existe «{path}»: no hay informe que marcar"]) from None
     report = read_report(text)
-    results = {c.id: c.record.result for c in report.checks}
-    marks = parse(body, results, [a.adjustment.id for a in report.adjustments])
+    marks = parse(
+        body,
+        {c.id: c.record for c in report.checks},
+        {a.adjustment.id: a.adjustment.state for a in report.adjustments},
+    )
     lines = list(report.lines)
     records: dict[str, cc.Record] = {c.id: c.record for c in report.checks}
     notes: dict[str, str | None] = {c.id: c.note for c in report.checks}
@@ -297,10 +327,14 @@ def apply_marks(root: Path, milestone: int, body: str) -> Applied:
         elif order == RERUN:
             command = check_command(check.text)
             saved = cc.result_path(root, milestone, check.id)
-            if command is None or not saved.is_file():
+            if (
+                command is None
+                or not saved.is_file()
+                or saved.stat().st_mtime <= path.stat().st_mtime
+            ):
                 problems.append(
-                    f"{check.id}: falta su resultado; ejecuta antes «menairos informe "
-                    f"{milestone} --comprobacion {check.id}»"
+                    f"{check.id}: falta su resultado de después del informe; ejecuta "
+                    f"antes «menairos informe {milestone} --comprobacion {check.id}»"
                 )
                 continue
             outcome = cc.load(root, milestone, check.id, command)
@@ -312,7 +346,7 @@ def apply_marks(root: Path, milestone: int, body: str) -> Applied:
     accepted = [
         a.adjustment
         for a in report.adjustments
-        if marks.adjustments.get(a.adjustment.id)
+        if marks.adjustments.get(a.adjustment.id) and a.adjustment.state != ca.ACCEPTED
     ]
     config_path = root / "menairos.toml"
     new_config: str | None = None
@@ -337,9 +371,14 @@ def apply_marks(root: Path, milestone: int, body: str) -> Applied:
             block.append(f"{cc.INDENT}{_NOTE} {notes[check.id]}.")
         end = max(check.box, check.record_line, check.note_line or 0)
         edits.append((check.box, end, block))
+    states: dict[str, str] = {}
     for item in report.adjustments:
-        verdict = marks.adjustments.get(item.adjustment.id, False)
-        state = ca.ACCEPTED if verdict else ca.REJECTED
+        verdict = marks.adjustments.get(item.adjustment.id)
+        if verdict is not None:
+            state = ca.ACCEPTED if verdict else ca.REJECTED
+        else:
+            state = item.adjustment.state or ca.REJECTED
+        states[item.adjustment.id] = state
         changed = ca.Adjustment(
             item.adjustment.id, item.adjustment.key, item.adjustment.value, state
         )
@@ -358,11 +397,7 @@ def apply_marks(root: Path, milestone: int, body: str) -> Applied:
     return Applied(
         {k: v for k, v in records.items() if k in marks.checks},
         tuple(a.id for a in accepted),
-        tuple(
-            a.adjustment.id
-            for a in report.adjustments
-            if not marks.adjustments.get(a.adjustment.id)
-        ),
+        tuple(ident for ident, state in states.items() if state == ca.REJECTED),
         path,
         config_path if new_config is not None else None,
         correction,

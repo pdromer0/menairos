@@ -15,8 +15,8 @@ is the highest. It follows ``tareas.schema.json``:
   task of the milestone and stays the same when the file is rewritten; its
   branch is ``fix/hN.1-vk`` and ``comprobacion`` is ``Vk``;
 * in ``automatico``, with no dependencies, its ``especificacion`` is the section
-  of the checks (``hito-N.md#validación-funcional``) and its criterion is the
-  check itself, with its command.
+  of the checks (``../hito-N.md#validación-funcional``: links are relative to
+  the YAML's folder) and its criterion is the check itself, with its command.
 
 Only the path of Actions writes it (P14): a local ``menairos informe`` keeps the
 N.1 of the H0, which ``cierre --aprobar`` creates from the report's ``[!]``.
@@ -82,7 +82,7 @@ def correction(
                 "rama": f"fix/h{milestone}.1-v{number}",
                 "area": AREA,
                 "modo": "automatico",
-                "especificacion": [f"hito-{milestone}.md#{SECTION_ANCHOR}"],
+                "especificacion": [f"../hito-{milestone}.md#{SECTION_ANCHOR}"],
                 "criterios_aceptacion": [
                     f"La comprobación {check.id} de la validación funcional del "
                     f"hito {milestone} pasa: {text}"

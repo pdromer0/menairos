@@ -57,7 +57,8 @@ _TASK = re.compile(r"T-(?:[0-9]{2}|[1-9][0-9]{2})|cierre")
 _DECISION = re.compile(r"T-(?:[0-9]{2}|[1-9][0-9]{2})-D[1-9][0-9]*")
 _WORD = re.compile(r"[a-z][a-z-]{0,39}")
 _VALUE = re.compile(r"[\w .,:~()+-]{1,40}")
-_BRANCH = re.compile(r"[a-z]+/[A-Za-z0-9._/-]{1,100}")
+_BRANCH = re.compile(r"(?:feat|fix|docs|refactor|test|chore|ci)/[a-z0-9_.-]{1,100}")
+"""The ``rama`` of ``tareas.schema.json``, loosely (git refuses the rest)."""
 _MODEL = re.compile(r"[\w.:@/\[\]-]{1,80}")
 _STATES = ("fusionado", "abierto", "cerrado")
 

@@ -6,6 +6,8 @@ Pedro, con sus espacios. Los datos son sintéticos.
 """
 
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -17,12 +19,12 @@ from menairos import closing_marks as cm
 from menairos.cli import main
 
 RESULTADOS = {
-    "V1": "pasa",
-    "V2": "falla",
-    "V3": "no-ejecutada",
-    "V11": "falla",
+    "V1": cc.Record("V1", "pasa"),
+    "V2": cc.Record("V2", "falla"),
+    "V3": cc.Record("V3", "no-ejecutada"),
+    "V11": cc.Record("V11", "falla"),
 }
-AJUSTES = ("A1", "A2")
+AJUSTES: dict[str, str | None] = {"A1": None, "A2": None}
 
 
 def _marcas(cuerpo: str) -> cm.Marks:
@@ -68,7 +70,7 @@ def test_v1_no_es_v11() -> None:
 def test_v1_sin_v1_no_se_aplica_a_v11() -> None:
     """Con solo V11 en el informe, «V1» es una referencia desconocida."""
     with pytest.raises(cm.MarksError) as error:
-        cm.parse("V1: al siguiente hito", {"V11": "falla"}, ())
+        cm.parse("V1: al siguiente hito", {"V11": cc.Record("V11", "falla")}, {})
     assert "V1 no es ninguna ✅ del informe" in error.value.problems[0]
 
 
@@ -123,6 +125,30 @@ def test_la_misma_marca_dos_veces_vale_y_dos_distintas_no() -> None:
 )
 def test_cada_orden_solo_vale_para_su_resultado(cuerpo: str, motivo: str) -> None:
     assert motivo in _problemas(cuerpo)[0]
+
+
+def test_una_marca_ya_aplicada_se_puede_repetir() -> None:
+    """Una revisión puede copiar la anterior: lo que ya está igual no es error."""
+    hechos = {
+        "V2": cc.Record("V2", "falla", next_milestone=True),
+        "V3": cc.Record("V3", "pasa", by_pedro=True),
+    }
+    marcas = cm.parse("V2: al siguiente hito\nV3: pasa", hechos, {})
+    assert marcas.checks == {"V2": "siguiente", "V3": "pasa"}
+    with pytest.raises(cm.MarksError, match="V3 es «pasa»"):
+        cm.parse("V3: falla", hechos, {})
+    with pytest.raises(cm.MarksError, match="V3 es «pasa»"):
+        cm.parse("V3: relanzar", hechos, {})
+
+
+def test_un_ajuste_aceptado_no_se_puede_rechazar_despues() -> None:
+    estados = {"A1": ca.ACCEPTED, "A2": ca.REJECTED}
+    assert cm.parse("A1: acepto\nA2: acepto", RESULTADOS, estados).adjustments == {
+        "A1": True,
+        "A2": True,
+    }
+    with pytest.raises(cm.MarksError, match="no se puede rechazar después"):
+        cm.parse("A1: rechazo", RESULTADOS, estados)
 
 
 def test_todo_o_nada() -> None:
@@ -293,11 +319,17 @@ def test_pedro_da_por_buena_una_no_ejecutada(tmp_path: Path) -> None:
 
 def test_relanzar_necesita_su_resultado_de_esta_sesion(tmp_path: Path) -> None:
     raiz = _proyecto(tmp_path)
+    # Un resultado de antes del informe no vale.
+    viejo = cc.save(raiz, 1, "V3", "menairos entorno --comprobar", cc.Outcome("pasa"))
+    informe = cm.report_path(raiz, 1)
+    antes_del_informe = informe.stat().st_mtime - 60
+    os.utime(viejo, (antes_del_informe, antes_del_informe))
     antes = _ficheros(raiz)
     with pytest.raises(cm.MarksError) as error:
         cm.apply_marks(raiz, 1, "V3: relanzar")
     assert "menairos informe 1 --comprobacion V3" in error.value.problems[0]
     assert _ficheros(raiz) == antes
+    time.sleep(0.01)
     cc.save(raiz, 1, "V3", "menairos entorno --comprobar", cc.Outcome("falla", "c 2"))
     cm.apply_marks(raiz, 1, "V3: relanzar")
     assert _n1(raiz) == ["V2", "V3"]
@@ -314,6 +346,22 @@ def test_un_ajuste_aceptado_se_escribe_y_uno_rechazado_no(tmp_path: Path) -> Non
     texto = cm.report_path(raiz, 1).read_text(encoding="utf-8")
     assert "valor=10 estado=aceptado -->" in texto
     assert 'valor="manual" estado=rechazado -->' in texto
+
+
+def test_en_una_segunda_ronda_un_ajuste_aceptado_se_queda(tmp_path: Path) -> None:
+    """Lo que no se cita conserva su estado; un rechazado se puede aceptar luego."""
+    raiz = _proyecto(tmp_path)
+    cm.apply_marks(raiz, 1, "A1: acepto")
+    escrito = (raiz / "menairos.toml").read_text(encoding="utf-8")
+    hecho = cm.apply_marks(raiz, 1, "V2: al siguiente hito")
+    assert (hecho.accepted, hecho.rejected) == ((), ("A2",))
+    assert (raiz / "menairos.toml").read_text(encoding="utf-8") == escrito
+    texto = cm.report_path(raiz, 1).read_text(encoding="utf-8")
+    assert "valor=10 estado=aceptado -->" in texto
+    hecho = cm.apply_marks(raiz, 1, "A1: acepto\nA2: acepto")
+    assert hecho.accepted == ("A2",)
+    toml = (raiz / "menairos.toml").read_text(encoding="utf-8")
+    assert 'defecto = "manual"' in toml and toml.count("sesiones_por_tarea") == 1
 
 
 def test_un_ajuste_no_citado_queda_rechazado(tmp_path: Path) -> None:

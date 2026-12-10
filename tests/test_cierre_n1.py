@@ -16,7 +16,7 @@ from menairos import closing_data, closing_n1
 from menairos.cli import main
 from menairos.environment.core import Result
 from menairos.schemas import validate
-from menairos.spec_validation import milestones_with_tasks
+from menairos.spec_validation import milestones_with_tasks, target_problem
 
 TOML = """\
 [menairos]
@@ -66,7 +66,7 @@ def test_una_tarea_por_cada_falla_con_su_id_estable() -> None:
         "rama": "fix/h1.1-v2",
         "area": "correccion",
         "modo": "automatico",
-        "especificacion": ["hito-1.md#validación-funcional"],
+        "especificacion": ["../hito-1.md#validación-funcional"],
         "criterios_aceptacion": [
             "La comprobación V2 de la validación funcional del hito 1 pasa: La "
             "primera funciona bien — `uv run pytest tests/dos.py`"
@@ -193,6 +193,11 @@ def test_datos_escribe_el_n1_con_las_que_fallan(
     assert [(t["id"], t["comprobacion"]) for t in documento["tareas"]] == [
         ("T-06", "V2")
     ]
+    # El enlace se resuelve desde la carpeta del YAML, como en contexto.
+    (enlace,) = documento["tareas"][0]["especificacion"]
+    nombre, _, ancla = enlace.partition("#")
+    assert target_problem(raiz, raiz.resolve(), ruta.parent, nombre) is None
+    assert ancla == "validación-funcional"
 
 
 def test_datos_sin_fallos_no_deja_n1(

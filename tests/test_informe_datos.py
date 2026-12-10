@@ -22,7 +22,7 @@ from menairos import closing_data, notices
 from menairos.app_comments import Observed, Trip
 from menairos.cli import main
 from menairos.environment.core import Result
-from menairos.github import GitHub
+from menairos.github import ForbiddenRequest, GitHub
 from menairos.milestone_report import build_report, render_report
 from menairos.task_issues import Fingerprint, marker_text
 from menairos.tracking import tracking_mark
@@ -186,6 +186,29 @@ def test_los_datos_se_guardan_y_se_leen_igual(tmp_path: Path) -> None:
     datos = _recoge(tmp_path, _github())
     ruta = closing_data.write(tmp_path / "datos.json", datos)
     assert closing_data.read(ruta, REPO, 1) == datos
+
+
+def test_una_rama_con_guion_bajo_se_lee(tmp_path: Path) -> None:
+    """El esquema de tareas admite «_» en la rama."""
+    datos = _datos_json(tmp_path)
+    datos["metricas"]["tareas"][0]["rama"] = "feat/h1_datos"
+    leidos = closing_data.from_json(datos, REPO, 1)
+    assert leidos.metrics.tasks[0].branch == "feat/h1_datos"
+
+
+def test_recoger_con_una_peticion_rechazada_sale_con_2(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def rechaza(*argumentos: Any) -> closing_data.Collected:
+        raise ForbiddenRequest("un enlace fuera de la API")
+
+    monkeypatch.setattr(closing_data, "collect", rechaza)
+    raiz = _proyecto(tmp_path)
+    argv = ["informe", "1", "--raiz", str(raiz), "--recoger", str(tmp_path / "d")]
+    assert main(argv) == 2
+    assert "rechazó una petición" in capsys.readouterr().err
 
 
 def _datos_json(tmp_path: Path) -> dict[str, Any]:
