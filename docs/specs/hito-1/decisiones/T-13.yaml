@@ -145,3 +145,52 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Solo cambia cómo se prueba, no lo que hace el repaso
+
+  - id: T-13-D16
+    decision: 'El cron del repaso lo escribe menairos entorno desde guardarrailes.repaso_horas, al minuto 23: «23 */h * * *» de 1 a 23 horas, con un aviso si h no divide 24, y «23 0 * * *» desde 24. --comprobar lo compara. Con una versión -dev y el commit conservado, un fino que solo cambia el cron se regenera sin pedir --ref (T-07-D20 sigue valiendo para la plantilla)'
+    motivo: 'I12 y P8 del plan, y hallazgo 11 de revisor-plan. El minuto 23 evita el arranque de cada hora, que la documentación de schedule da como momento de carga alta'
+    alternativas:
+      - Un cron fijo en la plantilla, sin repaso_horas
+      - Pedir --ref también cuando solo cambia el cron
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D17
+    decision: 'Pruebas reales: las acciones de Actions en menairos-prueba (cancel, force-cancel, disable y enable de repaso y de fusion) las hace el agente por REST, anunciadas antes; recordatorio_horas = 1 y repaso_horas = 1 en el PR de prueba (#71), que el PR al squash devuelve a 24 y 3. Como la sesión de T-09 acabó antes del corte, R1 se hizo con T-10 cortando en cuanto el job de la sesión tenía pasos en marcha, y R2 se adelantó sobre el PR de T-09'
+    motivo: 'P6, P7, P11 y P12 del plan y las decisiones de Pedro durante las pruebas del 2026-12-10'
+    alternativas:
+      - Que Pedro cancele y desactive en la web
+      - Esperar 24 h para el recordatorio
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D18
+    decision: 'schedule no se vio en real: ninguna ejecución programada en tres :23 seguidos con repaso activo. V-cron no se repitió; V-cron 2 esperó como mucho dos :23 y siguió con workflow_dispatch. repaso queda activo con la pausa para observar el cron hasta el PR al squash, y la pregunta de disparar el repaso desde otros eventos va a abiertas.md, con la demo de T-20 como disparador'
+    motivo: Decisión de Pedro durante las pruebas; no se cambia el diseño en T-13
+    alternativas:
+      - Disparar ya el repaso desde el fin del orquestador o de la fusión
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-13-D19
+    decision: 'Límite aceptado: una corrección por cambios pedidos tras un revisar que relanzó el repaso espera al siguiente repaso (como mucho repaso_horas), porque el check_run de revision da corregir-pendiente y no llega el workflow_run de revisar. Llamar a fusionar en el fino tras publicar-revision queda como mejora futura, no de T-13'
+    motivo: Visto en real con el PR #74 de menairos-prueba; opción A de Pedro
+    alternativas:
+      - Encadenar fusionar tras publicar-revision en el fino (opción B)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-13-D20
+    decision: 'repasar.yml decide y escribe lo de las tareas en un solo job dentro de menairos-plaza, y lo del seguimiento en otro job dentro de menairos-seguimiento, que recibe la decisión como salida del primero (JSON por env, sin artefacto). El fino reutiliza avisar-orquestador.yml para los avisos, y solo le pasa el issue que soltar cuando lanzó implementar'
+    motivo: Un artefacto lo descargaría cualquiera en un repo público; la decisión no lleva texto de ningún modelo. El en-curso que suelta avisar con el tope agotado es solo el de implementar
+    alternativas:
+      - Pasar la decisión por un artefacto
+      - Un reutilizable de avisos propio del repaso
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es cómo se cablea lo aprobado (hallazgo 12 y el diseño de la parte 2), sin cambiar qué hace el repaso
