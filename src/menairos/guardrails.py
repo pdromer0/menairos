@@ -14,8 +14,8 @@ Code                Reached when                                  Recorded in
                                                                   comment
 ``tope-turnos``     ``--max-turns`` cut the session (a hard cap   the metrics
                     that fired)                                   comment
-day                 sessions of the day ≥ the share of            a notice in
-                    ``sesiones_dia`` and under it                 the tracking
+day                 the session being launched takes the day to   a notice in
+                    the share of ``sesiones_dia``                 the tracking
                                                                   issue
 milestone           sessions of its tasks ≥                       the milestone
                     ``sesiones_por_tarea`` × its tasks            report (T-18)
@@ -88,9 +88,12 @@ def task(sessions: int, config: Mapping[str, Any]) -> list[Trip]:
 
 
 def day(sessions: int, cap: int, share: int) -> bool:
-    """Whether the day is near its cap: at the share, and still under the cap
-    (at the cap, the orchestrator says that the budget is spent)."""
-    return reached(sessions, cap, share) and sessions < cap
+    """Whether launching one more session, with ``sessions`` already counted,
+    leaves the day at the share of its cap or over. Not with the day already
+    spent (the orchestrator says so itself) nor with a share of 100, where the
+    warning would be that notice.
+    """
+    return share < 100 and sessions < cap and reached(sessions + 1, cap, share)
 
 
 def milestone(sessions: int, tasks: int, config: Mapping[str, Any]) -> list[Trip]:

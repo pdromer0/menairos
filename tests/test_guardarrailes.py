@@ -88,9 +88,9 @@ def test_las_sesiones_de_la_tarea() -> None:
 
 
 @pytest.mark.parametrize(
-    ("sesiones", "avisa"), [(11, False), (12, True), (14, True), (15, False)]
+    ("sesiones", "avisa"), [(10, False), (11, True), (14, True), (15, False)]
 )
-def test_el_dia_avisa_entre_el_80_y_el_tope(sesiones: int, avisa: bool) -> None:
+def test_el_dia_avisa_al_lanzar_la_que_llega_al_80(sesiones: int, avisa: bool) -> None:
     assert guardrails.day(sesiones, 15, 80) is avisa
 
 

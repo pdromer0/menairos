@@ -137,3 +137,23 @@ def test_solo_cuentan_los_avisos_de_la_app_de_ese_hito() -> None:
 def test_un_cerrado_con_un_codigo_que_no_lo_es() -> None:
     with pytest.raises(notices.BadNotice):
         notices.closed(notices.BUDGET, DIA)
+
+
+# ── El aviso del 80 % y el de la credencial (T-15) ─────────────────────────
+
+
+def test_el_aviso_del_80_tiene_su_clave_y_su_texto() -> None:
+    aviso = notices.budget_warning(1, DIA, 12, 15)
+    cuerpo = aviso.body(1, 777)
+    assert "van 12 de 15" in cuerpo
+    # Uno por hito y día, y distinto del de presupuesto agotado.
+    assert aviso.digest(1) == notices.budget_warning(1, DIA, 14, 15).digest(1)
+    assert aviso.digest(1) != notices.budget(1, DIA, 12, 15).digest(1)
+    assert notices.checked(aviso.as_json()) == aviso
+
+
+def test_el_de_credencial_no_llega_nunca_de_un_fichero() -> None:
+    aviso = notices.credential(1, DIA, "T-05", 3)
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in aviso.body(1, 777)
+    with pytest.raises(notices.BadNotice):
+        notices.checked(aviso.as_json())

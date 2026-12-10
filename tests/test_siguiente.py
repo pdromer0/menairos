@@ -905,3 +905,39 @@ def test_un_implementar_sin_hito_no_se_acepta(p: Proyecto) -> None:
     datos = p.decide().as_json() | {"hito": None}
     with pytest.raises(UsageError):
         orchestrator.checked(datos)
+
+
+@pytest.mark.parametrize(("sesiones", "avisa"), [(10, False), (11, True), (14, True)])
+def test_avisa_al_lanzar_la_sesion_que_llega_al_80_del_dia(
+    p: Proyecto, sesiones: int, avisa: bool
+) -> None:
+    p.issue(1)
+    p.sesiones(sesiones)
+    decision = p.decide()
+    assert decision.action == "implementar"
+    esperado = notices.budget_warning(1, DIA, sesiones + 1, 15)
+    assert (esperado in decision.notices) is avisa
+    codigos = [n.code for n in decision.notices]
+    assert codigos == (["presupuesto-aviso"] if avisa else [])
+
+
+def test_con_el_tope_agotado_solo_avisa_de_eso(p: Proyecto) -> None:
+    p.issue(1)
+    p.sesiones(15)
+    assert [n.code for n in p.decide().notices] == ["presupuesto"]
+
+
+def test_con_aviso_al_100_no_hay_aviso_previo(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    p = Proyecto(
+        tmp_path / "p",
+        doble_github,
+        tareas(1, tarea(1)),
+        "\n[guardarrailes]\nsesiones_dia = 2\naviso_presupuesto_pct = 100\n",
+    )
+    p.issue(1)
+    p.sesiones(1)
+    decision = p.decide()
+    assert decision.action == "implementar"
+    assert decision.notices == ()
