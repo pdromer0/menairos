@@ -81,6 +81,17 @@ que gasta el modo automático, no el total (decisión de Pedro en el plan de T-1
 datos del piloto, cuando Pedro compare el uso de Max que anota al empezar y al acabar el hito con
 lo que contó el tope (§4.2 de `hito-1.md`).
 
+### ¿Se dispara también el repaso desde otros eventos, si `schedule` no es fiable?
+
+**Justificación:** el repaso (T-13) solo se lanza con su cron y a mano. En las pruebas de T-13 en
+`menairos-prueba`, el 2026-12-10, `repaso` estuvo activo a las 07:23, 09:23 y 10:23 UTC con
+`cron: "23 */1 * * *"` en la rama por defecto, y GitHub no creó ninguna ejecución programada: el
+repo nunca ha tenido una con `event=schedule`. Según Pedro, en los foros hay repos nuevos que nunca
+la reciben. La documentación avisa de retrasos y descartes con carga alta, pero no de tres seguidos.
+La pregunta: ¿se lanza también el repaso desde otros eventos (el fin del orquestador o de la
+fusión), para que las recuperaciones no dependan solo de `schedule`? Se decide **en la demo de
+T-20**, con lo que se vea allí. T-13 no cambia el diseño.
+
 ## Repo de Menairos
 
 ### ¿Qué licencia lleva Menairos?
