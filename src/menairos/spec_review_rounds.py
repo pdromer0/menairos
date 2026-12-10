@@ -15,6 +15,7 @@ Messages are in Spanish, because they are shown to the user.
 """
 
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -26,6 +27,7 @@ from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
 _PROMPT = files("menairos") / "plantillas" / "revisor" / "revisor-spec.md"
+_QUESTION = re.compile(r"¿[^?\w]*\w[^?]*\?")
 
 
 class ReviewRefused(Exception):
@@ -62,6 +64,8 @@ class Saved:
     round: int
     added: dict[str, int]
     open_blockers: tuple[str, ...]
+    open_stops: tuple[str, ...] = ()
+    """Of the whole report: a stop of round 1 may still be unanswered."""
     withdrawn: bool = False
     """Whether an approval of the milestone, now out of date, was removed."""
 
@@ -116,6 +120,9 @@ def check_returned(
 ) -> tuple[spec_review.Review, spec_review.Review | None]:
     """What the reviewer returned, checked, and the report it adds to (if any).
 
+    A new predicted stop has to be a question for Pedro (hito-1.md 4.4). It is
+    only asked of what the reviewer returns, so older reports are still read.
+
     Raises :class:`ReviewRefused`: ``ronda`` if the report allows no more rounds,
     ``formato`` if the text does not follow it.
     """
@@ -134,6 +141,11 @@ def check_returned(
         if item.number < first:
             problems.append(
                 f"{item.id}: los ids empiezan en {spec_review.finding_id(first)}"
+            )
+        if item.section == spec_review.STOPS and not _QUESTION.search(item.change):
+            problems.append(
+                f"{item.id}: una parada es una pregunta para Pedro: su «**Cambio:**» "
+                "la lleva escrita entre «¿» y «?»"
             )
     if problems:
         raise ReviewRefused("formato", problems)
@@ -161,6 +173,7 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         for item in items:
             lines += item.lines
     file = spec_review.report_file(milestone)
+    written = spec_review.Review((*old, *returned.items), round_number)
     # Before the report: if the state cannot be written, nothing is.
     withdrawn = _withdraw_approval(root, milestone)
     _write(root / file, "\n".join(lines) + "\n")
@@ -170,6 +183,7 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         round_number,
         {name: len(returned.of(name)) for name in spec_review.SECTIONS},
         tuple(i.id for i in spec_review.open_blockers(returned)),
+        tuple(i.id for i in spec_review.open_stops(written)),
         withdrawn,
     )
 

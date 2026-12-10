@@ -113,7 +113,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 - **Para qué:** revisar la especificación antes de publicarla.
 - **Qué esperar:** primero la capa 1, sin tokens (`menairos spec validar`). Si falla, no llama a ningún modelo. Después, la capa 2: un revisor con contexto limpio (Codex por defecto, o el subagente de Claude) escribe `docs/specs/revision-hito-N.md` con bloqueantes, mejoras, preguntas y una predicción de paradas. Dos rondas como mucho.
-- **Qué te pide:** decidir cada hallazgo (aplicar, en parte, descartar) y dar el OK final. Con un bloqueante abierto no se puede publicar (E15).
+- **Qué te pide:** decidir cada hallazgo (aplicar, en parte, descartar) y dar el OK final. Cada parada que predice el revisor es una pregunta para ti, y tu respuesta queda en «Decisiones de Pedro». Con un bloqueante o una parada abiertos no se puede publicar (E15).
 - **Al terminar:** `spec aprobar` y, si el repo ya existe, la publicación: milestone, issues, dependencias «blocked by» y etiquetas. Sin repo, la publica `/preparar-entorno`.
 
 ### /preparar-entorno

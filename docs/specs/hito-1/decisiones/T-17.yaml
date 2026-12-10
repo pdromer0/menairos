@@ -1,0 +1,73 @@
+# Registro de decisiones de T-17 (paradas adelantadas en /validar-spec). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el
+# agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-17
+decisiones:
+  - id: T-17-D1
+    decision: Una parada abierta da E15, como un bloqueante. Sigue en su sección del informe y su Estado es el único registro. No hay código ni fichero nuevos
+    motivo: Es lo que pide §4.4, y así aprobar, publicar, la capa 1 y la fase 8 lo heredan sin tocarlos (P2)
+    alternativas:
+      - Un código E16, que habría que excluir en cada sitio que excluye E15
+      - Mover las paradas a «Preguntas para Pedro», perdiendo que son paradas
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D2
+    decision: Sin responder es «abierto». «resuelto» y «descartado con motivo» no bloquean, la CLI no comprueba que la respuesta esté en hito-N.md, y Preguntas y Mejoras abiertas siguen sin bloquear
+    motivo: El registro de la especificación es el Estado de la parada
+    alternativas:
+      - Exigir además la respuesta en «Decisiones de Pedro»
+      - Bloquear también con preguntas abiertas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D3
+    decision: spec revision guardar rechaza por formato una parada nueva cuyo Cambio no lleve una pregunta entre «¿» y «?», y el prompt del revisor la pide. Al leer un informe no se exige
+    motivo: Comprueba el criterio 1 sin dejar ilegibles los informes ya escritos (P1)
+    alternativas:
+      - Pedirlo solo en el prompt y la skill
+      - Exigirlo también al leer, dando E15 en los informes antiguos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D4
+    decision: No hay medida para los informes antiguos con paradas abiertas, que darán E15 al actualizar la CLI. Se avisa en la nota de versión de v3.1.0 (T-20)
+    motivo: menairos-prueba no tiene ningún revision-hito-*.md y las paradas de este repo están resueltas
+    alternativas:
+      - Aplicar la regla solo a los hitos sin publicar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D5
+    decision: spec revision guardar dice qué paradas quedan abiertas en todo el informe, también las de la ronda 1, en el texto y en la clave paradas_abiertas del JSON
+    motivo: «Sin bloqueantes abiertos» parecía dejar vía libre cuando el hito no se podía publicar
+    alternativas:
+      - Contar solo las nuevas de la ronda, como con los bloqueantes
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo añade información a la salida y no cambia qué bloquea
+
+  - id: T-17-D6
+    decision: La pregunta de una parada necesita al menos una letra o una cifra entre los signos
+    motivo: «¿ ?» pasaba, y no hay nada que preguntar
+    alternativas:
+      - Aceptar cualquier carácter
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Ajuste de la comprobación ya aprobada, sin efecto en informes escritos
+
+  - id: T-17-D7
+    decision: Con una parada que Pedro deje sin responder, /validar-spec hace el commit de lo tratado y para. /crear-spec distingue ese E15 del de bloqueantes y no manda borrar el informe
+    motivo: Pedir spec validar sin errores dejaba los cambios aceptados sin commit, y borrar el informe perdía las paradas
+    alternativas:
+      - Obligar a responder o descartar todas antes de cualquier commit
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Texto de las skills para que lo aprobado se pueda cumplir; no cambia la CLI

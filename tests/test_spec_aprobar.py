@@ -169,6 +169,7 @@ def test_una_ronda_basta_si_no_quedan_bloqueantes_que_repasar(
         (None, "ronda", "no se ha revisado"),
         (informe([hallazgo(1, "resuelto")]), "ronda", "falta la segunda ronda"),
         (informe([hallazgo(1)]), "capa-1", "E15"),
+        (informe([], [], [], [hallazgo(1)]), "capa-1", "la parada R-01"),
         (informe([hallazgo(1)], ronda=2), "capa-1", "E15"),
         ("# Roto\n", "capa-1", "E15"),
     ],

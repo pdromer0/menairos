@@ -12,7 +12,7 @@ from ayuda_revision import INFORME, escribir, hallazgo, informe, secciones
 from ayuda_spec import proyecto, rellenar
 from doble_github import FakeGitHub
 
-from menairos import spec_review, spec_state, templates
+from menairos import markdown, spec_review, spec_state, templates
 from menairos.cli import main
 from menairos.spec_publication import publish_spec
 from menairos.spec_validation import validate_spec
@@ -231,19 +231,41 @@ def test_sin_informe_no_hay_e15(raiz: Path) -> None:
     assert validate_spec(raiz, 1).ok
 
 
-def test_e15_uno_por_cada_bloqueante_abierto_y_solo_por_ellos(raiz: Path) -> None:
+def test_e15_uno_por_cada_bloqueante_y_parada_abiertos_y_solo_por_ellos(
+    raiz: Path,
+) -> None:
     escribir(
         raiz,
         informe(
             [hallazgo(1), hallazgo(2, "resuelto"), hallazgo(3, "descartado: no")],
             [hallazgo(4)],
             [hallazgo(5)],
-            [hallazgo(6)],
+            [hallazgo(6), hallazgo(7, "resuelto"), hallazgo(8, "descartado: no")],
         ),
     )
     e15 = _e15(raiz)
-    assert len(e15) == 1
-    assert e15[0][0] == "#bloqueantes" and "R-01" in e15[0][1]
+    assert [(ancla, "R-01" in m, "R-06" in m) for ancla, m in e15] == [
+        ("#bloqueantes", True, False),
+        (f"#{markdown.github_slug(spec_review.STOPS)}", False, True),
+    ]
+
+
+def test_e15_por_una_parada_abierta_sin_ningun_bloqueante(raiz: Path) -> None:
+    escribir(raiz, informe([], [], [], [hallazgo(1)]))
+    ((_, mensaje),) = _e15(raiz)
+    assert "parada R-01" in mensaje and "Decisiones de Pedro" in mensaje
+
+
+@pytest.mark.parametrize("estado", ["resuelto", "descartado: no pasará"])
+def test_una_parada_resuelta_o_descartada_no_bloquea(raiz: Path, estado: str) -> None:
+    escribir(raiz, informe([], [], [], [hallazgo(1, estado)]))
+    assert validate_spec(raiz, 1).ok
+
+
+@pytest.mark.parametrize("estado", ["Abierto", "descartado"])
+def test_e15_si_el_estado_de_una_parada_no_se_entiende(raiz: Path, estado: str) -> None:
+    escribir(raiz, informe([], [], [], [hallazgo(1, estado)]))
+    assert ["no se puede comprobar" in m for _, m in _e15(raiz)] == [True]
 
 
 def test_e15_con_dos_abiertos_da_dos(raiz: Path) -> None:
@@ -252,7 +274,7 @@ def test_e15_con_dos_abiertos_da_dos(raiz: Path) -> None:
 
 
 def test_sin_bloqueantes_abiertos_valida(raiz: Path) -> None:
-    escribir(raiz, informe([hallazgo(1, "resuelto")], [hallazgo(2)]))
+    escribir(raiz, informe([hallazgo(1, "resuelto")], [hallazgo(2)], [hallazgo(3)]))
     assert validate_spec(raiz, 1).ok
 
 
@@ -295,10 +317,15 @@ def test_e15_sale_en_la_orden(raiz: Path, capsys: pytest.CaptureFixture[str]) ->
 
 
 @pytest.mark.parametrize("seco", [True, False])
+@pytest.mark.parametrize(
+    "texto",
+    [informe([hallazgo(1)]), informe([], [], [], [hallazgo(1)])],
+    ids=["bloqueante", "parada"],
+)
 def test_e15_impide_publicar_sin_llamar_a_github(
-    raiz: Path, doble_github: FakeGitHub, seco: bool
+    raiz: Path, doble_github: FakeGitHub, texto: str, seco: bool
 ) -> None:
-    escribir(raiz, informe([hallazgo(1)]))
+    escribir(raiz, texto)
     resultado = publish_spec(raiz, 1, dry_run=seco)
     assert [e["codigo"] for e in resultado.errors] == ["E15"]
     assert doble_github.calls == []

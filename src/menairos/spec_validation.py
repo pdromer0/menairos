@@ -148,7 +148,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     errors += _open_questions(root)
     errors += stack_adr(root)
     errors += _mvp_inventory(root)
-    errors += _open_blockers(root, milestone)
+    errors += _open_in_review(root, milestone)
     if config_eff is not None:
         errors += stack_templates(config_eff)
     else:
@@ -650,8 +650,9 @@ def _in_mvp_mode(root: Path) -> bool:
         return False  # A05 already says that it cannot be read
 
 
-def _open_blockers(root: Path, milestone: int) -> list[Finding]:
-    """E15: a blocker still ``abierto`` in the milestone's review (4.3).
+def _open_in_review(root: Path, milestone: int) -> list[Finding]:
+    """E15: a blocker (4.3) or a predicted stop (hito-1.md 4.4) still ``abierto``
+    in the milestone's review.
 
     A report that cannot be read in full is E15 too: nobody can tell that none
     is open. A milestone without a report has no E15.
@@ -661,9 +662,9 @@ def _open_blockers(root: Path, milestone: int) -> list[Finding]:
         return []
     review, problems = spec_review.read_report(root, milestone)
     if problems:
-        why = "no se puede comprobar si quedan bloqueantes abiertos"
+        why = "no se puede comprobar si quedan bloqueantes o paradas abiertos"
         return [Finding("E15", f"{why}: {p}", file, "") for p in problems]
-    return [
+    blockers = [
         Finding(
             "E15",
             f"el bloqueante {item.id} («{item.document}» § {item.heading}) sigue "
@@ -673,6 +674,18 @@ def _open_blockers(root: Path, milestone: int) -> list[Finding]:
         )
         for item in spec_review.open_blockers(review)
     ]
+    stops = [
+        Finding(
+            "E15",
+            f"la parada {item.id} («{item.document}» § {item.heading}) sigue sin "
+            "responder: apunta la respuesta de Pedro en «Decisiones de Pedro» y "
+            "márcala «resuelto», o «descartado: motivo»",
+            file,
+            "#predicción-de-paradas",
+        )
+        for item in spec_review.open_stops(review)
+    ]
+    return blockers + stops
 
 
 def stack_templates(config: Mapping[str, Any]) -> list[Finding]:

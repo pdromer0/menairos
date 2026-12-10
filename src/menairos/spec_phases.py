@@ -183,7 +183,8 @@ def _check_public_history(root: Path) -> list[str]:
 
 def _check_milestone(root: Path, milestone: int) -> list[str]:
     """``spec validar`` without E15: after two review rounds with blockers open the
-    specification comes back to /crear-spec, which has to be able to close it."""
+    specification comes back to /crear-spec, which has to be able to close it. An
+    unanswered stop is E15 too, and it is answered in /validar-spec."""
     try:
         report = validate_spec(root, milestone)
     except UsageError as error:

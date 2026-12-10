@@ -2461,6 +2461,7 @@ def _print_saved(saved: Saved, as_json: bool) -> None:
             "informe": saved.file,
             "nuevos": saved.added,
             "bloqueantes_abiertos": list(saved.open_blockers),
+            "paradas_abiertas": list(saved.open_stops),
             "aprobacion_anulada": saved.withdrawn,
             "motivo": None,
             "errores": [],
@@ -2474,6 +2475,8 @@ def _print_saved(saved: Saved, as_json: bool) -> None:
         print(f"Bloqueantes abiertos: {', '.join(saved.open_blockers)}.")
     else:
         print("Sin bloqueantes abiertos en esta ronda.")
+    if saved.open_stops:
+        print(f"Paradas sin responder: {', '.join(saved.open_stops)}.")
     if saved.withdrawn:
         print(
             f"La aprobación anterior del hito {saved.milestone} queda anulada. "
