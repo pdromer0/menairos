@@ -201,6 +201,8 @@ permisos de escritura:
 | Orquestador (T-11) | `en-curso`, la asignación de las tareas locales y los avisos | `issues` |
 | Seguimiento (T-12) | El issue de seguimiento y su tabla | `issues` |
 | Repaso (T-13) | `en-curso`, `necesita-pedro` y el escalado de un cierre fallido (§5.1), el recordatorio y el lanzamiento del job de fusión (§2.3) y de `cerrar` | `issues` |
+| `preparar-cierre` (T-18) | La marca de lanzamiento de `cerrar` en el issue de seguimiento, desde su evento o desde el repaso | `issues` |
+| `pedir-correccion` (T-18) | El `workflow_dispatch` del fino `cerrar` que pide la corrección del PR de cierre, sin secretos ni checkout | Ninguno: el `GITHUB_TOKEN` con `actions: write` |
 
 **Regla común:** ninguno de estos jobs ejecuta nada del repo (ni hooks de git, ni scripts, ni la
 N3), como el publicador. Cada tarea lo comprueba en su workflow.

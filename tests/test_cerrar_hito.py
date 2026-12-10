@@ -171,3 +171,57 @@ def test_los_campos_del_json_que_cita_existen(tmp_path: Path) -> None:
         "siguiente",
     ):
         assert f"`{campo}`" in _texto() and campo in campos
+
+
+# ── En Actions (T-18) ───────────────────────────────────────────────────────
+
+AUTOMATICO = SKILL.parent / "automatico.md"
+
+
+def _automatico() -> str:
+    return AUTOMATICO.read_text(encoding="utf-8")
+
+
+def test_en_actions_la_skill_manda_a_automatico() -> None:
+    texto = _texto()
+    assert "`${CLAUDE_PLUGIN_ROOT}/skills/cerrar-hito/automatico.md`" in texto
+    assert "`.cache/menairos/sesion/entradas.json`" in texto
+    assert texto.index("automatico.md") < texto.index("## Siempre")
+
+
+def test_las_ordenes_de_menairos_de_automatico_existen() -> None:
+    ordenes = {
+        re.sub(r"\s+", " ", orden)
+        for orden in re.findall(r"`(menairos [^`]+)`", _automatico())
+        if "--" in orden
+    }
+    assert "menairos salida validar .cache/menairos/sesion/salida.json --sesion" in (
+        ordenes
+    )
+    for orden in ordenes:
+        palabras = [{"N": "1", "Vk": "V3"}.get(p, p) for p in shlex.split(orden)[1:]]
+        cli.build_parser().parse_args(palabras)
+    usadas = " ".join(ordenes)
+    for opcion in ("--comprobacion", "--datos", "--aplicar-marcas"):
+        assert opcion in usadas, opcion
+
+
+def test_automatico_no_publica_ni_lee_github_ni_marca_a_mano() -> None:
+    texto = re.sub(r"\s+", " ", _automatico())
+    for codigo in re.findall(r"`([^`]+)`", _automatico()):
+        # Los nombres sueltos (`gh`, `git fetch`) solo salen en la prohibición.
+        assert not codigo.startswith(("gh ", "git push ", "git fetch ", "curl ")), (
+            codigo
+        )
+    assert "ni `gh`, ni `git fetch`, `pull` o `push`, ni `curl`" in texto
+    assert "**Nunca edites a mano**" in texto
+    assert "**no se aplicó ninguna marca** (todas o ninguna)" in texto
+
+
+def test_automatico_cita_la_gramatica_de_las_marcas() -> None:
+    """La misma que lee closing_marks: un ejemplo de cada orden."""
+    texto = _automatico()
+    for marca in ("V2: al siguiente hito", "V3: relanzar", "V3: pasa", "V3: falla"):
+        assert f"`{marca}`" in texto, marca
+    for marca in ("A1: acepto", "A1: rechazo"):
+        assert f"`{marca}`" in texto, marca
