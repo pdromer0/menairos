@@ -107,9 +107,10 @@ REVIEW_DENY = ("WebFetch", "Bash(git * --output*)")
 session's folder are not allowed, so ``dontAsk`` refuses them; a bare ``Edit``
 deny would refuse ``Write`` too (Edit rules apply to every tool that edits)."""
 
-ROLES = ("implementar", "revisar", "corregir")
+ROLES = ("implementar", "revisar", "corregir", "cerrar")
 """The roles with their own settings and limits. ``corregir`` (T-10) has the
-barrier of ``implementar``: it writes code on the task's branch."""
+barrier of ``implementar``: it writes code on the task's branch. So does
+``cerrar`` (T-18): it runs the ✅ of the milestone and commits the report."""
 
 PROTECTED = ("./.claude/**",)
 """Paths no edit may touch: Claude's configuration. Not ``.git/`` (see above)."""
@@ -231,12 +232,13 @@ def limits(config: Mapping[str, Any], role: str = "implementar") -> dict[str, in
 
     ``corregir`` (T-10, P9): no plan of its own, so the ones of
     ``implementacion``, with the job :data:`SESSION_MARGIN_MIN` longer.
+    ``cerrar`` (T-18, P7): the same as ``corregir``, with no keys of its own.
     ``config`` has its defaults applied.
     """
     guardrails = config["guardarrailes"]
     if role not in ROLES:
         raise ValueError(f"papel «{role}» sin topes propios")
-    if role in ("revisar", "corregir"):
+    if role in ("revisar", "corregir", "cerrar"):
         name = "revision" if role == "revisar" else "implementacion"
         session = guardrails["timeout_min"][name]
         return {

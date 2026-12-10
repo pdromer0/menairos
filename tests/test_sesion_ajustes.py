@@ -417,7 +417,7 @@ def test_revisar_tiene_la_misma_barrera_que_implementar(proyecto: Path) -> None:
 
 def test_un_papel_sin_ajustes_es_un_error(proyecto: Path) -> None:
     with pytest.raises(ValueError, match="sin ajustes propios"):
-        session_settings.build(_stack(proyecto), proyecto, "cerrar")
+        session_settings.build(_stack(proyecto), proyecto, "fusionar")
 
 
 def test_la_orden_escribe_los_ajustes_de_revisar(
@@ -494,6 +494,26 @@ def test_los_topes_de_corregir_salen_de_implementacion(
         "timeout_sesion_min": 60,
         "max_turnos": 40,
     }
+
+
+# ── cerrar (T-18) ───────────────────────────────────────────────────────────
+
+
+def test_los_topes_de_cerrar_son_los_de_corregir(
+    proyecto: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Sin plan ni claves propias (P7): 105, 90 y 100, no 110, 95 y 125."""
+    assert _topes_de(proyecto, capsys, "cerrar") == {
+        "timeout_min": 105,
+        "timeout_sesion_min": 90,
+        "max_turnos": 100,
+    }
+
+
+def test_cerrar_lleva_la_barrera_de_implementar(proyecto: Path) -> None:
+    """Ejecuta las ✅ y hace commits: la de implementar, sin git merge."""
+    cerrar = session_settings.build(_stack(proyecto), proyecto, "cerrar")
+    assert cerrar == _ajustes(proyecto)
 
 
 def test_corregir_lleva_la_barrera_de_implementar_mas_git_merge(
