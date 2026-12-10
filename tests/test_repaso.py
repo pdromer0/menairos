@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from doble_github import APP_BOT, OWNER_ID, FakeGitHub
+from test_fusion import LA_APP
 
 from menairos import app_comments as ac
 from menairos import cli, consumption, launches, pr_merge, sweep
@@ -492,11 +493,108 @@ def test_una_fusion_por_repaso_por_orden(p: Proyecto) -> None:
     assert any(f"#{uno}: la fusión espera" in linea for linea in d.waiting)
 
 
-def test_el_pr_de_cierre_no_se_mira(p: Proyecto) -> None:
-    """Criterio 5: ni su corrección cortada ni su revisión se relanzan aquí."""
-    p.doble.add_pull("chore/h1-cierre", "PR", author=APP_BOT, head_sha=CABEZA)
+def test_el_pr_de_cierre_no_pasa_por_la_fusion(p: Proyecto) -> None:
+    """Criterio 5: nunca la fusión ni una corrección; solo su revisar (T-18)."""
+    _cierre_abierto(p)
+    p.doble.add_check("revision", "neutral", sha=CABEZA, app=LA_APP)
     d = p.decide()
-    assert p.fusion.llamadas == [] and d.merge is None
+    assert p.fusion.llamadas == [] and d.merge is None and d.session is None
+
+
+# ── El PR de cierre (T-18): su revisar cortado ──────────────────────────────
+
+
+def _cierre_abierto(p: Proyecto) -> tuple[int, int]:
+    """Las dos tareas cerradas, el seguimiento y el PR de cierre de la App."""
+    for n in (p.issue(1), p.issue(2)):
+        p.doble.issues[n]["state"] = "closed"
+    s = _seguimiento(p)
+    pr = p.doble.add_pull(
+        "chore/h1-cierre", f"## Closes #{s}\n", author=APP_BOT, head_sha=CABEZA
+    )["number"]
+    return s, pr
+
+
+def test_un_revisar_cortado_del_pr_de_cierre_se_relanza_con_su_identidad(
+    p: Proyecto,
+) -> None:
+    s, pr = _cierre_abierto(p)
+    p.doble.workflow_runs["revisar.yml"] = []
+    _revisar_cortada(p, 300, "2026-12-09T09:00:00Z")
+    d = p.decide()
+    assert d.session is not None
+    assert (d.session.role, d.session.issue, d.session.task) == ("revisar", s, "cierre")
+    assert (d.session.pr, d.session.head, d.session.attempt) == (pr, CABEZA, 1)
+    hecho = p.aplica(d)
+    assert hecho["sesion"]["issue"] == s
+    (marca,) = [
+        m
+        for c in p.doble.comments[s]
+        if (m := ac.read_mark(c["body"])) is not None and m.kind == "lanzamiento"
+    ]
+    assert (marca.task, marca.role) == ("cierre", "revisar")
+
+
+def test_con_revision_en_la_cabeza_no_se_relanza(p: Proyecto) -> None:
+    _cierre_abierto(p)
+    p.doble.add_check("revision", "neutral", sha=CABEZA, app=LA_APP)
+    assert p.decide().session is None
+
+
+def test_con_necesita_pedro_en_el_seguimiento_no_se_relanza(p: Proyecto) -> None:
+    s, _ = _cierre_abierto(p)
+    p.doble.issues[s]["labels"].append({"name": "necesita-pedro"})
+    p.doble.workflow_runs["revisar.yml"] = []
+    assert p.decide().session is None
+
+
+def test_al_segundo_fallo_avisa_sin_necesita_pedro_y_una_sola_vez(
+    p: Proyecto,
+) -> None:
+    """P6: necesita-pedro en el seguimiento solo es un cierre fallido (R-35)."""
+    s, pr = _cierre_abierto(p)
+    p.doble.workflow_runs["revisar.yml"] = []
+    _revisar_cortada(p, 300, "2026-12-09T09:00:00Z")
+    _revisar_cortada(p, 301, "2026-12-09T10:00:00Z")
+    d = p.decide()
+    assert d.session is None
+    (aviso,) = [r for r in d.raises if r.task == "cierre"]
+    assert (aviso.issue, aviso.role, aviso.release) == (s, "revisar", False)
+    assert p.aplica(d)["escalados"] == []
+    assert p.aplica(d, "seguimiento")["escalados"] == [s]
+    (comentario,) = p.comentarios(s, "aviso")
+    assert comentario["body"].count("@ejemplo,") == 1
+    assert (
+        f"del PR de cierre #{pr} no publicó su veredicto 2 veces"
+        in (comentario["body"])
+    )
+    assert "Re-run jobs" in comentario["body"]
+    assert "necesita-pedro" not in p.etiquetas(s)
+    assert p.aplica(p.decide(), "seguimiento")["escalados"] == []
+    assert len(p.comentarios(s, "aviso")) == 1
+
+
+def test_un_corregir_fallido_del_pr_de_cierre_nadie_lo_relanza(p: Proyecto) -> None:
+    """Su comentario en el PR lo deja el publicador; el repaso no hace nada."""
+    _, pr = _cierre_abierto(p)
+    p.doble.add_check("revision", "neutral", sha=CABEZA, app=LA_APP)
+    marca = ac.Mark("fallo", 1, "cierre", "corregir", 1, 77, "0" * 16)
+    p.doble.add_comment(
+        pr, ac.closing_failure_notice(marca, 1, "https://x/run", None), APP_BOT
+    )
+    d = p.decide()
+    assert d.session is None and d.merge is None and d.raises == ()
+
+
+def test_la_decision_dice_que_cierre_relanzar(p: Proyecto) -> None:
+    for n in (p.issue(1), p.issue(2)):
+        p.doble.issues[n]["state"] = "closed"
+    _seguimiento(p)
+    assert p.decide().as_json()["cierre"] == 1
+    p.doble.heads = {"chore/h1-cierre": "b" * 40}.get
+    d = p.decide()
+    assert [c.action for c in d.closings] == ["escalar"]
+    assert d.as_json()["cierre"] is None
 
 
 def test_la_respuesta_durante_la_pausa_se_retoma_una_vez(p: Proyecto) -> None:
