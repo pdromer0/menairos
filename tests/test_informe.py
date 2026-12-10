@@ -232,13 +232,14 @@ def _secciones(texto: str) -> list[str]:
 # ── Las seis secciones y las decisiones ─────────────────────────────────────
 
 
-def test_el_informe_tiene_las_seis_secciones_en_orden(tmp_path: Path) -> None:
+def test_el_informe_tiene_sus_secciones_en_orden(tmp_path: Path) -> None:
     texto = _texto(_proyecto(tmp_path))
     assert texto.startswith("# Informe del hito 1\n")
     assert _secciones(texto) == [
         "## Decisiones marcadas",
         "## Validación funcional",
         "## Métricas",
+        "## Consumo y guardarraíles",
         "## Desviaciones y pendientes",
         "## Disparadores del método",
         "## Lecciones del método",

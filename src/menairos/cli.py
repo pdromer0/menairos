@@ -19,6 +19,7 @@ from menairos import (
     __version__,
     attempts,
     closing_checks,
+    closing_data,
     consumption,
     environment,
     hooks,
@@ -1075,6 +1076,26 @@ def build_parser() -> argparse.ArgumentParser:
             "solo ejecuta la ✅ con ese id (V1, V2…) y guarda su resultado en "
             f"{closing_checks.RESULTS_DIR}/, sin escribir el informe: sale con 0 si "
             "pasa, 1 si falla o no se pudo ejecutar y 2 si no existe"
+        ),
+    )
+    informe.options.add_argument(
+        "--recoger",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "solo lee de GitHub lo que el informe necesita (métricas de los PR, "
+            "decisiones marcadas por el revisor, métricas de las sesiones y avisos "
+            "de presupuesto) y lo guarda en FICHERO, sin escribir el informe: es el "
+            "paso del workflow antes de la sesión de cerrar"
+        ),
+    )
+    informe.options.add_argument(
+        "--datos",
+        type=Path,
+        metavar="FICHERO",
+        help=(
+            "escribe el informe con lo que guardó --recoger, sin red, y con el "
+            "resultado que guardó --comprobacion para cada ✅ (sin él, no-ejecutada)"
         ),
     )
     informe.set_defaults(run=_informe)
@@ -3136,10 +3157,29 @@ def _print_environment(report: environment.Report, out: TextIO) -> None:
 
 
 def _informe(args: argparse.Namespace) -> int:
+    chosen = [
+        name
+        for name in ("comprobacion", "recoger", "datos")
+        if getattr(args, name) is not None
+    ]
+    if len(chosen) > 1:
+        shown = " y ".join(f"--{name}" for name in chosen)
+        print(f"menairos informe: error: {shown} no van juntas", file=sys.stderr)
+        return 2
     if args.comprobacion is not None:
         return _informe_check(args)
+    if args.recoger is not None:
+        return _informe_collect(args)
     try:
-        report = build_report(args.raiz, args.numero)
+        data = None
+        if args.datos is not None:
+            data = closing_data.read(
+                args.datos, milestone_status.project_repo(args.raiz), args.numero
+            )
+        report = build_report(args.raiz, args.numero, data=data)
+    except closing_data.BadData as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
     except UsageError as error:
         print(f"menairos informe: error: {error}", file=sys.stderr)
         return 2
@@ -3163,6 +3203,38 @@ def _informe(args: argparse.Namespace) -> int:
     else:
         _print_milestone_report(report, written, sys.stdout)
     return 0 if report.ok and not report.failed else 1
+
+
+def _informe_collect(args: argparse.Namespace) -> int:
+    root = args.raiz
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+        tasks = load_required(
+            root, f"docs/specs/hito-{args.numero}.tareas.yaml", "tareas"
+        )["tareas"]
+        pairs = [(task["id"], task["rama"]) for task in tasks]
+        data = closing_data.collect(
+            GitHub(read_only=True), config["proyecto"]["repo"], args.numero, pairs
+        )
+        path = closing_data.write(args.recoger, data)
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    except GitHubError as error:
+        print(f"menairos informe: error: GitHub: {error.message}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(
+            f"menairos informe: error: no se pueden guardar los datos: {reason}",
+            file=sys.stderr,
+        )
+        return 2
+    sessions = len(data.consumption.sessions)
+    print(f"Datos del hito {args.numero} guardados en {path}: {sessions} sesiones.")
+    return 0
 
 
 def _informe_check(args: argparse.Namespace) -> int:

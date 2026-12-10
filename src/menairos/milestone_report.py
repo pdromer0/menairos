@@ -33,13 +33,15 @@ from pathlib import Path
 from typing import Any
 
 from menairos import closing_checks as cc
-from menairos import markdown
+from menairos import guardrails, markdown
+from menairos.app_comments import Trip
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
+from menairos.closing_data import NO_CONSUMPTION, Collected, Consumption, collect
 from menairos.decision_validation import validate_decisions
 from menairos.environment import core
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
-from menairos.milestone_metrics import Metrics, collect_metrics, reviewer_marks
+from menairos.milestone_metrics import Metrics
 from menairos.schemas import apply_defaults, is_marked
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -165,6 +167,9 @@ class MilestoneReport:
     annex: tuple[AnnexBlock, ...]
     modules: tuple[ModuleRow, ...]
     errors: tuple[Finding, ...]
+    consumption: Consumption = NO_CONSUMPTION
+    trips: tuple[Trip, ...] = ()
+    """The trip of the milestone (``hito-sesiones``), if it was reached."""
 
     @property
     def ok(self) -> bool:
@@ -183,8 +188,13 @@ def build_report(
     *,
     client: GitHub | None = None,
     runner: CommandRunner | None = None,
+    data: Collected | None = None,
 ) -> MilestoneReport:
     """Gather the report of ``milestone`` under ``root``.
+
+    With ``data`` (``--datos``, in the session of ``cerrar``) nothing is asked
+    of GitHub and no command is run: each ✅ takes the result that ``--comprobacion``
+    saved, or ``no-ejecutada``.
 
     Raises :class:`UsageError` (exit code 2 in the CLI) if ``menairos.toml`` or
     the milestone's tasks file is missing or invalid. Anything else that stops
@@ -209,11 +219,12 @@ def build_report(
             milestone, file, decisions, (), nothing, (), modules, tuple(errors)
         )
 
+    saved = data is not None
     pairs = [(task["id"], task["rama"]) for task in tasks]
     try:
-        reader = client if client is not None else GitHub(read_only=True)
-        metrics = collect_metrics(reader, config["proyecto"]["repo"], pairs)
-        marks = reviewer_marks(reader, config["proyecto"]["repo"], pairs)
+        if data is None:
+            reader = client if client is not None else GitHub(read_only=True)
+            data = collect(reader, config["proyecto"]["repo"], milestone, pairs)
     except GitHubError as error:
         found = Finding("I02", error.message, "", "")
         return MilestoneReport(
@@ -226,7 +237,8 @@ def build_report(
             milestone, file, decisions, (), nothing, (), modules, (found,)
         )
 
-    decisions, errors = read_decisions(root, milestone, marks)
+    metrics, usage = data.metrics, data.consumption
+    decisions, errors = read_decisions(root, milestone, data.marks)
     errors += _marks_lost(root, file, decisions)
     if errors:
         return MilestoneReport(
@@ -234,10 +246,20 @@ def build_report(
         )
     document = read_markdown(root / spec_file)
     assert isinstance(document, markdown.Document)  # check_functional_section read it
-    checks = _run_checks(root, document, runner)
+    checks = _run_checks(root, document, runner, milestone if saved else None)
     annex = _annex(document)
+    trips = guardrails.milestone(usage.task_sessions, len(tasks), config)
     return MilestoneReport(
-        milestone, file, decisions, checks, metrics, annex, modules, ()
+        milestone,
+        file,
+        decisions,
+        checks,
+        metrics,
+        annex,
+        modules,
+        (),
+        usage,
+        tuple(trips),
     )
 
 
@@ -507,6 +529,7 @@ def render_report(report: MilestoneReport) -> str:
         *_decisions_section(report.decisions),
         *_checks_section(report.checks),
         *_metrics_section(report.metrics),
+        *_consumption_section(report.consumption, report.trips),
         *_annex_section(report.annex),
         *_modules_section(report.modules),
         *_lessons_section(),
@@ -605,6 +628,106 @@ def _metrics_section(metrics: Metrics) -> list[str]:
                 f"{pull.elapsed} | {pull.plan_approved} | {pull.n3} | "
                 f"{pull.changes_requested} | {'sí' if pull.adjusted else 'no'} |"
             )
+    return [*out, ""]
+
+
+CONSUMPTION_SECTION = "Consumo y guardarraíles"
+
+
+def _consumption_section(usage: Consumption, trips: Sequence[Trip]) -> list[str]:
+    """The metrics comments of the sessions and the budget notices (T-15, T-18)."""
+    out = [f"## {CONSUMPTION_SECTION}", ""]
+    if not usage.sessions:
+        out += ["Ninguna sesión con métricas.", ""]
+    else:
+        known = [r.metrics.duration_ms for r in usage.sessions]
+        turns = [r.metrics.turns for r in usage.sessions]
+        out += [
+            f"{len(usage.sessions)} sesiones con métricas ({usage.task_sessions} de "
+            f"las tareas); duración {_hms(sum(ms for ms in known if ms is not None))}"
+            f" y {sum(t for t in turns if t is not None)} turnos, sin dato en "
+            f"{sum(1 for ms in known if ms is None)} y "
+            f"{sum(1 for t in turns if t is None)}.",
+            "",
+            "| Tarea | Papel | Intento | Ejecución | Duración | Turnos |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for row in usage.sessions:
+            ms, turn = row.metrics.duration_ms, row.metrics.turns
+            out.append(
+                f"| {row.task} | {row.role} | {row.attempt} | {row.run} | "
+                f"{'sin dato' if ms is None else _hms(ms)} | "
+                f"{'sin dato' if turn is None else turn} |"
+            )
+        out += ["", *_tokens(usage), *_session_trips(usage), *_denials(usage)]
+    out += ["**Presupuesto del día**", ""]
+    if not usage.notices:
+        out += ["Ningún aviso.", ""]
+    else:
+        names = {"presupuesto": "agotado", "presupuesto-aviso": "cerca del tope"}
+        out += [f"- {n.day}: {names[n.code]}" for n in usage.notices] + [""]
+    out += ["**Hito**", ""]
+    if trips:
+        out += [f"- Disparo: `{t.code}` · {t.value} de {t.limit}" for t in trips]
+    else:
+        out.append(f"Sin disparo: {usage.task_sessions} sesiones de las tareas.")
+    return [*out, ""]
+
+
+def _hms(ms: int) -> str:
+    seconds = ms // 1000
+    return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
+def _tokens(usage: Consumption) -> list[str]:
+    totals: dict[str, list[int]] = {}
+    for row in usage.sessions:
+        for name, *counts in row.metrics.models:
+            found = totals.setdefault(name, [0, 0, 0, 0])
+            for index, count in enumerate(counts):
+                found[index] += count
+    if not totals:
+        return []
+    out = [
+        "**Tokens por modelo**",
+        "",
+        "| Modelo | Entrada | Salida | Caché leída | Caché creada |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for name in sorted(totals):
+        a, b, c, d = totals[name]
+        out.append(f"| `{name}` | {a} | {b} | {c} | {d} |")
+    return [*out, ""]
+
+
+def _session_trips(usage: Consumption) -> list[str]:
+    out = ["**Disparos de las sesiones**", ""]
+    found = [
+        f"- {row.task} · {row.role} · intento {row.attempt}: `{t.code}` · "
+        f"{t.value} de {t.limit}"
+        for row in usage.sessions
+        for t in row.metrics.trips or ()
+    ]
+    unknown = sum(1 for row in usage.sessions if row.metrics.trips is None)
+    out += found or ["Ninguno."]
+    if unknown:
+        out.append(f"Sin evaluar en {unknown} sesiones.")
+    return [*out, ""]
+
+
+def _denials(usage: Consumption) -> list[str]:
+    totals: dict[str, int] = {}
+    unknown = 0
+    for row in usage.sessions:
+        if row.metrics.denials is None:
+            unknown += 1
+            continue
+        for tool, count in row.metrics.denials.items():
+            totals[tool] = totals.get(tool, 0) + count
+    shown = ", ".join(f"`{tool}` {totals[tool]}" for tool in sorted(totals))
+    out = ["**Denegaciones**", "", shown or "Ninguna."]
+    if unknown:
+        out.append(f"Sin dato en {unknown} sesiones.")
     return [*out, ""]
 
 
