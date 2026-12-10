@@ -30,6 +30,7 @@ from typing import Any
 from menairos import app_comments, labels, markdown
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
+from menairos.inert_keys import inert_keys
 from menairos.models import COMMAND_MODES, cap_effort, launch_command, model_choice
 from menairos.schemas import apply_defaults
 from menairos.session_place import (
@@ -341,6 +342,8 @@ class _Builder:
         self.repo = context.repo
 
     def run(self, number: int) -> None:
+        for _key, message in inert_keys(self.config):
+            self._warn("clave-sin-efecto", message)
         path = f"repos/{self.repo}/issues/{number}"
         issue: dict[str, Any] = self.client.get(path)
         if not self._issue(issue):

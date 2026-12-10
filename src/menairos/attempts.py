@@ -44,10 +44,11 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import escalation as esc
+from menairos import inert_keys
 from menairos.github import GitHub, GitHubError
 from menairos.task_context import is_app
 
-ATTEMPTS = 2
+ATTEMPTS = inert_keys.ATTEMPTS
 """Attempts of one window (or round) at most; the second failure escalates."""
 LAUNCH, WAIT, ESCALATE = "lanzar", "esperar", "escalar"
 ROLES = ("implementar", "corregir", "revisar", "cerrar")

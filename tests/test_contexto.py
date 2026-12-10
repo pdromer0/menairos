@@ -1946,3 +1946,19 @@ def test_el_escalon_de_modelo_no_sube_un_esfuerzo_rebajado(
     contexto = build_context(raiz, n)
     assert contexto.models is not None
     assert contexto.models["implementacion"] == {"modelo": "opus", "esfuerzo": "high"}
+
+
+# ── Claves de menairos.toml sin efecto (T-15) ───────────────────────────────
+
+
+def test_contexto_avisa_de_una_clave_sin_efecto_y_sigue(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    _con_toml(raiz, "[escalado]\nrondas_pr = 4")
+    n = _publica(doble, raiz)
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    avisos = [a for a in contexto.warnings if a["codigo"] == "clave-sin-efecto"]
+    assert [a["mensaje"] for a in avisos] == [
+        "escalado.rondas_pr = 4 no tiene efecto: se escala tras 2 rondas de corrección"
+    ]
