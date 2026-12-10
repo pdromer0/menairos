@@ -92,8 +92,9 @@ DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
 _CUT_REASONS = frozenset({"sin-salida", "salida-ilegible", "salida-invalida"})
 """The rejections that a session cut by the quota (T-16) or that never started
 (T-15) can cause: its ``salida.json`` is missing, truncated or incomplete."""
-_SESSION_KINDS = ("sesion", "metricas", "fallo", "escalado")
-"""The marks that stand for a session of the task."""
+_SESSION_KINDS = ("sesion", "metricas", "fallo")
+"""The marks that stand for a session of the task, when a session role wrote
+them: ``escalado`` is also written by the repaso and the merge job."""
 
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -264,6 +265,7 @@ class _Publisher:
         # (T-16): the session ran out of the plan's quota.
         quota_window = quota.read_flag(self.inputs.artifact)
         self.facts = session_facts.read(self.inputs.artifact)
+        output: dict[str, Any] | None = None
         try:
             output = self._read_output()
             if output["resultado"] == "pr-listo":
@@ -286,7 +288,9 @@ class _Publisher:
                 reason = rejected.reason
             self._failure(reason)
             self._closing_notice(reason)
-            self._metrics(None)
+            # A salida.json of this run that was read keeps its figures; one
+            # that was not accepted gives nothing.
+            self._metrics(output["metricas"] if output is not None else None)
             if reason == ac.NEVER_STARTED_REASON:
                 self._credential_notice()
             return
@@ -678,6 +682,7 @@ class _Publisher:
             (mark.role, mark.run, mark.attempt)
             for mark in self._published(i.issue)
             if mark.kind in _SESSION_KINDS
+            and mark.role in ROLES
             and (mark.milestone, mark.task) == (i.milestone, i.task)
         }
         return len(seen | {(i.role, i.run, i.attempt)})

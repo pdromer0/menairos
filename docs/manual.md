@@ -253,7 +253,8 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   `modo_observacion`.
 - **Una sesión que muere al arrancar** (error y coste 0; lo más probable, que
   `CLAUDE_CODE_OAUTH_TOKEN` haya caducado) sale como fallo `sin-arrancar`, con un aviso en el
-  seguimiento. Renueva el secreto del repositorio. Gasta intento como cualquier fallo.
+  seguimiento (uno por hito y día; si dos sesiones mueren a la vez, puede salir repetido).
+  Renueva el secreto del repositorio. Gasta intento como cualquier fallo.
 - **Claves sin efecto:** `menairos spec validar` (aviso A07) y `contexto` avisan si pones
   `modo_observacion = false`, una `ventana_horaria`, o `fallos_seguidos`, `rondas_pr` o
   `rondas_plan` distintos de 2: hoy el código no las lee.

@@ -452,7 +452,10 @@ def test_las_metricas_sin_dato(
 ) -> None:
     _lista(esc, salida("fallo", metricas=None))
     assert esc.publica(capsys)[0] == 0
-    assert "Sin dato: la sesión no dejó mensaje `result`.\n" in esc.comentarios()[1]
+    assert (
+        "Sin dato: la sesión no dejó un `result` con sus métricas.\n"
+        in esc.comentarios()[1]
+    )
 
 
 # ── corregir ────────────────────────────────────────────────────────────────

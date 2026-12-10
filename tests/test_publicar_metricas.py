@@ -277,3 +277,37 @@ def test_un_rechazo_que_no_es_de_sesion_cortada_conserva_su_motivo(
     _, informe, _ = esc.publica(capsys)
     assert informe is not None and informe["motivo"] == "otra-ejecucion"
     assert _de_tipo(esc, "aviso", SEGUIMIENTO) == []
+
+
+def test_los_escalados_del_repaso_y_de_la_fusion_no_son_sesiones(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for ejecucion in range(1, 7):
+        _sesion_previa(esc, ejecucion, "metricas")
+    for ejecucion, papel in ((90, "repaso"), (91, "fusion")):
+        for tipo in ("escalado", "fallo"):
+            marca = ac.Mark(tipo, 1, "T-05", papel, 1, ejecucion, "0" * 16)
+            esc.doble.add_comment(ISSUE, f"{marca.text}\n", author=APP_BOT)
+    # Y un escalado de sesión sin su comentario de métricas no se cuenta aparte.
+    marca = ac.Mark("escalado", 1, "T-05", "implementar", 1, 92, "0" * 16)
+    esc.doble.add_comment(ISSUE, f"{marca.text}\n", author=APP_BOT)
+    _lista(esc)
+    esc.publica(capsys)
+    assert ac.read_metrics(_de_tipo(esc, "metricas")[-1]).trips == ()
+
+
+def test_un_rechazo_tras_leer_la_salida_conserva_sus_metricas(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    esc.escribe(salida())  # sin bundle: sin-bundle
+    _, informe, _ = esc.publica(capsys)
+    assert informe is not None and informe["motivo"] == "sin-bundle"
+    assert _leidas(esc).turns == METRICAS["turnos"]
+
+
+def test_una_salida_de_otra_ejecucion_no_da_sus_metricas(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    esc.escribe(salida(issue=99))
+    esc.publica(capsys)
+    assert _leidas(esc).turns is None

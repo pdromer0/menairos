@@ -145,7 +145,7 @@ def test_un_cerrado_con_un_codigo_que_no_lo_es() -> None:
 def test_el_aviso_del_80_tiene_su_clave_y_su_texto() -> None:
     aviso = notices.budget_warning(1, DIA, 12, 15)
     cuerpo = aviso.body(1, 777)
-    assert "van 12 de 15" in cuerpo
+    assert "serán 12 de 15" in cuerpo
     # Uno por hito y día, y distinto del de presupuesto agotado.
     assert aviso.digest(1) == notices.budget_warning(1, DIA, 14, 15).digest(1)
     assert aviso.digest(1) != notices.budget(1, DIA, 12, 15).digest(1)

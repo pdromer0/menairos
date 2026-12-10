@@ -117,8 +117,8 @@ class Notice:
             )
         if self.code == BUDGET_WARNING:
             return (
-                f"**Presupuesto del día cerca del tope** ({self.day}): con la sesión "
-                f"que se lanza van {self.sessions} de {self.cap} "
+                f"**Presupuesto del día cerca del tope** ({self.day}): al lanzar la "
+                f"siguiente sesión serán {self.sessions} de {self.cap} "
                 "(`guardarrailes.sesiones_dia`). Es solo un aviso "
                 "(`guardarrailes.aviso_presupuesto_pct`): no se para nada."
             )

@@ -147,7 +147,7 @@ def test_se_lee_lo_que_se_escribe() -> None:
 
 def test_sin_dato_tambien_lleva_los_guardarrailes() -> None:
     body = ac.metrics_comment(MARCA, None, Observed((), None))
-    assert "Sin dato: la sesión no dejó mensaje `result`." in body
+    assert "Sin dato: la sesión no dejó un `result` con sus métricas." in body
     assert "- Disparos: ninguno" in body
     leido = ac.read_metrics(body)
     assert (leido.duration_ms, leido.turns, leido.models) == (None, None, ())

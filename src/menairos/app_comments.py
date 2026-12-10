@@ -452,7 +452,7 @@ def metrics_comment(
         "",
     ]
     if metrics is None:
-        lines.append("Sin dato: la sesión no dejó mensaje `result`.")
+        lines.append("Sin dato: la sesión no dejó un `result` con sus métricas.")
     else:
         lines += [
             f"- Duración: {metrics['duracion_ms']} ms",
