@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import attempts, notices, pr_rounds
+from menairos import attempts, notices, pr_rounds, tracking
 from menairos.environment.core import automatic_in_actions
 from menairos.github import GitHub
 from menairos.labels import IN_PROGRESS, effective_mode
@@ -55,7 +55,7 @@ from menairos.spec_validation import (
 )
 from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
-from menairos.tracking import is_tracking, tracked_milestone
+from menairos.tracking import tracked_milestone
 
 PENDING, RUNNING, REVIEW = "pendiente", "en curso", "en revisión"
 WAITING, LOCAL, DONE = "esperando a Pedro", "local pendiente", "hecha"
@@ -278,10 +278,7 @@ def utc_today() -> date:
 
 def tracking_issues(seen: Snapshot, milestone: int) -> list[dict[str, Any]]:
     """The tracking issues of ``milestone``, the one that counts first."""
-    return sorted(
-        (i for i in seen.issues if is_tracking(i, seen.owner, milestone)),
-        key=lambda i: i["number"],
-    )
+    return tracking.find(seen.issues, seen.owner, milestone)
 
 
 def _budget_spent(client: GitHub, seen: Snapshot, milestone: int, day: date) -> bool:

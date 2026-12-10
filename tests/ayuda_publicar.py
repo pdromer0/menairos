@@ -23,6 +23,7 @@ import pytest
 from ayuda_sincronizar import git
 from doble_github import APP_BOT, FakeGitHub
 
+from menairos import app_comments as ac
 from menairos import cli
 from menairos.environment import core
 from menairos.environment.core import RealSystem, Result
@@ -332,6 +333,18 @@ class Escenario:
 
     def etiquetas(self) -> list[str]:
         return [e["name"] for e in self.doble.issues[ISSUE]["labels"]]
+
+
+def sin_metricas(cuerpos: list[str]) -> list[str]:
+    """``cuerpos`` sin el comentario de métricas, que tiene que estar y ser uno:
+    desde T-15 sale en todos los caminos, también en los de fallo."""
+    resto = [
+        c
+        for c in cuerpos
+        if (marca := ac.read_mark(c)) is None or marca.kind != "metricas"
+    ]
+    assert len(cuerpos) - len(resto) == 1
+    return resto
 
 
 def crea(tmp: Path, monkeypatch: pytest.MonkeyPatch, doble: FakeGitHub) -> Escenario:

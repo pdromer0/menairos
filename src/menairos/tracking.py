@@ -14,6 +14,7 @@ publisher and ``session_review.identity`` require it, so ``politica`` and the
 merge job do too.
 """
 
+from collections.abc import Iterable
 from typing import Any
 
 from menairos import app_comments as ac
@@ -53,6 +54,14 @@ def is_tracking(issue: Any, owner: str, milestone: int) -> bool:
     body = issue.get("body")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     text = normalize_body(body if isinstance(body, str) else None)
     return tracked_milestone(text) == milestone and not find_markers(text)
+
+
+def find(issues: Iterable[Any], owner: str, milestone: int) -> list[dict[str, Any]]:
+    """The tracking issues of ``milestone``, the one that counts first."""
+    return sorted(
+        (i for i in issues if is_tracking(i, owner, milestone)),
+        key=lambda i: i["number"],
+    )
 
 
 def _digest(milestone: int) -> str:

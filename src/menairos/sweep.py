@@ -54,6 +54,7 @@ from menairos import app_comments as ac
 from menairos import (
     attempts,
     consumption,
+    guardrails,
     launches,
     notices,
     orchestrator,
@@ -748,6 +749,15 @@ class _Look:
             )
             self.waiting.append(f"#{session.issue}: presupuesto del día agotado")
             return None
+        share = int(
+            status.config_of(self.root)["guardarrailes"]["aviso_presupuesto_pct"]
+        )
+        if guardrails.day(count.sessions, count.cap, share):
+            found.append(
+                notices.budget_warning(
+                    session.milestone, day, count.sessions + 1, count.cap
+                )
+            )
         return session
 
     def closings(self) -> tuple[sweep_closing.Verdict, ...]:

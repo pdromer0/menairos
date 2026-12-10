@@ -1,0 +1,111 @@
+# Registro de decisiones de T-15 (métricas de sesión y guardarraíles suaves). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el
+# agente decidió durante la implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-15
+decisiones:
+  - id: T-15-D1
+    decision: salida completar deja además metricas.json (consumo, denegaciones, tope de turnos y sesión que no arranca), antes de validar salida.json. El publicador lo lee estrictamente y, si no está, usa las métricas de salida.json. No cambian el contrato salida.json, las entradas de los workflows, los permisos ni los finos
+    motivo: Una sesión cortada o con el token caducado no deja salida.json, y sin otro fichero no habría métricas ni denegaciones
+    alternativas:
+      - Meter las denegaciones en el esquema de salida.json
+      - Pasarlas como salida del job y una entrada nueva de publicar.yml
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-15-D2
+    decision: El comentario «Métricas de la sesión» sale en todos los caminos del publicador, también en los rechazos, con «sin dato» si no hay result. Lleva los disparos y las denegaciones; de cada denegación, solo el nombre de la herramienta y cuántas veces, nunca su entrada
+    motivo: El criterio 1 pide métricas o «sin dato», y antes un rechazo solo dejaba el comentario de fallo
+    alternativas:
+      - Dejar las métricas solo con salida.json válida
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D3
+    decision: Los disparos de sesión (turnos, tiempo, tope de turnos) y de tarea van en el comentario de métricas; el del día, en un aviso del seguimiento; el del hito (sesiones_por_tarea por el número de tareas) lo calcula T-18 al agregar, con guardrails.milestone
+    motivo: Son los sitios que ya lee el informe del hito, sin que el publicador tenga que leer todos los issues del hito (P1)
+    alternativas:
+      - Que el publicador cuente las sesiones de todos los issues del hito
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D4
+    decision: Los umbrales por sesión reutilizan aviso_presupuesto_pct sobre max_turnos y los minutos del paso de la sesión de cada papel; no hay claves nuevas
+    motivo: La clave ya es el porcentaje de un presupuesto al que se avisa (P2)
+    alternativas:
+      - Claves nuevas de menairos.toml para los umbrales suaves
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D5
+    decision: Una sesión no arrancó si su último result tiene is_error y coste 0, sin señal de cuota, y además la API rechazó la credencial (401, authentication_failed u oauth_org_not_allowed) o duró menos de 10 s sin otro error de la API. El fallo lleva el motivo sin-arrancar y hay un aviso en el seguimiento, uno por hito y día. Texto prudente
+    motivo: No hay muestra real de un token caducado; la segunda vía cubre lo visto en T-10 (2 s, is_error, coste 0) (P3)
+    alternativas:
+      - Solo la señal de autenticación, con menos falsos avisos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D6
+    decision: La sesión que no arranca sigue gastando intento, como cualquier fallo
+    motivo: Sin gastarlo, el repaso la relanzaría cada 3 h hasta renovar el token (P4)
+    alternativas:
+      - No gastar intento, como con la cuota
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D7
+    decision: Sin prueba real en menairos-prueba
+    motivo: Los dos criterios piden tests, y el caso de T-10 ya lo cubre la segunda vía de la señal (P5)
+    alternativas:
+      - Una sesión con el secreto roto a propósito
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D8
+    decision: spec validar (A07) y contexto avisan de modo_observacion = false, de una ventana_horaria no vacía y de fallos_seguidos, rondas_pr o rondas_plan distintos de lo que hace el código. Las constantes viven en inert_keys.py, que importan attempts y pr_rounds. No cambian el esquema ni el comportamiento
+    motivo: Cambiar esas claves no tiene efecto y nada avisaba; rondas_plan la añadió el agente en el plan aprobado
+    alternativas:
+      - Implementar las claves
+      - Quitarlas del esquema
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-15-D9
+    decision: El aviso del día sale al lanzar la sesión que lo lleva al porcentaje o más, mientras quede presupuesto antes de lanzarla (también al lanzar la última); con aviso_presupuesto_pct 100 no hay aviso previo
+    motivo: El plan pedía que el umbral quedara por debajo del tope; si las revisiones suben la cuenta de golpe (de 11 a 14), así el aviso del 80 % no se pierde
+    alternativas:
+      - Avisar solo si la cuenta con la que se lanza queda por debajo del tope
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo cambia cuándo sale un aviso informativo
+    agente: Claude Code (Sonnet 5.5, high)
+
+  - id: T-15-D10
+    decision: metricas.json se comprueba con una función propia y no contra el subesquema metricas de salida.json, que decía el plan
+    motivo: El esquema acepta 1.0 como entero y la comprobación estricta de schemas valida documentos enteros
+    alternativas:
+      - Validar el subesquema con jsonschema y repetir las comprobaciones estrictas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es más estricta que lo previsto y no cambia ningún contrato
+    agente: Claude Code (Sonnet 5.5, high)
+
+  - id: T-15-D11
+    decision: En la señal de la sesión que no arranca, un error unknown del asistente no descarta la vía de los 10 s; los demás errores conocidos de la API, sí. En las sesiones del cierre no se evalúa tarea-sesiones, y cerrar no tiene disparos de turnos ni de tiempo hasta que T-18 le dé topes
+    motivo: unknown no dice que fuera otra cosa; la identidad de cierre no es una tarea, y limits no tiene topes de cerrar
+    alternativas:
+      - Exigir que no haya ningún error del asistente
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Detalles de una señal observacional, sin efecto en qué se lanza o se fusiona
+    agente: Claude Code (Sonnet 5.5, high)

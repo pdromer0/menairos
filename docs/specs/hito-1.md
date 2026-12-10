@@ -2865,6 +2865,69 @@ Las correcciones son 31 líneas: sin segunda revisión.
   cierre (#12).
 - **Para T-20:** comprobar `schedule` en el repo de la demo (`abiertas.md`).
 
+### T-15 — Métricas de sesión y guardarraíles suaves
+
+*Hecha el 2026-12-10.* En local, con Claude Code (Sonnet `high`), en modo manual; plan aprobado por
+Pedro con P1 a P5 y, añadido al aprobar, el aviso de las claves sin efecto. Sin prueba real (P5).
+
+**Qué había y qué se hizo.** `salida completar` ya sacaba `metricas` del `result`, pero sin
+`salida.json` válida no había comentario de métricas, ni «sin dato».
+
+- **`metricas.json`** (`session_facts`): `salida completar` lo deja siempre, antes de validar. No
+  cambian `salida.json`, las entradas, los permisos ni los finos; `sesion.yml` y `publicar.yml` solo
+  cambian comentarios.
+- **El publicador** escribe «Métricas de la sesión» en todos los caminos, con los disparos y las
+  denegaciones (solo el nombre de la herramienta: lo pedido en T-10, «Para T-15»).
+- **Disparos** (`guardrails`; solo registran): `sesion-turnos`, `sesion-tiempo`, `tarea-sesiones` y
+  `tope-turnos` en el comentario de métricas; el del día, un aviso `presupuesto-aviso` del
+  orquestador y el repaso; el del hito lo calcula T-18.
+- **Token caducado:** motivo `sin-arrancar` y aviso `credencial` en el seguimiento. La señal tiene
+  dos vías; la segunda (menos de 10 s, `is_error`, coste 0) cubre **el caso de T-10**: dos sesiones
+  de `revisar` muertas en 2 s con `CLAUDE_CODE_OAUTH_TOKEN` caducado.
+- **Claves sin efecto:** A07 y el aviso `clave-sin-efecto` de `contexto` para `modo_observacion =
+  false`, `ventana_horaria`, `fallos_seguidos`, `rondas_pr` y `rondas_plan` (`inert_keys`). Cierra
+  el «nada avisa» de T-13.
+
+**Fuentes.** `claude-code-action` `v1.0.296` (commit `d305b0f`), que fija `claude-agent-sdk`
+`0.3.337` (`bun.lock`; Claude Code `2.1.337`). En su `sdk.d.ts`: `SDKPermissionDenial` (línea 6347),
+`permission_denials` (6547 y 6731), `api_error_status` (6708) y `SDKAssistantMessageError` (4134).
+`base-action/src/execution-file.ts` escribe todos los mensajes. **Sin muestra real** de un token
+caducado: el modo auto no dejó bajar el binario fijado, y los tests usan ficheros sintéticos.
+
+**Decisiones del diff:** T-15-D1 a D8, del plan (`decidido_por: pedro`); D9 a D11, del agente.
+
+**Medidas:** 9 commits antes del anexo y 37 ficheros; en `src/` y `.github/` unas +765 −52 líneas y
+en `tests/` unas +990. Tres ficheros de tests nuevos (`test_hechos_sesion`, `test_guardarrailes` y
+`test_publicar_metricas`).
+
+**Versiones incorrectas:** 22, todas cazadas, con las 12 del plan. La de la cuota por delante de la
+credencial sobrevivió al principio: faltaba el caso con un error de autenticación antes del 429.
+
+**Revisión:** `/code-review high`, 5 hallazgos, clasificados antes de corregir.
+
+- **Corregidos (4):** `tarea-sesiones` contaba los escalados del repaso y de la fusión
+  (**importante**); un rechazo posterior a leer `salida.json` perdía sus métricas; y dos frases que
+  afirmaban lo que no se sabe (sin `result` y «la sesión que se lanza»).
+- **No corregido (1):** dos publicadores a la vez pueden duplicar el aviso de credencial (aceptado
+  en el plan; está en el manual).
+- Las correcciones fueron 11 líneas de código: sin segunda revisión.
+- La primera N3 falló en un test de `test_marca_app` que seguía esperando la frase antigua de
+  «sin dato»: los tests pasados tras corregir no incluían ese fichero. La segunda es la buena.
+
+**Pendiente**
+
+- **Para T-18:** el informe lee cada comentario `metricas` de los issues de las tareas y del
+  seguimiento con `app_comments.read_metrics` (duración, turnos, tokens, disparos y denegaciones),
+  los avisos `presupuesto-aviso` y `presupuesto` del seguimiento y evalúa el hito con
+  `guardrails.milestone`. `cerrar` no tiene topes en `session_settings.limits`: sin ellos no hay
+  disparos de turnos ni de tiempo en sus sesiones.
+- **Límites:** un tope de tiempo que salta no deja `execution_file` (queda «sin dato»); el anti-bucle
+  no se registra (sus notas están donde la sesión escribe); revisar y corregir no avisan del 80 % del
+  día, sino la siguiente evaluación con tarea que lanzar.
+- **Sin tarea:** tampoco veo lector de `modo.resumen_aprendizaje`, `revisores.segunda_opinion_critica`
+  ni `modulos.auto_merge`.
+- **`menairos-prueba`:** no se ha tocado; sus finos no ven estos cambios hasta refijarlos al squash.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

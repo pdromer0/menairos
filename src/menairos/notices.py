@@ -14,7 +14,10 @@ them.
 Code                Key (once per…)                         Where
 =================== ======================================= ====================
 ``presupuesto``     milestone and UTC day                   the next task's one
+``presupuesto-``    milestone and UTC day                   the next task's one
+``aviso``
 ``local``           milestone and task                      its milestone's one
+``credencial``      milestone and UTC day                   the task's milestone
 ``parado``          the rows left (task, state, step)       its milestone's one
 fail-closed codes   code, milestone and UTC day             each active one
 =================== ======================================= ====================
@@ -37,13 +40,16 @@ from menairos.task_context import is_app
 KIND = "aviso"
 ROLE = "orquestador"
 BUDGET, LOCAL, STOPPED = "presupuesto", "local", "parado"
+BUDGET_WARNING = "presupuesto-aviso"
+CREDENTIAL = "credencial"
+"""Written by the publisher alone (T-15): never in a file of notices."""
 UNREADABLE_PAUSE = "pausa-ilegible"
 UNREADABLE_SESSIONS = "sesiones-ilegibles"
 UNREADABLE_SLOTS = "plazas-ilegibles"
 UNDECIDED = "sin-decidir"
 CLOSED = (UNREADABLE_PAUSE, UNREADABLE_SESSIONS, UNREADABLE_SLOTS, UNDECIDED)
 """The codes of «launched nothing because it could not read»."""
-CODES = (BUDGET, LOCAL, STOPPED, *CLOSED)
+CODES = (BUDGET, BUDGET_WARNING, LOCAL, STOPPED, *CLOSED)
 
 _WHAT = {
     UNREADABLE_PAUSE: (
@@ -81,8 +87,12 @@ class Notice:
         """What makes it the same notice in ``milestone``."""
         if self.code == BUDGET:
             return f"aviso presupuesto hito={milestone} dia={self.day}"
+        if self.code == BUDGET_WARNING:
+            return f"aviso presupuesto-aviso hito={milestone} dia={self.day}"
         if self.code == LOCAL:
             return f"aviso local hito={milestone} tarea={self.task}"
+        if self.code == CREDENTIAL:
+            return f"aviso credencial hito={milestone} dia={self.day}"
         if self.code == STOPPED:
             return f"aviso parado hito={milestone} filas={'|'.join(self.rows)}"
         return f"aviso {self.code} hito={milestone} dia={self.day}"
@@ -104,6 +114,20 @@ class Notice:
                 "(`guardarrailes.sesiones_dia`). No se lanza ningún `implementar` "
                 "más hasta el día siguiente (UTC); las revisiones, las correcciones "
                 "y el cierre siguen. Las sesiones locales de Claude Code no cuentan."
+            )
+        if self.code == BUDGET_WARNING:
+            return (
+                f"**Presupuesto del día cerca del tope** ({self.day}): al lanzar la "
+                f"siguiente sesión serán {self.sessions} de {self.cap} "
+                "(`guardarrailes.sesiones_dia`). Es solo un aviso "
+                "(`guardarrailes.aviso_presupuesto_pct`): no se para nada."
+            )
+        if self.code == CREDENTIAL:
+            return (
+                f"**Una sesión murió al arrancar sin coste** ({self.day}): "
+                f"{self.task}, en #{self.issue}. Lo más probable es que "
+                "`CLAUDE_CODE_OAUTH_TOKEN` haya caducado: renueva el secreto del "
+                f"repositorio. Mira la ejecución {run}."
             )
         if self.code == LOCAL:
             return (
@@ -145,6 +169,16 @@ class Notice:
 
 def budget(milestone: int, day: date, sessions: int, cap: int) -> Notice:
     return Notice(BUDGET, milestone, day.isoformat(), sessions=sessions, cap=cap)
+
+
+def budget_warning(milestone: int, day: date, sessions: int, cap: int) -> Notice:
+    return Notice(
+        BUDGET_WARNING, milestone, day.isoformat(), sessions=sessions, cap=cap
+    )
+
+
+def credential(milestone: int, day: date, task: str, issue: int) -> Notice:
+    return Notice(CREDENTIAL, milestone, day.isoformat(), task=task, issue=issue)
 
 
 def local(milestone: int, task: str, issue: int) -> Notice:
@@ -190,11 +224,11 @@ def checked(data: Any) -> Notice:
             raise BadNotice(f"un aviso «{code}» sin «{key}» válido")
         return value
 
-    if code == BUDGET:
+    if code in (BUDGET, BUDGET_WARNING):
         if milestone is None:
             raise BadNotice("el aviso de presupuesto va a un hito")
         return Notice(
-            BUDGET,
+            str(code),
             milestone,
             text("dia", _DAY),
             sessions=number("sesiones", 0),

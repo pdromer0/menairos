@@ -413,7 +413,38 @@ def review_comment(mark: Mark, review: Mapping[str, Any], closing: bool) -> str:
     return render(head, [Section(_REPORT, "informe", review["informe"])])
 
 
-def metrics_comment(mark: Mark, metrics: Mapping[str, Any] | None) -> str:
+@dataclass(frozen=True)
+class Trip:
+    """A soft guardrail reached (:mod:`menairos.guardrails`): ``value`` of ``limit``."""
+
+    code: str
+    value: int
+    limit: int
+
+
+@dataclass(frozen=True)
+class Observed:
+    """What the metrics comment records besides the figures (T-15).
+
+    ``trips`` ``None``: they could not be evaluated. ``denials`` ``None``: no
+    data (a session the workflow left no ``metricas.json`` of).
+    """
+
+    trips: tuple[Trip, ...] | None
+    denials: Mapping[str, int] | None
+
+
+_GUARDRAILS = "#### Guardarraíles (observación)"
+_TRIPS_NONE = "- Disparos: ninguno"
+_TRIPS_UNKNOWN = "- Disparos: sin evaluar (no se pudo leer `menairos.toml`)"
+_DENIALS = "- Denegaciones:"
+
+
+def metrics_comment(
+    mark: Mark,
+    metrics: Mapping[str, Any] | None,
+    observed: Observed | None = None,
+) -> str:
     """«Métricas de la sesión»: what the workflow took from ``result`` (§4.2)."""
     lines = [
         mark.text,
@@ -421,25 +452,109 @@ def metrics_comment(mark: Mark, metrics: Mapping[str, Any] | None) -> str:
         "",
     ]
     if metrics is None:
-        lines.append("Sin dato: la sesión no dejó mensaje `result`.")
-        return "\n".join(lines) + "\n"
-    lines += [
-        f"- Duración: {metrics['duracion_ms']} ms",
-        f"- Turnos: {metrics['turnos']}",
-    ]
-    if metrics["modelos"]:
+        lines.append("Sin dato: la sesión no dejó un `result` con sus métricas.")
+    else:
         lines += [
-            "",
-            "| Modelo | Entrada | Salida | Caché (lectura) | Caché (creación) |",
-            "| --- | ---: | ---: | ---: | ---: |",
+            f"- Duración: {metrics['duracion_ms']} ms",
+            f"- Turnos: {metrics['turnos']}",
         ]
-        for model in metrics["modelos"]:
-            lines.append(
-                f"| {_cell(model['modelo'])} | {model['tokens_entrada']} | "
-                f"{model['tokens_salida']} | {model['tokens_cache_lectura']} | "
-                f"{model['tokens_cache_creacion']} |"
-            )
+        if metrics["modelos"]:
+            lines += [
+                "",
+                "| Modelo | Entrada | Salida | Caché (lectura) | Caché (creación) |",
+                "| --- | ---: | ---: | ---: | ---: |",
+            ]
+            for model in metrics["modelos"]:
+                lines.append(
+                    f"| {_cell(model['modelo'])} | {model['tokens_entrada']} | "
+                    f"{model['tokens_salida']} | {model['tokens_cache_lectura']} | "
+                    f"{model['tokens_cache_creacion']} |"
+                )
+    if observed is not None:
+        lines += ["", _GUARDRAILS, "", *_observed_lines(observed)]
     return "\n".join(lines) + "\n"
+
+
+def _observed_lines(observed: Observed) -> list[str]:
+    if observed.trips is None:
+        lines = [_TRIPS_UNKNOWN]
+    elif not observed.trips:
+        lines = [_TRIPS_NONE]
+    else:
+        lines = [
+            f"- Disparo: `{trip.code}` · {trip.value} de {trip.limit}"
+            for trip in observed.trips
+        ]
+    if observed.denials is None:
+        lines.append(f"{_DENIALS} sin dato")
+    elif not observed.denials:
+        lines.append(f"{_DENIALS} ninguna")
+    else:
+        listed = ", ".join(
+            f"`{tool}` {times}" for tool, times in sorted(observed.denials.items())
+        )
+        lines.append(f"{_DENIALS} {listed}")
+    return lines
+
+
+@dataclass(frozen=True)
+class SessionMetrics:
+    """A metrics comment read back, for the milestone report (T-18).
+
+    ``None`` where the comment has no data; ``models`` are
+    ``(name, entrada, salida, cache_lectura, cache_creacion)``.
+    """
+
+    duration_ms: int | None
+    turns: int | None
+    models: tuple[tuple[str, int, int, int, int], ...]
+    trips: tuple[Trip, ...] | None
+    denials: Mapping[str, int] | None
+
+
+_TURNS = re.compile(r"- Turnos: ([0-9]+)")
+_MODEL_ROW = re.compile(
+    r"\| (`+) (.*?) \1 \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \|"
+)
+_TRIP = re.compile(r"- Disparo: `([a-z-]+)` · ([0-9]+) de ([0-9]+)")
+_DENIAL = re.compile(r"`([A-Za-z0-9_.:-]+)` ([0-9]+)")
+
+
+def read_metrics(body: str) -> SessionMetrics:
+    """The data of a :func:`metrics_comment`; lines in code do not count."""
+    lines = [
+        line.text.rstrip() for line in markdown.parse(body).lines if not line.in_code
+    ]
+    models = tuple(
+        (
+            found[2].replace("\\|", "|"),
+            int(found[3]),
+            int(found[4]),
+            int(found[5]),
+            int(found[6]),
+        )
+        for found in map(_MODEL_ROW.fullmatch, lines)
+        if found
+    )
+    trips: tuple[Trip, ...] | None = None
+    denials: dict[str, int] | None = None
+    if _GUARDRAILS in lines:
+        if _TRIPS_UNKNOWN not in lines:
+            trips = tuple(
+                Trip(found[1], int(found[2]), int(found[3]))
+                for found in map(_TRIP.fullmatch, lines)
+                if found
+            )
+        for line in lines:
+            if line.startswith(_DENIALS) and not line.endswith("sin dato"):
+                denials = {m[1]: int(m[2]) for m in _DENIAL.finditer(line)}
+    return SessionMetrics(
+        metrics_duration(body),
+        _first(body, _TURNS, int),
+        models,
+        trips,
+        denials,
+    )
 
 
 _DURATION = re.compile(r"- Duración: ([0-9]+) ms")
@@ -512,6 +627,10 @@ REASONS: Mapping[str, str] = {
         "un fichero de decisiones de la rama, o las respuestas de Pedro, no se "
         "pueden leer"
     ),
+    "sin-arrancar": (
+        "la sesión murió al arrancar sin coste: lo más probable es que "
+        "`CLAUDE_CODE_OAUTH_TOKEN` haya caducado"
+    ),
     "cuota-agotada": (
         "la cuota de Max se agotó durante la sesión: es un fallo de infraestructura "
         "y no gasta intento"
@@ -520,6 +639,8 @@ REASONS: Mapping[str, str] = {
 """Why an attempt failed: a closed list of fixed texts (nothing of the file)."""
 QUOTA_REASON = "cuota-agotada"
 """The reason of an attempt cut by the plan's quota (T-16, :mod:`menairos.quota`)."""
+NEVER_STARTED_REASON = "sin-arrancar"
+"""The reason of a session that died on arrival (:mod:`menairos.session_facts`)."""
 
 
 def closing_failure_notice(

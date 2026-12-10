@@ -233,6 +233,32 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   MENAIROS_PAUSA` la quita, y después lanzas el orquestador. Otro valor que no sea `1` también
   pausa, con un aviso.
 
+### Métricas y guardarraíles suaves
+
+- **Cada sesión deja en su issue «Métricas de la sesión»** (el de seguimiento en las del cierre),
+  también si falló: duración, turnos y tokens por modelo del mensaje `result`, o «sin dato» si se
+  cortó; las herramientas que `dontAsk` denegó, con cuántas veces (nunca lo que pedían); y los
+  disparos.
+- **Los guardarraíles suaves solo registran, no paran nada**, en el comentario de métricas:
+  - `sesion-turnos` y `sesion-tiempo`: la sesión llegó al `aviso_presupuesto_pct` (80 %) de sus
+    turnos o de sus minutos;
+  - `tarea-sesiones`: la tarea lleva `sesiones_por_tarea` (8) sesiones o más;
+  - `tope-turnos`: `--max-turns` cortó la sesión (ese sí es un tope duro). Un tope de tiempo que
+    salta no deja `execution_file`, así que esa sesión queda «sin dato».
+- **El del día:** al lanzar la sesión que lleva el día al 80 % de `sesiones_dia`, el orquestador o
+  el repaso avisan una vez en el seguimiento. Revisar y corregir no pasan por ahí: su cruce se
+  avisa en la siguiente evaluación con tarea que lanzar.
+- **El del hito** (`sesiones_por_tarea` × tareas) lo calculará el informe del hito.
+- **Los topes duros** (tiempo, turnos, anti-bucle y tope diario) actúan siempre, valga lo que valga
+  `modo_observacion`.
+- **Una sesión que muere al arrancar** (error y coste 0; lo más probable, que
+  `CLAUDE_CODE_OAUTH_TOKEN` haya caducado) sale como fallo `sin-arrancar`, con un aviso en el
+  seguimiento (uno por hito y día; si dos sesiones mueren a la vez, puede salir repetido).
+  Renueva el secreto del repositorio. Gasta intento como cualquier fallo.
+- **Claves sin efecto:** `menairos spec validar` (aviso A07) y `contexto` avisan si pones
+  `modo_observacion = false`, una `ventana_horaria`, o `fallos_seguidos`, `rondas_pr` o
+  `rondas_plan` distintos de 2: hoy el código no las lee.
+
 ### El repaso
 
 - **Para qué:** terminar lo que nadie terminó. Es el workflow fino `repaso`, sin modelo, que

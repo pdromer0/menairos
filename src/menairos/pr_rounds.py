@@ -36,12 +36,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import attempts, markdown
+from menairos import attempts, inert_keys, markdown
 from menairos import escalation as esc
 from menairos.github import GitHub, GitHubError
 from menairos.task_context import is_app
 
-ROUNDS = 2
+ROUNDS = inert_keys.ROUNDS
 """Rounds of correction at most; the third escalates (hito-1.md 2.3)."""
 ATTEMPTS = attempts.ATTEMPTS
 """Attempts of one round at most: one relaunch, and escalation at the second

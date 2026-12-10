@@ -255,7 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validar: _Parser = spec_commands.add_parser(
         "validar",
-        help="comprueba la especificación (errores E01–E15 y avisos A01–A06)",
+        help="comprueba la especificación (errores E01–E15 y avisos A01–A07)",
         description=(
             "Comprueba menairos.toml, docs/specs/hito-N.md y hito-N.tareas.yaml, "
             "docs/abiertas.md y docs/decisiones/. Sale con 0 sin errores (aunque "
@@ -567,7 +567,9 @@ def build_parser() -> argparse.ArgumentParser:
             "salida. Si el execution_file muestra la cuota de Max agotada (dos "
             "señales a la vez, menairos.quota), deja también cuota.json en esa "
             "carpeta, aunque la sesión no dejara salida.json: el publicador no "
-            "gasta el intento. Sale con 0 si lo escribe, 1 con los motivos si no es "
+            "gasta el intento. Deja siempre metricas.json (métricas, denegaciones de "
+            "dontAsk y si la sesión murió al arrancar), aunque no haya salida.json. "
+            "Sale con 0 si lo escribe, 1 con los motivos si no es "
             "válido (y no escribe nada) y 2 si no se puede leer o escribir."
         ),
     )
@@ -914,7 +916,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         metavar="CARPETA",
-        help="la carpeta del artefacto: salida.json, rama.bundle, cuota.json",
+        help="la carpeta del artefacto de la sesión, con salida.json y rama.bundle",
     )
     publish_parser.options.add_argument(
         "--json",
@@ -1794,6 +1796,15 @@ def _salida_completar(args: argparse.Namespace) -> int:
         print(f"menairos salida completar: aviso: {error}", file=sys.stderr)
     if window is not None:
         print(f"  cuota de Max agotada (ventana {window}): no gasta intento")
+    try:
+        facts = session_complete.record_facts(args.ejecucion, destination)
+    except session_complete.CompletionError as error:
+        print(f"menairos salida completar: aviso: {error}", file=sys.stderr)
+    else:
+        if facts.never_started:
+            print(
+                "  la sesión murió al arrancar sin coste: mira CLAUDE_CODE_OAUTH_TOKEN"
+            )
     try:
         done = session_complete.complete(
             args.fichero, args.ejecucion, destination, args.sha

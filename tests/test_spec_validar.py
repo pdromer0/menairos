@@ -13,8 +13,10 @@ from typing import Any
 import pytest
 import yaml
 
-from menairos import spec_validation
+from menairos import attempts, pr_rounds, spec_validation
 from menairos.cli import _translate, main  # pyright: ignore[reportPrivateUsage]
+from menairos.inert_keys import ATTEMPTS, PLAN_ROUNDS, ROUNDS
+from menairos.schemas import load_schema
 from menairos.spec_validation import (
     CONFIG_CHECKS,
     DATA_CHECKS,
@@ -1347,3 +1349,60 @@ def test_a06_con_un_menairos_toml_invalido_no_se_comprueba(tmp_path: Path) -> No
     informe = validate_spec(_proyecto(tmp_path, toml=toml))
     assert [f.code for f in informe.errors] == ["E01"]
     assert all(f.code != "A06" for f in informe.warnings)
+
+
+# ── A07: una clave de menairos.toml sin efecto (T-15) ───────────────────────
+
+SIN_EFECTO = """
+[guardarrailes]
+modo_observacion = false
+ventana_horaria = "22:00-07:00"
+
+[escalado]
+fallos_seguidos = 3
+rondas_pr = 1
+rondas_plan = 3
+"""
+
+COMO_EL_CODIGO = """
+[guardarrailes]
+modo_observacion = true
+ventana_horaria = ""
+
+[escalado]
+fallos_seguidos = 2
+rondas_pr = 2
+rondas_plan = 2
+"""
+
+
+def test_a07_avisa_de_cada_clave_sin_efecto_y_no_bloquea(tmp_path: Path) -> None:
+    informe = validate_spec(_proyecto(tmp_path, toml=TOML + SIN_EFECTO))
+    assert informe.ok
+    assert sorted(_codigos(informe)) == [
+        ("A07", "menairos.toml", "escalado.fallos_seguidos"),
+        ("A07", "menairos.toml", "escalado.rondas_plan"),
+        ("A07", "menairos.toml", "escalado.rondas_pr"),
+        ("A07", "menairos.toml", "guardarrailes.modo_observacion"),
+        ("A07", "menairos.toml", "guardarrailes.ventana_horaria"),
+    ]
+    mensajes = {f.path: f.message for f in informe.warnings}
+    assert mensajes["escalado.fallos_seguidos"] == (
+        "escalado.fallos_seguidos = 3 no tiene efecto: se escala con 2 fallos seguidos"
+    )
+
+
+def test_a07_una_clave_escrita_con_el_valor_del_codigo_no_avisa(
+    tmp_path: Path,
+) -> None:
+    informe = validate_spec(_proyecto(tmp_path, toml=TOML + COMO_EL_CODIGO))
+    assert _codigos(informe) == []
+
+
+def test_las_rondas_de_plan_son_las_que_admite_salida_json() -> None:
+    plan = load_schema("salida")["properties"]["revision_plan"]
+    assert plan["properties"]["ronda"]["maximum"] == PLAN_ROUNDS
+
+
+def test_las_politicas_usan_las_constantes_que_nombra_el_aviso() -> None:
+    assert (attempts.ATTEMPTS, pr_rounds.ROUNDS) == (ATTEMPTS, ROUNDS)

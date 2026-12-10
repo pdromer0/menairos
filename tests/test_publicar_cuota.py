@@ -12,7 +12,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ayuda_publicar import EJECUCION, ISSUE, REPO, Escenario, crea, salida
+from ayuda_publicar import (
+    EJECUCION,
+    ISSUE,
+    REPO,
+    Escenario,
+    crea,
+    salida,
+    sin_metricas,
+)
 from doble_github import FakeGitHub
 
 from menairos import app_comments as ac
@@ -38,7 +46,7 @@ def _bandera(esc: Escenario, ventana: str = "five_hour") -> None:
 
 
 def _motivos(esc: Escenario) -> list[str | None]:
-    return [ac.failure_reason(c) for c in esc.comentarios()]
+    return [ac.failure_reason(c) for c in sin_metricas(esc.comentarios())]
 
 
 def _historia(esc: Escenario) -> attempts.History:

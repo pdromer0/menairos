@@ -872,3 +872,23 @@ def test_la_orden_dice_lo_que_falta(
 ) -> None:
     assert cli.main(["repaso", "--raiz", str(p.raiz), *extra]) == 2
     assert mensaje in capsys.readouterr().err
+
+
+def test_el_relanzamiento_que_llega_al_80_del_dia_avisa(p: Proyecto) -> None:
+    (p.raiz / "menairos.toml").write_text(
+        TOML + "\n[guardarrailes]\nsesiones_dia = 2\n", encoding="utf-8"
+    )
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.doble.workflow_runs["implementar.yml"] = [
+        {
+            "id": 100,
+            "status": "completed",
+            "created_at": "2026-12-09T07:00:00Z",
+            "updated_at": "2026-12-09T09:00:00Z",
+        }
+    ]
+    p.doble.run_jobs[100][0]["started_at"] = "2026-12-09T08:00:00Z"
+    d = p.decide()
+    assert d.session is not None
+    assert [a.code for a in d.notices] == ["presupuesto-aviso"]

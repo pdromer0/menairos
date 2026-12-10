@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import consumption, launches, notices
+from menairos import consumption, guardrails, launches, notices
 from menairos import milestone_status as status
 from menairos.github import GitHub, GitHubError, reread
 from menairos.labels import IN_PROGRESS
@@ -268,6 +268,12 @@ def decide(
             count=count,
             notices=(*base.notices, notice),
         )
+    share = int(config["guardarrailes"]["aviso_presupuesto_pct"])
+    if guardrails.day(count.sessions, count.cap, share):
+        warning = notices.budget_warning(
+            candidate.milestone, day, count.sessions + 1, count.cap
+        )
+        base = _replace(base, notices=(*base.notices, warning))
     return _replace(
         base,
         action=IMPLEMENT,

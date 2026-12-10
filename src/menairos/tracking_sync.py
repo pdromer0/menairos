@@ -30,10 +30,11 @@ from typing import Any
 
 from menairos import milestone_status as status
 from menairos import notices as nt
+from menairos import tracking
 from menairos.github import GitHub, GitHubError, reread
 from menairos.spec_validation import UsageError
 from menairos.task_issues import normalize_body
-from menairos.tracking import is_tracking, tracking_mark
+from menairos.tracking import tracking_mark
 
 CREATE, UPDATE, NOTHING = "crear", "actualizar", "nada"
 ACTIONS = (CREATE, UPDATE, NOTHING)
@@ -223,10 +224,7 @@ def _found(
     issues: tuple[dict[str, Any], ...] | list[Any], owner: str, milestone: int
 ) -> list[dict[str, Any]]:
     """The tracking issues of ``milestone``, the one that counts first."""
-    return sorted(
-        (i for i in issues if is_tracking(i, owner, milestone)),
-        key=lambda i: i["number"],
-    )
+    return tracking.find(issues, owner, milestone)
 
 
 def _repeated(milestone: int, found: list[dict[str, Any]]) -> list[str]:

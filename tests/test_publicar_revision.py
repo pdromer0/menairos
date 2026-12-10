@@ -234,7 +234,7 @@ def test_una_revision_con_bundle_no_sube_nada(
     assert informe["motivo"] == "bundle-en-revision"
     assert esc.punta() == cabeza and esc.sistema.pushes() == []
     assert _checks(esc) == [] and _del_pr(esc, numero) == []
-    assert _tipos(esc.comentarios()) == ["fallo"]
+    assert _tipos(esc.comentarios()) == ["fallo", "metricas"]
 
 
 def test_una_revision_fallida_con_bundle_lo_ignora(
@@ -413,7 +413,7 @@ def test_un_sha_revisado_distinto_del_del_workflow_es_un_fallo(
     assert informe["motivo"] == "otra-cabeza"
     assert _checks(esc) == []
     assert _del_pr(esc, numero) == []
-    assert _tipos(esc.comentarios()) == ["fallo"]
+    assert _tipos(esc.comentarios()) == ["fallo", "metricas"]
 
 
 @pytest.mark.parametrize(

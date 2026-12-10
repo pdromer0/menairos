@@ -3,7 +3,7 @@
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
 under a root folder and returns a :class:`Report` with the errors (E01–E15) and
-warnings (A01–A06). A05 reads ``.menairos/estado-spec.toml``, if there is one.
+warnings (A01–A07). A05 reads ``.menairos/estado-spec.toml``, if there is one.
 E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has, and
 E15 ``docs/specs/revision-hito-N.md``, which only a reviewed milestone has.
 
@@ -28,6 +28,7 @@ from typing import Any
 import yaml
 
 from menairos import markdown, spec_mvp, spec_review, spec_state, stacks
+from menairos.inert_keys import inert_keys
 from menairos.models import MAX_EFFORT, OVER_MAX
 from menairos.schemas import (
     DuplicateKeyError,
@@ -158,6 +159,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     if config_eff is not None:
         warnings += _config_coherence(config_eff)
         warnings += _effort_over_max(config_eff)
+        warnings += _without_effect(config_eff)
     if config_eff is not None and tasks_eff is not None:
         warnings += _area_with_parallelism(tasks["tareas"], config_eff, tasks_file)
         warnings += _codex_outside_manual(tasks_eff["tareas"], config_eff, tasks_file)
@@ -789,6 +791,12 @@ def _effort_over_max(config: Mapping[str, Any]) -> Iterator[Finding]:
                 f"ninguna sesión pasa de {MAX_EFFORT}"
             )
             yield Finding("A06", message, CONFIG_FILE, where)
+
+
+def _without_effect(config: Mapping[str, Any]) -> Iterator[Finding]:
+    """A07: a key of menairos.toml that has no effect (T-15)."""
+    for key, message in inert_keys(config):
+        yield Finding("A07", message, CONFIG_FILE, key)
 
 
 def _model_entries(
