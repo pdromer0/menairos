@@ -16,8 +16,10 @@ reviewer gets (:func:`documents`), and ends in its state: ``abierto``,
 ``resuelto`` or ``descartado: motivo``. Ids are ``R-01``, ``R-02``… and never
 repeat. A reviewer only writes ``abierto``; the author changes the state later.
 
-E15 of ``spec validar`` is :func:`open_blockers` and :func:`read_report`: a
-report that cannot be read in full cannot be trusted to have none open.
+E15 of ``spec validar`` is :func:`open_blockers`, :func:`open_stops` and
+:func:`read_report`: a blocker or a predicted stop (hito-1.md 4.4) still
+``abierto`` stops publishing, and a report that cannot be read in full cannot be
+trusted to have none open.
 
 Messages are in Spanish, because they are shown to the user.
 """
@@ -31,7 +33,9 @@ from menairos import markdown
 
 SPECS_DIR = "docs/specs"
 BLOCKERS = "Bloqueantes"
-SECTIONS = (BLOCKERS, "Mejoras", "Preguntas para Pedro", "Predicción de paradas")
+STOPS = "Predicción de paradas"
+"""Each stop is a question for Pedro: open, it blocks like a blocker."""
+SECTIONS = (BLOCKERS, "Mejoras", "Preguntas para Pedro", STOPS)
 """The sections of the report, in order."""
 
 OPEN = "abierto"
@@ -166,6 +170,11 @@ def read_report(root: Path, milestone: int) -> tuple[Review, list[str]]:
 def open_blockers(review: Review) -> tuple[Item, ...]:
     """The blockers still ``abierto``: with one, the milestone is not published."""
     return tuple(item for item in review.of(BLOCKERS) if item.open)
+
+
+def open_stops(review: Review) -> tuple[Item, ...]:
+    """The predicted stops nobody has answered: they block publishing too."""
+    return tuple(item for item in review.of(STOPS) if item.open)
 
 
 def _check_preamble(
