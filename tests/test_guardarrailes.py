@@ -12,6 +12,7 @@ from menairos import app_comments as ac
 from menairos import guardrails
 from menairos.app_comments import Observed, Trip
 from menairos.schemas import apply_defaults
+from menairos.session_settings import ROLES, limits
 
 MARCA = ac.Mark("metricas", 1, "T-15", "implementar", 1, 5, "0" * 16)
 
@@ -109,6 +110,13 @@ def test_el_primero_que_llega(n: int, esperado: int) -> None:
     assert guardrails.warning_at(n, 80) == esperado
     assert guardrails.reached(esperado, n, 80)
     assert not guardrails.reached(esperado - 1, n, 80)
+
+
+@pytest.mark.parametrize("papel", ROLES)
+def test_modo_observacion_no_afloja_los_topes_duros(papel: str) -> None:
+    assert limits(_config(modo_observacion=True), papel) == limits(
+        _config(modo_observacion=False), papel
+    )
 
 
 # ── El comentario y su lector ───────────────────────────────────────────────

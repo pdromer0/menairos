@@ -916,7 +916,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         metavar="CARPETA",
-        help="la carpeta del artefacto: salida.json, rama.bundle, cuota.json",
+        help="la carpeta del artefacto de la sesión, con salida.json y rama.bundle",
     )
     publish_parser.options.add_argument(
         "--json",

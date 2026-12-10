@@ -344,3 +344,16 @@ def test_un_evento_desconocido_no_calcula_nada(raiz: Path) -> None:
     )
     assert (resultado.code, resultado.out) == (0, "")
     assert not (raiz / ".cache").exists()
+
+
+@pytest.mark.parametrize("valor", ["true", "false"])
+def test_el_anti_bucle_actua_con_modo_observacion_o_sin_el(
+    tmp_path: Path, valor: str
+) -> None:
+    """Es un tope duro: `modo_observacion` no lo toca (T-15)."""
+    carpeta = proyecto(
+        tmp_path / "p", TOML + f"\n[guardarrailes]\nmodo_observacion = {valor}\n"
+    )
+    for _ in range(3):
+        _fallo(carpeta, A)
+    assert _bloquea(carpeta, A)

@@ -18,7 +18,8 @@
 #   llaman a la CLI por su ruta, y los pasos de después corren con un PATH y un
 #   HOME de root y PYTHONNOUSERSITE.
 # - Tras la sesión, con un papel (implementar), el artefacto para el publicador:
-#   el salida.json final (menairos salida completar) y la rama en un bundle
+#   el salida.json final y metricas.json (menairos salida completar; este sale
+#   aunque la sesión no dejara salida.json, T-15) y la rama en un bundle
 #   (menairos sesion bundle), en una carpeta nueva fuera del proyecto. Es lo
 #   único que sube (anexo de T-05).
 # - Con revisar (T-08) la sesión trabaja en el main que fijó la puerta (ref) y
@@ -596,8 +597,9 @@ jobs:
           /usr/local/lib/menairos/repo/.venv/bin/menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
 
       # La carpeta del artefacto es nueva, con un nombre que la sesión no puede
-      # adivinar, y fuera del proyecto: solo lleva salida.json, rama.bundle y, si la
-      # cuota de Max se agotó, cuota.json (T-16: lo escribe completar, no la sesión).
+      # adivinar, y fuera del proyecto: solo lleva salida.json, rama.bundle,
+      # metricas.json (T-15) y, si la cuota de Max se agotó, cuota.json (T-16). Los
+      # dos últimos los escribe completar, no la sesión.
       - name: Carpeta del artefacto
         id: artefacto
         if: always() && inputs.artefacto != ''
