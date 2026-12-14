@@ -113,13 +113,16 @@ def test_la_clave_de_la_app_no_entra_en_el_job() -> None:
 
 VERSION = "La versión de Menairos (job.workflow_sha)"
 CAMBIOS = "Lo que pidió la revisión (menairos sesion cambios)"
+PEDRO = "Lo que pidió Pedro (menairos sesion cambios --revision)"
+DATOS = "Los datos del informe (menairos informe --recoger)"
 
 
 def test_el_token_solo_llega_a_la_sesion_al_contexto_y_a_la_version() -> None:
-    """Y, con corregir, a lo que pidió la revisión (T-10): todos de lectura."""
+    """Y, con corregir, a lo que pidió la revisión (T-10) o Pedro, y con cerrar, a
+    los datos del informe (T-18): todos de lectura."""
     sesion = _sesion()
     assert sesion["with"]["github_token"] == "${{ github.token }}"
-    lectores = ("Contexto de la tarea", VERSION, CAMBIOS)
+    lectores = ("Contexto de la tarea", VERSION, CAMBIOS, PEDRO, DATOS)
     for nombre in lectores:
         assert _paso(nombre)["env"]["GH_TOKEN"] == "${{ github.token }}", nombre
     for paso in _pasos():
@@ -238,7 +241,7 @@ def test_los_ajustes_los_genera_la_cli_fuera_del_proyecto() -> None:
         f'--salida "{temporal}"'
     ) in orden
     assert (
-        'if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir)$ ]]; then '
+        'if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir|cerrar)$ ]]; then '
         'papel="$ENTRADA_PAPEL"; fi'
     ) in orden
     assert f'sudo install -o root -g root -m 644 "{temporal}" {AJUSTES}' in orden
@@ -490,6 +493,7 @@ def _entradas_validas(**cambios: str) -> dict[str, str]:
         "ENTRADA_CABEZA": "",
         "ENTRADA_MOTIVO": "",
         "ENTRADA_RONDA": "0",
+        "ENTRADA_REVISION": "0",
         "EVENTO": "workflow_dispatch",
     }
     return entorno | cambios
@@ -519,10 +523,11 @@ def test_ninguna_sesion_pasa_de_high(esfuerzo: str, codigo: int) -> None:
 
 
 def test_con_papel_hacen_falta_todas_sus_entradas() -> None:
-    """implementar, revisar (T-08) y corregir (T-10), y con papel, la tarea, el
-    intento, la rama (implementar y corregir), main, el artefacto y el issue."""
+    """implementar, revisar (T-08), corregir (T-10) y cerrar (T-18), y con papel,
+    la tarea, el intento, la rama (implementar, corregir y cerrar), main, el
+    artefacto y el issue."""
     orden = _paso("Entradas")["run"]
-    assert '"$ENTRADA_PAPEL" =~ ^(|implementar|revisar|corregir)$' in orden
+    assert '"$ENTRADA_PAPEL" =~ ^(|implementar|revisar|corregir|cerrar)$' in orden
     bloque = orden[orden.index('if [ -n "$ENTRADA_PAPEL" ]') :]
     for mensaje in (
         "falta la tarea",
@@ -1109,3 +1114,183 @@ def test_completar_cita_la_cuota_en_su_ayuda(
         cli.main(["salida", "completar", "--help"])
     ayuda = " ".join(capsys.readouterr().out.split())
     assert "cuota.json" in ayuda and "no gasta el intento" in ayuda
+
+
+# ── cerrar y el corregir del PR de cierre (T-18) ────────────────────────────
+
+CERRAR = {
+    "ENTRADA_SKILL": "cerrar-hito",
+    "ENTRADA_PAPEL": "cerrar",
+    "ENTRADA_TAREA": "cierre",
+    "ENTRADA_ISSUE": "53",
+    "ENTRADA_RAMA": "chore/h2-cierre",
+    "EVENTO": "issues",
+}
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({}, None),
+        ({"EVENTO": "schedule"}, None),
+        ({"ENTRADA_TAREA": "T-01"}, "cerrar va con la tarea cierre"),
+        ({"ENTRADA_RAMA": "feat/h2-saludo"}, "cerrar va con la rama de cierre"),
+        ({"ENTRADA_RAMA": "chore/h02-cierre"}, "cerrar va con la rama de cierre"),
+        ({"ENTRADA_RAMA": ""}, "cerrar va con la rama de cierre"),
+        ({"ENTRADA_PR": "22"}, "el PR solo va con revisar y corregir"),
+        ({"ENTRADA_CABEZA": CABEZA}, "la cabeza solo va con corregir"),
+        ({"ENTRADA_REVISION": "7"}, "la revisión solo va con revision-pedro"),
+    ],
+)
+def test_cerrar_va_con_la_identidad_de_cierre(
+    cambios: dict[str, str], mensaje: str | None
+) -> None:
+    hecho = _entradas(**(CERRAR | cambios))
+    assert hecho.returncode == (1 if mensaje else 0), hecho.stdout
+    if mensaje:
+        assert mensaje in hecho.stdout
+
+
+CORREGIR_CIERRE = CORREGIR | {
+    "ENTRADA_SKILL": "cerrar-hito",
+    "ENTRADA_TAREA": "cierre",
+    "ENTRADA_ISSUE": "53",
+    "ENTRADA_RAMA": "chore/h2-cierre",
+    "ENTRADA_MOTIVO": "revision-pedro",
+    "ENTRADA_RONDA": "0",
+    "ENTRADA_REVISION": "4567",
+    "EVENTO": "workflow_dispatch",
+}
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({}, None),
+        ({"EVENTO": "pull_request_review"}, "corregir no corre con el evento"),
+        ({"ENTRADA_TAREA": "T-01"}, "revision-pedro va con la tarea cierre"),
+        ({"ENTRADA_RONDA": "1"}, "revision-pedro va sin ronda"),
+        ({"ENTRADA_REVISION": "0"}, "falta la revisión de Pedro"),
+        ({"ENTRADA_MOTIVO": "cambios"}, "falta la tarea"),
+    ],
+)
+def test_el_corregir_del_cierre_sigue_la_revision_de_pedro_sin_ronda(
+    cambios: dict[str, str], mensaje: str | None
+) -> None:
+    """Lo lanza un workflow_dispatch, nunca el evento pull_request_review (T-10)."""
+    hecho = _entradas(**(CORREGIR_CIERRE | cambios))
+    assert hecho.returncode == (1 if mensaje else 0), hecho.stdout
+    if mensaje:
+        assert mensaje in hecho.stdout
+
+
+def test_con_cerrar_los_datos_del_informe_se_recogen_antes_de_la_sesion() -> None:
+    """La sesión no tiene red (B1): el paso, con el token del job, antes de ella."""
+    paso = _paso(DATOS)
+    assert paso["if"] == "inputs.papel == 'cerrar'"
+    assert 'informe "$hito" --raiz "$GITHUB_WORKSPACE" --recoger' in paso["run"]
+    assert ".cache/menairos/sesion/datos-informe.json" in paso["run"]
+    pasos = _pasos()
+    assert pasos.index(paso) < pasos.index(_sesion())
+    assert _paso("Contexto de la tarea")["if"] == (
+        "inputs.issue != 0 && (inputs.tarea != 'cierre' || inputs.papel == 'revisar')"
+    )
+
+
+def test_el_revisar_del_pr_de_cierre_si_tiene_contexto() -> None:
+    """Su skill para sin contexto.json y espera los sin-marca del seguimiento."""
+    condicion = _paso("Contexto de la tarea")["if"]
+    assert "inputs.papel == 'revisar'" in condicion
+
+
+def _entradas_sesion(
+    tmp_path: Path, **cambios: str
+) -> tuple[subprocess.CompletedProcess[str], dict[str, Any] | None]:
+    """El paso «Entradas de la sesión», ejecutado con bash y jq."""
+    (tmp_path / "t").mkdir()
+    bash = shutil.which("bash") or "/bin/bash"
+    entorno = {
+        "ENTRADA_ISSUE": "53",
+        "ENTRADA_TAREA": "cierre",
+        "ENTRADA_PAPEL": "revisar",
+        "ENTRADA_INTENTO": "1",
+        "ENTRADA_RAMA": "",
+        "ENTRADA_MAIN": "a" * 40,
+        "ENTRADA_SHA": "b" * 40,
+        "ENTRADA_PR": "60",
+        "ENTRADA_CABEZA": "",
+        "ENTRADA_MOTIVO": "",
+        "ENTRADA_RONDA": "0",
+        "ENTRADA_REVISION": "0",
+    } | cambios
+    hecho = subprocess.run(
+        [
+            bash,
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _paso("Entradas de la sesión")["run"],
+        ],
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path / "t"), **entorno},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    destino = tmp_path / ".cache" / "menairos" / "sesion" / "entradas.json"
+    datos = json.loads(destino.read_text("utf-8")) if destino.exists() else None
+    return hecho, datos
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+def test_el_revisar_del_pr_de_cierre_no_tiene_rama_ni_hito(tmp_path: Path) -> None:
+    """Con revisar no hay rama: sacar de ella el hito rompía el paso."""
+    hecho, datos = _entradas_sesion(tmp_path)
+    assert hecho.returncode == 0, hecho.stderr
+    assert datos is not None
+    assert datos["papel"] == "revisar" and datos["tarea"] == "cierre"
+    assert "hito" not in datos and "revision" not in datos
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+@pytest.mark.parametrize(
+    ("cambios", "revision"),
+    [
+        ({"ENTRADA_PAPEL": "cerrar"}, 0),
+        (
+            {
+                "ENTRADA_PAPEL": "corregir",
+                "ENTRADA_CABEZA": "c" * 40,
+                "ENTRADA_MOTIVO": "revision-pedro",
+                "ENTRADA_REVISION": "4567",
+            },
+            4567,
+        ),
+    ],
+)
+def test_cerrar_y_su_correccion_llevan_el_hito_de_la_rama(
+    tmp_path: Path, cambios: dict[str, str], revision: int
+) -> None:
+    hecho, datos = _entradas_sesion(
+        tmp_path, ENTRADA_RAMA="chore/h2-cierre", ENTRADA_PR="0", **cambios
+    )
+    assert hecho.returncode == 0, hecho.stderr
+    assert datos is not None
+    assert datos["hito"] == 2 and datos["revision"] == revision
+
+
+def test_la_revision_de_pedro_se_vuelve_a_leer_y_su_cabeza_es_la_de_la_puerta() -> None:
+    paso = _paso(PEDRO)
+    assert paso["if"] == (
+        "inputs.papel == 'corregir' && inputs.motivo == 'revision-pedro'"
+    )
+    assert '--revision "$ENTRADA_REVISION"' in paso["run"]
+    assert (
+        '[ "$(jq -r \'.cabeza\' "$RUNNER_TEMP/cambios.json")" = "$ENTRADA_CABEZA" ]'
+        in paso["run"]
+    )
+    assert _paso(CAMBIOS)["if"] == (
+        "inputs.papel == 'corregir' && inputs.motivo == 'cambios'"
+    )

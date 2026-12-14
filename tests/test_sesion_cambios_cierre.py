@@ -63,8 +63,21 @@ class Cierre:
         )
 
 
+TOML = """[menairos]
+version = "3.1.0-dev"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/ejemplo"
+
+[stack]
+plantillas = ["base"]
+"""
+
+
 @pytest.fixture
-def cierre() -> Cierre:
+def cierre(tmp_path: Path) -> Cierre:
+    (tmp_path / "menairos.toml").write_text(TOML, encoding="utf-8")
     return Cierre()
 
 
@@ -81,6 +94,8 @@ def test_da_el_cuerpo_de_la_revision_y_la_identidad_de_cierre(
         "hito": 1,
         "revision": revision,
         "cuerpo": "V2: al siguiente hito\nY cambia el título.",
+        "modelo": "sonnet",
+        "esfuerzo": "high",
     }
 
 

@@ -154,11 +154,27 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
             "fusionar.yml",
             "sesion.yml",
             "publicar.yml",
+            "preparar-cierre.yml",
+            "sesion.yml",
+            "publicar.yml",
             "avisar-orquestador.yml",
         ),
     ),
+    ThinWorkflow(
+        "cerrar",
+        ".github/workflows/cerrar.yml",
+        "cerrar.yml.plantilla",
+        (
+            "preparar-cierre.yml",
+            "sesion.yml",
+            "publicar.yml",
+            "preparar-correccion-cierre.yml",
+            "sesion.yml",
+            "publicar.yml",
+        ),
+    ),
 )
-"""The thin workflows; cerrar (T-18) adds its own. A reusable called more than
+"""The thin workflows, the last one cerrar (T-18). A reusable called more than
 once (``sesion.yml`` and ``publicar.yml``) is listed once per call, in their
 order."""
 

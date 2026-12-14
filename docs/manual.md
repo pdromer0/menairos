@@ -271,16 +271,19 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
      También con la pausa.
   2. **Termina sus escalados:** pone la etiqueta a uno que se cortó antes de ponerla, y te vuelve a
      preguntar una vez si quitas la de uno suyo sin responder.
-  3. **Mira los PR abiertos de la App** (no el de cierre ni los que esperan con `necesita-pedro`)
-     con el job de fusión: si toca fusionar, actualizar la rama o corregir (también otro intento de
+  3. **Mira los PR abiertos de la App** (no los que esperan con `necesita-pedro`) con el job de
+     fusión: si toca fusionar, actualizar la rama o corregir (también otro intento de
      una corrección que murió sin publicar, o la que se te debía tras tu respuesta durante la
      pausa), lanza ese job, que es quien lo hace. **El repaso no fusiona.** Si falta `revision` en
-     la cabeza y no hay una revisión en marcha, relanza `revisar`.
+     la cabeza y no hay una revisión en marcha, relanza `revisar`. **Del PR de cierre** solo
+     relanza un `revisar` cortado; al segundo fallo te avisa en el seguimiento (sin
+     `necesita-pedro`) y no lo relanza más: relanza tú esa ejecución en Actions.
   4. **Relanza un `implementar`** con `en-curso` sin PR ni ejecución viva: el intento siguiente
      con su escalón de modelo, por debajo del tope diario.
   5. **Lanza la siguiente tarea,** como el orquestador, si no hay nada que relanzar.
-  6. **El cierre del hito:** decide si `cerrar` falló y hay que relanzarlo o escalar en el
-     seguimiento (el job que lo lanza llega con T-18).
+  6. **El cierre del hito:** si `cerrar` falló antes de publicar su rama o su PR, lo relanza una
+     vez (con el escalón de modelo) y, al segundo fallo, escala en el seguimiento. Con la rama de
+     cierre y sin PR, escala sin relanzar.
 - **Como mucho** una sesión y una llamada a la fusión por repaso; el resto, en el siguiente.
 - **Cómo sabe si una sesión sigue viva:** quien la lanza deja en el issue un comentario
   «Lanzamiento» con la ejecución. Una ejecución acabada sin el comentario de su intento cuenta
@@ -322,6 +325,43 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 - **Para qué:** después de fusionar un PR. Comprueba por REST que está fusionado, pone `main` al día, borra la rama local si su contenido ya está dentro, quita `en-curso` y te dice qué tareas quedan desbloqueadas.
 
+### El cierre en Actions (`cerrar`)
+
+- **Cuándo:** en un repo en automático, en cuanto se cierra el issue de la última tarea publicada
+  del hito (el de seguimiento no cuenta). Es el workflow fino `cerrar`. Si ya hay rama o PR de
+  cierre, no hace nada; dos cierres a la vez dan una sola sesión. `MENAIROS_PAUSA` no lo para.
+- **Qué hace la sesión** (`modelos.informe`): ejecuta una a una las ✅ de la validación funcional,
+  escribe el informe en la rama `chore/hN-cierre` y, si alguna falla, el YAML del N.1
+  (`docs/specs/hito-N/correccion.tareas.yaml`, una tarea por ✅ que falla). El publicador abre el
+  PR de cierre, asignado a ti y retenido por `politica`. El job de fusión no lo toca.
+- **Cada ✅ tiene un id** (`V1`, `V2`…, solo las ✅, en su orden) y debajo de su casilla su
+  resultado: `pasa`, `falla` o `no-ejecutada` (no llegó a ejecutarse: el programa no estaba, saltó
+  el tope de 600 s…). Solo `falla` entra en el N.1.
+- **El informe trae también** «Consumo y guardarraíles» (las métricas de las sesiones, los avisos
+  de presupuesto y el disparo `hito-sesiones`) y «Ajustes propuestos» para `menairos.toml`.
+- **Si `revision` pide cambios** en el PR de cierre, su check sale `neutral` (no bloquea) y el
+  veredicto va en un comentario. No hay rondas automáticas: decides tú.
+- **Lo que haces tú, en un «Request changes» del PR de cierre.** Una marca por línea, con el id:
+  - `V2: al siguiente hito`: una ✅ que falla no entra en el N.1;
+  - `V3: relanzar`, `V3: pasa` o `V3: falla`: para una `no-ejecutada`, la vuelve a ejecutar o la
+    juzgas tú;
+  - `A1: acepto` o `A1: rechazo`: un ajuste. El que no citas queda rechazado.
+
+  El resto del texto son indicaciones libres. Tu revisión lanza una corrección que lo aplica y sube
+  un avance rápido de la rama. **Todas las marcas o ninguna:** con una referencia que no existe
+  (`V9`), una línea que empieza por `V` o `A` y una cifra y no es una marca, o una orden que no vale
+  para su ✅, no se aplica nada y la App lo comenta en el PR; deja otro «Request changes». Una
+  revisión de otra cuenta, aprobada o de una cabeza anterior no lanza nada.
+- **Las rondas siguientes:** puedes copiar tu revisión anterior y añadir algo; repetir una marca ya
+  aplicada no es un error. Un ajuste que no citas conserva su estado. **Un ajuste aceptado no se
+  puede rechazar en una ronda siguiente:** ya está escrito en `menairos.toml` de la rama de cierre,
+  y si lo intentas **no se aplica ninguna marca de esa ronda**. Para deshacerlo, cambia
+  `menairos.toml` a mano después del cierre, en un PR tuyo.
+- **Después:** tu `aprobado-pedro` y `/cerrar-hito N --aprobar`, que fusiona, publica y crea el N.1.
+- **Si se corta:** una sesión `cerrar` cortada la relanza el repaso; un `revisar` cortado del PR de
+  cierre también (una vez). Una corrección que falla la App la comenta en el PR y nadie la relanza:
+  la vuelves a pedir tú.
+
 ### /cerrar-hito N
 
 - **Para qué:** cerrar el hito y publicar su versión.
@@ -355,7 +395,8 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
-| `menairos informe N` | Escribe el informe del hito y ejecuta las ✅ | La lanza `/cerrar-hito` |
+| `menairos informe N` | Escribe el informe del hito y ejecuta las ✅. En Actions, la sesión de `cerrar` lo hace por partes: `--recoger` (lo de GitHub, antes de la sesión), `--comprobacion Vk` (una ✅), `--datos` (el informe sin red) y `--aplicar-marcas` (tu «Request changes») | La lanza `/cerrar-hito` |
+| `menairos sesion cerrar --issue N` / `--hito N` | Decide si se lanza `cerrar` y, con `--aplicar`, escribe su marca (lo hace el workflow) | Para ver por qué no arranca el cierre |
 | `menairos cierre N --seco` / `--aprobar` | Ensayo y cierre real del hito | `--aprobar` siempre con tu confirmación |
 
 Los códigos de salida siguen una regla: 0 si todo va bien, 1 si algo falla o hay que parar, 2 si la orden está mal escrita.

@@ -12,6 +12,11 @@ Argumentos: $ARGUMENTS
   uso (`/cerrar-hito N [--aprobar]`) y para.
 - **`--aprobar`** elige la segunda parte. Cualquier otro texto: enseña el uso y para.
 
+**En Actions**, si `.cache/menairos/sesion/entradas.json` existe y su `tarea` es `cierre`, sigue
+`${CLAUDE_PLUGIN_ROOT}/skills/cerrar-hito/automatico.md` en vez de estos pasos (si no está, para): la
+sesión `cerrar`, o la corrección que pidió Pedro en el PR de cierre. Ahí nadie contesta, no hay red
+y no se pide permiso: lo que publica es del publicador.
+
 ## Siempre
 
 - **El informe lo marca Pedro, nunca tú**: ni un veredicto, ni una casilla, ni la versión, ni las

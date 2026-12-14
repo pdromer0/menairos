@@ -7,10 +7,13 @@
 #   los issues de tarea (un recordatorio, un escalado, la marca de lanzamiento y
 #   en-curso), escribe con el token de la App, solo con issues, y relee antes de
 #   soltar el grupo. Da al fino la sesión que lanza (implementar o revisar, con su
-#   modelo) y la cabeza del PR cuyo job de fusión lanza: el repaso no fusiona.
-# - seguimiento: lo que escribe en el issue de seguimiento (sus recordatorios y el
-#   escalado de un cierre fallido), en el grupo menairos-seguimiento (T-12), con
-#   el token de la App, solo con issues.
+#   modelo), la cabeza del PR cuyo job de fusión lanza (el repaso no fusiona) y
+#   el hito cuyo cerrar relanza (cierre, T-18), que decide otra vez y escribe su
+#   marca en preparar-cierre, dentro del grupo del hito.
+# - seguimiento: lo que escribe en el issue de seguimiento (sus recordatorios, el
+#   escalado de un cierre fallido y el aviso del revisar del PR de cierre que
+#   murió dos veces, T-18), en el grupo menairos-seguimiento (T-12), con el token
+#   de la App, solo con issues.
 # - MENAIROS_PAUSA llega como entrada del fino: con 1 (o un valor que no se
 #   entiende, que además avisa) solo recuerda; vacía, todo (3.ª validación, R-17
 #   y R-18). Lo decide menairos repaso.
@@ -79,6 +82,9 @@ on:
       avisos:
         description: Los avisos para el issue de seguimiento (JSON, una lista)
         value: ${{ jobs.repasar.outputs.avisos }}
+      cierre:
+        description: El hito cuyo cerrar se relanza (T-18); vacío si ninguno
+        value: ${{ jobs.repasar.outputs.cierre }}
     secrets:
       MENAIROS_APP_PRIVATE_KEY:
         required: true
@@ -116,6 +122,7 @@ jobs:
       fusion: ${{ steps.resultado.outputs.fusion }}
       nuevo: ${{ steps.resultado.outputs.nuevo }}
       avisos: ${{ steps.decidir.outputs.avisos }}
+      cierre: ${{ steps.decidir.outputs.cierre }}
       seguimiento: ${{ steps.decidir.outputs.seguimiento }}
       decision: ${{ steps.decidir.outputs.decision }}
     steps:
@@ -216,14 +223,18 @@ jobs:
           [[ "$pausa" =~ ^(sin-pausa|pausa|pausa-ilegible)$ ]]
           tareas="$(jq -r '
             if ([.recordatorios[] | select(.tarea != "cierre")] | length) > 0
-              or (.escalados | length) > 0
+              or ([.escalados[] | select(.tarea != "cierre")] | length) > 0
               or .sesion != null
               or (.siguiente != null and (.siguiente.accion == "implementar" or (.siguiente.asignar | length) > 0))
             then "true" else "false" end' "$datos")"
           seguimiento="$(jq -r '
             if ([.recordatorios[] | select(.tarea == "cierre")] | length) > 0
               or ([.cierres[] | select(.accion == "escalar")] | length) > 0
+              or ([.escalados[] | select(.tarea == "cierre")] | length) > 0
             then "true" else "false" end' "$datos")"
+          # El hito cuyo cerrar relanza el job de T-18 (preparar-cierre), como mucho uno.
+          cierre="$(jq -r '.cierre // empty' "$datos")"
+          [[ -z "$cierre" || "$cierre" =~ ^(0|[1-9][0-9]*)$ ]]
           # Lo que decidió, sin textos: los códigos y los números.
           jq -r '"pausa: \(.pausa); recordatorios: \(.recordatorios | length); escalados: \(.escalados | length); sesión: \(.sesion.papel // "—") \(.sesion.issue // ""); siguiente: \(.siguiente.accion // "—") \(.siguiente.issue // ""); fusión: \(.fusion.accion // "—") \(.fusion.pr // "")"' "$datos"
           jq -r '.cierres[] | "cierre del hito \(.hito): \(.accion) (\(.motivo))"' "$datos"
@@ -232,6 +243,7 @@ jobs:
           {
             echo "tareas=$tareas"
             echo "seguimiento=$seguimiento"
+            echo "cierre=$cierre"
             echo "avisos=$(jq -c '.avisos' "$datos")"
             echo "decision=$(jq -c '.' "$datos")"
           } >> "$GITHUB_OUTPUT"

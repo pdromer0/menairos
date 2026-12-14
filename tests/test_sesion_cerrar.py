@@ -15,6 +15,7 @@ from test_repaso_cierre import REPO, Cierre
 
 from menairos import cli, closing_launch
 from menairos.github import GitHub
+from menairos.spec_validation import UsageError
 
 
 @pytest.fixture
@@ -98,6 +99,34 @@ def test_aplicar_sin_lanzar_no_escribe_y_aplicar_dos_veces_escribe_una(
     _aplica(c, decision, 700)
     _aplica(c, decision, 700)
     assert len(c.doble.comments[c.seguimiento]) == antes + 1
+
+
+def test_el_hito_0_tambien_se_lanza(c: Cierre) -> None:
+    """Los workflows admiten el hito 0; la marca también (hito=0)."""
+    decision = {"lanzar": True, "hito": 0, "seguimiento": c.seguimiento, "intento": 1}
+    assert _aplica(c, decision, 700) == {
+        "lanzado": True,
+        "seguimiento": c.seguimiento,
+        "intento": 1,
+    }
+    assert (
+        "hito=0 tarea=cierre papel=cerrar"
+        in c.doble.comments[c.seguimiento][-1]["body"]
+    )
+
+
+@pytest.mark.parametrize(
+    "cambios",
+    [{"hito": -1}, {"hito": True}, {"hito": "1"}, {"seguimiento": 0}, {"intento": 0}],
+)
+def test_aplicar_una_decision_mal_formada_no_escribe(
+    c: Cierre, cambios: dict[str, object]
+) -> None:
+    decision = {"lanzar": True, "hito": 1, "seguimiento": c.seguimiento, "intento": 1}
+    antes = len(c.doble.comments.get(c.seguimiento, []))
+    with pytest.raises(UsageError, match="hito, seguimiento e intento"):
+        _aplica(c, decision | cambios, 700)
+    assert len(c.doble.comments.get(c.seguimiento, [])) == antes
 
 
 def test_la_cli_decide_y_aplica(

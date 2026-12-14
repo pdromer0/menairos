@@ -154,3 +154,13 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es reversible, de impacto bajo y no cambia lo aprobado en la primera ronda
+  - id: T-18-D17
+    decision: Los workflow_dispatch de corrección de un mismo PR de cierre van en fila en el grupo menairos-correccion-cierre-PR, sin cortar ninguno. Con issues y pull_request_review el grupo es la propia ejecución
+    motivo: Hallazgo de /code-review. Un segundo dispatch de la misma revisión, a mano o por reejecución, espera al primero y, con la cabeza ya movida, no pasa la puerta. Así no gasta otra sesión ni deja un comentario de fallo falso
+    alternativas:
+      - Una marca de la corrección por revisión, que la puerta leería
+      - Sin grupo, con el segundo publicador fallando por no ser avance rápido
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y no cambia quién puede lanzar la corrección ni qué comprueba la puerta

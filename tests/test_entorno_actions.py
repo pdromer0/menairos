@@ -49,6 +49,8 @@ REUTILIZABLES = [
     "orquestar.yml",
     "avisar-orquestador.yml",
     "repasar.yml",
+    "preparar-cierre.yml",
+    "preparar-correccion-cierre.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"
@@ -56,6 +58,7 @@ FUSION = ".github/workflows/fusion.yml"
 SEGUIMIENTO = ".github/workflows/seguimiento.yml"
 ORQUESTADOR = ".github/workflows/orquestador.yml"
 REPASO = ".github/workflows/repaso.yml"
+CERRAR = ".github/workflows/cerrar.yml"
 DEV = "3.1.0-dev"
 PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
@@ -500,7 +503,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO, ORQUESTADOR, REPASO}
+    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO, ORQUESTADOR, REPASO, CERRAR}
     assert faltaban <= set(despues)
     assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
@@ -615,10 +618,11 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
         seguimiento,
         orquestador,
         repaso,
+        cerrar,
         politica,
     ) = capa["pasos"]
     assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    otros = (revisar, fino_politica, fusion, seguimiento, orquestador, repaso)
+    otros = (revisar, fino_politica, fusion, seguimiento, orquestador, repaso, cerrar)
     assert {p["estado"] for p in otros} == {"hecho"}
     assert (politica["paso"], politica["estado"]) == (
         "politica-pull-request-target",
@@ -661,6 +665,8 @@ def test_cada_fino_da_a_cada_reutilizable_justo_los_permisos_que_pide(
     texto = actions.render(fino, DEV, RAMA, cron=CRON)
     raiz = Path(__file__).resolve().parents[1] / ".github" / "workflows"
     for job in yaml.safe_load(texto)["jobs"].values():
+        if "uses" not in job:
+            continue  # un job con pasos propios (pedir-correccion, de cerrar)
         nombre = job["uses"].split("/")[-1].split("@")[0]
         llamado = yaml.safe_load((raiz / nombre).read_text(encoding="utf-8"))
         pedidos: dict[str, str] = {}
@@ -865,6 +871,7 @@ def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
         "seguimiento",
         "orquestador",
         "repaso",
+        "cerrar",
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps

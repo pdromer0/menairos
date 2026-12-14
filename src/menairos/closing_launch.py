@@ -85,7 +85,8 @@ def apply(
         decision.get("seguimiento"),
         decision.get("intento"),
     )
-    if not all(type(v) is int and v > 0 for v in (milestone, tracking, attempt)):
+    valid = type(milestone) is int and milestone >= 0
+    if not (valid and all(type(v) is int and v > 0 for v in (tracking, attempt))):
         raise UsageError("la decisión no tiene hito, seguimiento e intento válidos")
     assert isinstance(milestone, int) and isinstance(tracking, int)
     assert isinstance(attempt, int)

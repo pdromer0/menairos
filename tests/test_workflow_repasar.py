@@ -231,6 +231,7 @@ def decision(**cambios: Any) -> dict[str, Any]:
         "siguiente": None,
         "fusion": None,
         "cierres": [],
+        "cierre": None,
         "avisos": [],
         "espera": [],
     }
@@ -278,7 +279,9 @@ def test_decidir_pasa_la_pausa_el_evento_y_la_ejecucion(tmp_path: Path) -> None:
     [
         ({"recordatorios": [RECORDATORIO]}, "true", "false"),
         ({"recordatorios": [RECORDATORIO | {"tarea": "cierre"}]}, "false", "true"),
-        ({"escalados": [{"issue": 3}]}, "true", "false"),
+        ({"escalados": [{"issue": 3, "tarea": "T-01"}]}, "true", "false"),
+        # El aviso del revisar del PR de cierre va al seguimiento (T-18, P6).
+        ({"escalados": [{"issue": 9, "tarea": "cierre"}]}, "false", "true"),
         ({"sesion": SESION}, "true", "false"),
         ({"siguiente": {"accion": "implementar", "asignar": []}}, "true", "false"),
         ({"siguiente": {"accion": "nada", "asignar": [4]}}, "true", "false"),
@@ -310,6 +313,30 @@ def test_solo_pide_escribir_lo_que_toca(
     )
     assert hecho.returncode == 0, hecho.stderr
     assert (salidas["tareas"], salidas["seguimiento"]) == (tareas, seguimiento)
+
+
+@requiere_jq
+@pytest.mark.parametrize(("cierre", "salida"), [(None, ""), (2, "2")])
+def test_da_el_hito_cuyo_cerrar_se_relanza(
+    tmp_path: Path, cierre: int | None, salida: str
+) -> None:
+    """T-18: el fino lo pasa a preparar-cierre, que decide otra vez en el grupo."""
+    hecho, _, salidas = corre(
+        tmp_path,
+        _paso(JOB, "decidir"),
+        decision(cierre=cierre),
+        PAUSA="",
+        ENTRADA_EVENTO="schedule",
+    )
+    assert hecho.returncode == 0, hecho.stderr
+    assert salidas["cierre"] == salida
+
+
+def test_la_salida_cierre_llega_al_fino() -> None:
+    assert REP[True]["workflow_call"]["outputs"]["cierre"]["value"] == (
+        "${{ jobs.repasar.outputs.cierre }}"
+    )
+    assert JOB["outputs"]["cierre"] == "${{ steps.decidir.outputs.cierre }}"
 
 
 @requiere_jq
