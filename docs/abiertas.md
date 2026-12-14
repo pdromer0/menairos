@@ -97,9 +97,11 @@ T-20**, con lo que se vea allí. T-13 no cambia el diseño.
 ### ¿Qué licencia lleva Menairos?
 
 **Justificación:** el repo es público desde T-01, pero sin licencia nadie puede reutilizar ni
-adaptar el plugin. `v3.0.0` y `v3.0.1` salieron sin ella: Pedro lo decide antes de publicar
-`v3.1.0` (cierre del H1); opciones valoradas: MIT y Apache-2.0, con el aviso de copyright a nombre
-de `pdromer0` (nada personal). El fichero `LICENSE` entra por PR, como cualquier otro cambio.
+adaptar el plugin. `v3.0.0` y `v3.0.1` salieron sin ella, y **`v3.1.0` también saldrá sin
+`license` en `pyproject.toml` ni `plugin.json` y sin `LICENSE`** (decisión de Pedro, 2026-12-14,
+T-20-D1: por ahora no hay más usuarios que él). Se decide **antes de abrir Menairos a otros
+usuarios**; opciones valoradas: MIT y Apache-2.0, con el aviso de copyright a nombre de `pdromer0`
+(nada personal). El fichero `LICENSE` entra por PR, como cualquier otro cambio.
 
 ### ¿Cuándo valida el CI de un proyecto su especificación?
 
