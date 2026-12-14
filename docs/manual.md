@@ -357,7 +357,10 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   puede rechazar en una ronda siguiente:** ya está escrito en `menairos.toml` de la rama de cierre,
   y si lo intentas **no se aplica ninguna marca de esa ronda**. Para deshacerlo, cambia
   `menairos.toml` a mano después del cierre, en un PR tuyo.
-- **Después:** tu `aprobado-pedro` y `/cerrar-hito N --aprobar`, que fusiona, publica y crea el N.1.
+- **Lo que marcas con commits tuyos en la rama de cierre:** la `Versión:` (y la del paquete, si hay
+  que subirla), los veredictos de las decisiones marcadas y las 👁. Cada commit lanza una revisión.
+  Si solo actualizas la rama con «Update branch», el job de fusión conserva su `revision`.
+- **Después:** tu `aprobado-pedro` en la cabeza final y `/cerrar-hito N --aprobar` (ver abajo).
 - **Si se corta:** una sesión `cerrar` cortada la relanza el repaso; un `revisar` cortado del PR de
   cierre también (una vez). Una corrección que falla la App la comenta en el PR y nadie la relanza:
   la vuelves a pedir tú.
@@ -366,7 +369,39 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 - **Para qué:** cerrar el hito y publicar su versión.
 - **Qué esperar:** genera el informe (decisiones marcadas, validación funcional con las ✅ ya ejecutadas, métricas de los PR, desviaciones, lecciones) y abre el PR de cierre.
-- **Qué te pide:** el veredicto de cada decisión marcada (aceptada, corregir o elevar a ADR), las comprobaciones 👁, la versión y las lecciones. Luego `--seco` te enseña lo que hará, y `--aprobar` (con tu confirmación) fusiona, etiqueta, publica la Release, crea los issues «corregir», el mini-hito N.1 si algo falló, los ADR y un issue por lección en el repo de Menairos.
+- **Qué te pide:** el veredicto de cada decisión marcada (aceptada, corregir o elevar a ADR), las comprobaciones 👁, la versión y las lecciones. En un repo en manual, también qué ajustes de «Ajustes propuestos» aceptas: la sesión los escribe en `menairos.toml` con `informe --aplicar-marcas`. Luego `--seco` te enseña lo que hará, y `--aprobar` (con tu confirmación) cierra el hito.
+
+### /cerrar-hito N --aprobar
+
+- **Lo lanzas solo tú.** Ningún workflow lo ejecuta (un test lo comprueba), y Claude Code te pide
+  confirmarlo. Tu cuenta es excepción del ruleset, así que la orden no se fía de GitHub: lo
+  comprueba todo ella misma.
+- **Dos caminos, según el ruleset de `main`:**
+  - **Automático** (exige `politica`, PR de cierre de la App): antes de escribir nada comprueba que
+    el YAML del N.1 es exactamente el de las ✅ en `falla` del informe y que el cambio de
+    `menairos.toml` son exactamente los ajustes que aceptaste en tus «Request changes» (ni más ni
+    menos). Una ✅ `no-ejecutada` lo para hasta que la relances o la juzgues.
+  - **El del H0** (sin `politica`, como Menairos en el H1): el PR lo preparó `/cerrar-hito` en
+    local; el N.1 sale de los `[!]` del informe y los ajustes aceptados, del propio informe.
+- **Justo antes de fusionar** vuelve a leer la cabeza del PR y sus checks obligatorios (cada uno el
+  más reciente y de su App; `revision` vale en `neutral`) y, en automático, tu aprobación vigente
+  para esa cabeza, desde los eventos. Fusiona por squash con ese `sha`; un 409 o un 405 lo paran.
+- **Nada se escribe en GitHub antes de la fusión.** Después: los issues «corregir», el N.1, la
+  etiqueta, la Release, las lecciones y, en automático:
+  - publica las tareas del N.1 (milestone «Hito N.1 — Corrección», issues con su marca y etiquetas);
+  - pone **al final** la marca de publicación completa en la descripción de ese milestone. Hasta
+    entonces ni `siguiente` ni el repaso eligen una tarea del N.1;
+  - lanza el orquestador con `workflow_dispatch`. `MENAIROS_PAUSA` lo para, como siempre.
+- **Si para:**
+  - `sin-aprobacion`: pon `aprobado-pedro` en la cabeza que dice (quítala antes si ya estaba) y
+    repite. Si `--aprobar` acaba de subir los veredictos o los ADR, es lo esperado: apruebas esa
+    cabeza nueva;
+  - `no-ejecutada`, `ajustes-distintos`, `marca-sin-revision` o `n1-distinto`: pide la corrección
+    en el PR con un «Request changes»;
+  - `rama-por-detras`: «Update branch» en el PR (se conserva el veredicto) y repite;
+  - `cabeza-cambiada`: la rama se movió; repite cuando esté quieta.
+- **Repetir es seguro:** no vuelve a fusionar, no duplica issues ni la marca, y publica lo que
+  faltara. Volver a lanzar el orquestador no hace daño.
 
 ## Las órdenes de la CLI
 
@@ -397,7 +432,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
 | `menairos informe N` | Escribe el informe del hito y ejecuta las ✅. En Actions, la sesión de `cerrar` lo hace por partes: `--recoger` (lo de GitHub, antes de la sesión), `--comprobacion Vk` (una ✅), `--datos` (el informe sin red) y `--aplicar-marcas` (tu «Request changes») | La lanza `/cerrar-hito` |
 | `menairos sesion cerrar --issue N` / `--hito N` | Decide si se lanza `cerrar` y, con `--aplicar`, escribe su marca (lo hace el workflow) | Para ver por qué no arranca el cierre |
-| `menairos cierre N --seco` / `--aprobar` | Ensayo y cierre real del hito | `--aprobar` siempre con tu confirmación |
+| `menairos cierre N --seco` / `--aprobar` | Ensayo y cierre real del hito; en automático, también publica el N.1 y lanza el orquestador | `--aprobar` siempre con tu confirmación |
 
 Los códigos de salida siguen una regla: 0 si todo va bien, 1 si algo falla o hay que parar, 2 si la orden está mal escrita.
 
