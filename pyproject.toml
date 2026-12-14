@@ -20,6 +20,7 @@ testpaths = ["tests"]
 timeout = 60
 markers = [
     "slow: tests lentos, excluibles con -m 'not slow'",
+    "externa: prueba externa contra GitHub real (T-20); solo con MENAIROS_PRUEBAS_EXTERNAS=1",
 ]
 
 [tool.ruff]
