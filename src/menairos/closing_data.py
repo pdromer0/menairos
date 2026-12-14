@@ -32,6 +32,7 @@ from menairos import app_comments as ac
 from menairos import milestone_status as status
 from menairos import notices
 from menairos.app_comments import Trip
+from menairos.closing_names import closing_branch
 from menairos.github import GitHub
 from menairos.milestone_metrics import (
     Metrics,
@@ -43,7 +44,7 @@ from menairos.milestone_metrics import (
 from menairos.session_output import CLOSING_TASK
 from menairos.task_context import is_app
 
-VERSION = 1
+VERSION = 2
 BUDGET_CODES = (notices.BUDGET, notices.BUDGET_WARNING)
 _BUDGET_TEXT = {
     notices.BUDGET: re.compile(
@@ -93,6 +94,9 @@ class Consumption:
     published: int
     sessions: tuple[SessionRow, ...]
     notices: tuple[BudgetNotice, ...]
+    earlier_closing: bool = False
+    """Whether a closing pull request of the App of an earlier milestone was
+    merged: without one, this is the first milestone of the pilot (T-19, R-21)."""
 
     @property
     def task_sessions(self) -> int:
@@ -142,7 +146,22 @@ def consumption(client: GitHub, repo: str, milestone: int) -> Consumption:
         comments = _comments(client, repo, tracking[0])
         rows += _rows(comments, milestone, CLOSING_TASK)
         found = _budget_notices(comments, milestone)
-    return Consumption(len(tasks), tuple(rows), tuple(found))
+    earlier = any(_earlier_closing(pull, repo, milestone) for pull in seen.pulls)
+    return Consumption(len(tasks), tuple(rows), tuple(found), earlier)
+
+
+def _earlier_closing(pull: Mapping[str, Any], repo: str, milestone: int) -> bool:
+    """A merged closing pull request of the App, of a milestone before this one,
+    from this repository (``closing_branch``, the App by login and id)."""
+    head = pull.get("head")
+    ref = head.get("ref") if isinstance(head, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    source = head.get("repo") if isinstance(head, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    name = source.get("full_name") if isinstance(source, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if not is_app(pull) or not pull.get("merged_at") or not isinstance(ref, str):
+        return False
+    if not isinstance(name, str) or name.lower() != repo.lower():
+        return False
+    return any(ref == closing_branch(earlier) for earlier in range(milestone))
 
 
 def _comments(client: GitHub, repo: str, issue: Mapping[str, Any]) -> list[Any]:
@@ -244,6 +263,7 @@ def to_json(data: Collected) -> dict[str, Any]:
             "avisos": [
                 {"codigo": n.code, "dia": n.day} for n in data.consumption.notices
             ],
+            "cierre_previo": data.consumption.earlier_closing,
         },
     }
 
@@ -304,8 +324,12 @@ def from_json(raw: Any, repo: str, milestone: int) -> Collected:
             _text(d, _DECISION, "una decisión del revisor") for d in _list(ids, task)
         )
     usage = _obj(
-        root["consumo"], "consumo", ("tareas_publicadas", "sesiones", "avisos")
+        root["consumo"],
+        "consumo",
+        ("tareas_publicadas", "sesiones", "avisos", "cierre_previo"),
     )
+    if type(usage["cierre_previo"]) is not bool:
+        raise BadData("«cierre_previo» no es true ni false")
     rows = tuple(_row(item) for item in _list(usage["sesiones"], "sesiones"))
     found_notices = tuple(_notice(item) for item in _list(usage["avisos"], "avisos"))
     return Collected(
@@ -313,7 +337,10 @@ def from_json(raw: Any, repo: str, milestone: int) -> Collected:
         Metrics(tasks, _int(metrics["descartados"], "descartados")),
         found_marks,
         Consumption(
-            _int(usage["tareas_publicadas"], "tareas_publicadas"), rows, found_notices
+            _int(usage["tareas_publicadas"], "tareas_publicadas"),
+            rows,
+            found_notices,
+            usage["cierre_previo"],
         ),
     )
 

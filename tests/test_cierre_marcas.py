@@ -222,11 +222,16 @@ def _proyecto(raiz: Path) -> Path:
         yaml.safe_dump({"tarea": "T-04", "decisiones": [decision]}), encoding="utf-8"
     )
     datos = {
-        "version": 1,
+        "version": 2,
         "hito": 1,
         "metricas": {"tareas": [], "descartados": 0},
         "revisor": {},
-        "consumo": {"tareas_publicadas": 1, "sesiones": [], "avisos": []},
+        "consumo": {
+            "tareas_publicadas": 1,
+            "sesiones": [],
+            "avisos": [],
+            "cierre_previo": False,
+        },
     }
     (raiz / "datos.json").write_text(json.dumps(datos), encoding="utf-8")
     cc.save(raiz, 1, "V1", "uv run pytest tests/uno.py", cc.Outcome("pasa"))
@@ -422,3 +427,34 @@ def test_en_un_proyecto_manual_la_cli_no_toca_el_n1(
     assert salida["comprobaciones"]["V3"]["resultado"] == "falla"
     assert _n1(raiz) == n1
     assert (salida["n1"] is None) == (defecto == "manual")
+
+
+# ── T-19: el piloto y la lectura de las revisiones de Pedro ─────────────────
+
+
+def test_un_ajuste_no_aplicable_en_el_piloto_no_se_puede_aceptar() -> None:
+    """P9: la política del primer hito del piloto se puede rechazar, no aceptar."""
+    with pytest.raises(cm.MarksError) as error:
+        cm.parse("A1: acepto", {}, {"A1": None}, {"A1"})
+    assert "no aplicable en el piloto" in error.value.problems[0]
+    assert cm.parse("A1: rechazo", {}, {"A1": None}, {"A1"}).adjustments == {
+        "A1": False
+    }
+    assert cm.parse("A2: acepto", {}, {"A1": None, "A2": None}, {"A1"}).adjustments
+
+
+def test_orders_lee_solo_la_gramatica_de_cada_marca() -> None:
+    """Para las revisiones de Pedro: lo que pidió, se pudiera aplicar o no."""
+    cuerpo = (
+        "Hola.\n\n- V4: relanzar\nV2: al siguiente hito\n- a1: Acepto\n"
+        "A2: rechazado\nV3: pasa\nA9: acepto\n> A3: acepto\n\n```\nA4: acepto\n```\n"
+        "V5: no es nada\nV6 nada\n"
+    )
+    assert cm.orders(cuerpo) == [
+        ("V4", "relanzar"),
+        ("V2", "siguiente"),
+        ("A1", "aceptado"),
+        ("A2", "rechazado"),
+        ("V3", "pasa"),
+        ("A9", "aceptado"),
+    ]

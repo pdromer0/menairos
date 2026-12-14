@@ -117,3 +117,24 @@ def test_el_cambio_tiene_que_ser_exactamente_el_aceptado() -> None:
     assert ca.change_problems(TOML, de_mas, [uno])
     assert ca.change_problems(TOML, bueno, [uno, otro])
     assert ca.change_problems(TOML, TOML, [uno])
+
+
+def test_la_nota_del_piloto_va_en_la_linea_y_en_la_marca() -> None:
+    """T-19 (R-21): la propuesta de política del primer hito del piloto."""
+    ajuste = ca.Adjustment(
+        "A1", "autonomia.criticas_pasan_por_pedro", False, pilot=True
+    )
+    linea = ajuste.line()
+    assert linea == (
+        "- `A1` · `autonomia.criticas_pasan_por_pedro` = false · no aplicable en el "
+        "piloto <!-- menairos:ajuste id=A1 clave=autonomia.criticas_pasan_por_pedro "
+        "valor=false nota=piloto -->"
+    )
+    assert ca.read_line(linea) == ajuste
+    rechazado = ca.Adjustment(
+        "A1", "autonomia.criticas_pasan_por_pedro", False, ca.REJECTED, pilot=True
+    )
+    assert ca.read_line(rechazado.line()) == rechazado
+    # La nota visible sin su marca (o al revés) no cuadra.
+    with pytest.raises(ca.AdjustmentError):
+        ca.read_line(linea.replace(" nota=piloto", ""))

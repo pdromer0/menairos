@@ -162,11 +162,16 @@ def _proyecto(raiz: Path) -> Path:
         yaml.safe_dump(decisiones, allow_unicode=True), encoding="utf-8"
     )
     datos = {
-        "version": 1,
+        "version": 2,
         "hito": 1,
         "metricas": {"tareas": [], "descartados": 0},
         "revisor": {},
-        "consumo": {"tareas_publicadas": 1, "sesiones": [], "avisos": []},
+        "consumo": {
+            "tareas_publicadas": 1,
+            "sesiones": [],
+            "avisos": [],
+            "cierre_previo": False,
+        },
     }
     (raiz / "datos.json").write_text(json.dumps(datos), encoding="utf-8")
     return raiz

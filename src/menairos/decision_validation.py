@@ -30,6 +30,7 @@ from menairos.spec_validation import (
     Finding,
     UsageError,
     latest_milestone,
+    load_required,
     load_validated,
 )
 
@@ -112,8 +113,15 @@ def validate_decisions(
     if milestone is None:
         milestone = latest_milestone(root)
     tasks_file = f"{SPECS_DIR}/hito-{milestone}.tareas.yaml"
-    # The tasks of the N.1 write their decisions in this folder too (T-19).
-    known = {task["id"] for task in task_files.all_tasks(root, milestone)}
+    document = load_required(root, tasks_file, "tareas")
+    known = {task["id"] for task in document["tareas"]}
+    # The tasks of the N.1 write their decisions in this folder too (T-19). A
+    # file of the N.1 that cannot be read only leaves its tasks out: the report
+    # of the closing rewrites it.
+    try:
+        known |= {task["id"] for task in task_files.all_tasks(root, milestone)}
+    except UsageError:
+        pass
 
     folder = f"{SPECS_DIR}/hito-{milestone}/decisiones"
     names = list(dict.fromkeys(f"{t}{_SUFFIX}" for t in tasks)) or _listed(root, folder)

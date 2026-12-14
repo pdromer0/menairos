@@ -34,7 +34,7 @@ from typing import Any
 
 from menairos import closing_adjustments as ca
 from menairos import closing_checks as cc
-from menairos import closing_n1, guardrails, markdown
+from menairos import closing_n1, closing_proposals, guardrails, markdown
 from menairos.app_comments import Trip
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
@@ -252,6 +252,14 @@ def build_report(
     checks = _run_checks(root, document, runner, milestone if saved else None)
     annex = _annex(document)
     trips = guardrails.milestone(usage.task_sessions, len(tasks), config)
+    adjustments = closing_proposals.propose(
+        root,
+        milestone,
+        config,
+        (root / CONFIG_FILE).read_text(encoding="utf-8"),
+        apply_defaults("tareas", load_required(root, tasks_file, "tareas"))["tareas"],
+        usage,
+    )
     return MilestoneReport(
         milestone,
         file,
@@ -263,6 +271,7 @@ def build_report(
         (),
         usage,
         tuple(trips),
+        adjustments,
     )
 
 

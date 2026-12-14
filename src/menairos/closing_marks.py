@@ -32,8 +32,8 @@ first time, with no state, it is rejected. An accepted one is already in
 """
 
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from menairos import closing_adjustments as ca
@@ -99,19 +99,9 @@ class Marks:
     adjustments: Mapping[str, bool] = field(default_factory=dict[str, bool])
 
 
-def parse(
-    body: str,
-    records: Mapping[str, cc.Record],
-    adjustments: Mapping[str, str | None],
-) -> Marks:
-    """The marks of ``body``; :class:`MarksError` with every problem.
-
-    ``records`` is the record of each ✅ of the report by id; ``adjustments``
-    the state of each adjustment by id (``None`` if not decided yet).
-    """
-    problems: list[str] = []
-    checks: dict[str, str] = {}
-    verdicts: dict[str, bool] = {}
+def _candidates(body: str) -> Iterator[tuple[str, re.Match[str] | None]]:
+    """Each line of ``body`` that tries to be a mark: where it is, and its match
+    (``None`` if it is not well written). Code and quotes are never marks."""
     for line in markdown.parse(body).lines:
         text = line.text.strip()
         if line.in_code or text.startswith(">"):
@@ -121,8 +111,47 @@ def parse(
             text = text[listed.end() :]
         if _ATTEMPT.match(text) is None:
             continue
-        where = f"línea {line.number} («{text}»)"
-        found = _MARK.fullmatch(text)
+        yield f"línea {line.number} («{text}»)", _MARK.fullmatch(text)
+
+
+def orders(body: str) -> list[tuple[str, str]]:
+    """Every well-written mark of ``body`` as (id, order), with no other check.
+
+    ``cierre --aprobar`` reads Pedro's reviews with it (T-19): what each one asked
+    for, whether or not it could be applied then. The order of a ✅ is one of
+    the values of ``_CHECK_ORDERS``; that of an adjustment, :data:`~ca.ACCEPTED` or
+    :data:`~ca.REJECTED`. Words that are no order are left out.
+    """
+    found: list[tuple[str, str]] = []
+    for _, match in _candidates(body):
+        if match is None:
+            continue
+        ident = match["id"].upper()
+        what = " ".join(match["what"].lower().split())
+        if ident.startswith("V") and what in _CHECK_ORDERS:
+            found.append((ident, _CHECK_ORDERS[what]))
+        elif not ident.startswith("V") and what in _ADJUSTMENT_ORDERS:
+            verdict = _ADJUSTMENT_ORDERS[what]
+            found.append((ident, ca.ACCEPTED if verdict else ca.REJECTED))
+    return found
+
+
+def parse(
+    body: str,
+    records: Mapping[str, cc.Record],
+    adjustments: Mapping[str, str | None],
+    pilot: Collection[str] = (),
+) -> Marks:
+    """The marks of ``body``; :class:`MarksError` with every problem.
+
+    ``records`` is the record of each ✅ of the report by id; ``adjustments``
+    the state of each adjustment by id (``None`` if not decided yet); ``pilot``
+    the ids marked «no aplicable en el piloto», which cannot be accepted (T-19).
+    """
+    problems: list[str] = []
+    checks: dict[str, str] = {}
+    verdicts: dict[str, bool] = {}
+    for where, found in _candidates(body):
         if found is None:
             problems.append(f"{where}: no es una marca; se escriben así: {GRAMMAR}")
             continue
@@ -155,6 +184,11 @@ def parse(
                 problems.append(
                     f"{where}: {ident} ya está aceptado y escrito en menairos.toml; "
                     "no se puede rechazar después"
+                )
+            elif verdict and ident in pilot:
+                problems.append(
+                    f"{where}: {ident} es {ca.PILOT}: en el primer hito del piloto "
+                    "las críticas pasan por Pedro, así que no se puede aceptar"
                 )
     if problems:
         raise MarksError(problems)
@@ -318,6 +352,7 @@ def apply_marks(
         body,
         {c.id: c.record for c in report.checks},
         {a.adjustment.id: a.adjustment.state for a in report.adjustments},
+        {a.adjustment.id for a in report.adjustments if a.adjustment.pilot},
     )
     lines = list(report.lines)
     records: dict[str, cc.Record] = {c.id: c.record for c in report.checks}
@@ -384,9 +419,7 @@ def apply_marks(
         else:
             state = item.adjustment.state or ca.REJECTED
         states[item.adjustment.id] = state
-        changed = ca.Adjustment(
-            item.adjustment.id, item.adjustment.key, item.adjustment.value, state
-        )
+        changed = replace(item.adjustment, state=state)
         if changed != item.adjustment:
             edits.append((item.line, item.line, [changed.line()]))
     for start, end, block in sorted(edits, reverse=True):

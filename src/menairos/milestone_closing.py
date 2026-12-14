@@ -63,6 +63,7 @@ from menairos.closing_issues import (
     lesson,
     marked_issues,
 )
+from menairos.closing_names import closing_branch, closing_title
 from menairos.closing_report import TO_ADR, TO_FIX, ClosingReport, read_report
 from menairos.closing_versions import VERSION_FILES, VersionFileError, check_versions
 from menairos.environment import core
@@ -128,16 +129,6 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _VERSION_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+", re.ASCII)
 _PASSED = frozenset({"success", "skipped", "neutral"})
 _GREEN, _RUNNING, _RED = "verde", "en marcha", "rojo"
-
-
-def closing_branch(milestone: int) -> str:
-    """The branch of the closing pull request."""
-    return f"chore/h{milestone}-cierre"
-
-
-def closing_title(milestone: int) -> str:
-    """The title of the closing pull request and of its commits."""
-    return f"chore: cierre del hito {milestone}"
 
 
 @dataclass
