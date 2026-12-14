@@ -7,11 +7,11 @@ tareas:
     rama: feat/h1-saludo
     depende_de: []
     area: general
-    especificacion: ["hito-1.md#saludo"]
+    especificacion: ["hito-1.md#saludo", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "saludar('Ana') devuelve 'Hola, Ana.'"
-      - "saludar('') y saludar('   ') lanzan ValueError"
-      - "Los tests de tests/test_saludo.py cubren los tres casos"
+      - "saludar('') y saludar('   ') lanzan ValueError, y saludar(' Ana ') no recorta el nombre"
+      - "Los tests de tests/test_saludo.py cubren 'Ana', '' y '   '"
 
   - id: T-02
     titulo: "Código de acceso"
@@ -20,10 +20,11 @@ tareas:
     area: general
     critica: true
     motivo_critica: "Valida códigos de acceso: un error dejaría pasar códigos que no deberían"
-    especificacion: ["hito-1.md#código-de-acceso"]
+    especificacion: ["hito-1.md#código-de-acceso", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "es_codigo_valido('AB12CD34') devuelve True"
       - "es_codigo_valido devuelve False con 7 o 9 caracteres, con minúsculas, con símbolos y con una cadena vacía, y nunca lanza"
+      - "es_codigo_valido devuelve False con 'AB12CD3²', 'ABCDEFGÉ', 'AB12CD34\\n' y None"
       - "Los tests de tests/test_codigo.py cubren esos casos"
 
   - id: T-03
@@ -31,11 +32,12 @@ tareas:
     rama: feat/h1-redondeo
     depende_de: [T-02]
     area: general
-    especificacion: ["hito-1.md#redondeo"]
+    especificacion: ["hito-1.md#redondeo", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
+      - "redondear acepta int y float, devuelve int, y con nan o inf lanza ValueError"
       - "redondear(2.4) devuelve 2 y redondear(2.6) devuelve 3"
-      - "El modo de los valores justo en medio es el que decida Pedro en el issue; sin esa decisión la sesión escala y no lo elige"
-      - "Los tests de tests/test_redondeo.py cubren los valores justo en medio con el modo decidido"
+      - "El modo de los valores justo en medio (hacia +∞, alejándose de cero o hacia el par, con los ejemplos de hito-1.md#redondeo) es el que decida Pedro en un comentario del issue; sin esa decisión la sesión escala y no lo elige"
+      - "Los tests de tests/test_redondeo.py cubren 2,5, 3,5, -0,5 y -2,5 con el modo decidido"
 
   - id: T-04
     titulo: "Resumen"

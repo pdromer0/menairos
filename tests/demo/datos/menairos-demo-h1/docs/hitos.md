@@ -26,3 +26,4 @@ Un saludo, la validación de un código de acceso, un redondeo y un resumen de n
 2. ✅ El código de acceso se valida — `uv run pytest tests/test_codigo.py`
 3. ✅ El redondeo sigue la decisión de Pedro — `uv run pytest tests/test_redondeo.py`
 4. ✅ Los valores se cuentan por clave — `uv run pytest aceptacion/test_agrupar.py`
+5. 👁 En el issue de seguimiento del hito 1, la tabla tiene T-01 a T-04 fusionadas, cada una con el enlace a su PR.

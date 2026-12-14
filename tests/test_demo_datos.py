@@ -167,3 +167,11 @@ def test_cuatro_tareas_no_llegan_a_los_minimos_de_politica_ni_de_modelos(
     assert closing_proposals.POLICY_KEY not in claves
     assert closing_proposals.MODELS_KEY not in claves
     assert "guardarrailes.sesiones_por_tarea" not in claves
+
+
+def test_el_n1_implementa_agrupar_y_la_especificacion_lo_define(raiz: Path) -> None:
+    # R-03, R-11 y R-13: sin esta definición, el N.1 no sabría qué dejar en verde.
+    texto = (raiz / HITO).read_text(encoding="utf-8")
+    assert "## Agrupar (el N.1)" in texto
+    assert "El N.1 implementa `agrupar` y no toca esa" in texto
+    assert "agrupar(valores)" in (raiz / "docs" / "diseno.md").read_text("utf-8")

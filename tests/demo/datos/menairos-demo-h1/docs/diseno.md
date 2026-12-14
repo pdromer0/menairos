@@ -12,6 +12,7 @@ Un paquete de Python, `menairos_demo_h1`, con un módulo por función.
 - **`codigo`:** `es_codigo_valido(codigo)`.
 - **`redondeo`:** `redondear(valor)`.
 - **`resumen`:** `resumen(valores)`, que usa `redondear`.
+- **`agrupar`:** `agrupar(valores)`; no es del hito 1, lo implementa el N.1.
 
 ## Datos
 
@@ -19,7 +20,9 @@ No guarda datos: todo son funciones puras sobre texto y números.
 
 ## Stack
 
-Python con uv, de la plantilla `python-uv` (ADR 0001).
+Python con uv, de la plantilla `python-uv` (ADR 0001). El esqueleto (el paquete
+`menairos_demo_h1`, pytest y `tests/test_humo.py`) lo crea `/preparar-entorno` con la plantilla:
+ninguna tarea lo crea. `aceptacion/` viene en la especificación y queda fuera de `testpaths`.
 
 ## Entornos
 
