@@ -11,7 +11,8 @@ writes with the App's (:func:`apply`), as ``politica`` does.
 
 1. Nothing with a pull request that is not open, not the App's (login and bot
    id), from another repository, against another base, whose task cannot be
-   told, or the **closing pull request** (R-36: ``--aprobar`` merges it).
+   told, or the **closing pull request** (R-36: ``--aprobar`` merges it; only
+   its kept verdict of step 2 is written, T-19).
    Nothing either while the task's issue has ``necesita-pedro``.
 2. **The kept verdict** (R-08): if the head has no ``revision`` of the App and
    the last review is an ancestor with the same own diff against this ``main``
@@ -267,7 +268,16 @@ def decide(
         "branch": branch,
     }
     if task == CLOSING_TASK:
-        return stop("pr-de-cierre", **found)
+        # Never merged here (R-36), but its kept verdict is written as in any
+        # pull request (T-19, P15): after an «Update branch» with no change of
+        # its own, revisar opens no session, and without revision at the head
+        # the ruleset holds it for ever.
+        kept = None
+        if pr_diff.has_commit(root, sha) and not pr_diff.app_review_checks(
+            reader, repo, sha
+        ):
+            kept = kept_verdict(reader, repo, root, number, main, sha)
+        return stop("pr-de-cierre", kept=kept, **found)
     if not pr_diff.has_commit(root, sha):
         return stop("cabeza-nueva", **found)
     owner = _dig(pull, "base", "repo", "owner")

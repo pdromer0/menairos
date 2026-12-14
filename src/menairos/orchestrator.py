@@ -43,11 +43,15 @@ from typing import Any
 from menairos import app_comments as ac
 from menairos import consumption, guardrails, launches, notices
 from menairos import milestone_status as status
+from menairos.closing_names import closing_branch
 from menairos.github import GitHub, GitHubError, reread
 from menairos.labels import IN_PROGRESS
 from menairos.milestone_metrics import is_own_pull
 from menairos.pr_rounds import NEEDS_PEDRO
 from menairos.spec_validation import UsageError
+from menairos.task_context import is_app, is_trusted
+from menairos.task_issues import normalize_body
+from menairos.tracking import tracked_milestone
 
 IMPLEMENT, CORRECT, NOTHING = "implementar", "corregir", "nada"
 ACTIONS = (IMPLEMENT, CORRECT, NOTHING)
@@ -56,6 +60,11 @@ CLOSED, UNLABELED = "closed", "unlabeled"
 CHOSEN = "elegida"
 ANSWERED = "respuesta-con-pr"
 NOT_A_TASK = "no-es-tarea"
+CLOSING_MERGE = "fusion-de-cierre"
+"""The event of the merge of a closing pull request: it closes the tracking
+issue of its milestone (``## Closes #N``). Nothing is launched: the N.1 is not
+published yet, and ``cierre --aprobar`` launches the orchestrator when it is
+(2.ª validación, R-06; T-19)."""
 FULL = "plazas-llenas"
 NO_TASKS = "sin-tareas"
 BUDGET = "presupuesto"
@@ -166,7 +175,10 @@ def decide(
             None,
         )
         if found is None:
-            return Decision(NOTHING, NOT_A_TASK, event.issue, parallel=parallel)
+            reason = NOT_A_TASK
+            if event.action == CLOSED and _closing_merge(seen, event.issue):
+                reason = CLOSING_MERGE
+            return Decision(NOTHING, reason, event.issue, parallel=parallel)
         if event.action == UNLABELED and event.label == NEEDS_PEDRO:
             opened = open_pull(seen, found)
             if opened is not None:
@@ -424,6 +436,22 @@ def checked(data: Any) -> Decision:
         parallel=parallel,
         notices=found_notices,
         assign=numbers("asignar"),
+    )
+
+
+def _closing_merge(seen: status.Snapshot, number: int | None) -> bool:
+    """Whether issue ``number`` is the tracking issue of a milestone whose
+    closing pull request (its ``closing_branch``, by the App) is merged."""
+    issue = next((i for i in seen.issues if i.get("number") == number), None)
+    if issue is None or not is_trusted(issue, seen.owner):
+        return False
+    milestone = tracked_milestone(normalize_body(issue.get("body")))
+    if milestone is None:
+        return False
+    branch = closing_branch(milestone)
+    return any(
+        is_app(pull) and pull.get("merged_at") and is_own_pull(pull, seen.repo, branch)
+        for pull in seen.pulls
     )
 
 

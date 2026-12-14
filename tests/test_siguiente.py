@@ -1041,3 +1041,36 @@ def test_las_tareas_del_n1_en_dos_milestones_no_estan_publicadas(
     marca(p1, grupo, 2, 3)
     otro["description"] = grupo["description"]
     assert p1.decide().action == "nada"
+
+
+# --- La fusión del PR de cierre (T-19, 2.ª validación, R-06 y R-28)
+
+
+def _seguimiento(p: Proyecto) -> int:
+    cuerpo = tracking_mark(1, 5).text + "\n### Seguimiento del hito 1\n"
+    return p.doble.add_issue(
+        "Seguimiento", cuerpo, state="closed", author=user("ejemplo")
+    )["number"]
+
+
+@pytest.mark.parametrize(
+    ("fusionado", "autor", "motivo"),
+    [
+        (True, APP_BOT, "fusion-de-cierre"),
+        (False, APP_BOT, "no-es-tarea"),
+        (True, user("ejemplo"), "no-es-tarea"),
+    ],
+    ids=["fusionado", "abierto", "de-pedro"],
+)
+def test_el_evento_de_la_fusion_del_pr_de_cierre_no_lanza_nada(
+    p1: Proyecto, fusionado: bool, autor: Any, motivo: str
+) -> None:
+    """Lo reconoce por su rama de cierre (closing_branch), con el N.1 a medio
+    publicar: el evento llega antes de que --aprobar ponga la marca."""
+    grupo = con_n1(p1, 2)
+    issue_n1(p1, 2, grupo)  # publicado a medias: sin marca
+    numero = _seguimiento(p1)
+    p1.doble.add_pull("chore/h1-cierre", "PR", author=autor, merged=fusionado)
+    evento = orchestrator.Event(orchestrator.ISSUES, "closed", numero)
+    decision = p1.decide(evento)
+    assert (decision.action, decision.reason) == ("nada", motivo)
