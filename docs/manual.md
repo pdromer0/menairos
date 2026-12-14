@@ -1,18 +1,19 @@
-# Menairos v3.0.1 — manual de usuario
+# Menairos v3.1.0 — manual de usuario
 
 ## Qué es Menairos
 
 Menairos lleva un proyecto de software de la idea a una versión publicada con agentes de IA (Claude Code, y Codex como revisor). Tú decides el producto, apruebas los planes y validas lo que se entrega. Los agentes especifican contigo, implementan y revisan. Es la v3 del método: continúa el método v2 y lo convierte en un plugin de Claude Code más una CLI en Python.
 
-**Qué hace la v3.0.1** (un parche de la v3.0.0: lo que cambia está en `docs/versiones.md`):
+**Qué hace la v3.1.0** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
 
 - **Especificar** un proyecto nuevo por fases, conversando contigo, o a partir de una demo que ya existe (modo MVP).
 - **Validar** la especificación con reglas sin modelo y con un revisor de contexto limpio (Claude o Codex), y publicarla en GitHub como milestone, issues y dependencias.
 - **Preparar el entorno:** tu máquina, el repo con sus plantillas, GitHub protegido y el entorno de las sesiones en la nube.
 - **Implementar** cada tarea de la rama al PR, en local o en la nube, en modo **manual** (apruebas el plan y fusionas tú) o **didáctico** (lo mismo, explicándote los conceptos).
 - **Cerrar el hito** con su informe, tu revisión, la etiqueta de versión y la Release; y **especificar el siguiente** a partir de ese informe.
+- **Modo automático** (desde la v3.1.0, en GitHub Actions): un orquestador que lanza las tareas solo, revisores que bloquean el PR y fusión por política. Tú respondes a los escalados, apruebas las críticas y lanzas `--aprobar` del cierre.
 
-**Qué no hace todavía:** el modo **automático** (un orquestador que lanza las tareas solo, revisores que bloquean el PR y fusión por política) llega en el hito 1 de Menairos. En la v3.0.1, cada puerta la pasas tú.
+**Qué no hace todavía:** el primer uso real del modo automático es el piloto; la v3.1.0 se probó entera en un repo de demo con un hito sintético de cuatro tareas (`tests/demo/` en el repo de Menairos).
 
 **Para quién:** una persona que lleva sus propios proyectos en GitHub (cuenta personal), trabaja en WSL2 y usa Claude Code con una suscripción Max. Equipos de varias personas, proyectos fuera de GitHub y despliegue a producción quedan fuera por ahora.
 
@@ -34,8 +35,8 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.0.1
-claude plugin marketplace add "pdromer0/menairos#v3.0.1"
+uv tool install git+https://github.com/pdromer0/menairos@v3.1.0
+claude plugin marketplace add "pdromer0/menairos#v3.1.0"
 claude plugin install menairos@menairos --scope user
 ```
 
@@ -65,7 +66,16 @@ Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: con un marketplac
 3. En «Network access», «Custom», con la lista por defecto y `releases.astral.sh`.
 4. Comprobar en una sesión nueva que responden `menairos --version`, `gh --version`, que `echo $BASH_DEFAULT_TIMEOUT_MS` da 900000 y que `scripts/n3.sh` termina.
 
-**La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta. En la v3.0.1 no se usa: es para el modo automático.
+**La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta y se usa en el modo automático: con su token escriben `revision`, `politica`, el publicador, el orquestador, el seguimiento y el repaso. Cada repo automático necesita, además de tener la App instalada:
+
+```bash
+gh secret set MENAIROS_APP_PRIVATE_KEY --repo DUENO/REPO < clave-privada.pem
+gh variable set MENAIROS_APP_CLIENT_ID --repo DUENO/REPO --body "CLIENT_ID_DE_LA_APP"
+claude setup-token        # genera un token de larga duración con tu suscripción
+gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo DUENO/REPO    # pega el token cuando lo pida
+```
+
+Comprueba que están con `gh api --method GET repos/DUENO/REPO/actions/secrets --jq '.secrets[].name'` y `…/actions/variables`. Si el token de Claude caduca, la sesión muere en segundos (ver «Solución de problemas»).
 
 ## El flujo de trabajo
 
@@ -383,6 +393,13 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
     menos). Una ✅ `no-ejecutada` lo para hasta que la relances o la juzgues.
   - **El del H0** (sin `politica`, como Menairos en el H1): el PR lo preparó `/cerrar-hito` en
     local; el N.1 sale de los `[!]` del informe y los ajustes aceptados, del propio informe.
+- **Antes de lanzarlo, comprueba tú la versión** (la orden compara los ficheros del commit con la
+  etiqueta, pero no la versión instalada del paquete del proyecto):
+  - la `Versión:` del informe es la que quieres publicar y su etiqueta `vX.Y.Z` no existe todavía
+    (`git ls-remote --tags origin vX.Y.Z` no da nada);
+  - `pyproject.toml` y los `plugin.json` dicen esa versión (`cierre --seco` lo comprueba);
+  - tras `uv sync`, el paquete instalado dice lo mismo: `uv run python -c "import importlib.metadata
+    as m; print(m.version('NOMBRE-DEL-PAQUETE'))"`. Si no coincide, sincroniza antes de seguir.
 - **Justo antes de fusionar** vuelve a leer la cabeza del PR y sus checks, y fusiona por squash con
   ese `sha`; un 409 o un 405 lo paran.
   - En automático cuentan solo los obligatorios, cada uno el más reciente y de su App (`revision`
@@ -472,6 +489,25 @@ Un parche (vX.Y.Z+1) arregla algo sin abrir un hito: no pasa por `/crear-spec` n
 
 5. **Actualizas** las instalaciones como en «Actualizar», más arriba.
 
+## Solución de problemas
+
+Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves, por qué y qué haces.
+
+| Lo que ves | Por qué | Qué haces |
+| --- | --- | --- |
+| `revisar` o `politica` terminan en `startup_failure` sin ningún job | Desde el 2-dic-2026, GitHub bloquea `pull_request_target` en un repo público sin una política de Actions que lo permita | Crea la política en la web (Settings → Actions → Policies, «Restrict events» solo con `pull_request_target`, para `revisar.yml` y `politica.yml`) y repite `menairos entorno actions --comprobar`. Lo verificas con `gh api --method GET repos/DUENO/REPO/actions/policies` |
+| 403 al asignar un PR o al comentar en él | El token de la App solo tenía `issues`; asignar o comentar en un PR pide `pull_requests` | Revisa los permisos de la App (`/preparar-entorno` da la lista) y repite |
+| 403 al hacer push o poner etiquetas en la nube | La app de Claude para GitHub no tiene acceso de escritura al repo; o es un límite de uso, no un permiso | Dale acceso al repo; si no, mira primero si es un límite de uso antes de tocar permisos |
+| Una corrección falla con `Unexpected value '78'` | Las entradas de un `workflow_dispatch` llegan como texto y el fino viejo no las convertía (`fromJSON`) | Regenera los finos (`menairos entorno actions`) y fíjalos al commit nuevo; un fino viejo sigue fallando hasta refijarlo |
+| `revision` sale en `neutral` en el PR de cierre | Es el «hay cambios» del PR de cierre: GitHub lo da por superado, como `success`. No es un corte | Lee el comentario de la App; pide cambios con un «Request changes» o pon `aprobado-pedro` |
+| La sesión muere en 2 segundos, con coste 0 (`sin-arrancar`) | El `CLAUDE_CODE_OAUTH_TOKEN` caducó | Genera otro con `claude setup-token` y vuelve a ponerlo como secreto |
+| `pausa-ilegible` en el seguimiento | `MENAIROS_PAUSA` vale algo que no es `1` | Pon `1` para pausar o borra la variable |
+| Quitas la pausa y no pasa nada | Quitarla no da ningún evento | Lanza el orquestador: `gh workflow run orquestador.yml` |
+| El orquestador con `workflow_dispatch` solo ejecuta `evento` y para | La pausa sigue puesta | Quítala y lánzalo otra vez |
+| Los workflows no ven los arreglos de una versión nueva | El fino va fijado a una rama borrada o a un SHA viejo | Regenera con `menairos entorno actions` (con `--ref` si la versión es `-dev`) |
+| El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Se desactiva solo a los 60 días sin actividad |
+| `spec validar` (y la N3) se ponen en rojo tras actualizar la CLI con un informe de revisión antiguo | E15 cubre también las paradas: una parada `abierto` bloquea | Respóndela o descártala en el informe y apunta su respuesta en «Decisiones de Pedro» |
+
 ## Problemas conocidos y lo que viene
 
 La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la prueba de punta a punta del hito 0). Lo que salió de esa prueba lo arregla la v3.0.1 (el detalle, en `docs/versiones.md`), salvo lo que queda para el H1:
@@ -480,6 +516,6 @@ La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la pr
 | --- | --- | --- |
 | `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | Más adelante (`docs/hitos.md`): cuando un proyecto cambie sin querer un fichero del contrato |
 
-**El hito 1 de Menairos** trae el **modo automático**: un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo. La v3.0.1 lo prepara, pero no lo incluye.
+**El hito 1 de Menairos** trajo el **modo automático** (la v3.1.0): un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo.
 
 **La pausa del modo automático** (`MENAIROS_PAUSA`, una variable del repo que solo pones tú) solo para lo que lanzan el orquestador y el repaso: las sesiones nuevas de `implementar`, la corrección que se debe tras tu respuesta a un escalado, las recuperaciones y la red de seguridad de la fusión. Lo empezado termina: `ci`, la revisión, `politica`, la fusión de un PR abierto con sus correcciones y el cierre siguen. Al quitarla, lanza el orquestador con `workflow_dispatch`. **No es un freno de emergencia:** para que no se fusione ni se lance nada, desactiva los workflows en la pestaña Actions del repo o suspende la App `menairos-agente`.

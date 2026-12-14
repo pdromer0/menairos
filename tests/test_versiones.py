@@ -1,6 +1,8 @@
 """Tests de `docs/versiones.md`: una sección por versión, la más reciente arriba."""
 
+import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -29,7 +31,7 @@ def test_una_seccion_por_version_y_la_mas_reciente_arriba() -> None:
     versiones = list(_secciones())
     assert len(versiones) == len(set(versiones))
     assert versiones == sorted(versiones, key=_clave, reverse=True)
-    assert {"v3.0.1", "v3.0.0"} <= set(versiones)
+    assert {"v3.1.0", "v3.0.1", "v3.0.0"} <= set(versiones)
 
 
 def test_la_v3_0_0_enlaza_su_release() -> None:
@@ -110,3 +112,30 @@ def test_el_manual_y_el_diseno_dicen_que_el_id_sube_con_la_version() -> None:
     diseno = (RAIZ / "docs" / "diseno.md").read_text(encoding="utf-8")
     for texto in (manual, diseno):
         assert "`$id` de los esquemas" in texto
+
+
+def test_la_primera_seccion_es_la_version_de_pyproject_y_de_plugin_json() -> None:
+    """T-20: los tres sitios de la versión a publicar dicen lo mismo."""
+    pyproject = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+    plugin = json.loads(
+        (RAIZ / "plugin" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    )
+    version = pyproject["project"]["version"]
+    assert plugin["version"] == version
+    assert next(iter(_secciones())) == f"v{version}"
+
+
+def test_la_v3_1_0_avisa_del_e15_de_las_paradas_y_de_que_no_lleva_licencia() -> None:
+    texto = _secciones()["v3.1.0"]
+    for frase in (
+        "https://github.com/pdromer0/menairos/releases/tag/v3.1.0",
+        "el aviso **E15 cubre también las paradas**",
+        "una parada `abierto` pone en rojo `menairos spec validar` (y la N3)",
+        "sin `license` ni `LICENSE`",
+        "antes de abrirlo a otros usuarios",
+        "`menairos entorno actions`",
+    ):
+        assert frase in texto, frase
+    assert not (RAIZ / "LICENSE").exists()
+    proyecto = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "license" not in proyecto["project"]
