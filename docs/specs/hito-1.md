@@ -3038,6 +3038,81 @@ Las correcciones son 71 líneas de `src/`: sin segunda revisión.
 - **Límite:** dos «Request changes» seguidos sobre la misma cabeza dan un segundo `corregir` que no es
   avance rápido; una ✅ que necesita red falla en el sandbox.
 
+### T-18 — Workflow cerrar (2.ª parte, Closes #91)
+
+*Hecha el 2026-12-14.* La misma sesión y el mismo plan que la 1.ª parte (#121). Esta parte trae los
+workflows, el fino `cerrar`, la skill, el manual y las pruebas reales en `menairos-prueba`.
+
+**Qué se hizo**
+
+- **`preparar-cierre.yml`:** el job `decidir`, en el grupo `menairos-cierre-hN` (`queue: max`),
+  decide otra vez y escribe la marca de lanzamiento, con el token de la App y solo con `issues`.
+- **`preparar-correccion-cierre.yml`:** la puerta (`sesion cambios --revision`) del `corregir` del
+  cierre.
+- **`sesion.yml`:** el papel `cerrar` y el `corregir` con `revision-pedro`. Para el papel `cerrar`,
+  `informe --recoger` antes de la sesión.
+- **El fino `cerrar`:** el cierre del issue, `pedir-correccion` y la corrección por
+  `workflow_dispatch`, con los dispatch de un mismo PR en fila (D17). El fino `repaso` gana sus
+  tres jobs del cierre.
+- **La skill** (`cerrar-hito/automatico.md`), el manual (con el ajuste aceptado que no se rechaza) y
+  dos filas en la tabla de §1.5.
+
+**Pruebas reales** (2026-12-14, hito 2 de `menairos-prueba`, con `repaso` desactivado salvo en los
+lanzamientos a mano):
+
+1. **Cierre del #19:** `cerrar` (intento 1) se cortó en «Sesión»: «Intento fallido», sin rama ni PR.
+2. **Repaso sin pausa:** intento 2 (`opus/high`) y PR de cierre #78. `V1` falla, porque el #19 se
+   cerró sin implementar, y el N.1 trae `T-11` en `fix/h2.1-v1`.
+3. **`revisar` del #78:** dio `neutral` («cambios»). Su corte se me escapó por el nombre del job
+   (`sesion / sesion`).
+4. **El `neutral` en un ruleset** (lo que dejaba abierto la spec):
+   - con `ci`, `politica` y `CodeQL` en `success` y `revision` en `neutral`;
+   - sin el *bypass* de Pedro (`current_user_can_bypass: never`, `viewerCanMergeAsAdmin: false`);
+   - resultado: `mergeable_state: clean` y `mergeStateStatus: CLEAN`. **Cuenta como superado.**
+5. **El «Request changes» de Pedro, sin marcas** (cambio suyo en el paso 6):
+   - `pedir-correccion` hizo el dispatch sin `startup_failure` (A5);
+   - la corrección falló al cargar el reutilizable, porque las entradas de `workflow_dispatch`
+     llegan como texto (`Unexpected value '78'`). Arreglo con `fromJSON` y otro PR de finos (#79);
+   - un dispatch a mano de Pedro pasó la puerta (A2), y `corregir` subió un avance rápido.
+6. **`revisar` de la cabeza nueva:** cortado; el repaso lo recuperó con la identidad de cierre
+   (`neutral`).
+
+En total, 6 sesiones (el plan preveía unas 6, y 8 como tope). La gramática de las marcas y los
+ajustes queda cubierta solo por los tests: `V1` sigue en `falla` y el N.1 se queda en el #78 para
+T-19.
+
+**Decisiones del diff:** T-18-D17, del agente.
+
+**Medidas:** 4 commits; +311 −3 líneas en `src/`, +685 −17 en `.github/` y +867 −10 en `tests/`; un
+fichero de tests nuevo.
+
+**Versiones incorrectas:** 12, todas cazadas: 7 de los workflows, 4 de la revisión y la de
+`fromJSON`.
+
+**Revisión:** `/code-review high`, 6 hallazgos, clasificados antes de corregir.
+
+- **Corregidos (5):**
+  - **Importantes (3):** el `revisar` del PR de cierre sacaba el hito de una rama que no tiene, y no
+    recibía `contexto.json`; `closing_launch.apply` rechazaba el hito 0;
+  - **Menores (2):** la fila de los dispatch (D17) y el nombre del fichero de tests en dos
+    cabeceras.
+- **No se cambia (1):** una `entradas.json` olvidada en local haría que `/cerrar-hito` siguiera
+  `automatico.md`. No hay una señal de Actions verificada dentro del *sandbox*.
+
+Las correcciones son 31 líneas de `src/` y `.github/`: sin segunda revisión. El arreglo de
+`fromJSON` (4 líneas de la plantilla de `cerrar`) llegó después de la revisión, con la prueba real.
+
+**Pendiente**
+
+- **Pedro:** tras la fusión, un PR de finos de `menairos-prueba` fijado al squash.
+- **Para T-19:**
+  - el #78 abierto, con `V1` en `falla`, el N.1 `T-11` y `aprobado-pedro`;
+  - `preparar-revision` da el intento de `GITHUB_RUN_ATTEMPT`, y no el del repaso, así que las
+    métricas de un `revisar` recuperado dicen «intento 1» con la marca en el 2 (es de T-13; el
+    recuento va por ejecuciones, así que solo afecta a la etiqueta).
+- **Límite:** el primer límite de la 1.ª parte cambia con D17: un segundo dispatch espera al primero
+  y, con la cabeza ya movida, no pasa la puerta.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
