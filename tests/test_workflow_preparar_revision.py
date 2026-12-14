@@ -386,3 +386,10 @@ def test_el_fino_del_repaso_pasa_el_intento_de_su_marca() -> None:
     )
     entradas = fino["jobs"]["preparar-revision"]["with"]
     assert entradas["intento"] == "${{ needs.repasar.outputs.intento }}"
+
+
+@requiere_jq
+@pytest.mark.parametrize("intento", ["0", "x"])
+def test_un_intento_que_no_vale_para_la_puerta(tmp_path: Path, intento: str) -> None:
+    codigo, salidas, _ = _puerta(tmp_path, SIGUE, intento=intento)
+    assert codigo != 0 and "intento" not in salidas

@@ -383,15 +383,17 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
     menos). Una ✅ `no-ejecutada` lo para hasta que la relances o la juzgues.
   - **El del H0** (sin `politica`, como Menairos en el H1): el PR lo preparó `/cerrar-hito` en
     local; el N.1 sale de los `[!]` del informe y los ajustes aceptados, del propio informe.
-- **Justo antes de fusionar** vuelve a leer la cabeza del PR y sus checks obligatorios (cada uno el
-  más reciente y de su App; `revision` vale en `neutral`) y, en automático, tu aprobación vigente
-  para esa cabeza, desde los eventos. Fusiona por squash con ese `sha`; un 409 o un 405 lo paran.
-- **Nada se escribe en GitHub antes de la fusión.** Después: los issues «corregir», el N.1, la
-  etiqueta, la Release, las lecciones y, en automático:
-  - publica las tareas del N.1 (milestone «Hito N.1 — Corrección», issues con su marca y etiquetas);
-  - pone **al final** la marca de publicación completa en la descripción de ese milestone. Hasta
-    entonces ni `siguiente` ni el repaso eligen una tarea del N.1;
-  - lanza el orquestador con `workflow_dispatch`. `MENAIROS_PAUSA` lo para, como siempre.
+- **Justo antes de fusionar** vuelve a leer la cabeza del PR y sus checks, y fusiona por squash con
+  ese `sha`; un 409 o un 405 lo paran.
+  - En automático cuentan solo los obligatorios, cada uno el más reciente y de su App (`revision`
+    vale en `neutral`), y además tu aprobación vigente para esa cabeza, leída de los eventos.
+  - En el del H0 cuenta cualquier check o *status* de la cabeza: uno en rojo lo para, exigido o no.
+- **Nada se escribe en GitHub antes de la fusión.** Después, en este orden: los issues «corregir»; el
+  N.1 (en automático, publica sus tareas: milestone «Hito N.1 — Corrección», issues con su marca y
+  etiquetas); la marca de publicación completa en la descripción de ese milestone, el último paso
+  del N.1 (desde ahí, `siguiente` y el repaso ya pueden elegir sus tareas); la etiqueta, la
+  Release y las lecciones; y, en automático, el orquestador con `workflow_dispatch`.
+  `MENAIROS_PAUSA` lo para, como siempre.
 - **Si para:**
   - `sin-aprobacion`: pon `aprobado-pedro` en la cabeza que dice (quítala antes si ya estaba) y
     repite. Si `--aprobar` acaba de subir los veredictos o los ADR, es lo esperado: apruebas esa

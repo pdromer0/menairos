@@ -76,12 +76,16 @@ y no se pide permiso: lo que publica es del publicador.
    - cada 👁, con `[x]` (con un matiz, `nota: …` detrás), o con `[!]` y `fallo: …`; también las ✅
      que fallan, con `[!]`;
    - las lecciones sobre Menairos, o «Ninguna.»;
-   - los ajustes de «Ajustes propuestos» que acepta. Pregúntale cuáles, escribe en un fichero de
-     `.cache/menairos/` un JSON `{"cuerpo": "A1: acepto\nA2: rechazo"}` con lo que diga (uno por
-     ajuste; el que no cite queda rechazado) y lanza
-     `menairos informe N --aplicar-marcas FICHERO --json`. Escribe el informe y `menairos.toml`;
-     enséñale el diff y, con su OK, haz su commit y su push como arriba. Uno marcado «no aplicable
-     en el piloto» no se puede aceptar.
+   - los ajustes de «Ajustes propuestos» que acepta. Primero, con `git status --porcelain` vacío,
+     trae lo que haya marcado en GitHub con `git pull --ff-only origin RAMA` (si no avanza, dilo y
+     para). Pregúntale cuáles acepta, escribe en un fichero de `.cache/menairos/` un JSON
+     `{"cuerpo": "A1: acepto\nA2: rechazo"}` con lo que diga (uno por ajuste; el que no cite queda
+     rechazado) y lanza `menairos informe N --aplicar-marcas FICHERO --json`.
+     - Sale con 0: escribió el informe y `menairos.toml`. Enséñale el diff y, con su OK, haz su
+       commit y su push como arriba.
+     - Sale con 1: no escribió nada. Dale **todos** los `motivos` y pregúntale otra vez (uno marcado
+       «no aplicable en el piloto» no se puede aceptar).
+     - Sale con 2: da su error y para.
 
    Después, `/cerrar-hito N --aprobar`.
 
@@ -97,7 +101,9 @@ versión, los veredictos y las 👁 con commits suyos en la rama, y lo demás en
    sigue en el paso 2 desde `main` al día.
    - `git status --porcelain` vacío: trae lo marcado en GitHub con `git pull --ff-only origin RAMA`.
      Si no puede avanzar, dilo y para.
-   - Solo cambia `docs/specs/hito-N/informe.md`: enseña su diff entero y, con el OK de Pedro, haz su
+   - Solo cambian `docs/specs/hito-N/informe.md`, los ficheros de versión del proyecto
+     (`pyproject.toml`, `uv.lock` o `plugin.json`, para subir la versión) o `menairos.toml` (los
+     ajustes que aceptó, con `--aplicar-marcas`): enseña su diff entero y, con el OK de Pedro, haz su
      commit (`docs: marcas de Pedro en el informe del hito N`) y su push a RAMA.
    - Cambia algo más: dilo y para. Si son ficheros de un cierre cortado a medias (YAML de decisiones
      o ADR), no los toques: `--seco` dirá si son los suyos.
