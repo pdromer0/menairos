@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import labels as catalog
-from menairos import spec_state
+from menairos import spec_state, task_files
 from menairos.github import ForbiddenRequest, GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_new import PLACEHOLDER_OWNER
@@ -129,6 +129,7 @@ def publish_spec(
         why = f"proyecto.repo es «{publication.repo}»: aún no tiene repo"
         publication.errors.append(_no_repo(why))
         return publication
+    files = task_files.load(root, validation.milestone)
     publisher = _Publisher(
         client if client is not None else GitHub(write_interval=WRITE_INTERVAL),
         config["proyecto"]["repo"],
@@ -136,10 +137,46 @@ def publish_spec(
         spec,
         validation.tasks_file,
         publication,
+        others=[task["id"] for f in files if f.correction for task in f.tasks],
     )
     publisher.run()
     if publication.ok and not dry_run:
         _note_published(root, publication)
+    return publication
+
+
+def publish_correction(
+    root: Path,
+    milestone: int,
+    *,
+    dry_run: bool = False,
+    client: GitHub | None = None,
+) -> Publication:
+    """Publish (or plan) the tasks of the N.1 of ``milestone`` (T-19).
+
+    Its file is ``hito-N/correccion.tareas.yaml`` (:mod:`menairos.task_files`),
+    with its own milestone, the one of its ``titulo``; its issues carry the mark
+    ``tarea=T-xx hito=N`` and a body rendered from that file. The tasks of
+    ``hito-N.tareas.yaml`` are not touched, nor taken for orphans. Nothing is
+    noted in ``.menairos/estado-spec.toml``: ``cierre --aprobar`` calls it, and
+    the complete publication is its own mark (:func:`task_files.publication_mark`).
+    Without the file there is nothing to publish.
+    """
+    config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
+    publication = Publication(config["proyecto"]["repo"], milestone, dry_run)
+    files = task_files.load(root, milestone)
+    if len(files) < 2:
+        return publication
+    own, correction = files
+    _Publisher(
+        client if client is not None else GitHub(write_interval=WRITE_INTERVAL),
+        config["proyecto"]["repo"],
+        milestone,
+        correction.document,
+        correction.path,
+        publication,
+        others=[task["id"] for task in own.tasks],
+    ).run()
     return publication
 
 
@@ -244,8 +281,13 @@ class _Publisher:
         spec: Mapping[str, Any],
         tasks_file: str,
         publication: Publication,
+        others: Iterable[str] = (),
     ) -> None:
         self.client = client
+        # The tasks of the milestone's other file (its N.1, or the milestone's own
+        # when publishing the N.1): their issues are neither this file's nor
+        # orphans, and their relations are not touched (T-19).
+        self.others = frozenset(others)
         self.repo = repo
         self.base = f"repos/{repo}"
         self.milestone = milestone
@@ -440,6 +482,8 @@ class _Publisher:
             self.owned_ids[found.id] = task
             if task in wanted:
                 self.existing[task] = found
+            elif task in self.others:
+                del self.owned_ids[found.id]
             else:
                 self.orphans.append(found)
 

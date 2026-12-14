@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import app_comments, labels, markdown
+from menairos import app_comments, labels, markdown, task_files
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.inert_keys import inert_keys
@@ -43,7 +43,6 @@ from menairos.session_place import (
 from menairos.spec_publication import Item, notice
 from menairos.spec_validation import (
     CONFIG_FILE,
-    SPECS_DIR,
     UsageError,
     load_required,
     read_markdown,
@@ -523,27 +522,32 @@ class _Builder:
             )
             return "", None
         [marker] = markers
-        tasks_file = f"{SPECS_DIR}/hito-{marker.milestone}.tareas.yaml"
-        spec = apply_defaults("tareas", load_required(self.root, tasks_file, "tareas"))
-        if spec["hito"] != marker.milestone:
+        # The milestone's file and, if there is one, the N.1's (T-19): each task
+        # keeps its own file, which its links and its body depend on.
+        files = task_files.load(self.root, marker.milestone)
+        tasks_file = files[0].path
+        if files[0].document["hito"] != marker.milestone:
             raise UsageError(
-                f"«{tasks_file}» dice que es del hito {spec['hito']}: "
+                f"«{tasks_file}» dice que es del hito {files[0].document['hito']}: "
                 "ejecuta menairos spec validar"
             )
-        found: list[Item] = [t for t in spec["tareas"] if t["id"] == marker.task]
+        found: list[tuple[str, Item]] = [
+            (f.path, t) for f in files for t in f.tasks if t["id"] == marker.task
+        ]
         if len(found) > 1:
             raise UsageError(
                 f"«{marker.task}» está repetida en «{tasks_file}»: "
                 "ejecuta menairos spec validar"
             )
         if not found:
+            shown = " ni en ".join(f"«{f.path}»" for f in files)
             self._stop(
                 "tarea-borrada",
-                f"la marca es de {marker.task}, que no está en «{tasks_file}»: o se "
+                f"la marca es de {marker.task}, que no está en {shown}: o se "
                 "borró, o tu rama va por detrás de main",
             )
             return tasks_file, None
-        [task] = found
+        [(tasks_file, task)] = found
         self.out.task = {"hito": marker.milestone, **task}
         self._drift(body, marker, tasks_file, task)
         return tasks_file, task

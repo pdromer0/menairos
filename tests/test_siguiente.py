@@ -941,3 +941,103 @@ def test_con_aviso_al_100_no_hay_aviso_previo(
     decision = p.decide()
     assert decision.action == "implementar"
     assert decision.notices == ()
+
+
+# --- El N.1: solo con la publicación completa (T-19, 2.ª validación, R-26)
+
+N1_TITULO = "Hito 1.1 — Corrección"
+
+
+def n1(*numeros: int) -> str:
+    """El YAML del N.1 del hito 1, con una tarea fix/h1.1-vk por número."""
+    cuerpos = [
+        tarea(n, modo="automatico").replace(f"feat/h1-{n}", f"fix/h1.1-v{n}")
+        for n in numeros
+    ]
+    return f'hito: 1\ntitulo: "{N1_TITULO}"\ntareas:\n' + "".join(cuerpos)
+
+
+def con_n1(p: Proyecto, *numeros: int, **milestone: Any) -> dict[str, Any]:
+    """T-01 hecha; el N.1 con sus tareas y su milestone, sin issues aún."""
+    ruta = p.raiz / "docs" / "specs" / "hito-1" / "correccion.tareas.yaml"
+    ruta.parent.mkdir(parents=True)
+    ruta.write_text(n1(*numeros), encoding="utf-8")
+    p.issue(1, estado="closed")
+    return p.doble.add_milestone(N1_TITULO, **milestone)
+
+
+def issue_n1(p: Proyecto, numero: int, grupo: dict[str, Any]) -> int:
+    cuerpo = f"Algo.\n\n<!-- menairos:tarea=T-0{numero} hito=1 -->\n"
+    return p.doble.add_issue(
+        "Una tarea", cuerpo, author=user("ejemplo"), milestone=grupo["number"]
+    )["number"]
+
+
+def marca(p: Proyecto, grupo: dict[str, Any], *numeros: int) -> None:
+    from menairos import task_files
+
+    tareas = [{"id": f"T-0{n}", "rama": f"fix/h1.1-v{n}"} for n in numeros]
+    grupo["description"] = "N.1\n\n" + task_files.publication_mark(1, tareas)
+
+
+@pytest.fixture
+def p1(tmp_path: Path, doble_github: FakeGitHub) -> Proyecto:
+    return Proyecto(tmp_path / "p", doble_github, tareas(1, tarea(1)))
+
+
+def test_con_la_publicacion_parcial_no_elige_nada_del_n1(p1: Proyecto) -> None:
+    grupo = con_n1(p1, 2, 3)
+    issue_n1(p1, 2, grupo)  # T-03 aún sin issue: el corte de --aprobar
+    marca(p1, grupo, 2, 3)
+    assert p1.decide().action == "nada"
+
+
+def test_sin_la_marca_no_elige_nada_del_n1(p1: Proyecto) -> None:
+    grupo = con_n1(p1, 2)
+    issue_n1(p1, 2, grupo)
+    assert p1.decide().action == "nada"
+
+
+def test_con_la_publicacion_completa_elige_la_tarea_del_n1(p1: Proyecto) -> None:
+    grupo = con_n1(p1, 2, 3)
+    n = issue_n1(p1, 2, grupo)
+    issue_n1(p1, 3, grupo)
+    marca(p1, grupo, 2, 3)
+    decision = p1.decide()
+    assert (decision.action, decision.task, decision.issue) == (
+        "implementar",
+        "T-02",
+        n,
+    )
+    assert (decision.milestone, decision.branch) == (1, "fix/h1.1-v2")
+
+
+@pytest.mark.parametrize(
+    "estropea",
+    [
+        lambda p, g: marca(p, g, 2),  # la huella de otras tareas
+        lambda p, g: g.update(creator=user("otra-persona")),
+        lambda p, g: g.update(creator={**user("ejemplo"), "type": "Bot"}),
+        lambda p, g: g.update(title="Otro milestone"),
+        lambda p, g: g.update(description=g["description"] * 2),  # dos marcas
+    ],
+)
+def test_una_marca_que_no_vale_no_publica_el_n1(p1: Proyecto, estropea: Any) -> None:
+    grupo = con_n1(p1, 2, 3)
+    issue_n1(p1, 2, grupo)
+    issue_n1(p1, 3, grupo)
+    marca(p1, grupo, 2, 3)
+    estropea(p1, grupo)
+    assert p1.decide().action == "nada"
+
+
+def test_las_tareas_del_n1_en_dos_milestones_no_estan_publicadas(
+    p1: Proyecto,
+) -> None:
+    grupo = con_n1(p1, 2, 3)
+    otro = p1.doble.add_milestone("Otro")
+    issue_n1(p1, 2, grupo)
+    issue_n1(p1, 3, otro)
+    marca(p1, grupo, 2, 3)
+    otro["description"] = grupo["description"]
+    assert p1.decide().action == "nada"

@@ -36,14 +36,14 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from menairos import markdown, pr_diff, session_settings, tracking
+from menairos import markdown, pr_diff, session_settings, task_files, tracking
 from menairos.github import GitHub
 from menairos.milestone_closing import closing_branch
 from menairos.models import cap_effort, model_choice
 from menairos.schemas import apply_defaults
 from menairos.session_bundle import git_environment
 from menairos.session_output import CLOSING_TASK
-from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError, load_required
+from menairos.spec_validation import CONFIG_FILE, UsageError, load_required
 from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import find_markers, normalize_body
 
@@ -264,9 +264,8 @@ def identity(
     if len(markers) != 1:
         raise Refused("sin-tarea")
     [marker] = markers
-    tasks = load_required(
-        root, f"{SPECS_DIR}/hito-{marker.milestone}.tareas.yaml", "tareas"
-    )["tareas"]
+    # Also the tasks of the N.1, published from hito-N/correccion.tareas.yaml.
+    tasks = task_files.all_tasks(root, marker.milestone)
     own = [t for t in tasks if t["id"] == marker.task]
     if len(own) != 1 or own[0]["rama"] != branch:
         raise Refused("rama-ajena")

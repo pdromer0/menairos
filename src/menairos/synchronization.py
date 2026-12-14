@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import labels
+from menairos import labels, task_files
 from menairos.environment import core
 from menairos.environment.core import Result, System
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
@@ -43,7 +43,6 @@ from menairos.schemas import apply_defaults
 from menairos.spec_publication import Item, notice
 from menairos.spec_validation import (
     CONFIG_FILE,
-    SPECS_DIR,
     UsageError,
     load_required,
 )
@@ -627,9 +626,9 @@ class _Runner:
             )
             return
         [marker] = markers
-        name = f"{SPECS_DIR}/hito-{marker.milestone}.tareas.yaml"
         try:
-            spec = apply_defaults("tareas", load_required(self.root, name, "tareas"))
+            # The milestone's tasks and the N.1's (T-19).
+            tasks = task_files.all_tasks(self.root, marker.milestone)
         except UsageError as error:
             self._warn("sin-yaml", f"no se puede leer las tareas del hito: {error}")
             return
@@ -664,7 +663,7 @@ class _Runner:
                 "rama": task["rama"],
                 "en_curso": task["id"] in in_progress,
             }
-            for task in spec["tareas"]
+            for task in tasks
             if state.get(task["id"]) == "open"
             and task["id"] not in closed
             and set(task["depende_de"]) <= closed

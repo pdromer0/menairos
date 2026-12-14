@@ -49,13 +49,20 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import attempts, pr_diff, pr_policy, pr_rounds, session_review
+from menairos import (
+    attempts,
+    pr_diff,
+    pr_policy,
+    pr_rounds,
+    session_review,
+    task_files,
+)
 from menairos.environment.github_ruleset import AUTOMATIC_CHECKS, REVIEW_CHECK
 from menairos.github import GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults
 from menairos.session_output import CLOSING_TASK
 from menairos.session_review import Refused
-from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError, load_required
+from menairos.spec_validation import CONFIG_FILE, UsageError, load_required
 from menairos.task_context import is_app
 
 NEEDS_PEDRO = "necesita-pedro"
@@ -934,15 +941,12 @@ def dependents(root: Path | None, milestone: int | None, task: str | None) -> li
     if root is None or milestone is None or task is None:
         return []
     try:
-        spec = apply_defaults(
-            "tareas",
-            load_required(root, f"{SPECS_DIR}/hito-{milestone}.tareas.yaml", "tareas"),
-        )
+        tasks = task_files.all_tasks(root, milestone)
     except UsageError:
         return []
-    return [
-        str(item["id"]) for item in spec["tareas"] if task in item.get("depende_de", ())
-    ][:100]
+    return [str(item["id"]) for item in tasks if task in item.get("depende_de", ())][
+        :100
+    ]
 
 
 def keep_review(client: GitHub, repo: str, sha: str, kept: Kept, run: int) -> bool:
@@ -1005,9 +1009,7 @@ def squash_title(root: Path, decision: Decision) -> str:
     and the number are left.
     """
     task, number = decision.task, decision.pull
-    tasks = load_required(
-        root, f"{SPECS_DIR}/hito-{decision.milestone}.tareas.yaml", "tareas"
-    )["tareas"]
+    tasks = task_files.all_tasks(root, decision.milestone or 0)
     titles = [str(t.get("titulo", "")) for t in tasks if t.get("id") == task]
     prefix = (decision.branch or "").split("/", 1)[0]
     if len(titles) != 1 or not titles[0].strip():

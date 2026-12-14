@@ -152,7 +152,7 @@ def decide(
     launches nothing for this milestone.
     """
     repo = seen.repo
-    tasks = status.tasks_of(root, milestone)
+    tasks = status.tasks_of(root, milestone, seen)
     issues = status.task_issues(seen)
     published = [issues.get((task["id"], milestone)) for task in tasks]
     if not published or any(issue is None for issue in published):

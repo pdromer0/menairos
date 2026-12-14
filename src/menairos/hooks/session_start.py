@@ -4,7 +4,12 @@ from pathlib import Path
 
 from menairos.hooks.common import Context, Result, answer, git
 from menairos.schemas import load_document
-from menairos.spec_validation import SPECS_DIR, UsageError, latest_milestone
+from menairos.spec_validation import (
+    UsageError,
+    latest_milestone,
+    milestones_with_tasks,
+)
+from menairos.task_files import correction_path, main_path
 
 
 def on_session_start(ctx: Context) -> Result:
@@ -51,22 +56,34 @@ def _milestone_lines(root: Path, branch: str) -> list[str]:
     except UsageError:
         return ["- Hito en curso: ninguno (no hay hito-N.tareas.yaml)"]
     lines = [f"- Hito en curso: {milestone}"]
-    file = root / SPECS_DIR / f"hito-{milestone}.tareas.yaml"
     try:
-        task = _task_of(file, branch)
-    except Exception:  # unreadable YAML: say so, the session goes on
-        return [*lines, f"- Tarea de esta rama: no se pudo leer {file.name}"]
+        task = _task_of(root, branch)
+    except Exception as error:  # unreadable YAML: say so, the session goes on
+        return [*lines, f"- Tarea de esta rama: no se pudo leer {error}"]
     lines.append(f"- Tarea de esta rama: {task or 'ninguna'}")
     return lines
 
 
-def _task_of(path: Path, branch: str) -> str | None:
-    """``T-xx · título`` of the task whose ``rama`` is ``branch`` (``None`` if none)."""
+def _task_of(root: Path, branch: str) -> str | None:
+    """``T-xx · título`` of the task whose ``rama`` is ``branch`` (``None`` if none).
+
+    It looks in every milestone, highest first, in its tasks file and in its
+    N.1's (``hito-N/correccion.tareas.yaml``, T-19): a branch of the N.1 is
+    still known once the next milestone has its file.
+    """
     if not branch:
         return None
-    document = load_document(path)
-    tasks = document.get("tareas") if isinstance(document, dict) else None
-    for task in tasks if isinstance(tasks, list) else []:
-        if isinstance(task, dict) and task.get("rama") == branch:
-            return f"{task.get('id')} · {task.get('titulo')}"
+    for milestone in sorted(milestones_with_tasks(root), reverse=True):
+        for name in (main_path(milestone), correction_path(milestone)):
+            path = root / name
+            if not path.is_file():
+                continue
+            try:
+                document = load_document(path)
+            except Exception as error:
+                raise UsageError(path.name) from error
+            tasks = document.get("tareas") if isinstance(document, dict) else None
+            for task in tasks if isinstance(tasks, list) else []:
+                if isinstance(task, dict) and task.get("rama") == branch:
+                    return f"{task.get('id')} · {task.get('titulo')}"
     return None

@@ -1528,3 +1528,66 @@ def test_cli_error_de_uso_sale_con_2(
     assert salida.out == ""
     assert salida.err.startswith("menairos spec publicar: error: la raíz")
     assert doble.calls == []
+
+
+# ── El N.1 (T-19): publish_correction y sin huérfanos cruzados ──────────────
+
+N1 = "docs/specs/hito-0/correccion.tareas.yaml"
+
+
+def _con_n1(raiz: Path) -> None:
+    from menairos import closing_checks, closing_n1
+
+    tareas = load_document(raiz / YAML)["tareas"]
+    texto = "✅ El ejemplo se publica — `uv run pytest`"
+    fallo = closing_n1.Failed("V1", texto, closing_checks.Record("V1", "falla"))
+    closing_n1.write(raiz, 0, closing_n1.correction(0, tareas, [fallo]))
+
+
+def test_publica_el_n1_en_su_milestone_y_repetir_no_escribe(
+    raiz: Path, doble: FakeGitHub
+) -> None:
+    from menairos.spec_publication import publish_correction
+
+    assert publicar(raiz).ok
+    _con_n1(raiz)
+    hecho = publish_correction(raiz, 0)
+    assert hecho.ok and hecho.warnings == []
+    n = numero(doble, "T-05")
+    issue = doble.issues[n]
+    assert issue["milestone"]["title"] == "Hito 0.1 — Corrección"
+    assert {e["name"] for e in issue["labels"]} == {
+        "tipo:tarea",
+        "area:correccion",
+        "modo:automatico",
+    }
+    tarea_n1 = apply_defaults("tareas", load_document(raiz / N1))["tareas"][0]
+    assert issue["body"] == render(tarea_n1, milestone=0, repo=REPO, tasks_file=N1).body
+    # Los issues del hito no se tocan y no son huérfanos.
+    antes = len(doble.calls)
+    otra = publish_correction(raiz, 0)
+    assert otra.ok and otra.writes == 0 and otra.warnings == []
+    assert escrituras(doble, antes) == []
+
+
+def test_el_hito_no_toma_por_huerfanos_los_issues_del_n1(
+    raiz: Path, doble: FakeGitHub
+) -> None:
+    from menairos.spec_publication import publish_correction
+
+    assert publicar(raiz).ok
+    _con_n1(raiz)
+    assert publish_correction(raiz, 0).ok
+    antes = len(doble.calls)
+    otra = publicar(raiz)
+    assert otra.ok and otra.writes == 0
+    assert [a["codigo"] for a in otra.warnings] == []
+    assert escrituras(doble, antes) == []
+
+
+def test_sin_n1_no_publica_nada(raiz: Path, doble: FakeGitHub) -> None:
+    from menairos.spec_publication import publish_correction
+
+    hecho = publish_correction(raiz, 0)
+    assert hecho.ok and hecho.writes == 0
+    assert doble.calls == []

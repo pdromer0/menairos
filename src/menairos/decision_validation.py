@@ -23,13 +23,13 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from menairos import task_files
 from menairos.schemas import check_decisions, is_marked, load_schema
 from menairos.spec_validation import (
     SPECS_DIR,
     Finding,
     UsageError,
     latest_milestone,
-    load_required,
     load_validated,
 )
 
@@ -112,8 +112,8 @@ def validate_decisions(
     if milestone is None:
         milestone = latest_milestone(root)
     tasks_file = f"{SPECS_DIR}/hito-{milestone}.tareas.yaml"
-    document = load_required(root, tasks_file, "tareas")
-    known = {task["id"] for task in document["tareas"]}
+    # The tasks of the N.1 write their decisions in this folder too (T-19).
+    known = {task["id"] for task in task_files.all_tasks(root, milestone)}
 
     folder = f"{SPECS_DIR}/hito-{milestone}/decisiones"
     names = list(dict.fromkeys(f"{t}{_SUFFIX}" for t in tasks)) or _listed(root, folder)

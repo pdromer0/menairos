@@ -511,9 +511,16 @@ class FakeGitHub:
         return label
 
     def add_milestone(
-        self, title: str, state: str = "open", description: str = ""
+        self,
+        title: str,
+        state: str = "open",
+        description: str = "",
+        creator: dict[str, Any] | None = OWNER,
     ) -> dict[str, Any]:
-        """Add a milestone directly (no call is recorded)."""
+        """Add a milestone directly (no call is recorded).
+
+        ``creator`` is who created it, as GitHub gives it (T-19 checks it).
+        """
         ident = next(self._ids)
         number = len(self.milestones) + 1
         milestone: dict[str, Any] = {
@@ -523,6 +530,7 @@ class FakeGitHub:
             "title": title,
             "description": description or None,
             "state": state,
+            "creator": self._author(creator),
             "url": f"{API}/repos/{self.repo}/milestones/{number}",
             "html_url": f"https://github.com/{self.repo}/milestone/{number}",
         }
@@ -993,6 +1001,7 @@ class FakeGitHub:
                 "milestones",
                 {"GET": self._list_milestones, "POST": self._create_milestone},
             ),
+            ("milestones/([0-9]+)", {"PATCH": self._update_milestone}),
             ("issues", {"GET": self._list_issues, "POST": self._create_issue}),
             ("issues/([0-9]+)", {"GET": self._get_issue, "PATCH": self._update_issue}),
             (
@@ -1167,8 +1176,21 @@ class FakeGitHub:
             raise _invalid("Milestone", "title", "already_exists")
         state = body.get("state", "open")
         return self._created(
-            self.add_milestone(title, state, body.get("description", ""))
+            self.add_milestone(
+                title, state, body.get("description", ""), creator=self._writer()
+            )
         )
+
+    def _update_milestone(self, call: Call, number: str) -> Response:
+        body = self._body(call, "title", "state", "description")
+        found = [m for m in self.milestones if m["number"] == int(number)]
+        if not found:
+            raise _Reply(404)
+        [milestone] = found
+        for key in ("title", "state", "description"):
+            if key in body:
+                milestone[key] = body[key]
+        return Response(200, {}, copy.deepcopy(milestone))
 
     def _list_issues(self, call: Call) -> Response:
         self._only(call, "state", "labels")

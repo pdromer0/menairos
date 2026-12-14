@@ -433,7 +433,9 @@ def tasks(client: GitHub, root: Path, seen: status.Snapshot) -> list[Task]:
     issues = status.task_issues(seen)
     for milestone in sorted(status.active(root, seen)):
         read = status.read_status(client, root, seen, milestone)
-        for task, row in zip(status.tasks_of(root, milestone), read.rows, strict=True):
+        for task, row in zip(
+            status.tasks_of(root, milestone, seen), read.rows, strict=True
+        ):
             issue = issues.get((task["id"], milestone))
             labels = _labels(issue) if issue is not None else set[str]()
             found.append(Task(milestone, task, issue, row, labels))

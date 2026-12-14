@@ -60,7 +60,15 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import escalation as esc
-from menairos import guardrails, labels, menairos_ref, notices, quota, session_facts
+from menairos import (
+    guardrails,
+    labels,
+    menairos_ref,
+    notices,
+    quota,
+    session_facts,
+    task_files,
+)
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_closing import closing_branch
@@ -485,28 +493,24 @@ class _Publisher:
         if self.inputs.closing:
             self.out.branch = closing_branch(self.inputs.milestone)
             return self.out.branch
-        path = f"{SPECS_DIR}/hito-{self.inputs.milestone}.tareas.yaml"
-        text = work.show(self.inputs.main, path)
-        if text is None:
-            raise UsageError(f"el commit de --main no tiene {path}")
+        # The milestone's file and the N.1's (T-19), both from the expected main.
+        path = task_files.main_path(self.inputs.milestone)
         try:
-            spec = load_text(text, ".yaml")
-        except Exception as error:  # a broken file in main: not the session's
-            raise UsageError(f"{path} no se puede leer en --main: {error}") from None
-        tasks: Any = spec.get("tareas") if isinstance(spec, dict) else None  # pyright: ignore[reportUnknownMemberType]
-        found = [
-            task.get("rama")  # pyright: ignore[reportUnknownMemberType]
-            for task in (tasks if isinstance(tasks, list) else [])  # pyright: ignore[reportUnknownVariableType]
-            if isinstance(task, dict) and task.get("id") == self.inputs.task  # pyright: ignore[reportUnknownMemberType]
-        ]
-        if (
-            len(found) != 1
-            or not isinstance(found[0], str)
-            or not is_branch_name(found[0])
-        ):
+            found = task_files.find(
+                Path("."),
+                self.inputs.milestone,
+                self.inputs.task,
+                read=lambda name: work.show(self.inputs.main, name),
+            )
+        except UsageError as error:  # a broken file in main: not the session's
+            raise UsageError(
+                f"las tareas no se pueden leer en --main: {error}"
+            ) from None
+        branch = found[1].get("rama") if found is not None else None
+        if not isinstance(branch, str) or not is_branch_name(branch):
             raise UsageError(f"{self.inputs.task} no tiene una rama válida en {path}")
-        self.out.branch = found[0]
-        return found[0]
+        self.out.branch = branch
+        return branch
 
     # ── 4.2: the pull request ───────────────────────────────────────────
 
