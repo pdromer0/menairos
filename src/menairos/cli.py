@@ -60,6 +60,7 @@ from menairos.decision_validation import (
     validate_decisions,
 )
 from menairos.environment import core
+from menairos.environment.core import automatic_in_actions
 from menairos.escalation import EscalationError
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.milestone_closing import Closing, close_milestone
@@ -3356,7 +3357,16 @@ def _informe_marks(args: argparse.Namespace) -> int:
         )
         return 2
     try:
-        applied = closing_marks.apply_marks(args.raiz, args.numero, body)
+        # A project in manual mode closes by the path of the H0: no N.1 YAML (T-19).
+        config = apply_defaults(
+            "menairos", load_required(args.raiz, CONFIG_FILE, "menairos")
+        )
+        applied = closing_marks.apply_marks(
+            args.raiz,
+            args.numero,
+            body,
+            correction=automatic_in_actions(config),
+        )
     except closing_marks.MarksError as error:
         data = {"ok": False, "motivos": list(error.problems)}
         if args.json:

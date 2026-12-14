@@ -398,3 +398,27 @@ def test_la_cli_aplica_las_marcas_del_json_de_la_revision(
 def test_sin_informe_no_hay_nada_que_marcar(tmp_path: Path) -> None:
     with pytest.raises(cm.MarksError, match="no hay informe que marcar"):
         cm.apply_marks(tmp_path, 1, "V1: pasa")
+
+
+@pytest.mark.parametrize(
+    ("defecto", "n1"), [("automatico", ["V2", "V3"]), ("manual", ["V2"])]
+)
+def test_en_un_proyecto_manual_la_cli_no_toca_el_n1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], defecto: str, n1: list[str]
+) -> None:
+    """T-19: el cierre en manual sigue el camino del H0, sin YAML del N.1. En
+    automático, «V3: falla» lo reescribe con V2 y V3; en manual se queda como estaba."""
+    raiz = _proyecto(tmp_path)
+    toml = raiz / "menairos.toml"
+    toml.write_text(
+        TOML.replace('defecto = "automatico"', f'defecto = "{defecto}"'), "utf-8"
+    )
+    cambios = raiz / "cambios.json"
+    cambios.write_text(json.dumps({"cuerpo": "V3: falla"}), "utf-8")
+    argv = ["informe", "1", "--raiz", str(raiz), "--aplicar-marcas", str(cambios)]
+    capsys.readouterr()
+    assert main([*argv, "--json"]) == 0
+    salida = json.loads(capsys.readouterr().out)
+    assert salida["comprobaciones"]["V3"]["resultado"] == "falla"
+    assert _n1(raiz) == n1
+    assert (salida["n1"] is None) == (defecto == "manual")

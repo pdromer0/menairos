@@ -9,8 +9,15 @@ from pathlib import Path
 
 import pytest
 
+from menairos import closing_checks as cc
 from menairos import markdown
-from menairos.closing_report import ClosingReport, Failure, Note, read_report
+from menairos.closing_report import (
+    ClosingReport,
+    Failure,
+    Note,
+    Recorded,
+    read_report,
+)
 from menairos.milestone_metrics import Metrics
 from menairos.milestone_report import (
     AnnexBlock,
@@ -483,3 +490,90 @@ def test_una_seccion_ausente_o_repetida_es_un_error() -> None:
     assert "falta la sección «Lecciones del método»" in _error(_lee(sin), "C05")
     dos = _completo() + "\n## Lecciones del método\n"
     assert "está repetida" in _error(_lee(dos), "C05")
+
+
+# ── Los registros de las ✅ en los dos caminos (T-19) ───────────────────────
+
+VERDE_REG = cc.Record("V1", "pasa").line()
+
+
+def _con_registros(roja: cc.Record, casilla: str = " ") -> str:
+    """El informe completo con el registro de cada ✅, como lo deja T-18."""
+    generada = f"- [ ] {ROJA}\n  No pasa: salió con código 2."
+    nueva = f"- [{casilla}] {ROJA}\n{roja.line()}"
+    if roja.result != cc.PASS:
+        nueva += "\n  No pasa: salió con código 2."
+    return _completo(
+        {generada: nueva, f"- [x] {VERDE}": f"- [x] {VERDE}\n{VERDE_REG}"}, roja=True
+    )
+
+
+def _lee_auto(texto: str) -> ClosingReport:
+    return read_report(texto, FICHERO, IDS, TEXTOS, automatic=True)
+
+
+@pytest.mark.parametrize(
+    "registro",
+    [
+        cc.Record("V2", "falla"),
+        cc.Record("V2", "falla", next_milestone=True),
+        cc.Record("V2", "falla", by_pedro=True),
+    ],
+    ids=["falla", "al-siguiente-hito", "juzgada"],
+)
+def test_en_el_automatico_una_falla_con_su_registro_vale_sin_c03(
+    registro: cc.Record,
+) -> None:
+    informe = _lee_auto(_con_registros(registro))
+    assert informe.errors == ()
+    assert informe.failures == ()
+    assert informe.records == (
+        Recorded("V1", VERDE, cc.Record("V1", "pasa")),
+        Recorded("V2", ROJA, registro),
+    )
+
+
+def test_en_el_automatico_una_valida_no_se_marca_con_fallo() -> None:
+    texto = _con_registros(cc.Record("V2", "falla"), "!").replace(
+        "  No pasa: salió con código 2.", "  No pasa: salió con código 2.\n  fallo: x"
+    )
+    assert "no se marca con [!]" in _error(_lee_auto(texto), "C03")
+
+
+def test_en_el_automatico_una_que_pasa_sin_marcar_es_un_error() -> None:
+    texto = _con_registros(cc.Record("V2", "pasa"), " ")
+    assert "una ✅ que no pasa" in _error(_lee_auto(texto), "C03")
+
+
+def test_en_el_h0_al_siguiente_hito_vale_sin_c03_y_sin_issue() -> None:
+    """Lo que dejó T-18 para T-19: el lector del H0 daba C03."""
+    informe = _lee(_con_registros(cc.Record("V2", "falla", next_milestone=True)))
+    assert informe.errors == ()
+    assert informe.failures == ()
+
+
+def test_en_el_h0_una_falla_sin_marcar_sigue_pidiendo_su_fallo() -> None:
+    mensaje = _error(_lee(_con_registros(cc.Record("V2", "falla"))), "C03")
+    assert "cámbiala a [!]" in mensaje
+    juzgada = _lee(_con_registros(cc.Record("V2", "falla", by_pedro=True)))
+    assert [e.code for e in juzgada.errors] == ["C03"]
+
+
+@pytest.mark.parametrize("automatico", [True, False], ids=["automatico", "h0"])
+def test_una_no_ejecutada_para_el_cierre_en_los_dos_caminos(automatico: bool) -> None:
+    texto = _con_registros(cc.Record("V2", "no-ejecutada"))
+    informe = read_report(texto, FICHERO, IDS, TEXTOS, automatic=automatico)
+    mensaje = _error(informe, "no-ejecutada")
+    assert mensaje.startswith(f"línea {_linea(texto, ROJA)}: la comprobación V2")
+    assert "«V2: relanzar»" in mensaje
+
+
+@pytest.mark.parametrize(
+    "registro",
+    [cc.Record("V2", "pasa", by_pedro=True), cc.Record("V2", "falla", by_pedro=True)],
+    ids=["pasa", "falla"],
+)
+def test_una_no_ejecutada_juzgada_por_pedro_ya_no_para(registro: cc.Record) -> None:
+    casilla = "x" if registro.result == cc.PASS else " "
+    informe = _lee_auto(_con_registros(registro, casilla))
+    assert informe.errors == ()

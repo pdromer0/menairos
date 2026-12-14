@@ -38,7 +38,7 @@ from pathlib import Path
 
 from menairos import closing_adjustments as ca
 from menairos import closing_checks as cc
-from menairos import closing_n1, markdown
+from menairos import closing_n1, markdown, task_files
 from menairos.spec_validation import (
     FUNCTIONAL_SECTION,
     SPECS_DIR,
@@ -289,19 +289,24 @@ class Applied:
     rejected: tuple[str, ...]
     report: Path
     config: Path | None
-    correction: Path
+    correction: Path | None
+    """``None`` in a project in manual mode, which has no YAML of the N.1."""
 
 
 def report_path(root: Path, milestone: int) -> Path:
     return root / SPECS_DIR / f"hito-{milestone}" / REPORT
 
 
-def apply_marks(root: Path, milestone: int, body: str) -> Applied:
+def apply_marks(
+    root: Path, milestone: int, body: str, *, correction: bool = True
+) -> Applied:
     """Apply the marks of ``body`` to the report, the N.1 and ``menairos.toml``.
 
     Everything is computed first and written last: with any problem
     (:class:`MarksError`) nothing is written. A ``relanzar`` needs the result
-    that ``informe N --comprobacion Vk`` saved in this session.
+    that ``informe N --comprobacion Vk`` saved in this session. Without
+    ``correction`` (a project in manual mode, whose closing follows the path of
+    the H0) the YAML of the N.1 is neither written nor deleted (T-19).
     """
     path = report_path(root, milestone)
     try:
@@ -386,19 +391,21 @@ def apply_marks(root: Path, milestone: int, body: str) -> Applied:
             edits.append((item.line, item.line, [changed.line()]))
     for start, end, block in sorted(edits, reverse=True):
         lines[start : end + 1] = block
-    tasks = load_required(root, f"{SPECS_DIR}/hito-{milestone}.tareas.yaml", "tareas")
-    failed = [closing_n1.Failed(c.id, c.text, records[c.id]) for c in report.checks]
-    document = closing_n1.correction(milestone, tasks["tareas"], failed)
+    document = None
+    if correction:
+        tasks = load_required(root, task_files.main_path(milestone), "tareas")
+        failed = [closing_n1.Failed(c.id, c.text, records[c.id]) for c in report.checks]
+        document = closing_n1.correction(milestone, tasks["tareas"], failed)
 
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     if new_config is not None:
         config_path.write_text(new_config, encoding="utf-8", newline="\n")
-    correction = closing_n1.write(root, milestone, document)
+    written = closing_n1.write(root, milestone, document) if correction else None
     return Applied(
         {k: v for k, v in records.items() if k in marks.checks},
         tuple(a.id for a in accepted),
         tuple(ident for ident, state in states.items() if state == ca.REJECTED),
         path,
         config_path if new_config is not None else None,
-        correction,
+        written,
     )
