@@ -551,7 +551,8 @@ def crear_automatico(
     cabeza = e.cabeza(RAMA)
     assert cabeza is not None
     doble.add_activity(RAMA, "branch_creation", cabeza, CREADA)
-    e.checks(cabeza)
+    # Sin la aprobación, politica retiene el PR de cierre (R-36).
+    e.checks(cabeza, **({} if aprobar else {"politica": "failure"}))
     for texto in (*revisiones, *([corregir] if corregir is not None else [])):
         e.revision(texto)
     if aprobar:

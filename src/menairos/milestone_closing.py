@@ -531,9 +531,9 @@ class _Runner:
             self.base = tip
             self.main = tip
         else:
-            # The approval compares the head with main (pr_policy.decide): it has
-            # to be the main of GitHub. The path of the H0 uses the local one.
-            if self.automatic and not self.out.dry_run:
+            # The approval and the change of menairos.toml compare the head with
+            # main: it has to be the main of GitHub (with --seco, the local one).
+            if not self.out.dry_run:
                 self._check_origin()
                 self.checkout.fetch_main()
             self.main = self.checkout.main_tip() or ""
@@ -648,12 +648,14 @@ class _Runner:
 
     def _check_adjustments(self) -> None:
         """The change of ``menairos.toml`` is exactly the adjustments accepted
-        (R-04), ni más ni menos; with the pull request merged it is already in
+        (R-04), no more and no less; with the pull request merged it is already in
         ``main``. Their source: Pedro's «Request changes» in the automatic path,
         and the report written by the local session in the other."""
         if self.merged:
             self._step("ajustes", UNCHANGED, f"el PR ya está fusionado en {MAIN}")
             return
+        # First: a branch behind main would show main's changes as its own.
+        self._check_behind(self.base)
         text = (content(self.snapshot / self.report_file) or b"").decode("utf-8")
         listed = [
             item.adjustment for item in closing_marks.read_report(text).adjustments
@@ -850,7 +852,6 @@ class _Runner:
         if self.merged:
             self._step("pr", OK, f"el PR #{number} ya está fusionado: se sigue")
             return
-        self._read_required()
         self._check_behind(self.base)
         state, detail = self._checks_state(self.base)
         if state == _RED:
@@ -943,12 +944,20 @@ class _Runner:
         the App the ruleset says: ``success`` (``revision`` may be ``neutral`` in
         the closing pull request, R-37). Like the merge job, and with no bypass."""
         running: list[str] = []
+        commit = f"{self.base_path}/commits/{sha}"
         for name, app in self.rules:
             if app is None:
-                runs, _ = self._listed(
-                    f"{self.base_path}/commits/{sha}/check-runs", "check_runs"
-                )
+                runs, _ = self._listed(f"{commit}/check-runs", "check_runs")
                 runs = [run for run in runs if run.get("name") == name]
+                # With no App in the rule, a commit status may stand for it too.
+                statuses, _ = self._listed(f"{commit}/status", "statuses")
+                states = [s["state"] for s in statuses if s.get("context") == name]
+                if not runs and states:
+                    if "pending" in states:
+                        running.append(name)
+                    elif any(state != "success" for state in states):
+                        return _RED, f"el check obligatorio «{name}» ha fallado"
+                    continue
             else:
                 runs = app_checks(self.client, self.repo, sha, name, app)
             newest = max(runs, key=lambda run: _number(run.get("id")), default=None)
@@ -957,6 +966,10 @@ class _Runner:
                 running.append(name)
             elif newest.get("conclusion") not in allowed:
                 conclusion = newest.get("conclusion")
+                if name == POLICY_CHECK and conclusion == "failure":
+                    # politica holds the closing pull request until Pedro
+                    # approves this head (R-36): that is what is missing.
+                    raise self._stop("sin-aprobacion", self._approval_missing(sha))
                 return _RED, f"el check obligatorio «{name}» acabó en «{conclusion}»"
         if running:
             names = ", ".join(f"«{name}»" for name in running)
@@ -1182,9 +1195,12 @@ class _Runner:
             self._issues("mini-hito", self.plan.failures, self._mini_title())
             return
         notes: list[str] = []
+        wrote = False
         if self.plan.failures:  # the 👁 that Pedro marked [!]
             self._issues("mini-hito", self.plan.failures, self._mini_title())
-            notes.append(self.out.steps.pop()["mensaje"])
+            step = self.out.steps.pop()
+            notes.append(step["mensaje"])
+            wrote = step["estado"] != UNCHANGED
         publication = publish_correction(
             self.snapshot, self.milestone, dry_run=self.out.dry_run, client=self.client
         )
@@ -1197,7 +1213,7 @@ class _Runner:
             f"{len(created)} de {tasks} tareas publicadas en «{self._mini_title()}»"
         )
         message = "; ".join(notes)
-        if created or self.plan.failures:
+        if created or wrote:
             self._done("mini-hito", message)
         else:
             self._step("mini-hito", UNCHANGED, f"{message}: ya estaban")
@@ -1255,6 +1271,7 @@ class _Runner:
             if error.status not in (403, 404):
                 raise
             self.pending_write = ""
+            self.out.writes.pop()
             self.out.commands.append(_command(path, body))
             self._step(
                 "orquestador",
@@ -1438,13 +1455,15 @@ class _Runner:
                 "fusiona",
             )
         if decision.action != pr_policy.PASS:
-            raise self._stop(
-                "sin-aprobacion",
-                f"el PR #{number} no tiene una aprobación vigente de Pedro para su "
-                f"cabeza {self.head[:7]}: pon «aprobado-pedro» en ella (si ya estaba, "
-                "quítala y vuelve a ponerla) y repite",
-            )
+            raise self._stop("sin-aprobacion", self._approval_missing(self.head))
         self._step("aprobacion", OK, f"{detail}; aprobado por Pedro en {self.head[:7]}")
+
+    def _approval_missing(self, sha: str) -> str:
+        return (
+            f"el PR #{self.pull_number} no tiene una aprobación vigente de Pedro "
+            f"para su cabeza {sha[:7]}: pon «aprobado-pedro» en ella (si ya estaba, "
+            "quítala y vuelve a ponerla) y repite"
+        )
 
     def _merge(self) -> None:
         if self._already_merged("fusion"):
@@ -1474,6 +1493,7 @@ class _Runner:
         except GitHubError as error:
             if error.status in (405, 409):
                 self.pending_write = ""
+                self.out.writes.pop()  # refused: nothing was written
                 if error.status == 409:
                     raise self._stop(
                         "cabeza-cambiada",

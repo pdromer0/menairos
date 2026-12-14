@@ -73,8 +73,8 @@ def _para_sin_escribir(e: Automatico, codigo: str) -> str:
 
 @pytest.mark.parametrize(
     "cambio",
-    [{"ci": "failure"}, {"CodeQL": "cancelled"}, {"politica": "failure"}],
-    ids=["ci", "codeql", "politica"],
+    [{"ci": "failure"}, {"CodeQL": "cancelled"}, {"politica": "cancelled"}],
+    ids=["ci", "codeql", "politica-cancelado"],
 )
 def test_un_check_obligatorio_en_rojo_para_sin_escribir(
     tmp_path: Path, cambio: dict[str, str]
@@ -128,8 +128,54 @@ def test_un_check_no_obligatorio_en_rojo_no_cuenta(tmp_path: Path) -> None:
 
 
 def test_sin_aprobado_pedro_no_se_fusiona(tmp_path: Path) -> None:
+    """``politica`` retiene el PR (``failure``): lo que falta es la aprobación."""
     e = crear_automatico(tmp_path, aprobar=False)
     assert "aprobado-pedro" in _para_sin_escribir(e, "sin-aprobacion")
+
+
+def test_sin_aprobacion_y_con_politica_aun_verde_tampoco(tmp_path: Path) -> None:
+    """El recálculo de ``politica`` aún no ha llegado: lo ve ``decide``."""
+    e = crear_automatico(tmp_path, aprobar=False)
+    e.checks(e.cabeza(RAMA) or "")  # politica en success, sin el evento
+    _para_sin_escribir(e, "sin-aprobacion")
+
+
+def test_la_salida_tiene_un_solo_paso_de_cada(tmp_path: Path) -> None:
+    cierre = crear_automatico(tmp_path).cierra()
+    assert [p["paso"] for p in cierre.steps] == list(STEPS)
+
+
+def test_una_rama_por_detras_con_otro_toml_en_main_dice_que_va_detras(
+    tmp_path: Path,
+) -> None:
+    """Otro PR cambió menairos.toml en main: no es un ajuste de más."""
+    e = crear_automatico(tmp_path)
+    git(e.raiz, "switch", "-q", "main")
+    ruta = e.raiz / "menairos.toml"
+    ruta.write_text(ruta.read_text("utf-8") + "\n[autonomia]\nparalelismo = 2\n")
+    e.sube("otro PR en main")
+    git(e.raiz, "switch", "-q", RAMA)
+    e.doble.behind_by = 1
+    _para_sin_escribir(e, "rama-por-detras")
+
+
+def test_un_obligatorio_sin_app_vale_como_commit_status(tmp_path: Path) -> None:
+    e = crear_automatico(tmp_path)
+    e.doble.required_checks = [*e.doble.required_checks, "externo"]
+    estado = {"sha": "*", "context": "externo", "state": "failure"}
+    e.doble.statuses.append(estado)
+    assert "«externo»" in _para_sin_escribir(e, "ci-rojo")
+    estado["state"] = "success"
+    assert e.cierra().ok
+
+
+def test_repetir_un_cierre_hecho_no_dice_hecho_en_el_mini_hito(tmp_path: Path) -> None:
+    e = crear_automatico(tmp_path)
+    assert e.cierra().ok
+    git(e.raiz, "fetch", "-q", "origin", "main")
+    otra = e.cierra()
+    assert otra.ok, otra.errors
+    assert _pasos(otra)["mini-hito"] == _pasos(otra)["marca"] == "sin cambios"
 
 
 def test_la_aprobacion_retirada_con_politica_aun_verde_no_fusiona(
@@ -215,6 +261,7 @@ def test_un_409_al_fusionar_para_sin_escribir_nada_mas(tmp_path: Path) -> None:
     cierre = e.cierra()
     assert _codigos(cierre) == ["cabeza-cambiada"]
     assert e.escrituras() == [("PUT", f"{REPO}/pulls/{e.pr}/merge")]
+    assert cierre.writes == []  # rechazada: no se hizo
     assert "No se guardó" not in cierre.errors[0]["mensaje"]
 
 
@@ -320,6 +367,7 @@ def test_el_orquestador_sin_permiso_queda_para_pedro(tmp_path: Path) -> None:
     assert _pasos(cierre)["orquestador"] == "manual"
     assert not cierre.ok
     assert any("orquestador.yml/dispatches" in orden for orden in cierre.commands)
+    assert not any(w["ruta"].endswith("/dispatches") for w in cierre.writes)
     assert _pasos(cierre)["marca"] == "hecho"
 
 

@@ -164,7 +164,10 @@ def test_el_commit_y_el_push_llevan_justo_lo_suyo(tmp_path: Path) -> None:
     assert cierre.ok
     indice = "docs/decisiones/README.md"
     ficheros = [T01, T02, ADR, indice]
+    traer = [*("git", *GIT_CREDENTIAL, "fetch", "--no-tags", "origin")]
+    traer.append("refs/heads/main:refs/remotes/origin/main")
     assert e.sistema.escriben() == [
+        traer,  # T-19: main al día, para comparar menairos.toml con él
         ["git", "add", "--", *ficheros],
         [
             *("git", "commit", "--quiet", "-m", "chore: cierre del hito 1"),
@@ -198,7 +201,7 @@ def test_un_hito_sin_decisiones_marcadas_no_hace_ningun_commit(tmp_path: Path) -
     cierre = e.cierra()
     assert cierre.ok, cierre.errors
     assert _pasos(cierre)["veredictos"] == _pasos(cierre)["rama"] == "sin cambios"
-    assert e.sistema.escriben() == []
+    assert all("fetch" in orden for orden in e.sistema.escriben())  # solo traer main
 
 
 def test_las_etiquetas_que_faltan_se_crean_solo_en_el_proyecto(tmp_path: Path) -> None:

@@ -508,7 +508,8 @@ class _Publisher:
             ) from None
         branch = found[1].get("rama") if found is not None else None
         if not isinstance(branch, str) or not is_branch_name(branch):
-            raise UsageError(f"{self.inputs.task} no tiene una rama válida en {path}")
+            where = found[0] if found is not None else path
+            raise UsageError(f"{self.inputs.task} no tiene una rama válida en {where}")
         self.out.branch = branch
         return branch
 
