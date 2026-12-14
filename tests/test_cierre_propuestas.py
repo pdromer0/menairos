@@ -240,8 +240,9 @@ def _modelos(*reintentadas: bool) -> tuple[list[SessionRow], list[dict[str, Any]
         ((True, True, True, True), False),
         ((True, True, True, False, False), True),
         ((True, True, False, False, False), False),
+        ((True, True, True, False, False, False), True),
     ],
-    ids=["4-tareas", "5-con-3", "5-con-2"],
+    ids=["4-tareas", "5-con-3", "5-con-2", "6-con-3-en-el-limite"],
 )
 def test_los_modelos_con_sus_minimos(
     raiz: Path, reintentadas: tuple[bool, ...], propone: bool

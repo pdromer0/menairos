@@ -169,7 +169,8 @@ def test_una_aprobacion_de_una_cabeza_anterior_con_otro_diff_no_vale(
 def test_el_pr_de_cierre_que_no_es_de_la_app_para(tmp_path: Path) -> None:
     e = crear_automatico(tmp_path)
     e.doble.pulls[e.pr]["user"] = {"login": "ejemplo", "type": "User", "id": 1}
-    _para_sin_escribir(e, "pr-no-de-la-app")
+    # Antes de leer nada más: el PR de cierre de un proyecto así lo abre «cerrar».
+    assert "lo abre «cerrar»" in _para_sin_escribir(e, "pr-no-de-la-app")
 
 
 def test_la_cabeza_cambia_entre_la_comprobacion_y_la_fusion(
@@ -187,7 +188,8 @@ def test_la_cabeza_cambia_entre_la_comprobacion_y_la_fusion(
         e.doble.heads = lambda rama: "f" * 40
 
     monkeypatch.setattr(milestone_closing._Runner, "_wait_checks", con_push)  # pyright: ignore[reportPrivateUsage]
-    _para_sin_escribir(e, "cabeza-cambiada")
+    # La relectura del PR, antes de los eventos: también en el camino del H0.
+    assert "desde la comprobación" in _para_sin_escribir(e, "cabeza-cambiada")
 
 
 def test_un_check_que_pasa_a_rojo_antes_del_put_para(
