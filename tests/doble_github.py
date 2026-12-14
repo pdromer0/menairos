@@ -469,7 +469,11 @@ class FakeGitHub:
         self.assignee_lag = 0
         self.actions_policies: list[dict[str, Any]] = []
         self.statuses: list[dict[str, Any]] = []
-        self.required_checks: list[str] = ["ci"]
+        self.required_checks: list[str | dict[str, Any]] = ["ci"]
+        """Each a name, or ``{"context", "integration_id"}`` (the origin, T-10)."""
+        self.dispatches: list[tuple[str, dict[str, Any]]] = []
+        """``POST actions/workflows/{file}/dispatches``: the file and the body."""
+        self.dispatch_status = 204
         self.behind_by = 0
         self.tags: dict[str, dict[str, str]] = {}
         self.tag_objects: dict[str, str] = {}
@@ -511,9 +515,16 @@ class FakeGitHub:
         return label
 
     def add_milestone(
-        self, title: str, state: str = "open", description: str = ""
+        self,
+        title: str,
+        state: str = "open",
+        description: str = "",
+        creator: dict[str, Any] | None = OWNER,
     ) -> dict[str, Any]:
-        """Add a milestone directly (no call is recorded)."""
+        """Add a milestone directly (no call is recorded).
+
+        ``creator`` is who created it, as GitHub gives it (T-19 checks it).
+        """
         ident = next(self._ids)
         number = len(self.milestones) + 1
         milestone: dict[str, Any] = {
@@ -523,6 +534,7 @@ class FakeGitHub:
             "title": title,
             "description": description or None,
             "state": state,
+            "creator": self._author(creator),
             "url": f"{API}/repos/{self.repo}/milestones/{number}",
             "html_url": f"https://github.com/{self.repo}/milestone/{number}",
         }
@@ -993,6 +1005,7 @@ class FakeGitHub:
                 "milestones",
                 {"GET": self._list_milestones, "POST": self._create_milestone},
             ),
+            ("milestones/([0-9]+)", {"PATCH": self._update_milestone}),
             ("issues", {"GET": self._list_issues, "POST": self._create_issue}),
             ("issues/([0-9]+)", {"GET": self._get_issue, "PATCH": self._update_issue}),
             (
@@ -1009,6 +1022,7 @@ class FakeGitHub:
             ("actions/runs/([0-9]+)", {"GET": self._get_run}),
             ("actions/runs/([0-9]+)/jobs", {"GET": self._list_run_jobs}),
             ("actions/workflows/([^/]+)/runs", {"GET": self._list_workflow_runs}),
+            ("actions/workflows/([^/]+)/dispatches", {"POST": self._dispatch}),
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
@@ -1167,8 +1181,21 @@ class FakeGitHub:
             raise _invalid("Milestone", "title", "already_exists")
         state = body.get("state", "open")
         return self._created(
-            self.add_milestone(title, state, body.get("description", ""))
+            self.add_milestone(
+                title, state, body.get("description", ""), creator=self._writer()
+            )
         )
+
+    def _update_milestone(self, call: Call, number: str) -> Response:
+        body = self._body(call, "title", "state", "description")
+        found = [m for m in self.milestones if m["number"] == int(number)]
+        if not found:
+            raise _Reply(404)
+        [milestone] = found
+        for key in ("title", "state", "description"):
+            if key in body:
+                milestone[key] = body[key]
+        return Response(200, {}, copy.deepcopy(milestone))
 
     def _list_issues(self, call: Call) -> Response:
         self._only(call, "state", "labels")
@@ -1527,9 +1554,25 @@ class FakeGitHub:
         }
         return Response(202, {}, answer)
 
+    def _dispatch(self, call: Call, workflow: str) -> Response:
+        """``workflow_dispatch``: 204 with no body (version 2022-11-28) or, with
+        ``dispatch_status = 200``, the run's details as in 2026-03-10 (T-19)."""
+        body = self._body(call, "ref", "inputs")
+        if not isinstance(body.get("ref"), str):
+            raise _invalid("Workflow", "ref", "missing_field")
+        if self.dispatch_status >= 400:
+            raise _Reply(self.dispatch_status)
+        self.dispatches.append((workflow, dict(body)))
+        if self.dispatch_status == 200:
+            return Response(200, {}, {"workflow_run_id": 4242, "run_url": "x"})
+        return Response(204, {}, None)
+
     def _branch_rules(self, call: Call) -> Response:
         self._only(call)
-        checks = [{"context": name} for name in self.required_checks]
+        checks = [
+            {"context": name} if isinstance(name, str) else dict(name)
+            for name in self.required_checks
+        ]
         rule = {
             "type": "required_status_checks",
             "parameters": {

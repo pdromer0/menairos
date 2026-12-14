@@ -28,9 +28,9 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import pr_diff
+from menairos.closing_names import closing_branch
 from menairos.escalation import is_owner
 from menairos.github import GitHub
-from menairos.milestone_closing import closing_branch
 from menairos.milestone_status import config_of
 from menairos.pr_merge import KEPT_PREFIX
 from menairos.session_output import CLOSING_TASK

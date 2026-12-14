@@ -10,6 +10,17 @@ Every problem is a :class:`Finding` whose message says the line (6.7):
 
 * C01: the version. * C02: the verdicts. * C03: the checks. * C04: the lessons.
 * C05: a section that is missing or repeated.
+* ``no-ejecutada``: a ✅ whose record says it did not run (R-05): the closing
+  stops until Pedro relaunches it or judges it (T-19).
+
+**Two paths** (T-19, ``automatic``). In the automatic closing (the ruleset
+requires ``politica``) a ✅ is what its record says: ``[x]`` with ``pasa`` and
+``[ ]`` with ``falla`` (also ``al siguiente hito`` or ``juzgada por Pedro``),
+never ``[!]``; its N.1 is the YAML of the closing pull request, built from these
+records (:attr:`ClosingReport.records`). In the path of the H0 (a project in
+manual mode), a ✅ that fails is marked ``[!]`` with ``fallo: …`` by Pedro and
+gives an issue of the H0, as before; one ``[ ]`` with ``falla · al siguiente
+hito`` is valid too, with no issue: it goes to the next specification.
 
 The reading is strict: text that no mark explains (a note under a ✅, a 👁
 note without ``nota:``, a ``fallo:`` after a blank line) would be lost, so it is
@@ -63,6 +74,15 @@ class Failure:
 
 
 @dataclass(frozen=True)
+class Recorded:
+    """A ✅ with its record: its id, its text in ``hito-N.md`` and the record."""
+
+    id: str
+    check: str
+    record: cc.Record
+
+
+@dataclass(frozen=True)
 class Note:
     """A 👁 that works, with a nuance: its text in ``hito-N.md`` and the note."""
 
@@ -96,6 +116,8 @@ class ClosingReport:
     lessons: tuple[str, ...] = ()
     errors: tuple[Finding, ...] = ()
     notes: tuple[Note, ...] = ()
+    records: tuple[Recorded, ...] = ()
+    """Every ✅ with a readable record, in order."""
 
     @property
     def ok(self) -> bool:
@@ -104,14 +126,20 @@ class ClosingReport:
 
 
 def read_report(
-    text: str, file: str, decisions: Sequence[str], checks: Sequence[str]
+    text: str,
+    file: str,
+    decisions: Sequence[str],
+    checks: Sequence[str],
+    *,
+    automatic: bool = False,
 ) -> ClosingReport:
     """Read the marks in ``text`` (the report ``file``).
 
     ``decisions`` are the ids of the marked decisions and ``checks`` the texts
-    of the checks of ``hito-N.md``, in their order.
+    of the checks of ``hito-N.md``, in their order. ``automatic``: the closing
+    of a project whose ruleset requires ``politica`` (see the module).
     """
-    reader = _Reader(file)
+    reader = _Reader(file, automatic)
     header, sections = reader.split(markdown.parse(text))
     version = reader.version(header)
     verdicts = reader.verdicts(sections.get(DECISIONS_SECTION, []), decisions)
@@ -124,6 +152,7 @@ def read_report(
         lessons,
         tuple(reader.errors),
         tuple(reader.notes),
+        tuple(reader.records),
     )
 
 
@@ -157,10 +186,12 @@ class _Item:
 
 
 class _Reader:
-    def __init__(self, file: str) -> None:
+    def __init__(self, file: str, automatic: bool = False) -> None:
         self.file = file
+        self.automatic = automatic
         self.errors: list[Finding] = []
         self.notes: list[Note] = []
+        self.records: list[Recorded] = []
 
     def _error(self, code: str, message: str, line: int | None = None) -> None:
         where = f"línea {line}: " if line is not None else ""
@@ -371,20 +402,42 @@ class _Reader:
         automatic = expected.startswith("✅")
         first, *rest = item.parts
         failed = False
+        record: cc.Record | None = None
         if automatic:
             records = [part for part in rest if cc.is_record(part)]
             if len(records) > 1:
                 self._error("C03", "una ✅ con más de un registro", item.line)
             for part in records:
                 try:
-                    failed = failed or cc.read_record(part).result != cc.PASS
+                    record = cc.read_record(part)
                 except cc.BadRecord as error:
                     self._error("C03", f"registro no válido: {error}", item.line)
+                    continue
+                failed = failed or record.result != cc.PASS
             rest = [part for part in rest if not cc.is_record(part)]
             kept = [part for part in rest if not part.startswith(_NOT_PASSING)]
             failed, rest = failed or len(kept) < len(rest), kept
+        if record is not None:
+            self.records.append(Recorded(record.id, expected, record))
+            if record.result == cc.NOT_RUN:
+                self._error(
+                    "no-ejecutada",
+                    f"la comprobación {record.id} no se ejecutó: relánzala o júzgala "
+                    f"(«{record.id}: relanzar», «{record.id}: pasa» o "
+                    f"«{record.id}: falla») antes de cerrar",
+                    item.line,
+                )
+                return None
         body = " ".join([first, *rest]).strip()
         if item.mark == "!":
+            if self.automatic and automatic:
+                self._error(
+                    "C03",
+                    "en el cierre automático una ✅ no se marca con [!]: su estado es "
+                    "su registro (márcala en tu «Request changes»)",
+                    item.line,
+                )
+                return None
             if body.startswith(expected):
                 body = body.removeprefix(expected)
             elif not body.lower().startswith("fallo:"):
@@ -405,6 +458,8 @@ class _Reader:
             )
         elif body != expected:
             self._noted(item, expected, body, automatic)
+        elif automatic and self._recorded_failure(item, record):
+            return None
         elif automatic and (item.mark == " " or failed):
             self._error(
                 "C03",
@@ -415,6 +470,16 @@ class _Reader:
         elif item.mark == " ":
             self._error("C03", "una 👁 sin marcar", item.line)
         return None
+
+    def _recorded_failure(self, item: _Item, record: cc.Record | None) -> bool:
+        """A ✅ ``[ ]`` that fails by its record and needs no ``[!]`` (T-19).
+
+        In the automatic closing, any ``falla``; in the path of the H0, only one
+        Pedro sent to the next milestone.
+        """
+        if item.mark != " " or record is None or record.result != cc.FAIL:
+            return False
+        return self.automatic or record.next_milestone
 
     def _noted(self, item: _Item, expected: str, body: str, automatic: bool) -> None:
         """A 👁 with its text and a ``nota: …`` after it; anything else changed it."""

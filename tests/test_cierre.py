@@ -61,19 +61,28 @@ def _sin_nada(carpeta: Path) -> Escenario:
 
 
 def test_el_cierre_completo_hace_los_pasos_en_orden(tmp_path: Path) -> None:
-    """Las 9 escrituras calculadas a mano en el plan (4.5), una a una y en orden."""
+    """Las 9 escrituras calculadas a mano en el plan (4.5), una a una y en orden.
+
+    Desde T-19 (P16) la fusión va antes que cualquier otra escritura en GitHub, y
+    en el camino del H0 no hay marca de publicación ni orquestador.
+    """
     e = crear(tmp_path)
     cierre = e.cierra()
     assert cierre.errors == [] and cierre.ok, cierre.steps
     assert list(_pasos(cierre)) == list(STEPS)
-    assert set(_pasos(cierre).values()) == {"ok", "hecho"}
+    assert cierre.path == "manual"
+    sin_n1 = {"marca", "orquestador"}
+    assert {p: s for p, s in _pasos(cierre).items() if p in sin_n1} == dict.fromkeys(
+        sin_n1, "sin cambios"
+    )
+    assert {s for p, s in _pasos(cierre).items() if p not in sin_n1} == {"ok", "hecho"}
     assert e.escrituras() == [
-        ("POST", f"{REPO}/milestones"),
-        ("POST", f"{REPO}/issues"),
-        ("POST", f"{REPO}/issues"),
-        ("POST", f"{REPO}/milestones"),
-        ("POST", f"{REPO}/issues"),
         ("PUT", f"{REPO}/pulls/{e.pr}/merge"),
+        ("POST", f"{REPO}/milestones"),
+        ("POST", f"{REPO}/issues"),
+        ("POST", f"{REPO}/issues"),
+        ("POST", f"{REPO}/milestones"),
+        ("POST", f"{REPO}/issues"),
         ("POST", f"{REPO}/git/refs"),
         ("POST", f"{REPO}/releases"),
         ("POST", f"{METODO}/issues"),
@@ -155,7 +164,10 @@ def test_el_commit_y_el_push_llevan_justo_lo_suyo(tmp_path: Path) -> None:
     assert cierre.ok
     indice = "docs/decisiones/README.md"
     ficheros = [T01, T02, ADR, indice]
+    traer = [*("git", *GIT_CREDENTIAL, "fetch", "--no-tags", "origin")]
+    traer.append("refs/heads/main:refs/remotes/origin/main")
     assert e.sistema.escriben() == [
+        traer,  # T-19: main al día, para comparar menairos.toml con él
         ["git", "add", "--", *ficheros],
         [
             *("git", "commit", "--quiet", "-m", "chore: cierre del hito 1"),
@@ -189,7 +201,7 @@ def test_un_hito_sin_decisiones_marcadas_no_hace_ningun_commit(tmp_path: Path) -
     cierre = e.cierra()
     assert cierre.ok, cierre.errors
     assert _pasos(cierre)["veredictos"] == _pasos(cierre)["rama"] == "sin cambios"
-    assert e.sistema.escriben() == []
+    assert all("fetch" in orden for orden in e.sistema.escriben())  # solo traer main
 
 
 def test_las_etiquetas_que_faltan_se_crean_solo_en_el_proyecto(tmp_path: Path) -> None:
@@ -283,14 +295,14 @@ def test_repetir_tras_un_fallo_en_cada_escritura_acaba_igual(
     e = crear(tmp_path)
     e.doble.fail(502 if guardada else 422, call=escriben[escritura], apply=guardada)
     primera = e.cierra()
-    fusion = escritura == 5
+    fusion = escritura == 0  # desde T-19 (P16) la fusión es la primera escritura
     if guardada and fusion:
         assert primera.ok, primera.errors  # leyendo el PR se ve que se fusionó
     else:
         assert not primera.ok
         motivo = "resultado desconocido" if guardada else "No se guardó"
         assert motivo in primera.errors[0]["mensaje"]
-    if escritura > 5:  # el PR ya está fusionado: se repite desde main
+    if escritura > 0 or guardada:  # el PR ya está fusionado: se repite desde main
         git(e.raiz, "fetch", "-q", "origin", "main")
     segunda = e.cierra()
     assert segunda.ok, segunda.errors
@@ -355,7 +367,8 @@ def test_en_seco_no_cambia_nada_y_enseña_cada_escritura(tmp_path: Path) -> None
     assert _foto(e) == antes
     assert e.escrituras() == [] and e.sistema.escriben() == []
     assert e.doble.sleeps == []
-    assert set(_pasos(cierre).values()) == {"ok", "haría"}
+    sin_n1 = {"marca", "orquestador"}  # camino del H0
+    assert {s for p, s in _pasos(cierre).items() if p not in sin_n1} == {"ok", "haría"}
     planeadas = [(w["metodo"], w["ruta"], w["cuerpo"]) for w in cierre.writes]
     assert len(planeadas) == 11
     assert {f["fichero"] for f in cierre.files} == {

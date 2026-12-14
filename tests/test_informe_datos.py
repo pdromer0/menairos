@@ -219,8 +219,10 @@ def _datos_json(tmp_path: Path) -> dict[str, Any]:
     "cambio",
     [
         lambda d: d.update(hito=2),
-        lambda d: d.update(version=2),
+        lambda d: d.update(version=1),
         lambda d: d.update(extra=1),
+        lambda d: d["consumo"].update(cierre_previo=1),
+        lambda d: d["consumo"].pop("cierre_previo"),
         lambda d: d["consumo"]["sesiones"][0].update(tarea="T-01; rm"),
         lambda d: d["consumo"]["sesiones"][0].update(turnos=-1),
         lambda d: d["consumo"]["sesiones"][0].update(turnos=True),

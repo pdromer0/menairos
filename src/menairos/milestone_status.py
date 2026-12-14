@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import attempts, notices, pr_rounds, tracking
+from menairos import attempts, notices, pr_rounds, task_files, tracking
 from menairos.environment.core import automatic_in_actions
 from menairos.github import GitHub
 from menairos.labels import IN_PROGRESS, effective_mode
@@ -48,7 +48,6 @@ from menairos.pr_diff import REVIEW_CHECK, app_checks
 from menairos.schemas import apply_defaults
 from menairos.spec_validation import (
     CONFIG_FILE,
-    SPECS_DIR,
     latest_milestone,
     load_required,
     milestones_with_tasks,
@@ -128,10 +127,53 @@ def snapshot(client: GitHub, repo: str) -> Snapshot:
     return Snapshot(repo, issues, pulls)
 
 
-def tasks_of(root: Path, milestone: int) -> list[dict[str, Any]]:
-    """The tasks of ``milestone``, with their defaults."""
-    name = f"{SPECS_DIR}/hito-{milestone}.tareas.yaml"
-    return apply_defaults("tareas", load_required(root, name, "tareas"))["tareas"]
+def tasks_of(root: Path, milestone: int, seen: Snapshot) -> list[dict[str, Any]]:
+    """The tasks of ``milestone``, with their defaults: its own and, only once the
+    publication of its N.1 is complete (:func:`correction_published`), the N.1's
+    after them (T-19). Until then nobody chooses or shows a task of the N.1."""
+    files = task_files.load(root, milestone)
+    found = list(files[0].tasks)
+    if len(files) > 1 and correction_published(seen, milestone, files[1]):
+        found += files[1].tasks
+    return found
+
+
+def correction_published(
+    seen: Snapshot, milestone: int, correction: task_files.TasksFile
+) -> bool:
+    """Whether the N.1 of ``milestone`` is published entirely (2.ª validación, R-26).
+
+    Every task of ``correction`` has its issue (:func:`task_issues`), all of them
+    in one GitHub milestone with the file's title, created by the owner's account
+    (its whole login, in ASCII, with type ``User``), whose description has the
+    mark of :func:`menairos.task_files.publication_mark` with the digest of these
+    tasks. ``cierre --aprobar`` writes the mark last.
+    """
+    issues = task_issues(seen)
+    own = [issues.get((task["id"], milestone)) for task in correction.tasks]
+    if not own or any(issue is None for issue in own):
+        return False
+    groups = [issue.get("milestone") if issue else None for issue in own]
+    first = groups[0]
+    if not isinstance(first, dict) or any(
+        not isinstance(group, dict) or group.get("number") != first.get("number")  # pyright: ignore[reportUnknownMemberType]
+        for group in groups
+    ):
+        return False
+    title = str(first.get("title") or "").strip().casefold()  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    if title != str(correction.document["titulo"]).strip().casefold():
+        return False
+    creator: Any = first.get("creator")  # pyright: ignore[reportUnknownMemberType]
+    login = creator.get("login") if isinstance(creator, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if (
+        not isinstance(login, str)
+        or not login.isascii()
+        or login.lower() != seen.owner.lower()
+        or creator.get("type") != "User"  # pyright: ignore[reportUnknownMemberType, reportOptionalMemberAccess]
+    ):
+        return False
+    mark = task_files.read_publication_mark(first.get("description"))  # pyright: ignore[reportUnknownMemberType]
+    return mark == (milestone, task_files.publication_digest(correction.tasks))
 
 
 def active(root: Path, seen: Snapshot) -> list[int]:
@@ -233,7 +275,7 @@ def read_status(
     tracking issue; ``budget_pending`` says one is about to be written.
     """
     config = config_of(root)
-    tasks = tasks_of(root, milestone)
+    tasks = tasks_of(root, milestone, seen)
     issues = task_issues(seen)
     done = {
         task["id"]

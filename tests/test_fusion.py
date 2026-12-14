@@ -860,3 +860,42 @@ def test_una_tarea_que_la_marca_no_relee_no_se_acepta(proyecto: Proyecto) -> Non
     datos = decide(proyecto).as_json() | {"tarea": "T-010"}
     with pytest.raises(pr_merge.MergeError):
         pr_merge.checked(datos)
+
+
+# ── El PR de cierre tras un «Update branch» (T-19, P15) ─────────────────────
+
+
+@pytest.mark.parametrize("conclusion", ["success", "neutral"])
+def test_el_pr_de_cierre_recibe_su_veredicto_conservado_y_no_se_fusiona(
+    tmp_path: Path, doble_github: FakeGitHub, conclusion: str
+) -> None:
+    """Sin cambio propio, revisar no abre sesión: sin esto, el ruleset estricto
+    retendría el PR de cierre para siempre. ``neutral`` es «cambios» en él (R-37)."""
+    p = Proyecto(tmp_path / "cierre", doble_github, rama="chore/h1-cierre")
+    doble_github.issues[1]["body"] = CUERPO_SEGUIMIENTO
+    revisada = _actualizada(p)
+    [revision] = [c for c in doble_github.check_runs if c["name"] == "revision"]
+    revision["conclusion"] = conclusion
+    decision = decide(p)
+    assert (decision.action, decision.reason) == ("nada", "pr-de-cierre")
+    assert decision.kept == Kept(revisada, conclusion)
+    resultado = aplica(p, decision)
+    assert (resultado.result, resultado.kept) == ("nada", True)
+    (nuevo,) = [
+        c
+        for c in doble_github.check_runs
+        if c["name"] == "revision" and c["head_sha"] == p.cabeza
+    ]
+    assert nuevo["conclusion"] == conclusion
+    assert fusiones(doble_github) == [] and actualizaciones(doble_github) == []
+
+
+def test_el_pr_de_cierre_con_un_cambio_propio_no_conserva(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    p = Proyecto(tmp_path / "cierre", doble_github, rama="chore/h1-cierre")
+    doble_github.issues[1]["body"] = CUERPO_SEGUIMIENTO
+    revisa(p, p.cabeza)
+    p.cambia({"b.txt": "otra\n"})
+    decision = decide(p)
+    assert (decision.reason, decision.kept) == ("pr-de-cierre", None)

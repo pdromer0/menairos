@@ -77,10 +77,10 @@ from menairos import (
 )
 from menairos import escalation as esc
 from menairos import milestone_status as status
+from menairos.closing_names import closing_branch
 from menairos.environment.github_ruleset import REVIEW_CHECK
 from menairos.github import GitHub, GitHubError
 from menairos.labels import IN_PROGRESS
-from menairos.milestone_closing import closing_branch
 from menairos.milestone_metrics import is_own_pull
 from menairos.models import cap_effort, model_choice
 from menairos.session_output import CLOSING_TASK

@@ -1178,3 +1178,29 @@ def test_el_veredicto_del_cierre_no_hace_nueva_una_decision_de_pedro(
     codigo, informe, _ = esc.publica(capsys)
     assert informe is not None
     assert (codigo, informe["motivo"]) == ((0, None) if motivo is None else (1, motivo))
+
+
+def test_la_rama_de_una_tarea_del_n1_sale_de_su_fichero_en_main(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-19: T-05 vive en ``hito-1/correccion.tareas.yaml`` del ``main`` esperado."""
+    from ayuda_publicar import TAREAS
+
+    hito, _, resto = TAREAS.partition("  - id: T-05\n")
+    especificacion = esc.trabajo / "docs" / "specs"
+    (especificacion / "hito-1.tareas.yaml").write_text(hito, encoding="utf-8")
+    (especificacion / "hito-1").mkdir()
+    (especificacion / "hito-1" / "correccion.tareas.yaml").write_text(
+        'hito: 1\ntitulo: "Hito 1.1 — Corrección"\ntareas:\n  - id: T-05\n' + resto,
+        encoding="utf-8",
+    )
+    git(esc.trabajo, "switch", "-q", "main")
+    git(esc.trabajo, "add", ".")
+    git(esc.trabajo, "commit", "-q", "-m", "chore: el N.1")
+    git(esc.trabajo, "push", "-q", "origin", "main")
+    esc.main = git(esc.trabajo, "rev-parse", "HEAD")
+    punta = _lista(esc)
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 0
+    assert informe is not None and informe["ok"] and informe["rama"] == RAMA
+    assert esc.punta() == punta

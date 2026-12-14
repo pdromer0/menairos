@@ -49,13 +49,13 @@ from typing import Any
 
 import yaml
 
-from menairos import pr_diff, session_review
+from menairos import pr_diff, session_review, task_files
+from menairos.closing_names import closing_branch
 from menairos.github import GitHub, reread
-from menairos.milestone_closing import closing_branch
 from menairos.schemas import apply_defaults
 from menairos.session_output import CLOSING_TASK
 from menairos.session_review import Refused
-from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError, load_required
+from menairos.spec_validation import CONFIG_FILE, UsageError, load_required
 from menairos.task_context import is_app
 
 LABEL = "aprobado-pedro"
@@ -252,8 +252,7 @@ def reasons(
 
 
 def _is_critical(root: Path, milestone: int, task: str) -> bool:
-    tasks = load_required(root, f"{SPECS_DIR}/hito-{milestone}.tareas.yaml", "tareas")
-    own = [t for t in tasks["tareas"] if t["id"] == task]
+    own = [t for t in task_files.all_tasks(root, milestone) if t["id"] == task]
     # identity() already found exactly one; anything else holds.
     return len(own) != 1 or bool(own[0].get("critica", False))
 

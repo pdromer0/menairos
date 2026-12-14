@@ -1,0 +1,186 @@
+# Registro de decisiones de T-19 (--aprobar, N.1 automático y ajustes). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado (P1 a P16, con P5 y P7 cambiadas por
+# Pedro el 2026-12-14) va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-19
+decisiones:
+  - id: T-19-D1
+    decision: Dos PR en la misma rama. El primero trae la CLI con sus tests (sin palabra de cierre seguida del número del issue); el segundo, los workflows, la skill, el manual, el anexo y la prueba real en menairos-prueba
+    motivo: P1. Como T-13 y T-18, la CLI se revisa sola antes de las pruebas reales
+    alternativas:
+      - Un solo PR, con la prueba real antes de la revisión del código
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D2
+    decision: Dos caminos según el ruleset de main. Si exige politica, el automático (PR de cierre de la App, N.1 del YAML del PR, aprobación vigente con pr_policy.decide); si no, el del H0 (PR local, N.1 de los [!], sin aprobación). Una regla ilegible (403) para
+    motivo: 3.ª validación, R-01 y R-27; P14. Sin las reglas no se sabe qué checks exigir ni si hace falta la aprobación
+    alternativas:
+      - Decidir el camino por modo.defecto de menairos.toml
+      - Seguir con el aviso del H0 y exigir solo ci
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D3
+    decision: En el camino automático solo cuentan los checks obligatorios del ruleset, cada uno el más reciente con su nombre y de la App que dice su integration_id, en success; revision vale también en neutral (R-37). skipped no vale. En el camino del H0 sigue P14 de T-25 (cualquier check en rojo para)
+    motivo: P2. Un revisar cortado y recuperado deja en la misma cabeza jobs de Actions en rojo (publicar y sesion en el #78); con P14 no se fusionaría nunca
+    alternativas:
+      - Mantener P14 en los dos caminos
+      - Aceptar success, skipped y neutral como GitHub
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D4
+    decision: Justo antes del PUT, --aprobar relee el PR (misma cabeza), los checks obligatorios y, en automático, pr_policy.decide con head_of = la punta de origin/main traída antes; fusiona con sha = esa cabeza. Un 409 para con cabeza-cambiada y un 405 con no-fusionable, sin escribir nada más
+    motivo: Nota de Pedro (su credencial es excepción del ruleset en modo pull_request) y hallazgos I1 e I2 de revisor-plan. Sin head_of, main sería la cabeza y cualquier aprobación vieja valdría
+    alternativas:
+      - Comprobar solo antes de la primera escritura
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D5
+    decision: Nada se escribe en GitHub antes de la fusión, también en el camino del H0. Los issues de correcciones, del N.1 y de lecciones, la marca, la etiqueta, la Release y el dispatch van detrás del PUT; repetir tras la fusión sigue el camino «PR fusionado» de T-25
+    motivo: P16. Con un check en rojo, sin aprobación o con un 409 no queda nada creado
+    alternativas:
+      - El orden del H0, con los issues antes de la fusión
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D6
+    decision: En el camino automático, si hay veredictos o ADR que escribir, --aprobar hace el commit, lo sube, espera los checks y para pidiendo un aprobado-pedro sobre esa cabeza; la aprobación solo se exige antes del PUT. Los veredictos, la versión y las 👁 los marca Pedro con commits suyos en la rama de cierre
+    motivo: P3 y el hallazgo de revisor-plan sobre las dos aprobaciones
+    alternativas:
+      - Marcar los veredictos en el «Request changes» y que los escriba corregir (gramática nueva, en código de T-18)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D7
+    decision: La marca de publicación completa del N.1 va en la descripción del milestone «Hito N.1 — Corrección», escrita la última por --aprobar con la credencial de Pedro, con la huella (16 hex de SHA-256) de la lista ordenada «id rama» de las tareas del YAML. Completa = todas las tareas con su issue de confianza en ese milestone, el milestone creado por la cuenta de Pedro (login entero en ASCII y tipo User) y la marca con la huella del YAML del disco
+    motivo: P4 y los hallazgos M6 de revisor-plan y el de la huella por bytes. Cada issue listado trae milestone.description y milestone.creator, así que leerla no cuesta ninguna llamada
+    alternativas:
+      - Un comentario de Pedro en el issue de seguimiento, que ya está cerrado
+      - La huella de los bytes del YAML
+    reversibilidad: dificil
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D8
+    decision: Una función común (task_files.py) carga las tareas de un hito y las de su N.1, del disco o de un commit, cada una con su ruta. La usan contexto, identity (politica, la fusión, revisar, corregir), lo crítico, dependents y el título del squash, el publicador, la sincronización, el estado (con la puerta de la publicación completa), la validación de decisiones y el hook de inicio de sesión, que busca la rama en los dos ficheros de todos los hitos. spec publicar no toma por huérfanos los issues del otro fichero
+    motivo: Lo que dejó T-18 «Para T-19» y el hallazgo M7 de revisor-plan
+    alternativas:
+      - Un hito-N.1.tareas.yaml, que no cabe en el esquema (T-18-D4)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D9
+    decision: El cambio de menairos.toml en la rama de cierre tiene que ser exactamente el de los aceptados (change_problems contra el de main). En automático, los aceptados son la unión de las líneas «Ak acepto» de los «Request changes» de la cuenta de Pedro, leídas solo por su gramática, y tienen que coincidir con los estado=aceptado del informe; las marcas «al siguiente hito» y «juzgada por Pedro» de los registros también tienen que salir de sus revisiones. En el camino del H0, los aceptados son los del informe
+    motivo: R-04, P10 y el hallazgo I3 de revisor-plan (parse valida contra un estado que cambia entre rondas). Falla cerrado en los dos sentidos
+    alternativas:
+      - Repetir las revisiones con parse sobre un estado que evoluciona
+      - Leer los aceptados del informe también en automático
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D10
+    decision: En el camino automático el YAML del N.1 del PR tiene que ser exactamente closing_n1.correction de los registros del informe (o no existir sin fallos que cuenten); en el del H0 no puede haberlo, y --aplicar-marcas en un proyecto manual no lo escribe. El lector del informe acepta una ✅ [ ] con falla (automático) o con «falla · al siguiente hito» (H0) sin C03, y para con no-ejecutada en los dos caminos
+    motivo: Lo que dejó T-18 «Para T-19» (C03) y el hallazgo I4 de revisor-plan (N.1 doble en manual)
+    alternativas:
+      - Publicar el YAML tal como llegue
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-19-D11
+    decision: Fórmulas de los ajustes (R-35), con up(o) = (6·o + 4) // 5. Política con el historial de veredictos de los hitos hasta N (D ≥ 10; 100·A ≥ 80·D, A = aceptada o elevar-a-adr), en los dos sentidos. Umbrales con el máximo observado (max_turnos y timeout_min de implementación y revisión, sesiones_por_tarea), sin plan, sesiones_dia ni claves sin efecto. [modelos] con S ≥ 5 tareas normales empezadas en Sonnet y 2·R ≥ S reintentadas en Opus, en modelos.implementacion.normal (o su .modelo en una tabla). Un ajuste que no cabe en menairos.toml no se propone
+    motivo: P6, P8 y las reglas de R-21; el detalle va al anexo
+    alternativas:
+      - Política solo hacia false
+      - Proponer también los topes del plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D12
+    decision: Primer hito del piloto = no hay ningún PR de cierre de la App fusionado de un hito anterior (closing_branch de M < N, autor la App por login e id, de este repo). Lo recoge informe --recoger (cierre_previo, versión 2 de los datos); sin poder leerlo, cuenta como piloto. Entonces la propuesta de política lleva «· no aplicable en el piloto» (nota=piloto en su marca) y aceptarla es un error de marcas. modo_observacion sigue sin efecto y con su aviso
+    motivo: P5 y P9, decisión de Pedro (2026-12-14). Usar modo_observacion mezclaría «ya no es el piloto» con «los suaves frenan»
+    alternativas:
+      - guardarrailes.modo_observacion = true
+      - El primer hito con informe en modo automático, con una marca nueva en los informes
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D13
+    decision: Los umbrales se proponen al alza siempre que el valor calculado supere al actual, y a la baja solo con 5 sesiones con dato o más de los papeles que alimentan la clave (5 tareas con sesiones para sesiones_por_tarea)
+    motivo: P7, decisión de Pedro (2026-12-14)
+    alternativas:
+      - Proponer en los dos sentidos con cualquier diferencia
+      - Solo al alza
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D14
+    decision: El job de fusión escribe el revision conservado también en el PR de cierre tras una actualización sin cambio propio, y sigue sin fusionarlo
+    motivo: P15 y el hallazgo I5 de revisor-plan. revisar no abre sesión sin cambio propio y el ruleset estricto retendría el PR de cierre para siempre
+    alternativas:
+      - Dejarlo para otra tarea y cuidar el orden en la prueba real
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D15
+    decision: El orquestador reconoce el evento de la fusión del PR de cierre (el cierre del issue de seguimiento de un hito con su closing_branch fusionada por la App) con el motivo fusion-de-cierre y no lanza nada; además el fino lo filtra por no ser tipo:tarea, y la puerta de la publicación completa cubre cualquier evento prematuro
+    motivo: Criterio de T-19 y 2.ª validación R-06 y R-28
+    alternativas:
+      - Confiar solo en el filtro del fino
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D16
+    decision: Con N.1 en el camino automático, --aprobar lanza al final orquestador.yml con workflow_dispatch en main, con la credencial de Pedro; acepta 204 sin cuerpo (versión 2022-11-28 de la API, la del cliente) y 200 (2026-03-10). Un 403 o un 404 deja su orden a Pedro; repetir --aprobar repite el dispatch, que es inofensivo
+    motivo: Criterio de T-19 y el hallazgo M12 de revisor-plan
+    alternativas:
+      - Subir el cliente a la versión 2026-03-10
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-19-D17
+    decision: closing_branch y closing_title pasan a un módulo sin dependencias (closing_names.py), que milestone_closing reexporta, para que closing_data y milestone_closing puedan usarlos sin importaciones circulares
+    motivo: milestone_closing necesita ahora pr_policy, que importaba closing_branch de milestone_closing
+    alternativas:
+      - Importar dentro de las funciones
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, no cambia el comportamiento y la función sigue siendo una sola (R-10)
+
+  - id: T-19-D18
+    decision: decisiones validar lee las tareas del N.1 si puede; un YAML del N.1 ilegible solo las deja fuera, sin parar, porque el informe del cierre lo reescribe
+    motivo: Un N.1 roto paraba menairos informe a través de read_decisions
+    alternativas:
+      - Parar también con un N.1 ilegible
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo; un N.1 roto lo para igual --aprobar (n1-distinto)
+
+  - id: T-19-D19
+    decision: --aplicar-marcas escribe el YAML del N.1 solo en un proyecto en automático en Actions (automatic_in_actions de menairos.toml), sin opción nueva en la CLI
+    motivo: La sesión local de un proyecto manual acepta ajustes con la misma orden (hallazgo I4)
+    alternativas:
+      - Una opción --sin-n1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y usa la condición que ya fija el modo automático (T-07-D19)

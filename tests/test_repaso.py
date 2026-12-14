@@ -990,3 +990,42 @@ def test_el_relanzamiento_que_llega_al_80_del_dia_avisa(p: Proyecto) -> None:
     d = p.decide()
     assert d.session is not None
     assert [a.code for a in d.notices] == ["presupuesto-aviso"]
+
+
+# --- El N.1, con la publicación cortada y reanudada (T-19, 2.ª validación, R-26)
+
+
+def _n1(p: Proyecto) -> dict[str, Any]:
+    """T-01 hecha y el N.1 con T-03, en su milestone, con su issue y sin marca."""
+    p.doble.issues[p.issue(1)]["state"] = "closed"
+    p.doble.issues[p.issue(2)]["state"] = "closed"
+    ruta = p.raiz / "docs" / "specs" / "hito-1" / "correccion.tareas.yaml"
+    ruta.parent.mkdir(parents=True)
+    texto = 'hito: 1\ntitulo: "Hito 1.1 — Corrección"\ntareas:\n' + tarea(
+        3, modo="automatico"
+    ).replace("feat/h1-3", "fix/h1.1-v3")
+    ruta.write_text(texto, encoding="utf-8")
+    grupo = p.doble.add_milestone("Hito 1.1 — Corrección")
+    cuerpo = "Algo.\n\n<!-- menairos:tarea=T-03 hito=1 -->\n"
+    p.doble.add_issue("Una tarea", cuerpo, milestone=grupo["number"])
+    return grupo
+
+
+def test_un_repaso_durante_la_publicacion_parcial_no_lanza_el_n1(p: Proyecto) -> None:
+    _n1(p)
+    d = p.decide()
+    assert d.following is not None
+    assert (d.following.action, d.following.task) == ("nada", None)
+
+
+def test_un_repaso_tras_reanudar_la_publicacion_lanza_el_n1(p: Proyecto) -> None:
+    from menairos import task_files
+
+    grupo = _n1(p)
+    grupo["description"] = task_files.publication_mark(
+        1, [{"id": "T-03", "rama": "fix/h1.1-v3"}]
+    )
+    d = p.decide()
+    assert d.following is not None
+    assert d.following.action == "implementar"
+    assert (d.following.task, d.following.branch) == ("T-03", "fix/h1.1-v3")

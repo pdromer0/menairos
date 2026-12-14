@@ -1,27 +1,57 @@
 """``menairos cierre N --aprobar``: close a milestone once Pedro marked its report.
 
-It follows ``hito-0.md`` 6.3. :func:`close_milestone` reads and checks
-**everything** before its first write, and takes every input from one commit
-(the head of the closing pull request, or ``origin/main`` once it is merged):
-see :mod:`menairos.closing_git`. Then, in this order:
+It follows ``hito-0.md`` 6.3 and, since T-19, ``hito-1.md`` 5.2.
+:func:`close_milestone` reads and checks **everything** before its first write,
+and takes every input from one commit (the head of the closing pull request, or
+``origin/main`` once it is merged): see :mod:`menairos.closing_git`.
 
-1. ``pr``, ``informe`` and ``version``: the closing pull request, the report
-   Pedro marked (:mod:`menairos.closing_report`) and the tag to create, which has
-   to be ``v`` + the version of the project's version files
-   (:mod:`menairos.closing_versions`);
-2. ``veredictos``: ``revision`` in the decision files;
-3. ``correcciones``: an issue for each ``corregir``;
-4. ``mini-hito``: the milestone «Hito N.1 — Corrección» and an issue per failure;
-5. ``adrs``: an ADR for each ``elevar-a-adr``;
-6. ``rama``, ``ci`` and ``fusion``: the commit and the push of those files, the
-   checks **on that very commit** (any red one stops it, required or not) and the
-   squash merge at that commit.
-   Pedro can bypass the ruleset, so it is not trusted to stop a red ``ci``;
-7. ``etiqueta`` and ``release``, on the commit of the merge. Without the tag the
+**Two paths, by the ruleset** (3.ª validación, R-01). If it requires
+``politica``, the **automatic** one: the closing pull request is the App's,
+prepared by ``cerrar`` in Actions, and its N.1 is the YAML it carries
+(``hito-N/correccion.tareas.yaml``). If not (a project in manual mode, like
+Menairos in its H1), the **path of the H0**: the pull request ``/cerrar-hito``
+prepared locally, with the N.1 of the report's ``[!]``.
+
+Pedro's account is an exception of the ruleset, so nothing trusts GitHub to
+stop a merge: the command checks itself the checks that the ruleset requires,
+each the newest with its name and from its App (``revision`` may be
+``neutral`` in the closing pull request, R-37), and, in the automatic path, a
+current approval of Pedro for the head with :func:`menairos.pr_policy.decide`.
+In the path of the H0 any red check stops it, required or not (P14 of T-25). In
+this order:
+
+1. ``reglas``, ``pr``, ``informe``, ``ajustes`` and ``version``: the ruleset,
+   the closing pull request, the report Pedro marked
+   (:mod:`menairos.closing_report`; a ``no-ejecutada`` stops it), the YAML of
+   the N.1 (exactly the one its records give), the change of ``menairos.toml``
+   (exactly the adjustments Pedro accepted: in his reviews, in the automatic
+   path; in the report, in the other) and the tag to create, ``v`` + the
+   version of the project's version files (:mod:`menairos.closing_versions`);
+2. ``veredictos`` and ``adrs``: ``revision`` in the decision files and an ADR for
+   each ``elevar-a-adr``;
+3. ``rama`` and ``ci``: the commit and the push of those files, and the checks
+   **on that very commit**;
+4. ``aprobacion`` and ``fusion``: the required checks and, in the automatic
+   path, Pedro's approval, read again right before the squash merge with
+   ``sha`` = that head (R-27); a 409 or a 405 stops it;
+5. ``correcciones``: an issue for each ``corregir``;
+6. ``mini-hito``: the milestone «Hito N.1 — Corrección»: the issues of the
+   report's failures and, in the automatic path, the tasks of its YAML,
+   published as any milestone's (:func:`~menairos.spec_publication.
+   publish_correction`);
+7. ``marca``: last, the mark of the complete publication in the description of
+   that milestone (:mod:`menairos.task_files`): until then nobody chooses its
+   tasks (R-26);
+8. ``etiqueta`` and ``release``, on the commit of the merge. Without the tag the
    Release is never tried: GitHub would create the tag on the default branch;
-8. ``lecciones``: an issue per lesson, in the repository of Menairos.
+9. ``lecciones``: an issue per lesson, in the repository of Menairos;
+10. ``orquestador``: with an N.1 in the automatic path, a ``workflow_dispatch``
+    of the orchestrator with Pedro's credential (the App has no ``actions:
+    write``). Repeating it is harmless: the orchestrator chooses and takes
+    ``en-curso`` in its own group.
 
-A step that fails stops the next ones. No write is ever repeated: running the
+Nothing is written in GitHub before the merge. A step that fails stops the next
+ones. No write is ever repeated: running the
 command again finds what is already done (marks, the ``Origen`` of the ADRs,
 the pull request, the tag and the Release) and completes the rest. With
 ``dry_run`` nothing is written but a temporary folder, and ``writes`` says the
@@ -38,7 +68,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import labels, markdown
+import yaml
+
+from menairos import closing_adjustments as ca
+from menairos import closing_marks, closing_n1, labels, markdown, pr_policy, task_files
 from menairos.closing_files import (
     Adr,
     Changes,
@@ -63,17 +96,21 @@ from menairos.closing_issues import (
     lesson,
     marked_issues,
 )
+from menairos.closing_names import closing_branch, closing_title
 from menairos.closing_report import TO_ADR, TO_FIX, ClosingReport, read_report
 from menairos.closing_versions import VERSION_FILES, VersionFileError, check_versions
 from menairos.environment import core
 from menairos.environment.core import System
 from menairos.environment.github_layer import Remote, origin_user_problem, read_origin
-from menairos.environment.github_ruleset import CHECK
+from menairos.environment.github_ruleset import CHECK, POLICY_CHECK, REVIEW_CHECK
+from menairos.escalation import is_owner
 from menairos.github import PROGRAM, ForbiddenRequest, GitHub, GitHubError, RateLimited
 from menairos.milestone_metrics import reviewer_marks
 from menairos.milestone_report import REPORT_NAME, MarkedDecision, read_decisions
-from menairos.schemas import apply_defaults
-from menairos.spec_publication import WRITE_INTERVAL, Item, notice
+from menairos.pr_diff import DiffError, app_checks
+from menairos.schemas import apply_defaults, load_text
+from menairos.session_review import Refused
+from menairos.spec_publication import WRITE_INTERVAL, Item, notice, publish_correction
 from menairos.spec_validation import (
     CONFIG_FILE,
     FUNCTIONAL_SECTION,
@@ -86,7 +123,7 @@ from menairos.spec_validation import (
     section_checks,
 )
 from menairos.stacks import MARKETPLACE_REPO
-from menairos.task_context import is_trusted
+from menairos.task_context import is_app, is_trusted
 from menairos.task_issues import BODY_MAX
 
 OK, DONE, UNCHANGED, WOULD, MANUAL, ERROR, SKIPPED = (
@@ -101,20 +138,29 @@ OK, DONE, UNCHANGED, WOULD, MANUAL, ERROR, SKIPPED = (
 """The state of a step. ``MANUAL`` is what Pedro has to finish."""
 
 STEPS = (
+    "reglas",
     "pr",
     "informe",
+    "ajustes",
     "version",
     "veredictos",
-    "correcciones",
-    "mini-hito",
     "adrs",
     "rama",
     "ci",
+    "aprobacion",
     "fusion",
+    "correcciones",
+    "mini-hito",
+    "marca",
     "etiqueta",
     "release",
     "lecciones",
+    "orquestador",
 )
+AUTOMATIC, MANUAL_PATH = "automatico", "manual"
+"""The path of the closing: by whether the ruleset requires ``politica``."""
+ORCHESTRATOR_WORKFLOW = "orquestador.yml"
+"""The thin workflow of the orchestrator in the project (``workflow_dispatch``)."""
 BACKLOG = "Backlog"
 CHECK_INTERVAL = 20.0
 CHECK_TRIES = 60
@@ -127,17 +173,9 @@ MERGE_COMMIT = "«el commit de la fusión»"
 _SHA = re.compile(r"[0-9a-f]{40}")
 _VERSION_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+", re.ASCII)
 _PASSED = frozenset({"success", "skipped", "neutral"})
+_MARKS = re.compile(r"\s*<!-- menairos:publicado [^>]*-->")
+CHANGES_REQUESTED = "CHANGES_REQUESTED"
 _GREEN, _RUNNING, _RED = "verde", "en marcha", "rojo"
-
-
-def closing_branch(milestone: int) -> str:
-    """The branch of the closing pull request."""
-    return f"chore/h{milestone}-cierre"
-
-
-def closing_title(milestone: int) -> str:
-    """The title of the closing pull request and of its commits."""
-    return f"chore: cierre del hito {milestone}"
 
 
 @dataclass
@@ -160,6 +198,8 @@ class Closing:
     files: list[Item] = field(default_factory=list[Item])
     git: list[str] = field(default_factory=list[str])
     commands: list[str] = field(default_factory=list[str])
+    path: str | None = None
+    """``automatico`` or ``manual`` (the path of the H0), once the ruleset is read."""
     next: str | None = None
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
@@ -259,6 +299,14 @@ class _Runner:
         self.release_exists = False
         self.title = ""
         self.required: list[str] = [CHECK]
+        self.rules: list[tuple[str, int | None]] = []
+        """The required checks of the ruleset, with the App they must come from."""
+        self.automatic = False
+        self.report: ClosingReport | None = None
+        self.correction: dict[str, Any] | None = None
+        """The YAML of the N.1 (automatic path), as its records give it."""
+        self.main = ""
+        """The tip of ``origin/main`` the approval compares the head with."""
         self.plan = _Plan()
         self.label_names: dict[str, set[str]] = {}
         self.milestones: dict[str, Mapping[str, Any]] = {}
@@ -282,11 +330,15 @@ class _Runner:
         self._finish()
 
     def _check(self) -> None:
+        self.active = "reglas"
+        self._read_required()
         self.active = "pr"
         self._find_pull()
         self._find_base()
         self.active = "informe"
         self._read_inputs()
+        self.active = "ajustes"
+        self._check_adjustments()
         self.active = "pr"
         self._check_checkout()
         self._check_pull()
@@ -297,20 +349,28 @@ class _Runner:
     def _write(self) -> None:
         actions = (
             ("veredictos", self._verdicts),
-            ("correcciones", self._corrections),
-            ("mini-hito", self._mini_milestone),
             ("adrs", self._adrs),
             ("rama", self._push),
             ("ci", self._wait_checks),
+            ("aprobacion", self._approve),
             ("fusion", self._merge),
+            ("correcciones", self._corrections),
+            ("mini-hito", self._mini_milestone),
+            ("marca", self._publication_mark),
             ("etiqueta", self._create_tag),
             ("release", self._create_release),
             ("lecciones", self._lessons),
+            ("orquestador", self._dispatch),
         )
         for name, action in actions:
             self.active = name
             action()
-        if self.plan.failures:
+        if self.correction is not None:
+            self.out.next = (
+                f"el mini-hito de corrección «{self._mini_title()}»: el orquestador "
+                "lanza sus tareas"
+            )
+        elif self.plan.failures:
             self.out.next = f"el mini-hito de corrección: «{self._mini_title()}»"
         else:
             self.out.next = "/crear-spec --siguiente"
@@ -429,6 +489,13 @@ class _Runner:
         if self.merged:
             self.merge_sha = self._sha(pull.get("merge_commit_sha"))
         else:
+            if self.automatic and not is_app(pull):
+                raise self._stop(
+                    "pr-no-de-la-app",
+                    f"el PR #{self.pull_number} no es de la App: en un proyecto cuyo "
+                    "ruleset exige «politica», el PR de cierre lo abre «cerrar» en "
+                    "Actions",
+                )
             self.head = self._sha(_text(pull, "head", "sha"))
             if pull.get("draft"):
                 raise self._stop(
@@ -462,7 +529,14 @@ class _Runner:
                     f"#{self.pull_number}: ejecuta «git fetch origin» y repite",
                 )
             self.base = tip
+            self.main = tip
         else:
+            # The approval and the change of menairos.toml compare the head with
+            # main: it has to be the main of GitHub (with --seco, the local one).
+            if not self.out.dry_run:
+                self._check_origin()
+                self.checkout.fetch_main()
+            self.main = self.checkout.main_tip() or ""
             if not self.checkout.has_commit(self.head):
                 raise self._stop(
                     "rama-antigua",
@@ -531,13 +605,124 @@ class _Runner:
             self.report_file,
             [decision.id for decision in decisions.marked],
             self._checks(root / spec_file),
+            automatic=self.automatic,
         )
         if not report.ok:
             raise self._findings(report.errors)
+        self.report = report
+        self._check_correction(report, tasks["tareas"])
         self._make_plan(report, decisions.marked)
         self.out.version = report.version
         self.tag = f"v{report.version}"
         self._step("informe", OK, f"«{self.report_file}» está completo")
+
+    def _check_correction(
+        self, report: ClosingReport, tasks: Sequence[Mapping[str, Any]]
+    ) -> None:
+        """The YAML of the N.1: exactly what its records give, in the automatic
+        path (or no file, without a failure that counts); none, in the other."""
+        name = closing_n1.path(self.milestone)
+        raw = content(self.snapshot / name)
+        if not self.automatic:
+            if raw is not None:
+                raise self._stop(
+                    "n1-en-manual",
+                    f"«{name}» está en el commit del cierre, y en modo manual el N.1 "
+                    "sale de los [!] del informe (camino del H0): quítalo del PR",
+                )
+            return
+        failed = [closing_n1.Failed(r.id, r.check, r.record) for r in report.records]
+        try:
+            expected = closing_n1.correction(self.milestone, tasks, failed)
+            found = None if raw is None else load_text(raw.decode("utf-8"), ".yaml")
+        except (ValueError, yaml.YAMLError) as error:
+            raise self._stop("n1-distinto", f"«{name}»: {error}") from None
+        if found != expected:
+            what = "falta" if raw is None else "no es el que sale de los registros"
+            raise self._stop(
+                "n1-distinto",
+                f"«{name}» {what} de las ✅ del informe: regenera el informe y su N.1 "
+                "con «menairos informe» (o pide la corrección en el PR)",
+            )
+        self.correction = expected
+
+    def _check_adjustments(self) -> None:
+        """The change of ``menairos.toml`` is exactly the adjustments accepted
+        (R-04), no more and no less; with the pull request merged it is already in
+        ``main``. Their source: Pedro's «Request changes» in the automatic path,
+        and the report written by the local session in the other."""
+        if self.merged:
+            self._step("ajustes", UNCHANGED, f"el PR ya está fusionado en {MAIN}")
+            return
+        # First: a branch behind main would show main's changes as its own.
+        self._check_behind(self.base)
+        text = (content(self.snapshot / self.report_file) or b"").decode("utf-8")
+        listed = [
+            item.adjustment for item in closing_marks.read_report(text).adjustments
+        ]
+        accepted = [a for a in listed if a.state == ca.ACCEPTED]
+        if self.automatic:
+            self._check_pedro_marks(listed, accepted)
+        old = self.checkout.show(self.main, CONFIG_FILE) if self.main else None
+        new = content(self.snapshot / CONFIG_FILE)
+        if old is None or new is None:
+            raise self._stop(
+                "ajustes-distintos",
+                f"no se puede leer «{CONFIG_FILE}» de {MAIN} y del commit del cierre",
+            )
+        problems = ca.change_problems(
+            old.decode("utf-8"), new.decode("utf-8"), accepted
+        )
+        if problems:
+            raise self._stop("ajustes-distintos", "; ".join(problems))
+        shown_ids = ", ".join(a.id for a in accepted) or "ninguno"
+        self._step("ajustes", OK, f"«{CONFIG_FILE}» cambia lo aceptado: {shown_ids}")
+
+    def _check_pedro_marks(
+        self, listed: Sequence[ca.Adjustment], accepted: Sequence[ca.Adjustment]
+    ) -> None:
+        """The accepted adjustments, and the ✅ sent to the next milestone or
+        judged by Pedro, are those of his «Request changes» (P10)."""
+        owner = self.client.get(self.base_path).get("owner")
+        orders: set[tuple[str, str]] = set()
+        for review in self.client.get_all(
+            f"{self.base_path}/pulls/{self.pull_number}/reviews"
+        ):
+            if (
+                isinstance(review, Mapping)
+                and isinstance(owner, Mapping)
+                and is_owner(review.get("user"), owner)  # pyright: ignore[reportUnknownArgumentType]
+                and review.get("state") == CHANGES_REQUESTED
+            ):
+                body = review.get("body")
+                orders.update(
+                    closing_marks.orders(body if isinstance(body, str) else "")
+                )
+        wanted = {ident for ident, order in orders if order == ca.ACCEPTED}
+        known = {a.id for a in listed}
+        found = {a.id for a in accepted}
+        if wanted != found or not wanted <= known:
+            pedro = ", ".join(sorted(wanted)) or "ninguno"
+            shown_ids = ", ".join(sorted(found)) or "ninguno"
+            raise self._stop(
+                "ajustes-distintos",
+                f"Pedro aceptó en sus revisiones {pedro} y el informe dice "
+                f"aceptados {shown_ids}: pide la corrección en el PR",
+            )
+        assert self.report is not None
+        for item in self.report.records:
+            record = item.record
+            if record.next_milestone and (item.id, closing_marks.NEXT) not in orders:
+                raise self._marks_stop(item.id, "al siguiente hito")
+            if record.by_pedro and (item.id, record.result) not in orders:
+                raise self._marks_stop(item.id, f"{record.result}, juzgada por Pedro")
+
+    def _marks_stop(self, ident: str, what: str) -> _Stop:
+        return self._stop(
+            "marca-sin-revision",
+            f"el informe dice {ident}: {what}, y ninguna revisión de Pedro lo pidió: "
+            "pide la corrección en el PR",
+        )
 
     def _checks(self, spec: Path) -> list[str]:
         document = read_markdown(spec)
@@ -667,7 +852,6 @@ class _Runner:
         if self.merged:
             self._step("pr", OK, f"el PR #{number} ya está fusionado: se sigue")
             return
-        self._read_required()
         self._check_behind(self.base)
         state, detail = self._checks_state(self.base)
         if state == _RED:
@@ -675,6 +859,11 @@ class _Runner:
         self._step("pr", OK, f"el PR #{number} está abierto y al día ({detail})")
 
     def _read_required(self) -> None:
+        """The required checks of the ruleset, with their App, and the path.
+
+        Without them it cannot tell what to require nor whether Pedro's approval
+        is needed: it stops (T-19, P14; it was a warning in the H0).
+        """
         try:
             rules = self.client.get_all(f"{self.base_path}/rules/branches/{MAIN}")
         except RateLimited:
@@ -682,18 +871,27 @@ class _Runner:
         except GitHubError as error:
             if error.status != 403:
                 raise
-            self._warn(
+            raise self._stop(
                 "reglas-ocultas",
-                f"GitHub no deja leer las reglas de {MAIN}: solo se exige «{CHECK}»",
-            )
-            return
+                f"GitHub no deja leer las reglas de {MAIN}: sin ellas no se sabe qué "
+                "checks exige ni si hace falta la aprobación de Pedro",
+            ) from None
+        found: dict[str, int | None] = {}
         for rule in rules:
             if rule.get("type") != "required_status_checks":
                 continue
             checks = (rule.get("parameters") or {}).get("required_status_checks") or []
             for check in checks:
-                if check["context"] not in self.required:
-                    self.required.append(check["context"])
+                app = check.get("integration_id")
+                found.setdefault(check["context"], app if type(app) is int else None)
+        found.setdefault(CHECK, None)
+        self.rules = list(found.items())
+        self.required = list(found)
+        self.automatic = POLICY_CHECK in found
+        self.out.path = AUTOMATIC if self.automatic else MANUAL_PATH
+        names = ", ".join(f"«{name}»" for name in found)
+        path = "automático" if self.automatic else "el del H0 (modo manual)"
+        self._step("reglas", OK, f"el ruleset exige {names}: camino {path}")
 
     def _check_behind(self, sha: str) -> None:
         compared = self.client.get(f"{self.base_path}/compare/{MAIN}...{sha}")
@@ -706,11 +904,16 @@ class _Runner:
     def _checks_state(self, sha: str) -> tuple[str, str]:
         """How the checks of a commit are, and the words for it.
 
+        In the automatic path only the required ones count (:meth:`_required`):
+        a session cut and recovered leaves its jobs in red on the same head.
+
         A required check has to be there. Any other check or commit status that is
         there counts too: the ruleset may not require it (P14). Only ``CHECK`` cannot
         be skipped. The combined ``state`` is not used: it is ``pending`` when there
         are no statuses.
         """
+        if self.automatic:
+            return self._required_state(sha)
         commit = f"{self.base_path}/commits/{sha}"
         runs, all_runs = self._listed(f"{commit}/check-runs", "check_runs")
         statuses, all_statuses = self._listed(f"{commit}/status", "statuses")
@@ -735,6 +938,43 @@ class _Runner:
         if not (all_runs and all_statuses):
             return _RUNNING, "GitHub no ha dado todos los checks"
         return _GREEN, "checks en verde"
+
+    def _required_state(self, sha: str) -> tuple[str, str]:
+        """The required checks at ``sha``, each the newest with its name and from
+        the App the ruleset says: ``success`` (``revision`` may be ``neutral`` in
+        the closing pull request, R-37). Like the merge job, and with no bypass."""
+        running: list[str] = []
+        commit = f"{self.base_path}/commits/{sha}"
+        for name, app in self.rules:
+            if app is None:
+                runs, _ = self._listed(f"{commit}/check-runs", "check_runs")
+                runs = [run for run in runs if run.get("name") == name]
+                # With no App in the rule, a commit status may stand for it too.
+                statuses, _ = self._listed(f"{commit}/status", "statuses")
+                states = [s["state"] for s in statuses if s.get("context") == name]
+                if not runs and states:
+                    if "pending" in states:
+                        running.append(name)
+                    elif any(state != "success" for state in states):
+                        return _RED, f"el check obligatorio «{name}» ha fallado"
+                    continue
+            else:
+                runs = app_checks(self.client, self.repo, sha, name, app)
+            newest = max(runs, key=lambda run: _number(run.get("id")), default=None)
+            allowed = {"success", "neutral"} if name == REVIEW_CHECK else {"success"}
+            if newest is None or newest.get("status") != "completed":
+                running.append(name)
+            elif newest.get("conclusion") not in allowed:
+                conclusion = newest.get("conclusion")
+                if name == POLICY_CHECK and conclusion == "failure":
+                    # politica holds the closing pull request until Pedro
+                    # approves this head (R-36): that is what is missing.
+                    raise self._stop("sin-aprobacion", self._approval_missing(sha))
+                return _RED, f"el check obligatorio «{name}» acabó en «{conclusion}»"
+        if running:
+            names = ", ".join(f"«{name}»" for name in running)
+            return _RUNNING, f"sin terminar: {names}"
+        return _GREEN, "checks obligatorios en verde"
 
     def _listed(self, path: str, key: str) -> tuple[list[Mapping[str, Any]], bool]:
         """Every page of a list inside an object, and whether it is complete."""
@@ -841,13 +1081,18 @@ class _Runner:
 
     def _read_github(self) -> None:
         plan = self.plan
+        if self.correction is not None and not self.milestones:
+            self._read_milestones()
+            found = self.milestones.get(self._mini_title().casefold())
+            if found is not None and not _by_owner(found.get("creator"), self.owner):
+                raise self._stop(
+                    "milestone-ajeno",
+                    f"el milestone «{found['title']}» no lo creó la cuenta de Pedro: "
+                    "su marca de publicación no contaría. Renómbralo y repite",
+                )
         if plan.corrections or plan.failures:
             self._read_issues(self.repo)
-            for milestone in self.client.get_all(
-                f"{self.base_path}/milestones", {"state": "all"}
-            ):
-                title = milestone["title"].strip().casefold()
-                self.milestones.setdefault(title, milestone)
+            self._read_milestones()
         if plan.lessons:
             self._read_issues(MARKETPLACE_REPO)
         for repo, issues in (
@@ -865,6 +1110,14 @@ class _Runner:
                     )
         if plan.corrections:
             self.next_milestone = self._next_title()
+
+    def _read_milestones(self) -> None:
+        self.milestones = {}
+        for milestone in self.client.get_all(
+            f"{self.base_path}/milestones", {"state": "all"}
+        ):
+            title = milestone["title"].strip().casefold()
+            self.milestones.setdefault(title, milestone)
 
     def _read_issues(self, repo: str) -> None:
         if repo in self.marks:
@@ -935,10 +1188,100 @@ class _Runner:
         return f"Hito {self.milestone}.1 — Corrección"
 
     def _mini_milestone(self) -> None:
-        if not self.plan.failures:
-            self._step("mini-hito", UNCHANGED, "ningún fallo funcional")
+        if self.correction is None:
+            if not self.plan.failures:
+                self._step("mini-hito", UNCHANGED, "ningún fallo funcional")
+                return
+            self._issues("mini-hito", self.plan.failures, self._mini_title())
             return
-        self._issues("mini-hito", self.plan.failures, self._mini_title())
+        notes: list[str] = []
+        wrote = False
+        if self.plan.failures:  # the 👁 that Pedro marked [!]
+            self._issues("mini-hito", self.plan.failures, self._mini_title())
+            step = self.out.steps.pop()
+            notes.append(step["mensaje"])
+            wrote = step["estado"] != UNCHANGED
+        publication = publish_correction(
+            self.snapshot, self.milestone, dry_run=self.out.dry_run, client=self.client
+        )
+        if not publication.ok:
+            first = publication.errors[0]
+            raise self._stop(first["codigo"], f"al publicar el N.1: {first['mensaje']}")
+        created = [i for i in publication.created if i.get("tipo") == "issue"]
+        tasks = len(self.correction["tareas"])
+        notes.append(
+            f"{len(created)} de {tasks} tareas publicadas en «{self._mini_title()}»"
+        )
+        message = "; ".join(notes)
+        if created or wrote:
+            self._done("mini-hito", message)
+        else:
+            self._step("mini-hito", UNCHANGED, f"{message}: ya estaban")
+
+    def _publication_mark(self) -> None:
+        """Last, the mark of the complete publication (R-26), and nothing in main."""
+        if self.correction is None:
+            self._step("marca", UNCHANGED, "no hay N.1")
+            return
+        tasks = self.correction["tareas"]
+        mark = task_files.publication_mark(self.milestone, tasks)
+        self._read_milestones()
+        found = self.milestones.get(self._mini_title().casefold())
+        if found is None:
+            if self.out.dry_run:
+                self._step("marca", WOULD, f"la pondría en «{self._mini_title()}»")
+                return
+            raise self._stop("sin-milestone", f"no está «{self._mini_title()}»")
+        if not _by_owner(found.get("creator"), self.owner):
+            raise self._stop(
+                "milestone-ajeno", f"«{found['title']}» no lo creó la cuenta de Pedro"
+            )
+        description = str(found.get("description") or "")
+        expected = (self.milestone, task_files.publication_digest(tasks))
+        if task_files.read_publication_mark(description) == expected:
+            self._step("marca", UNCHANGED, f"«{found['title']}» ya la tiene")
+            return
+        kept = _MARKS.sub("", description).strip()
+        body = {"description": f"{kept}\n\n{mark}" if kept else mark}
+        self._send(
+            "poner la marca de publicación completa del N.1",
+            "PATCH",
+            f"{self.base_path}/milestones/{found['number']}",
+            body,
+        )
+        self._done("marca", f"publicación completa en «{found['title']}»")
+
+    def _dispatch(self) -> None:
+        """The orchestrator, by ``workflow_dispatch``, once the N.1 is complete."""
+        if self.correction is None:
+            self._step("orquestador", UNCHANGED, "no hay N.1 que lanzar")
+            return
+        path = f"{self.base_path}/actions/workflows/{ORCHESTRATOR_WORKFLOW}/dispatches"
+        body = {"ref": MAIN}
+        self.out.writes.append({"metodo": "POST", "ruta": path, "cuerpo": body})
+        if self.out.dry_run:
+            self._step("orquestador", WOULD, f"lanzaría {ORCHESTRATOR_WORKFLOW}")
+            return
+        self.pending_write = f"lanzar {ORCHESTRATOR_WORKFLOW}"
+        try:
+            self.client.request("POST", path, body=body)
+        except RateLimited:
+            raise
+        except GitHubError as error:
+            if error.status not in (403, 404):
+                raise
+            self.pending_write = ""
+            self.out.writes.pop()
+            self.out.commands.append(_command(path, body))
+            self._step(
+                "orquestador",
+                MANUAL,
+                f"GitHub no dejó lanzar {ORCHESTRATOR_WORKFLOW} (HTTP {error.status}): "
+                "lanza su orden en local",
+            )
+            return
+        self.pending_write = ""
+        self._step("orquestador", DONE, f"{ORCHESTRATOR_WORKFLOW} lanzado en {MAIN}")
 
     def _issues(self, step: str, issues: Sequence[ClosingIssue], title: str) -> None:
         missing = self._missing(self.repo, issues)
@@ -1064,6 +1407,64 @@ class _Runner:
                     "termine, lanza otra vez la orden",
                 )
 
+    def _approve(self) -> None:
+        """Right before the ``PUT`` (R-27): the head, its required checks and, in
+        the automatic path, Pedro's approval for it, read again together."""
+        if self._already_merged("aprobacion"):
+            return
+        if self.out.dry_run and self.plan.files:
+            what = "la aprobación de Pedro y " if self.automatic else ""
+            message = f"exigiría {what}los checks en el commit del cierre"
+            self._step("aprobacion", WOULD, message)
+            return
+        number = self.pull_number
+        pull = self._get_pull()
+        head = _text(pull, "head", "sha")
+        if pull.get("state") != "open" or head != self.head:
+            raise self._stop(
+                "cabeza-cambiada",
+                f"el PR #{number} cambió de cabeza desde la comprobación "
+                f"({self.head[:7]} → {head[:7] or 'ninguna'}): no se fusiona. Repite",
+            )
+        state, detail = self._checks_state(self.head)
+        if state != _GREEN:
+            code = "ci-rojo" if state == _RED else "ci-en-marcha"
+            raise self._stop(code, f"en {self.head[:7]}, {detail}")
+        if not self.automatic:
+            self._step("aprobacion", OK, f"{detail}; sin «politica» en el ruleset")
+            return
+        main = self.main
+        try:
+            decision = pr_policy.decide(
+                self.checkout.root,
+                self.repo,
+                number,
+                client=self.client,
+                head_of=lambda _: main,
+            )
+        except Refused:
+            raise self._stop(
+                "pr-no-de-la-app", f"el PR #{number} no es el PR de cierre de la App"
+            ) from None
+        except (UsageError, DiffError) as error:
+            raise self._stop("politica", f"no se puede decidir: {error}") from None
+        if decision.sha != self.head:
+            raise self._stop(
+                "cabeza-cambiada",
+                f"el PR #{number} cambió de cabeza al releer sus eventos: no se "
+                "fusiona",
+            )
+        if decision.action != pr_policy.PASS:
+            raise self._stop("sin-aprobacion", self._approval_missing(self.head))
+        self._step("aprobacion", OK, f"{detail}; aprobado por Pedro en {self.head[:7]}")
+
+    def _approval_missing(self, sha: str) -> str:
+        return (
+            f"el PR #{self.pull_number} no tiene una aprobación vigente de Pedro "
+            f"para su cabeza {sha[:7]}: pon «aprobado-pedro» en ella (si ya estaba, "
+            "quítala y vuelve a ponerla) y repite"
+        )
+
     def _merge(self) -> None:
         if self._already_merged("fusion"):
             return
@@ -1090,6 +1491,19 @@ class _Runner:
             if answer.get("merged") is True and _SHA.fullmatch(str(answer.get("sha"))):
                 answered = str(answer["sha"])
         except GitHubError as error:
+            if error.status in (405, 409):
+                self.pending_write = ""
+                self.out.writes.pop()  # refused: nothing was written
+                if error.status == 409:
+                    raise self._stop(
+                        "cabeza-cambiada",
+                        f"GitHub no fusionó el PR #{number}: su cabeza ya no es "
+                        f"{self.head[:7]} (HTTP 409). No se escribe nada más: repite",
+                    ) from None
+                raise self._stop(
+                    "no-fusionable",
+                    f"GitHub no puede fusionar el PR #{number} (HTTP 405): mira el PR",
+                ) from None
             if isinstance(error, RateLimited) or not _uncertain(error):
                 raise
             # Never sent again: only reading says whether GitHub did it.
@@ -1222,6 +1636,22 @@ class _Runner:
             "lecciones",
             f"{len(missing)} de {len(issues)} issues en {MARKETPLACE_REPO}",
         )
+
+
+def _number(value: Any) -> int:
+    return value if type(value) is int else -1
+
+
+def _by_owner(user: Any, owner: str) -> bool:
+    """Whether ``user`` is the owner's account: its whole login, in ASCII, with
+    type ``User`` (as :func:`~menairos.task_context.is_trusted`)."""
+    login = user.get("login") if isinstance(user, Mapping) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return (
+        isinstance(login, str)
+        and login.isascii()
+        and login.lower() == owner.lower()
+        and user.get("type") == "User"  # pyright: ignore[reportUnknownMemberType, reportOptionalMemberAccess, reportAttributeAccessIssue]
+    )
 
 
 def _uncertain(error: GitHubError) -> bool:

@@ -11,7 +11,8 @@ writes with the App's (:func:`apply`), as ``politica`` does.
 
 1. Nothing with a pull request that is not open, not the App's (login and bot
    id), from another repository, against another base, whose task cannot be
-   told, or the **closing pull request** (R-36: ``--aprobar`` merges it).
+   told, or the **closing pull request** (R-36: ``--aprobar`` merges it; only
+   its kept verdict of step 2 is written, T-19).
    Nothing either while the task's issue has ``necesita-pedro``.
 2. **The kept verdict** (R-08): if the head has no ``revision`` of the App and
    the last review is an ancestor with the same own diff against this ``main``
@@ -49,13 +50,20 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import attempts, pr_diff, pr_policy, pr_rounds, session_review
+from menairos import (
+    attempts,
+    pr_diff,
+    pr_policy,
+    pr_rounds,
+    session_review,
+    task_files,
+)
 from menairos.environment.github_ruleset import AUTOMATIC_CHECKS, REVIEW_CHECK
 from menairos.github import GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults
 from menairos.session_output import CLOSING_TASK
 from menairos.session_review import Refused
-from menairos.spec_validation import CONFIG_FILE, SPECS_DIR, UsageError, load_required
+from menairos.spec_validation import CONFIG_FILE, UsageError, load_required
 from menairos.task_context import is_app
 
 NEEDS_PEDRO = "necesita-pedro"
@@ -260,7 +268,16 @@ def decide(
         "branch": branch,
     }
     if task == CLOSING_TASK:
-        return stop("pr-de-cierre", **found)
+        # Never merged here (R-36), but its kept verdict is written as in any
+        # pull request (T-19, P15): after an «Update branch» with no change of
+        # its own, revisar opens no session, and without revision at the head
+        # the ruleset holds it for ever.
+        kept = None
+        if pr_diff.has_commit(root, sha) and not pr_diff.app_review_checks(
+            reader, repo, sha
+        ):
+            kept = kept_verdict(reader, repo, root, number, main, sha)
+        return stop("pr-de-cierre", kept=kept, **found)
     if not pr_diff.has_commit(root, sha):
         return stop("cabeza-nueva", **found)
     owner = _dig(pull, "base", "repo", "owner")
@@ -934,15 +951,12 @@ def dependents(root: Path | None, milestone: int | None, task: str | None) -> li
     if root is None or milestone is None or task is None:
         return []
     try:
-        spec = apply_defaults(
-            "tareas",
-            load_required(root, f"{SPECS_DIR}/hito-{milestone}.tareas.yaml", "tareas"),
-        )
+        tasks = task_files.all_tasks(root, milestone)
     except UsageError:
         return []
-    return [
-        str(item["id"]) for item in spec["tareas"] if task in item.get("depende_de", ())
-    ][:100]
+    return [str(item["id"]) for item in tasks if task in item.get("depende_de", ())][
+        :100
+    ]
 
 
 def keep_review(client: GitHub, repo: str, sha: str, kept: Kept, run: int) -> bool:
@@ -1005,9 +1019,7 @@ def squash_title(root: Path, decision: Decision) -> str:
     and the number are left.
     """
     task, number = decision.task, decision.pull
-    tasks = load_required(
-        root, f"{SPECS_DIR}/hito-{decision.milestone}.tareas.yaml", "tareas"
-    )["tareas"]
+    tasks = task_files.all_tasks(root, decision.milestone or 0)
     titles = [str(t.get("titulo", "")) for t in tasks if t.get("id") == task]
     prefix = (decision.branch or "").split("/", 1)[0]
     if len(titles) != 1 or not titles[0].strip():

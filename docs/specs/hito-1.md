@@ -3113,6 +3113,71 @@ Las correcciones son 31 líneas de `src/` y `.github/`: sin segunda revisión. E
 - **Límite:** el primer límite de la 1.ª parte cambia con D17: un segundo dispatch espera al primero
   y, con la cabeza ya movida, no pasa la puerta.
 
+### T-19 — `--aprobar`, N.1 automático y ajustes (1.ª parte)
+
+*Hecha el 2026-12-14.* En local, con Claude Code (Opus `high`), en modo manual. El plan lo revisó
+`revisor-plan` (5 importantes y 7 menores, todos aplicados o pasados a preguntas) y lo aprobó Pedro
+con P1 a P16, cambiando P5 y P7. Va en dos PR en la misma rama (T-19-D1): esta parte trae la CLI.
+
+**Qué se hizo**
+
+- **Dos caminos** (D2): si el ruleset exige `politica`, el automático; si no, el del H0. Una regla
+  ilegible para.
+- **Los checks y la aprobación justo antes del `PUT`** (D3 y D4): los obligatorios, cada uno el más
+  reciente y de su App (`revision` también en `neutral`), y `pr_policy.decide` con `head_of` =
+  `origin/main`. `sha` = la cabeza; un 409 o un 405 paran. Nada se escribe en GitHub antes de la
+  fusión, tampoco en el H0 (D5).
+- **`task_files.py`** (D8): las tareas del hito y las del N.1 para todos los lectores, con la puerta
+  de la publicación completa en el estado, `siguiente` y el repaso.
+- **La marca de publicación completa** (D7): en la descripción del milestone «Hito N.1 —
+  Corrección», con la huella de los ids y ramas, creado por la cuenta de Pedro.
+- **El N.1 y los ajustes, comprobados** (D9 y D10): el YAML del PR es el de los registros, y el cambio
+  de `menairos.toml` es el de las revisiones de Pedro (o del informe, en manual). El lector del cierre
+  entiende los registros y para con una `no-ejecutada`.
+- **El script de ajustes** (`closing_proposals.py`, D11 a D13), con estas fórmulas (R-35):
+
+| Ajuste | Dato de partida | Umbral | Valor | Clave |
+| --- | --- | --- | --- | --- |
+| Política | D = decisiones con veredicto, hitos ≤ N; A = `aceptada` o `elevar-a-adr` | D ≥ 10; 100·A ≥ 80·D → `false`, si no `true` (si cambia) | booleano | `autonomia.criticas_pasan_por_pedro` |
+| Turnos de implementación | máximo de `implementar` (menos el plan), `corregir` y `cerrar` | sube si supera; baja con ≥ 5 sesiones | `up(T) − plan` o `up(T)` | `guardarrailes.max_turnos.implementacion` |
+| Turnos de revisión | máximo de `revisar` | ídem | `up(T)` | `guardarrailes.max_turnos.revision` |
+| Tiempo de implementación | minutos (⌈ms/60 000⌉) | ídem | `up(D) + 15 − plan` o `up(D)` | `guardarrailes.timeout_min.implementacion` |
+| Tiempo de revisión | minutos de `revisar` | ídem | `up(D)` | `guardarrailes.timeout_min.revision` |
+| Sesiones por tarea | máximo por tarea, sin `cierre` | sube; baja con ≥ 5 tareas | `up(S)` | `guardarrailes.sesiones_por_tarea` |
+| Modelos | S = normales empezadas en Sonnet; R = reintentadas en Opus | S ≥ 5 y 2·R ≥ S | `"opus"` | `modelos.implementacion.normal` (o `.modelo`) |
+
+  `up(o) = (6·o + 4) // 5`. Primer hito del piloto: ningún PR de cierre de la App fusionado de un
+  hito anterior (`cierre_previo`); su política va «no aplicable en el piloto» y no se puede aceptar.
+- **El orquestador** reconoce la fusión del PR de cierre (`fusion-de-cierre`, D15), y `--aprobar` lo
+  lanza al final con N.1 (D16). El job de fusión conserva el `revision` del PR de cierre (D14).
+
+**Decisiones del diff:** T-19-D1 a D16, de Pedro (el plan); D17 a D19, del agente.
+
+**Medidas:** 9 commits; +1 431 −198 líneas en `src/` y +2 098 −25 en `tests/`; 5 ficheros de tests
+nuevos.
+
+**Versiones incorrectas:** 45, todas cazadas. Cuatro sobrevivieron al principio (el ajuste de más,
+la puerta sin los issues, el límite 2·R = S y el PR de cierre ajeno) y se reforzaron sus tests. Tras
+la revisión se repitieron todas.
+
+**Revisión:** `/code-review high`, 9 hallazgos, clasificados antes de corregir.
+
+- **Corregidos (8):**
+  - **Importantes (4):** `politica` en rojo decía `ci-rojo` y no `sin-aprobacion` (el doble lo
+    tapaba); las reglas se leían dos veces; los ajustes se comparaban con un `main` viejo o con la
+    rama por detrás (ahora se trae `main` y se mira antes); un obligatorio sin App como *status*;
+  - **Menores (4):** `mini-hito` decía «hecho» sin crear nada, las escrituras rechazadas salían en
+    `escrituras`, el error del publicador nombraba otro fichero y un docstring en español.
+- **No se cambia (1):** `--aplicar-marcas` decide el N.1 por `menairos.toml` y `--aprobar` por el
+  ruleset: la sesión no tiene red, `menairos entorno` los hace coincidir (T-10) y un desajuste para.
+
+Las correcciones son 38 líneas de `src/`: sin segunda revisión.
+
+**Pendiente**
+
+- **Para la 2.ª parte:** el intento de `preparar-revision`, la skill, el manual y la prueba real.
+- **Las claves sin efecto** siguen avisando (P13); `modo_observacion` no se usa para el piloto.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de

@@ -391,3 +391,170 @@ def marca_como_pedro(escenario: Escenario, veredictos: Mapping[str, str]) -> Non
             SIN_LECCIONES: f"{LESSONS_HELP}\n\n- {LECCION}\n",
         }
     )
+
+
+# ── El camino automático (T-19): el PR de cierre de la App ──────────────────
+
+TOML_AUTO = TOML + '\n[modo]\ndefecto = "automatico"\n'
+REGLAS_AUTO: list[str | dict[str, Any]] = [
+    {"context": "ci", "integration_id": 15368},
+    {"context": "revision", "integration_id": 5980951},
+    {"context": "politica", "integration_id": 5980951},
+    {"context": "CodeQL", "integration_id": 57789},
+]
+APPS = {
+    "ci": {"id": 15368, "slug": "github-actions"},
+    "revision": {"id": 5980951, "slug": "menairos-agente"},
+    "politica": {"id": 5980951, "slug": "menairos-agente"},
+    "CodeQL": {"id": 57789, "slug": "github-advanced-security"},
+}
+V1 = "✅ La primera funciona — `uv run pytest tests/uno.py`"
+N1 = "docs/specs/hito-1/correccion.tareas.yaml"
+CREADA = "2026-01-02T03:00:00Z"
+APROBADA = "2026-01-02T03:10:00Z"
+
+
+@dataclass
+class Automatico(Escenario):
+    """El cierre del hito 1 en un proyecto en automático: PR de la App."""
+
+    seguimiento: int = 0
+
+    def checks(
+        self, sha: str = "*", revision: str = "neutral", **otros: str | None
+    ) -> None:
+        """Los cuatro obligatorios en ``sha``, de su App; ``otros`` los cambia."""
+        estados: dict[str, str | None] = {
+            "ci": "success",
+            "revision": revision,
+            "politica": "success",
+            "CodeQL": "success",
+            **otros,
+        }
+        for nombre, conclusion in estados.items():
+            self.doble.add_check(nombre, conclusion, sha=sha, app=APPS[nombre])
+
+    def aprueba(self, cuando: str = APROBADA) -> None:
+        self.doble.add_event(self.pr, "labeled", created_at=cuando)
+
+    def quita(self, cuando: str = "2026-01-02T03:20:00Z") -> None:
+        self.doble.add_event(self.pr, "unlabeled", created_at=cuando)
+
+    def revision(self, cuerpo: str, autor: Any = None) -> None:
+        """Un «Request changes» de Pedro (o de ``autor``) en el PR de cierre."""
+        if autor is None:
+            self.doble.add_review(self.pr, "CHANGES_REQUESTED", cuerpo)
+        else:
+            self.doble.add_review(self.pr, "CHANGES_REQUESTED", cuerpo, author=autor)
+
+
+def crear_automatico(
+    carpeta: Path,
+    *,
+    roja: bool = True,
+    marcas: Mapping[str, str] | None = None,
+    revisiones: Sequence[str] = (),
+    aprobar: bool = True,
+    toml: str = TOML_AUTO,
+    resultado_v2: str | None = None,
+    ajustes: Sequence[Any] = (),
+    corregir: str | None = None,
+) -> Automatico:
+    """El PR de cierre como lo deja ``cerrar`` en Actions, ya marcado por Pedro.
+
+    El informe sale de ``--datos`` con un resultado guardado por ✅ (V1 pasa y V2
+    falla con ``roja``), su YAML del N.1, la versión 0.1.0 y la 👁 en ``[x]``.
+    Sin decisiones marcadas, así que ``--aprobar`` no tiene veredictos que subir.
+    Los cuatro checks obligatorios están en verde (``revision`` en ``neutral``) y
+    Pedro ha puesto ``aprobado-pedro`` en la cabeza (``aprobar``).
+
+    ``resultado_v2`` fuerza el de V2 (``no-ejecutada``…); ``ajustes`` son líneas de
+    «Ajustes propuestos» (``closing_adjustments.Adjustment``); ``corregir`` es el
+    cuerpo de un «Request changes» de Pedro, que se aplica como lo haría la sesión
+    ``corregir`` (``--aplicar-marcas``) y queda como su revisión en el PR.
+    """
+    from menairos import closing_adjustments as ca
+    from menairos import closing_checks as cc
+    from menairos import closing_marks
+    from menairos.closing_data import Collected, Consumption
+    from menairos.milestone_metrics import Metrics
+    from menairos.milestone_report import write_correction
+    from menairos.tracking import tracking_mark
+
+    origen, raiz = carpeta / "origen.git", carpeta / "proyecto"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    git(carpeta, "init", "-q", "--bare", "-b", "main", str(origen))
+    git(carpeta, "init", "-q", "-b", "main", str(raiz))
+    for clave, valor in (
+        ("user.name", "Ana Prueba"),
+        ("user.email", "ana@ejemplo.invalid"),
+        ("commit.gpgsign", "false"),
+    ):
+        git(raiz, "config", clave, valor)
+    git(raiz, "remote", "add", "origin", str(origen))
+    base = {
+        **ficheros_base(),
+        "menairos.toml": toml,
+        T01: vuelca(
+            {"tarea": "T-01", "decisiones": [decision("T-01-D1", marcada=False)]}
+        ),
+        T02: vuelca(
+            {"tarea": "T-02", "decisiones": [decision("T-02-D1", marcada=False)]}
+        ),
+    }
+    for nombre, texto in base.items():
+        (raiz / nombre).parent.mkdir(parents=True, exist_ok=True)
+        (raiz / nombre).write_bytes(texto.encode())
+    doble = FakeGitHub(REPO, limit=1000)
+    e = Automatico(raiz, origen, doble, doble.add_repo(METODO))
+    e.sube("base")
+    git(raiz, "switch", "-q", "--no-track", "-c", RAMA)
+
+    cc.save(raiz, 1, "V1", "uv run pytest tests/uno.py", cc.Outcome("pasa"))
+    resultado = cc.Outcome("falla", "código 2") if roja else cc.Outcome("pasa")
+    if resultado_v2 is not None:
+        resultado = cc.Outcome(resultado_v2, "sin ejecutar")
+    cc.save(raiz, 1, "V2", "menairos entorno --comprobar", resultado)
+    datos = Collected(1, Metrics((), 0), {}, Consumption(2, (), (), True))
+    informe = build_report(raiz, 1, data=datos)
+    assert informe.ok, informe.errors
+    write_report(raiz, informe)
+    write_correction(raiz, informe)
+    if ajustes:
+        e.marca(
+            {
+                f"\n{ca.NONE}\n\n## Lecciones": "\n"
+                + "\n".join(a.line() for a in ajustes)
+                + "\n\n## Lecciones"
+            }
+        )
+    if corregir is not None:
+        closing_marks.apply_marks(raiz, 1, corregir)
+    e.marca(
+        {
+            "\nVersión: pendiente\n": "\nVersión: 0.1.0\n",
+            f"- [ ] {OJO}": f"- [x] {OJO}",
+            **(marcas or {}),
+        }
+    )
+    e.sube("informe")
+
+    cuerpo = tracking_mark(1, 5).text + "\n### Seguimiento del hito 1\n"
+    e.seguimiento = doble.add_issue("Seguimiento del hito 1", cuerpo)["number"]
+    doble.required_checks = list(REGLAS_AUTO)
+    doble.heads = e.cabeza
+    doble.on_merge = e._squash  # pyright: ignore[reportPrivateUsage]
+    cuerpo_pr = f"## Resumen\n\nEl cierre.\n\n## Closes #{e.seguimiento}\n"
+    e.pr = doble.add_pull(
+        RAMA, cuerpo_pr, title="chore: cierre del hito 1", author=APP_BOT
+    )["number"]
+    cabeza = e.cabeza(RAMA)
+    assert cabeza is not None
+    doble.add_activity(RAMA, "branch_creation", cabeza, CREADA)
+    # Sin la aprobación, politica retiene el PR de cierre (R-36).
+    e.checks(cabeza, **({} if aprobar else {"politica": "failure"}))
+    for texto in (*revisiones, *([corregir] if corregir is not None else [])):
+        e.revision(texto)
+    if aprobar:
+        e.aprueba()
+    return e

@@ -32,9 +32,9 @@ import yaml
 
 from menairos import closing_checks as cc
 from menairos.schemas import validate
-from menairos.spec_validation import SPECS_DIR
+from menairos.task_files import CORRECTION_NAME, correction_path
 
-NAME = "correccion.tareas.yaml"
+NAME = CORRECTION_NAME
 AREA = "correccion"
 SECTION_ANCHOR = "validación-funcional"
 """The anchor GitHub gives «## Validación funcional» (accents kept, lesson of
@@ -53,7 +53,7 @@ class Failed:
 
 def path(milestone: int) -> str:
     """Where the YAML of the N.1 of ``milestone`` goes."""
-    return f"{SPECS_DIR}/hito-{milestone}/{NAME}"
+    return correction_path(milestone)
 
 
 def title(milestone: int) -> str:

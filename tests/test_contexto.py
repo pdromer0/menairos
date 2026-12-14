@@ -1962,3 +1962,61 @@ def test_contexto_avisa_de_una_clave_sin_efecto_y_sigue(
     assert [a["mensaje"] for a in avisos] == [
         "escalado.rondas_pr = 4 no tiene efecto: se escala tras 2 rondas de corrección"
     ]
+
+
+# ── Las tareas del N.1 (T-19) ───────────────────────────────────────────────
+
+N1 = "docs/specs/hito-0/correccion.tareas.yaml"
+V1 = (
+    "✅ El ejemplo se publica y la segunda vez no escribe nada — "
+    "`uv run pytest tests/test_spec_publicar.py`"
+)
+
+
+def _n1(raiz: Path) -> dict[str, Any]:
+    """El YAML del N.1 del ejemplo, como lo escribe closing_n1, con V1 en falla."""
+    from menairos import closing_checks, closing_n1
+
+    tareas = load_document(raiz / TAREAS)["tareas"]
+    fallo = closing_n1.Failed("V1", V1, closing_checks.Record("V1", "falla"))
+    documento = closing_n1.correction(0, tareas, [fallo])
+    assert documento is not None
+    closing_n1.write(raiz, 0, documento)
+    return documento
+
+
+def test_una_tarea_del_n1_carga_la_seccion_de_su_comprobacion(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    """Criterio de T-19: `contexto` de una tarea publicada por --aprobar carga
+    `hito-N.md#validación-funcional`, con el enlace relativo a la carpeta del N.1."""
+    documento = _n1(raiz)
+    tarea = apply_defaults("tareas", documento)["tareas"][0]
+    assert tarea["id"] == "T-05"
+    publicado = render(tarea, milestone=0, repo=REPO, tasks_file=N1)
+    n = doble.add_issue(title=publicado.title, body=publicado.body)["number"]
+    contexto = build_context(raiz, n)
+    assert contexto.ok, contexto.errors
+    assert contexto.warnings == []
+    assert contexto.task is not None
+    assert (contexto.task["id"], contexto.task["rama"]) == ("T-05", "fix/h0.1-v1")
+    assert contexto.drift == {"hay": False, "cambios": [], "editado": False}
+    assert contexto.specification is not None
+    [seccion] = contexto.specification
+    assert seccion["enlace"] == "../hito-0.md#validación-funcional"
+    assert seccion["fichero"] == "docs/specs/hito-0.md"
+    assert seccion["texto"].startswith("## Validación funcional")
+    assert V1 in seccion["texto"]
+    _solo_lee(doble)
+
+
+def test_una_tarea_que_no_esta_en_ninguno_de_los_dos_para(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    documento = _n1(raiz)
+    tarea = apply_defaults("tareas", documento)["tareas"][0]
+    publicado = render(tarea, milestone=0, repo=REPO, tasks_file=N1)
+    (raiz / N1).unlink()
+    n = doble.add_issue(title=publicado.title, body=publicado.body)["number"]
+    contexto = build_context(raiz, n)
+    _para(contexto, "tarea-borrada")

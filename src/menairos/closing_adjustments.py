@@ -44,14 +44,18 @@ INTRO = (
     "queda rechazado, y los aceptados se escriben en `menairos.toml`."
 )
 NONE = "Ninguno."
+PILOT = "no aplicable en el piloto"
+"""The note of a proposal of policy in the first milestone of the pilot (R-21):
+there the critical tasks go through Pedro, so it cannot be accepted (T-19)."""
 
 ID = re.compile(r"A[1-9][0-9]*")
 _KEY = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
 _WORD = re.compile(r"[A-Za-z0-9._:-]{1,40}")
 _LINE = re.compile(
-    r"- `(A[1-9][0-9]*)` · `([a-z0-9_.]+)` = (\S+)(?: · (aceptado|rechazado))? "
+    r"- `(A[1-9][0-9]*)` · `([a-z0-9_.]+)` = (\S+)(?: · no aplicable en el piloto)?"
+    r"(?: · (aceptado|rechazado))? "
     r"<!-- menairos:ajuste id=(A[1-9][0-9]*) clave=(\S+) valor=(\S+)"
-    r"(?: estado=(aceptado|rechazado))? -->"
+    r"( nota=piloto)?(?: estado=(aceptado|rechazado))? -->"
 )
 _HEADER = re.compile(r"\s*\[([^\[\]]+)\]\s*(?:#.*)?")
 _ARRAY_HEADER = re.compile(r"\s*\[\[")
@@ -71,6 +75,8 @@ class Adjustment:
     key: str
     value: Scalar
     state: str | None = None
+    pilot: bool = False
+    """Marked «no aplicable en el piloto» (:data:`PILOT`)."""
 
     def __post_init__(self) -> None:
         if ID.fullmatch(self.id) is None:
@@ -85,9 +91,12 @@ class Adjustment:
         shown = toml_value(self.value)
         mark = f"id={self.id} clave={self.key} valor={shown}"
         state = ""
+        if self.pilot:
+            mark += " nota=piloto"
+            state = f" · {PILOT}"
         if self.state is not None:
             mark += f" estado={self.state}"
-            state = f" · {self.state}"
+            state += f" · {self.state}"
         return (
             f"- `{self.id}` · `{self.key}` = {shown}{state} "
             f"<!-- menairos:ajuste {mark} -->"
@@ -133,7 +142,9 @@ def read_line(text: str) -> Adjustment:
     found = _LINE.fullmatch(text.strip())
     if found is None:
         raise AdjustmentError(f"«{text.strip()}» no es la línea de un ajuste")
-    adjustment = Adjustment(found[5], found[6], read_value(found[7]), found[8])
+    adjustment = Adjustment(
+        found[5], found[6], read_value(found[7]), found[9], pilot=bool(found[8])
+    )
     if adjustment.line() != text.strip():
         raise AdjustmentError(f"el texto de {adjustment.id} no es el que da su marca")
     return adjustment

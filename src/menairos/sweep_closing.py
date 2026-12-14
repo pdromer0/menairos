@@ -48,8 +48,8 @@ from menairos import app_comments as ac
 from menairos import attempts, launches
 from menairos import escalation as esc
 from menairos import milestone_status as status
+from menairos.closing_names import closing_branch
 from menairos.github import GitHub, GitHubError
-from menairos.milestone_closing import closing_branch
 from menairos.models import cap_effort, model_choice
 from menairos.session_output import CLOSING_TASK
 from menairos.task_context import is_app
@@ -152,7 +152,7 @@ def decide(
     launches nothing for this milestone.
     """
     repo = seen.repo
-    tasks = status.tasks_of(root, milestone)
+    tasks = status.tasks_of(root, milestone, seen)
     issues = status.task_issues(seen)
     published = [issues.get((task["id"], milestone)) for task in tasks]
     if not published or any(issue is None for issue in published):
