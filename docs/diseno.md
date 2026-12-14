@@ -419,7 +419,12 @@ informe` (un commit en la rama relanzaría la revisión).
 - **Las pruebas de la demo del H1 (`tests/demo/test_h1_*.py`) son pruebas externas** (decisión de
   Pedro, R-18): fuera de N1–N3, se lanzan con su propia orden (`uv run pytest tests/demo/test_h1_….py`,
   la que da la validación funcional de `specs/hito-1.md`) contra el repo de la demo y con sus
-  credenciales propias. Cómo quedan fuera de la N3 lo fija T-20.
+  credenciales propias. **Cómo quedan fuera de la N3** (T-20, T-20-D4): llevan el marcador
+  `externa` (registrado en `pyproject.toml`), y `tests/conftest.py` las salta salvo con
+  `MENAIROS_PRUEBAS_EXTERNAS=1`; solo a ellas les quita las barreras de `gh` y de la máquina real
+  (las otras fixtures `autouse` siguen). La orden completa es
+  `MENAIROS_PRUEBAS_EXTERNAS=1 uv run pytest tests/demo/test_h1_….py`, con la sesión de `gh` de
+  Pedro. Los dos tests de la demo del H0 no son externos y siguen en la N3.
 - **Repos de prueba:** `menairos-prueba` para las pruebas de cada tarea con Actions y la App durante
   el H1, y un repo nuevo para la demo del H1, creado en la propia demo.
 - Las **comprobaciones deliberadas** del punto 11 van en el manifiesto de cada plantilla; las que
