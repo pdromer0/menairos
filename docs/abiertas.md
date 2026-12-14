@@ -3,7 +3,8 @@
 > **Estado:** v1 (2026-11-25); añadida la licencia al preparar T-01; puesta al día con T-26 en el
 > parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05), con los plazos pasados en
 > su T-02, con el plugin en Actions cerrado en su T-06 (2026-12-06), con dos preguntas de `politica`
-> en su T-09 (2026-12-07) y con el tope diario en su T-11 (2026-12-08).
+> en su T-09 (2026-12-07) y con el tope diario en su T-11 (2026-12-08) y con la demo del H1 en su T-20
+> (2026-12-14).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -81,16 +82,18 @@ que gasta el modo automático, no el total (decisión de Pedro en el plan de T-1
 datos del piloto, cuando Pedro compare el uso de Max que anota al empezar y al acabar el hito con
 lo que contó el tope (§4.2 de `hito-1.md`).
 
-### ¿Se dispara también el repaso desde otros eventos, si `schedule` no es fiable?
+### ¿Se dispara también el repaso desde otros eventos, si `schedule` es irregular?
 
-**Justificación:** el repaso (T-13) solo se lanza con su cron y a mano. En las pruebas de T-13 en
-`menairos-prueba`, el 2026-12-10, `repaso` estuvo activo a las 07:23, 09:23 y 10:23 UTC con
-`cron: "23 */1 * * *"` en la rama por defecto, y GitHub no creó ninguna ejecución programada: el
-repo nunca ha tenido una con `event=schedule`. Según Pedro, en los foros hay repos nuevos que nunca
-la reciben. La documentación avisa de retrasos y descartes con carga alta, pero no de tres seguidos.
-La pregunta: ¿se lanza también el repaso desde otros eventos (el fin del orquestador o de la
-fusión), para que las recuperaciones no dependan solo de `schedule`? Se decide **en la demo de
-T-20**, con lo que se vea allí. T-13 no cambia el diseño.
+**Justificación:** el repaso (T-13) solo se lanza con su cron y a mano. En `menairos-prueba`, el
+2026-12-10, `repaso` estuvo activo a las 07:23, 09:23 y 10:23 UTC sin ninguna ejecución programada,
+y se creyó que GitHub no la lanzaba nunca. **No era así:** desde el 2026-12-11 hay 5 ejecuciones con
+`event=schedule` (11-12 05:58 y 23:43, 12-12 14:55, 12-13 06:00 y 21:56 UTC), con el cron
+`23 */3 * * *`: un 17 % de las ranuras de 3 h (5 de unas 29), con huecos de 15 a 18 h y a minutos
+que no son el :23. Propuesta (T-20, T-20-D8): no añadir eventos en el H1, tratar el repaso como una
+«red de seguridad lenta» (el manual lo dice) y abrir una tarea del H2 que lo dispare con
+`workflow_run` de `implementar`, `revisar` y `cerrar` completados, con su propio presupuesto de
+sesiones, **solo si** en la demo de T-20 una recuperación espera más de un ciclo del cron. Se decide
+con lo que se vea allí y con el primer hito del piloto.
 
 ## Repo de Menairos
 
@@ -147,6 +150,33 @@ de los arreglos de la ronda 2, en lugar de validar desde cero, porque la especif
 vía (cuántos bloqueantes, si derivan de los arreglos) y cómo se registra. Se relaciona con la idea
 «Especificación automática con un agente decisor» (Project de Claude, `menairos/ideas.md`). Se
 decide **antes de especificar el piloto**.
+
+## Cierre del hito y ajustes (lo que dejó T-20)
+
+### ¿Es demasiado agresivo bajar los topes entre un 70 % y un 90 % con solo 5 sesiones?
+
+**Justificación:** las reglas de R-21 (T-19) bajan un umbral de `guardarrailes` cuando hay 5 sesiones
+con datos o más (`MIN_DOWN`), con un margen del 20 % sobre lo observado. En la demo del H1, con
+sesiones del tamaño de un mini-hito, `max_turnos.implementacion` pasa de 100 a unos 11 y
+`timeout_min.implementacion` de 90 a unos 10 (un 89 % menos los dos): con cinco datos pequeños, el
+tope puede quedar por debajo de lo que necesita una tarea normal y cortar la siguiente. Se decide
+con **el primer hito real con ajustes a la baja**.
+
+### ¿Debe `cierre` avisar si la versión instalada del paquete del proyecto no cuadra con la del informe?
+
+**Justificación:** `cierre` compara `pyproject.toml` y los `plugin.json` del commit con la etiqueta,
+pero no la versión que tiene instalada el entorno (`importlib.metadata`), que solo cambia con
+`uv sync`. T-19 lo dejó para T-20; en la demo se decidió no tocar el código (T-20-D6) y lo cubre una
+línea de la lista de comprobaciones previa a `--aprobar` del manual. Se decide con **el primer hito
+del piloto**.
+
+### ¿Debe la tarea del N.1 enlazar también la sección de la tarea original?
+
+**Justificación:** la tarea del N.1 solo enlaza `#validación-funcional` y su criterio es que pase la
+comprobación (`closing_n1.py`): un test cualquiera bastaría si la comprobación no fuera concreta.
+Enlazar la sección de origen pide un marcador nuevo en el formato de la ✅ y una regla de validación
+nueva (T-20-D7). Se decide cuando **una comprobación fallida de un hito real se arregle con un test
+ajeno al sembrado**.
 
 ## Producto
 
