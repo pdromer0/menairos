@@ -56,6 +56,9 @@ def test_el_cierre_automatico_completo(tmp_path: Path) -> None:
     assert task_files.publication_mark(1, tareas) in grupo["description"]
     assert e.doble.dispatches == [("orquestador.yml", {"ref": "main"})]
     assert cierre.next is not None and "el orquestador" in cierre.next
+    # La salida lista todo lo que se escribió, también la publicación del N.1.
+    listadas = [(w["metodo"], w["ruta"].removeprefix("repos/")) for w in cierre.writes]
+    assert listadas == escrituras
 
 
 def _para_sin_escribir(e: Automatico, codigo: str) -> str:
@@ -393,8 +396,20 @@ def test_en_seco_no_escribe_y_ensena_la_publicacion_y_el_dispatch(
         "haría",
         "haría",
     )
-    rutas = [w["ruta"] for w in cierre.writes]
-    assert f"repos/{REPO}/actions/workflows/orquestador.yml/dispatches" in rutas
+    rutas = [(w["metodo"], w["ruta"]) for w in cierre.writes]
+    assert rutas == [
+        ("PUT", f"repos/{REPO}/pulls/{e.pr}/merge"),
+        *[("POST", f"repos/{REPO}/labels")] * 10,  # 9 base y area:correccion
+        ("POST", f"repos/{REPO}/milestones"),
+        ("POST", f"repos/{REPO}/issues"),
+        ("PATCH", f"repos/{REPO}/milestones/«el número del milestone nuevo»"),
+        ("POST", f"repos/{REPO}/git/refs"),
+        ("POST", f"repos/{REPO}/releases"),
+        ("POST", f"repos/{REPO}/actions/workflows/orquestador.yml/dispatches"),
+    ]
+    [marca] = [w for w in cierre.writes if w["metodo"] == "PATCH"]
+    tareas = [{"id": "T-04", "rama": "fix/h1.1-v2"}]
+    assert marca["cuerpo"] == {"description": task_files.publication_mark(1, tareas)}
 
 
 # ── El cambio de menairos.toml: exactamente los ajustes aceptados (R-04) ────

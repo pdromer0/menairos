@@ -77,6 +77,9 @@ class Publication:
     unchanged: list[Item] = field(default_factory=list[Item])
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
+    calls: list[Item] = field(default_factory=list[Item])
+    """Each write sent (or, with ``dry_run``, that would be sent): ``metodo``,
+    ``ruta`` and ``cuerpo``, as ``cierre`` lists its own (T-19)."""
 
     @property
     def ok(self) -> bool:
@@ -645,6 +648,7 @@ class _Publisher:
 
         ``what`` names the write in the error message if the call fails.
         """
+        self.out.calls.append({"metodo": method, "ruta": path, "cuerpo": body})
         if self.dry_run:
             return None
         self.pending_write = what
@@ -665,6 +669,7 @@ class _Publisher:
         again with ``GET`` (with the waits of :func:`reread`). If it is not
         there, or the reading fails, the result of the write is unknown.
         """
+        self.out.calls.append({"metodo": "POST", "ruta": path, "cuerpo": dict(body)})
         if self.dry_run:
             return None
         self.pending_write = what
