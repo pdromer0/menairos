@@ -160,8 +160,8 @@ jobs:
       pull-requests: read
     uses: pdromer0/menairos/.github/workflows/preparar-correccion-cierre.yml@SHA
     with:
-      pr: ${{ inputs.pr }}
-      revision: ${{ inputs.revision }}
+      pr: ${{ fromJSON(inputs.pr) }}
+      revision: ${{ fromJSON(inputs.revision) }}
 
   correccion:
     needs: preparar-correccion
@@ -189,9 +189,9 @@ jobs:
       rama: ${{ needs.preparar-correccion.outputs.rama }}
       main: ${{ needs.preparar-correccion.outputs.main }}
       cabeza: ${{ needs.preparar-correccion.outputs.cabeza }}
-      pr: ${{ inputs.pr }}
+      pr: ${{ fromJSON(inputs.pr) }}
       motivo: revision-pedro
-      revision: ${{ inputs.revision }}
+      revision: ${{ fromJSON(inputs.revision) }}
       artefacto: ${{ needs.preparar-correccion.outputs.artefacto }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

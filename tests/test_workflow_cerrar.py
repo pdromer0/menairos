@@ -264,8 +264,8 @@ def test_la_correccion_va_con_el_dispatch_y_la_revision_de_pedro() -> None:
         jobs["preparar-correccion"]["if"] == "github.event_name == 'workflow_dispatch'"
     )
     assert jobs["preparar-correccion"]["with"] == {
-        "pr": "${{ inputs.pr }}",
-        "revision": "${{ inputs.revision }}",
+        "pr": "${{ fromJSON(inputs.pr) }}",
+        "revision": "${{ fromJSON(inputs.revision) }}",
     }
     sesion = jobs["correccion"]["with"]
     assert (sesion["papel"], sesion["tarea"], sesion["motivo"]) == (
@@ -273,7 +273,7 @@ def test_la_correccion_va_con_el_dispatch_y_la_revision_de_pedro() -> None:
         "cierre",
         "revision-pedro",
     )
-    assert sesion["revision"] == "${{ inputs.revision }}"
+    assert sesion["revision"] == "${{ fromJSON(inputs.revision) }}"
     assert "ronda" not in sesion
     publicar = jobs["publicar-correccion"]["with"]
     assert publicar["cabeza"] == "${{ needs.preparar-correccion.outputs.cabeza }}"
@@ -306,8 +306,7 @@ def test_cada_job_llama_con_entradas_que_existen(fino: dict[Any, Any]) -> None:
             if entradas[clave]["type"] != "number" or not isinstance(valor, str):
                 continue
             assert re.fullmatch(
-                r"\$\{\{ (fromJSON\(.+\)|github\.event\.issue\.number"
-                r"|inputs\.(pr|revision)) \}\}",
+                r"\$\{\{ (fromJSON\(.+\)|github\.event\.issue\.number) \}\}",
                 valor,
             ), (nombre, clave)
 
