@@ -73,6 +73,8 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
         "menairos cierre N --aprobar --json",
         "menairos cierre N --seco --json",
         "menairos informe N --json",
+        # T-19: los ajustes que acepta Pedro, en un repo en manual.
+        "menairos informe N --aplicar-marcas FICHERO --json",
     }
     for orden in ordenes:
         argumentos = shlex.split(orden.replace(" N ", " 1 "))[1:]

@@ -42,6 +42,11 @@ on:
         required: false
         type: string
         default: ""
+      intento:
+        description: El intento que da la marca de lanzamiento del repaso (T-19); vacío, el de esta ejecución (GITHUB_RUN_ATTEMPT)
+        required: false
+        type: string
+        default: ""
     outputs:
       seguir:
         description: "true si hay sesión de revisar"
@@ -80,7 +85,7 @@ on:
         description: El nombre del artefacto de la sesión (único por intento de la ejecución)
         value: ${{ jobs.preparar.outputs.artefacto }}
       intento:
-        description: El intento de la revisión, el de esta ejecución; la sesión y el publicador usan el mismo aunque se relance uno
+        description: El intento de la revisión, el de la marca del repaso o, sin él, el de esta ejecución; la sesión y el publicador usan el mismo aunque se relance uno
         value: ${{ jobs.preparar.outputs.intento }}
 
 permissions: {}
@@ -134,10 +139,12 @@ jobs:
           ENTRADA_SHA: ${{ inputs.sha }}
           ENTRADA_MODELO: ${{ inputs.modelo }}
           ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
+          ENTRADA_INTENTO: ${{ inputs.intento }}
         run: |
           fallo=0
           [[ "$ENTRADA_PR" =~ ^[1-9][0-9]*$ ]] || { echo "PR no válido"; fallo=1; }
           [[ "$ENTRADA_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha no válido"; fallo=1; }
+          [[ "$ENTRADA_INTENTO" =~ ^([1-9][0-9]*)?$ ]] || { echo "intento no válido"; fallo=1; }
           # El modelo del repaso va con su esfuerzo, o no va ninguno (T-13).
           if [ -n "$ENTRADA_MODELO" ] || [ -n "$ENTRADA_ESFUERZO" ]; then
             [[ "$ENTRADA_MODELO" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo "modelo no válido"; fallo=1; }
@@ -204,6 +211,7 @@ jobs:
           ENTRADA_SHA: ${{ inputs.sha }}
           ENTRADA_MODELO: ${{ inputs.modelo }}
           ENTRADA_ESFUERZO: ${{ inputs.esfuerzo }}
+          ENTRADA_INTENTO: ${{ inputs.intento }}
         run: |
           datos="$RUNNER_TEMP/puerta.json"
           set +e
@@ -259,6 +267,10 @@ jobs:
             esfuerzo="$ENTRADA_ESFUERZO"
           fi
           [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          # Una revisión cortada que recupera el repaso lleva el intento de su
+          # marca de lanzamiento (T-19); si no, el de esta ejecución.
+          intento="${ENTRADA_INTENTO:-$GITHUB_RUN_ATTEMPT}"
+          [[ "$intento" =~ ^[1-9][0-9]*$ ]]
           echo "#$ENTRADA_PR en ${sha:0:7}: $tarea (hito $hito, issue #$issue), $modelo/$esfuerzo, sesión de $timeout_sesion_min min y $max_turnos turnos"
           {
             echo "sha=$sha"
@@ -272,6 +284,6 @@ jobs:
             echo "timeout_sesion_min=$timeout_sesion_min"
             echo "max_turnos=$max_turnos"
             echo "artefacto=revision-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-            echo "intento=$GITHUB_RUN_ATTEMPT"
+            echo "intento=$intento"
             echo "seguir=true"
           } >> "$GITHUB_OUTPUT"

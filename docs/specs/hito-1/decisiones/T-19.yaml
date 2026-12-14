@@ -184,3 +184,12 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es reversible y usa la condición que ya fija el modo automático (T-07-D19)
+
+  - id: T-19-D20
+    decision: preparar-revision.yml gana la entrada intento (vacía por defecto, entonces GITHUB_RUN_ATTEMPT) y el fino repaso le pasa el de su marca de lanzamiento; el nombre del artefacto sigue con GITHUB_RUN_ATTEMPT, único por ejecución
+    motivo: Lo que dejó T-18 «Para T-19». Las métricas de un revisar recuperado decían intento 1 con la marca en el 2
+    alternativas:
+      - Recalcular el intento en preparar-revision leyendo las marcas, con un token de lectura más
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

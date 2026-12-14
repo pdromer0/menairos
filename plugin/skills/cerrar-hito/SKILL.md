@@ -75,17 +75,35 @@ y no se pide permiso: lo que publica es del publicador.
    - cada `Veredicto:`, con `aceptada`, `corregir` o `elevar-a-adr`;
    - cada 👁, con `[x]` (con un matiz, `nota: …` detrás), o con `[!]` y `fallo: …`; también las ✅
      que fallan, con `[!]`;
-   - las lecciones sobre Menairos, o «Ninguna.».
+   - las lecciones sobre Menairos, o «Ninguna.»;
+   - los ajustes de «Ajustes propuestos» que acepta. Primero, con `git status --porcelain` vacío,
+     trae lo que haya marcado en GitHub con `git pull --ff-only origin RAMA` (si no avanza, dilo y
+     para). Pregúntale cuáles acepta, escribe en un fichero de `.cache/menairos/` un JSON
+     `{"cuerpo": "A1: acepto\nA2: rechazo"}` con lo que diga (uno por ajuste; el que no cite queda
+     rechazado) y lanza `menairos informe N --aplicar-marcas FICHERO --json`.
+     - Sale con 0: escribió el informe y `menairos.toml`. Enséñale el diff y, con su OK, haz su
+       commit y su push como arriba.
+     - Sale con 1: no escribió nada. Dale **todos** los `motivos` y pregúntale otra vez (uno marcado
+       «no aplicable en el piloto» no se puede aceptar).
+     - Sale con 2: da su error y para.
 
    Después, `/cerrar-hito N --aprobar`.
 
 ## Con --aprobar: el cierre
 
-1. **Las marcas, en el PR.** Comprueba que estás en RAMA. Si el PR ya está fusionado, sigue en el
-   paso 2 desde `main` al día.
+Hay dos caminos, y los elige la orden por el ruleset de `main`: si exige `politica`, el
+**automático** (el PR de cierre lo abrió `cerrar` en Actions y es de la App); si no, el **del H0**
+(el PR que preparaste arriba). La salida lo dice en `camino`. En el automático, Pedro marca la
+versión, los veredictos y las 👁 con commits suyos en la rama, y lo demás en su «Request changes».
+
+1. **Las marcas, en el PR.** Comprueba que estás en RAMA (si no la tienes en local, con su OK:
+   `git fetch origin` y `git switch --track -c RAMA origin/RAMA`). Si el PR ya está fusionado,
+   sigue en el paso 2 desde `main` al día.
    - `git status --porcelain` vacío: trae lo marcado en GitHub con `git pull --ff-only origin RAMA`.
      Si no puede avanzar, dilo y para.
-   - Solo cambia `docs/specs/hito-N/informe.md`: enseña su diff entero y, con el OK de Pedro, haz su
+   - Solo cambian `docs/specs/hito-N/informe.md`, los ficheros de versión del proyecto
+     (`pyproject.toml`, `uv.lock` o `plugin.json`, para subir la versión) o `menairos.toml` (los
+     ajustes que aceptó, con `--aplicar-marcas`): enseña su diff entero y, con el OK de Pedro, haz su
      commit (`docs: marcas de Pedro en el informe del hito N`) y su push a RAMA.
    - Cambia algo más: dilo y para. Si son ficheros de un cierre cortado a medias (YAML de decisiones
      o ADR), no los toques: `--seco` dirá si son los suyos.
@@ -93,9 +111,10 @@ y no se pide permiso: lo que publica es del publicador.
    - Sale con 2: da su error y para.
    - Sale con 1: da **todos** los `errores` (con su línea, si la dicen) y los pasos con `manual`, y
      para, salvo que Pedro diga que sigas con los `manual`. Lo que falte en el informe lo marca él.
-   - Sale con 0: enseña la versión, el diff de `ficheros`, las órdenes de `git` y **cada una de las
-     `escrituras`, con su método, su ruta y su cuerpo**. Recuerda que la fusión, la etiqueta y la
-     Release no se deshacen.
+   - Sale con 0: enseña el `camino`, la versión, el diff de `ficheros`, las órdenes de `git` y
+     **cada una de las `escrituras`, con su método, su ruta y su cuerpo**. En automático, di también
+     qué tareas del N.1 publicará y que al final lanzará el orquestador. Recuerda que la fusión, la
+     etiqueta y la Release no se deshacen.
 3. **Lánzala** solo cuando Pedro lo haya visto y te diga que sigas: `menairos cierre N --aprobar --json`,
    **sola en su orden** (sin `&&`, tuberías ni redirecciones), **en segundo plano** y con un tiempo
    máximo de 45 minutos (2 700 000 ms), porque espera a los checks hasta 20. Claude Code pedirá la
@@ -108,4 +127,11 @@ y no se pide permiso: lo que publica es del publicador.
      están sin commit. Propón llevarlos a `main` por otro PR, desde otra rama, con el OK de Pedro.
    - Con `errores`: dalos todos y di qué pasos quedaron hechos. `ci-en-marcha` no es un fallo: con el
      OK de Pedro, repite el paso 3 cuando terminen los checks. Con `fusion-dudosa`, Pedro mira el PR
-     antes de repetir nada. Con los demás, espera a Pedro.
+     antes de repetir nada. Con los demás, espera a Pedro:
+     - `sin-aprobacion`: Pedro pone `aprobado-pedro` en la cabeza que dice (quitándola antes si ya
+       estaba). Si la orden acaba de subir los veredictos o los ADR, es lo esperado. **No la pongas
+       tú**;
+     - `no-ejecutada`, `ajustes-distintos`, `marca-sin-revision` o `n1-distinto`: Pedro pide la
+       corrección con un «Request changes» en el PR;
+     - `rama-por-detras`: Pedro pulsa «Update branch» en el PR.
+   - Con un paso `orquestador` en `manual`: dale a Pedro su orden de `ordenes`.

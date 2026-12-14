@@ -1204,6 +1204,7 @@ class _Runner:
         publication = publish_correction(
             self.snapshot, self.milestone, dry_run=self.out.dry_run, client=self.client
         )
+        self.out.writes += publication.calls  # also with --seco (T-19)
         if not publication.ok:
             first = publication.errors[0]
             raise self._stop(first["codigo"], f"al publicar el N.1: {first['mensaje']}")
@@ -1229,6 +1230,11 @@ class _Runner:
         found = self.milestones.get(self._mini_title().casefold())
         if found is None:
             if self.out.dry_run:
+                path = f"{self.base_path}/milestones/{NEW_MILESTONE}"
+                body = {"description": mark}
+                self.out.writes.append(
+                    {"metodo": "PATCH", "ruta": path, "cuerpo": body}
+                )
                 self._step("marca", WOULD, f"la pondría en «{self._mini_title()}»")
                 return
             raise self._stop("sin-milestone", f"no está «{self._mini_title()}»")

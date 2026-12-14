@@ -56,7 +56,7 @@ on:
         description: Con una sesión, el issue de la tarea
         value: ${{ jobs.repasar.outputs.issue }}
       intento:
-        description: Con implementar, el intento
+        description: Con implementar o revisar, el intento de su marca de lanzamiento
         value: ${{ jobs.repasar.outputs.intento }}
       hito:
         description: Con una sesión, el hito de la tarea
