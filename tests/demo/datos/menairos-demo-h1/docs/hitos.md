@@ -22,8 +22,10 @@ Un saludo, la validación de un código de acceso, un redondeo y un resumen de n
 
 ### Demo funcional
 
-1. ✅ El saludo funciona — `uv run pytest tests/test_saludo.py`
-2. ✅ El código de acceso se valida — `uv run pytest tests/test_codigo.py`
-3. ✅ El redondeo sigue la decisión de Pedro — `uv run pytest tests/test_redondeo.py`
-4. ✅ Los valores se cuentan por clave — `uv run pytest aceptacion/test_agrupar.py`
-5. 👁 En el issue de seguimiento del hito 1, la tabla tiene T-01 a T-04 fusionadas, cada una con el enlace a su PR.
+La misma lista que «Validación funcional» de `specs/hito-1.md`, que es la que manda.
+
+1. ✅ V1: el saludo funciona — `uv run pytest tests/test_saludo.py`
+2. ✅ V2: el código de acceso se valida — `uv run pytest tests/test_codigo.py`
+3. ✅ V3: el redondeo sigue la decisión de Pedro — `uv run pytest tests/test_redondeo.py`
+4. ✅ V4: se cuenta cuántas veces aparece cada valor — `uv run pytest aceptacion/test_agrupar.py`
+5. 👁 Tabla de estado: en el issue de seguimiento del hito 1, la tabla tiene T-01 a T-04 fusionadas, cada una con el enlace a su PR.

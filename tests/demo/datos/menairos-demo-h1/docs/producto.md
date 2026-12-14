@@ -34,4 +34,5 @@ sale mal.
 
 ## Criterios de éxito
 
-- Las cuatro tareas llegan a `main` y la comprobación sembrada se corrige en el N.1.
+- Las cuatro tareas llegan a `main` y, en el N.1, la comprobación sembrada (V4) pasa a verde porque
+  se implementa `agrupar`, sin tocar la comprobación.

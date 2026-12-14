@@ -11,7 +11,8 @@ tareas:
     criterios_aceptacion:
       - "saludar('Ana') devuelve 'Hola, Ana.'"
       - "saludar('') y saludar('   ') lanzan ValueError, y saludar(' Ana ') no recorta el nombre"
-      - "Los tests de tests/test_saludo.py cubren 'Ana', '' y '   '"
+      - "saludar(None) y saludar(3) lanzan TypeError"
+      - "Los tests de tests/test_saludo.py cubren 'Ana', ' Ana ', '', '   ' y None"
 
   - id: T-02
     titulo: "Código de acceso"
@@ -34,10 +35,11 @@ tareas:
     area: general
     especificacion: ["hito-1.md#redondeo", "hito-1.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "redondear acepta int y float, devuelve int, y con nan o inf lanza ValueError"
+      - "redondear acepta int y float, devuelve int, con nan o inf lanza ValueError y con otro tipo (también bool) lanza TypeError"
       - "redondear(2.4) devuelve 2 y redondear(2.6) devuelve 3"
-      - "El modo de los valores justo en medio (hacia +∞, alejándose de cero o hacia el par, con los ejemplos de hito-1.md#redondeo) es el que decida Pedro en un comentario del issue; sin esa decisión la sesión escala y no lo elige"
-      - "Los tests de tests/test_redondeo.py cubren 2,5, 3,5, -0,5 y -2,5 con el modo decidido"
+      - "El modo de los valores justo en medio (hacia +∞, alejándose de cero o hacia el par, con los ejemplos de hito-1.md#redondeo) es el que decida Pedro en un comentario suyo del issue con el texto exacto de hito-1.md#redondeo (si hay varios, el último); sin esa decisión, o con otro texto, la sesión escala y no lo elige"
+      - "Los tests de tests/test_redondeo.py cubren 2,5, 3,5, -0,5 y -2,5 con el modo decidido, y nan, inf, -inf, 3 y un valor de otro tipo"
+      - "Borra la entrada «Modo de redondeo de los valores justo en medio» de docs/abiertas.md y deja la decisión en su anexo y en decisiones/T-03.yaml con decidido_por: pedro; no hace falta ADR"
 
   - id: T-04
     titulo: "Resumen"
@@ -47,6 +49,8 @@ tareas:
     especificacion: ["hito-1.md#resumen"]
     criterios_aceptacion:
       - "resumen([1, 2, 4]) devuelve total 7 y media 2 (la media 2,33 redondeada con redondear)"
+      - "resumen([2, 3]) devuelve total 5 y una media que sigue el modo decidido en T-03 (2,5 va a 3 o a 2)"
+      - "resumen llama a redondear, y los tests lo comprueban con un doble de redondear"
       - "resumen([]) devuelve total 0 y media 0"
       - "agrupar no se implementa en esta tarea ni en este hito"
       - "Los tests de tests/test_resumen.py cubren esos casos"
