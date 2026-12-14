@@ -614,6 +614,14 @@ def test_la_decision_va_y_vuelve_por_json(proyecto: Proyecto) -> None:
         {"conservar": {"desde": "abc", "conclusion": "success"}},
         {"conservar": {"desde": "a" * 40, "conclusion": "rara"}},
         {"motivo": "desfasada"},
+        {"tarea": "cierre"},  # la identidad de cierre, sin su motivo
+        {"motivo": "pr-de-cierre"},  # el motivo, con una tarea
+        {  # la identidad de cierre con la tarea de otro PR, para conservar
+            "accion": "nada",
+            "motivo": "pr-de-cierre",
+            "rama": "chore/h1-cierre",
+            "conservar": {"desde": "a" * 40, "conclusion": "success"},
+        },
     ],
 )
 def test_una_decision_rara_no_se_aplica(
@@ -879,7 +887,11 @@ def test_el_pr_de_cierre_recibe_su_veredicto_conservado_y_no_se_fusiona(
     decision = decide(p)
     assert (decision.action, decision.reason) == ("nada", "pr-de-cierre")
     assert decision.kept == Kept(revisada, conclusion)
-    resultado = aplica(p, decision)
+    # Como en el workflow: la decisión pasa por su JSON entre decidir y escribir
+    # (en la prueba real de T-19, «la decisión no es válida: tarea»).
+    vuelta = pr_merge.checked(json.loads(json.dumps(decision.as_json())))
+    assert vuelta == decision
+    resultado = aplica(p, vuelta)
     assert (resultado.result, resultado.kept) == ("nada", True)
     (nuevo,) = [
         c

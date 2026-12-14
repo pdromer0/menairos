@@ -58,6 +58,7 @@ from menairos import (
     session_review,
     task_files,
 )
+from menairos.closing_names import closing_branch
 from menairos.environment.github_ruleset import AUTOMATIC_CHECKS, REVIEW_CHECK
 from menairos.github import GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults
@@ -540,8 +541,17 @@ def checked(data: Any) -> Decision:
         raise bad("issue")
     if not isinstance(milestone, int) or isinstance(milestone, bool) or milestone < 0:
         raise bad("hito")
-    if not isinstance(task, str) or not re.fullmatch(ac.TASK_ID, task):
+    # The closing pull request is never merged here, but its kept verdict is
+    # written (T-19, P15): «nothing» with the closing identity, and only that.
+    closing = reason == "pr-de-cierre"
+    if closing != (task == CLOSING_TASK):
         raise bad("tarea")
+    if not isinstance(task, str) or (
+        not closing and not re.fullmatch(ac.TASK_ID, task)
+    ):
+        raise bad("tarea")
+    if closing and (action != NOTHING or branch != closing_branch(milestone)):
+        raise bad("rama")
     if not isinstance(branch, str) or not re.fullmatch(
         r"[a-z]+/[A-Za-z0-9._/-]+", branch
     ):
@@ -614,6 +624,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "correccion-viva",
         "correccion-muerta",
         "corregir-pendiente",
+        "pr-de-cierre",
     ),
 }
 """The reasons each action can come with, besides a «nothing» without a head."""
