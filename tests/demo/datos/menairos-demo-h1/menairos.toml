@@ -14,3 +14,7 @@ plantillas = ["base", "python-uv"]
 
 [modo]
 defecto = "automatico"
+
+# La especificación sintética se revisa con Claude: así no sale ningún documento a otro servicio.
+[revisores]
+spec = "claude"

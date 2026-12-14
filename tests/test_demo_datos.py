@@ -47,6 +47,7 @@ def test_la_configuracion_es_la_de_un_repo_automatico_con_version_dev(
     assert config["menairos"]["version"] == "3.1.0-dev"
     assert config["proyecto"]["repo"] == "pdromer0/menairos-demo-h1"
     assert config["modo"]["defecto"] == "automatico"
+    assert config["revisores"]["spec"] == "claude"
     assert config["stack"]["plantillas"] == ["base", "python-uv"]
 
 
