@@ -3178,6 +3178,73 @@ Las correcciones son 38 líneas de `src/`: sin segunda revisión.
 - **Para la 2.ª parte:** el intento de `preparar-revision`, la skill, el manual y la prueba real.
 - **Las claves sin efecto** siguen avisando (P13); `modo_observacion` no se usa para el piloto.
 
+### T-19 — `--aprobar`, N.1 automático y ajustes (2.ª parte, Closes #92)
+
+*Hecha el 2026-12-14.* La misma sesión y el mismo plan que la 1.ª parte (#123). Esta parte trae el
+intento del `revisar` recuperado, la skill, el manual y la prueba real en `menairos-prueba`.
+
+**Qué se hizo**
+
+- **El intento** (D20): `preparar-revision.yml` gana la entrada `intento`, y el fino `repaso` le
+  pasa el de su marca de lanzamiento. El artefacto sigue con `GITHUB_RUN_ATTEMPT`.
+- **La skill `cerrar-hito`:** los dos caminos de `--aprobar`, qué hacer con cada parada y, en
+  manual, los ajustes aceptados con `--aplicar-marcas`. **El manual:** «/cerrar-hito N --aprobar».
+
+**Prueba real** (2026-12-14, hito 2 de `menairos-prueba`, PR de cierre #78, con `repaso`
+desactivado y `MENAIROS_PAUSA` en `1`):
+
+1. **Finos** fijados a la rama: #81 (`72dacac`) y #82 (`7fdfe11`).
+2. **P15:** tras el «Update branch», `revisar` no abrió sesión, pero el job de fusión falló al
+   escribir: su decisión no pasaba la validación del JSON («tarea»). Arreglado en `7fdfe11`; con
+   otro «Update branch», `revision` `conservado-516073f` (`neutral`) en `a4275bb`, sin sesión.
+3. **El commit de la versión de Pedro** (`d6785fd`): 1 sesión de `revisar` (`neutral`). Pedro
+   leyó su informe y aprobó: `politica` pasó a `success` con su `aprobado-pedro`.
+4. **`--seco`:** camino automático y todo en verde. Sus `escrituras` no listaban la publicación
+   del N.1 ni la marca (arreglado después, ver abajo).
+5. **`--aprobar` de Pedro:** fusión en `b7c4512` con `sha` = `d6785fd`; milestone «Hito 2.1 —
+   Corrección» (#5) creado por su cuenta, con la marca de huella `47c8bd5be45b49ce` (la calculada);
+   el issue #83 de T-11 con su marca y etiquetas; `v0.2.0` y su Release; y el dispatch.
+6. **El orquestador:** la ejecución del dispatch, de Pedro, solo corrió `evento` y paró en la
+   pausa; el cierre del seguimiento por la fusión dio una ejecución `skipped`. `siguiente` (sin
+   `--aplicar`, sobre `b7c4512`) elige T-11 (#83), y `contexto 83` carga
+   `hito-2.md#validación-funcional`.
+7. **El código del dispatch:** no lo guardó la CLI. Repetido con `gh api --include` y
+   `X-GitHub-Api-Version: 2022-11-28`, la del cliente: **`204 No Content`**, y la ejecución paró
+   en la pausa igual.
+
+En total, 1 sesión (7 de 15 del día). `repaso` reactivado al acabar; T-11 queda lista y sin lanzar.
+
+**Decisiones del diff:** T-19-D20, de Pedro (el plan).
+
+**Medidas:** 6 commits; +24 −1 líneas en `src/`, +15 −3 en `.github/`, +67 −4 en `tests/`.
+
+**Versiones incorrectas:** 8 nuevas (3 del intento, 2 de la validación de `7fdfe11` y 3 de las
+escrituras), todas cazadas; la 35c y la 46b necesitaron reforzar su test o su texto.
+
+**Revisión:** `/code-review high` de la 2.ª parte, 7 hallazgos, clasificados antes de corregir.
+
+- **Corregidos (6), menores:** la skill traía la rama y trataba las salidas de `--aplicar-marcas`,
+  y admitía los ficheros de versión y `menairos.toml`; el manual separaba los checks por camino y
+  daba el orden de las escrituras; un test ejecuta un `intento` que no vale.
+- **No se cambia (1, previo):** los `revisar` del evento del PR siguen con `GITHUB_RUN_ATTEMPT`.
+
+**Después de la revisión, con la prueba real** (sin segunda revisión, por su tamaño):
+
+- `7fdfe11`: la decisión de la fusión admite el veredicto conservado del PR de cierre. +12 −1 en
+  `src/menairos/pr_merge.py`.
+- Las escrituras de `cierre` listan la publicación del N.1 y su marca, también en seco. +11 −0 en
+  `src/` (`milestone_closing.py` y `spec_publication.py`).
+
+**Pendiente**
+
+- **Pedro:** tras la fusión, un PR de finos de `menairos-prueba` fijado al squash.
+- **Para T-20** (del informe del revisor del #78, que leyó Pedro):
+  - el cierre no avisa si la versión del paquete (`__version__`) no cuadra con la del informe;
+  - la tarea del N.1 solo enlaza `#validación-funcional` y su criterio es que pase la comprobación:
+    no cita la sección ni los criterios de la tarea original, así que un test cualquiera bastaría.
+- **Límite:** un `revisar` lanzado por el evento del PR numera con `GITHUB_RUN_ATTEMPT`, aunque el
+  repaso haya relanzado antes uno de otra cabeza con un intento mayor (solo es la etiqueta).
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
