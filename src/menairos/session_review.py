@@ -37,8 +37,8 @@ from pathlib import Path
 from typing import Any
 
 from menairos import markdown, pr_diff, session_settings, task_files, tracking
+from menairos.closing_names import closing_branch
 from menairos.github import GitHub
-from menairos.milestone_closing import closing_branch
 from menairos.models import cap_effort, model_choice
 from menairos.schemas import apply_defaults
 from menairos.session_bundle import git_environment

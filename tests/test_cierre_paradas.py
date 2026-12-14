@@ -313,12 +313,13 @@ def test_el_ci_se_exige_aunque_el_ruleset_no_lo_pida(tmp_path: Path) -> None:
 def test_otro_check_exigido_en_rojo_para_y_en_neutral_o_skipped_vale(
     tmp_path: Path,
 ) -> None:
+    """En el camino del H0 (sin «politica» en el ruleset, T-19)."""
     e = crear(tmp_path)
-    e.doble.required_checks = ["ci", "revision", "politica"]
+    e.doble.required_checks = ["ci", "revision", "CodeQL"]
     e.doble.add_check("revision", "failure")
     assert "«revision»" in _para_sin_escribir(e, "ci-rojo")
     e.doble.add_check("revision", "neutral")
-    e.doble.add_check("politica", "skipped")
+    e.doble.add_check("CodeQL", "skipped")
     assert e.cierra().ok
 
 
@@ -487,13 +488,13 @@ def test_si_main_avanza_mientras_se_espera_no_se_fusiona(tmp_path: Path) -> None
     assert e.doble.calls_to("PUT", ".*/merge") == []
 
 
-def test_si_no_se_pueden_leer_las_reglas_se_exige_solo_ci(tmp_path: Path) -> None:
+def test_si_no_se_pueden_leer_las_reglas_para(tmp_path: Path) -> None:
+    """T-19 (P14): sin las reglas no se sabe qué checks exige ni si hace falta la
+    aprobación de Pedro. En el H0 era un aviso y se exigía solo «ci»."""
     e = crear(tmp_path)
     ruta = f"repos/{REPO}/rules/branches/main"
     e.doble.fail(403, path=ruta)
-    cierre = e.cierra()
-    assert cierre.ok
-    assert [a["codigo"] for a in cierre.warnings] == ["reglas-ocultas"]
+    assert "no se sabe qué checks exige" in _para_sin_escribir(e, "reglas-ocultas")
 
 
 def test_un_limite_de_uso_al_leer_las_reglas_es_un_error(tmp_path: Path) -> None:
@@ -606,7 +607,7 @@ def test_una_lectura_que_agota_el_tiempo_no_corta_el_cierre(
     cierre = e.cierra()
     assert cierre.ok, cierre.errors
     assert len(agotadas) == 3 and len({r.path for r in agotadas}) == 1
-    assert "/pulls?" in agotadas[0].path
+    assert "/rules/branches/main" in agotadas[0].path  # la primera lectura (T-19)
     assert e.doble.sleeps == [1.0, 2.0, 4.0]
 
 

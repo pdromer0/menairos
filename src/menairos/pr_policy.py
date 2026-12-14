@@ -50,8 +50,8 @@ from typing import Any
 import yaml
 
 from menairos import pr_diff, session_review, task_files
+from menairos.closing_names import closing_branch
 from menairos.github import GitHub, reread
-from menairos.milestone_closing import closing_branch
 from menairos.schemas import apply_defaults
 from menairos.session_output import CLOSING_TASK
 from menairos.session_review import Refused

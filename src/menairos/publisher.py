@@ -69,9 +69,9 @@ from menairos import (
     session_facts,
     task_files,
 )
+from menairos.closing_names import closing_branch
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
-from menairos.milestone_closing import closing_branch
 from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import apply_defaults, load_text, validate

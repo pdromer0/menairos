@@ -469,7 +469,11 @@ class FakeGitHub:
         self.assignee_lag = 0
         self.actions_policies: list[dict[str, Any]] = []
         self.statuses: list[dict[str, Any]] = []
-        self.required_checks: list[str] = ["ci"]
+        self.required_checks: list[str | dict[str, Any]] = ["ci"]
+        """Each a name, or ``{"context", "integration_id"}`` (the origin, T-10)."""
+        self.dispatches: list[tuple[str, dict[str, Any]]] = []
+        """``POST actions/workflows/{file}/dispatches``: the file and the body."""
+        self.dispatch_status = 204
         self.behind_by = 0
         self.tags: dict[str, dict[str, str]] = {}
         self.tag_objects: dict[str, str] = {}
@@ -1018,6 +1022,7 @@ class FakeGitHub:
             ("actions/runs/([0-9]+)", {"GET": self._get_run}),
             ("actions/runs/([0-9]+)/jobs", {"GET": self._list_run_jobs}),
             ("actions/workflows/([^/]+)/runs", {"GET": self._list_workflow_runs}),
+            ("actions/workflows/([^/]+)/dispatches", {"POST": self._dispatch}),
             ("rules/branches/main", {"GET": self._branch_rules}),
             (r"compare/main\.\.\.([0-9a-f]{40})", {"GET": self._compare}),
             ("commits/([0-9a-f]{40})/check-runs", {"GET": self._list_checks}),
@@ -1549,9 +1554,25 @@ class FakeGitHub:
         }
         return Response(202, {}, answer)
 
+    def _dispatch(self, call: Call, workflow: str) -> Response:
+        """``workflow_dispatch``: 204 with no body (version 2022-11-28) or, with
+        ``dispatch_status = 200``, the run's details as in 2026-03-10 (T-19)."""
+        body = self._body(call, "ref", "inputs")
+        if not isinstance(body.get("ref"), str):
+            raise _invalid("Workflow", "ref", "missing_field")
+        if self.dispatch_status >= 400:
+            raise _Reply(self.dispatch_status)
+        self.dispatches.append((workflow, dict(body)))
+        if self.dispatch_status == 200:
+            return Response(200, {}, {"workflow_run_id": 4242, "run_url": "x"})
+        return Response(204, {}, None)
+
     def _branch_rules(self, call: Call) -> Response:
         self._only(call)
-        checks = [{"context": name} for name in self.required_checks]
+        checks = [
+            {"context": name} if isinstance(name, str) else dict(name)
+            for name in self.required_checks
+        ]
         rule = {
             "type": "required_status_checks",
             "parameters": {

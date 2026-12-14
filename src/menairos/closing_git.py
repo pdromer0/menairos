@@ -101,6 +101,11 @@ class Checkout:
         done = self._git("rev-parse", "--verify", "--quiet", ORIGIN_MAIN)
         return (done.out.strip() or None) if done.code == 0 else None
 
+    def show(self, commit: str, path: str) -> bytes | None:
+        """The file ``path`` of ``commit``, or ``None`` if it is not there."""
+        done = self._git("show", f"{commit}:{path}")
+        return done.out.encode("utf-8") if done.code == 0 else None
+
     def contains(self, commit: str, ancestor: str) -> bool:
         """Whether ``ancestor`` is in the history of ``commit``."""
         return self._git("merge-base", "--is-ancestor", ancestor, commit).code == 0

@@ -1171,16 +1171,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="cierra el hito con el informe que marcó Pedro: fusiona y publica",
         description=(
             "Lee el informe del hito que Pedro marcó en el PR de cierre (la rama "
-            "chore/hN-cierre) y, si está completo: vuelca los veredictos a los YAML, "
-            "crea un issue por cada «corregir» y, si algo falla, el mini-hito de "
-            "corrección, escribe un ADR por cada «elevar-a-adr», sube esos ficheros al "
-            "PR, espera a que sus checks estén en verde (hasta 20 minutos), lo "
-            "fusiona por squash, crea la etiqueta vX.Y.Z y la Release, y abre los "
-            "issues de las lecciones en el repo de Menairos. Lo comprueba todo antes "
-            "de escribir y no repite ninguna escritura: lanzarla otra vez completa lo "
-            "que falte. Sale con 0 si el hito queda cerrado (o, con --seco, si nada "
-            "lo impide), 1 si hay que parar o queda algo por hacer a mano y 2 si no "
-            "se puede ejecutar."
+            "chore/hN-cierre) y, si está completo, cierra el hito. Si el ruleset "
+            "exige «politica» (camino automático, PR de la App), exige que el "
+            "cambio de menairos.toml sea el de los ajustes que Pedro aceptó en sus "
+            "revisiones y que el YAML del N.1 sea el de los registros del informe. "
+            "Vuelca los veredictos y los ADR y los sube al PR; justo antes de "
+            "fusionar comprueba otra vez los checks obligatorios y, en automático, "
+            "la aprobación vigente de Pedro para la cabeza; fusiona por squash con "
+            "ese sha; crea los issues de las correcciones y del mini-hito N.1 (en "
+            "automático, publica sus tareas y pone al final la marca de publicación "
+            "completa en su milestone), la etiqueta vX.Y.Z, la Release y los issues "
+            "de las lecciones, y en automático lanza el orquestador. Nada se "
+            "escribe en GitHub antes de la fusión, y repetirla completa lo que falte "
+            "sin duplicar nada. Sale con 0 si el hito queda cerrado (o, con --seco, "
+            "si nada lo impide), 1 si hay que parar o queda algo por hacer a mano y "
+            "2 si no se puede ejecutar."
         ),
     )
     cierre.add_argument_group("argumentos").add_argument(
@@ -3973,6 +3978,7 @@ def _closing_json(result: Closing) -> dict[str, object]:
         "seco": result.dry_run,
         "repo": result.repo,
         "hito": result.milestone,
+        "camino": result.path,
         "errores": result.errors,
         "version": result.version,
         "pr": result.pull,
