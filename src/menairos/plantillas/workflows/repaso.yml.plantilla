@@ -134,6 +134,7 @@ jobs:
       sha: ${{ needs.repasar.outputs.sha }}
       modelo: ${{ needs.repasar.outputs.modelo }}
       esfuerzo: ${{ needs.repasar.outputs.esfuerzo }}
+      intento: ${{ needs.repasar.outputs.intento }}
 
   revision:
     needs: [repasar, preparar-revision]

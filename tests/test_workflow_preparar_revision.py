@@ -62,7 +62,9 @@ def _entradas(nombre: str) -> dict[str, Any]:
 def test_solo_lo_llama_otro_workflow_sin_secretos() -> None:
     llamada = _workflow()[True]["workflow_call"]
     assert "secrets" not in llamada
-    assert set(llamada["inputs"]) == {"pr", "sha", "modelo", "esfuerzo"}
+    assert set(llamada["inputs"]) == {"pr", "sha", "modelo", "esfuerzo", "intento"}
+    # El intento del repaso (T-19) también: sin él, el de esta ejecución.
+    assert llamada["inputs"]["intento"]["default"] == ""
     # El modelo del repaso (T-13) es opcional: sin él, el de revisor_pr.
     assert llamada["inputs"]["modelo"]["default"] == ""
     assert list(_workflow()["jobs"]) == ["preparar"]
@@ -234,6 +236,7 @@ def _puerta(
     datos: dict[str, Any],
     codigo: int = 0,
     repaso: tuple[str, str] = ("", ""),
+    intento: str = "",
 ) -> tuple[int, dict[str, str], str]:
     cli_falsa = tmp_path / "menairos" / ".venv" / "bin" / "menairos"
     cli_falsa.parent.mkdir(parents=True)
@@ -264,6 +267,7 @@ def _puerta(
             "ENTRADA_SHA": SHA,
             "ENTRADA_MODELO": repaso[0],
             "ENTRADA_ESFUERZO": repaso[1],
+            "ENTRADA_INTENTO": intento,
         },
         capture_output=True,
         text=True,
@@ -359,3 +363,26 @@ def test_las_entradas_del_repaso_van_juntas_y_hasta_high() -> None:
     orden = _paso("Entradas")["run"]
     assert '[ -n "$ENTRADA_MODELO" ] || [ -n "$ENTRADA_ESFUERZO" ]' in orden
     assert '"$ENTRADA_ESFUERZO" =~ ^(low|medium|high)$' in orden
+
+
+@requiere_jq
+def test_una_revision_recuperada_lleva_el_intento_de_su_marca(tmp_path: Path) -> None:
+    """T-19: el repaso la relanza como intento 3 en una ejecución nueva (attempt 2);
+    el artefacto sigue siendo único por ejecución."""
+    codigo, salidas, _ = _puerta(tmp_path, SIGUE, intento="3")
+    assert codigo == 0
+    assert (salidas["intento"], salidas["artefacto"]) == ("3", "revision-47-2")
+
+
+def test_el_intento_del_repaso_se_valida_en_las_entradas() -> None:
+    orden = _paso("Entradas")["run"]
+    assert '[[ "$ENTRADA_INTENTO" =~ ^([1-9][0-9]*)?$ ]]' in orden
+
+
+def test_el_fino_del_repaso_pasa_el_intento_de_su_marca() -> None:
+    [repaso] = [w for w in actions.THIN_WORKFLOWS if w.name == "repaso"]
+    fino = yaml.safe_load(
+        actions.render(repaso, "3.1.0-dev", SHA_FINO, cron="23 */3 * * *")
+    )
+    entradas = fino["jobs"]["preparar-revision"]["with"]
+    assert entradas["intento"] == "${{ needs.repasar.outputs.intento }}"
