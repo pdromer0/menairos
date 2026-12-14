@@ -13,7 +13,7 @@
 #   PR de cierre que falla lo comenta el publicador en el PR, y nadie lo relanza.
 # - Nada de la rama del PR se ejecuta ni se saca: el proyecto, en su rama por
 #   defecto; la CLI, del commit de este workflow; git, sin hooks.
-# `test_workflow_preparar_cierre.py` lo comprueba.
+# `test_workflow_cerrar.py` lo comprueba.
 
 name: preparar-correccion-cierre
 

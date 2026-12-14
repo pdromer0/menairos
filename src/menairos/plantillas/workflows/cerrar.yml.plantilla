@@ -17,7 +17,9 @@
 #   cierre de la App, la cuenta del dueño, que pide cambios y la cabeza actual);
 #   después, la corrección (sus marcas y sus indicaciones) y el publicador, que
 #   solo sube un avance rápido de la rama de cierre. Sin rondas: si falla, lo
-#   comenta en el PR y nadie la relanza (R-37).
+#   comenta en el PR y nadie la relanza (R-37). Los dispatch de un mismo PR van
+#   en fila (el grupo de abajo): el segundo, con la cabeza ya movida por el
+#   primero, no pasa la puerta y no gasta otra sesión.
 #
 # Sin pull_request_target: con issues y workflow_dispatch GitHub lee este fichero
 # de la rama por defecto, y con pull_request_review, del commit de fusión del PR,
@@ -42,6 +44,14 @@ on:
         type: number
 
 permissions: {}
+
+concurrency:
+  group: >-
+    ${{ github.event_name == 'workflow_dispatch'
+    && format('menairos-correccion-cierre-{0}', inputs.pr)
+    || format('menairos-cerrar-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   preparar:

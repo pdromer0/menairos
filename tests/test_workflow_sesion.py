@@ -1193,8 +1193,92 @@ def test_con_cerrar_los_datos_del_informe_se_recogen_antes_de_la_sesion() -> Non
     pasos = _pasos()
     assert pasos.index(paso) < pasos.index(_sesion())
     assert _paso("Contexto de la tarea")["if"] == (
-        "inputs.issue != 0 && inputs.tarea != 'cierre'"
+        "inputs.issue != 0 && (inputs.tarea != 'cierre' || inputs.papel == 'revisar')"
     )
+
+
+def test_el_revisar_del_pr_de_cierre_si_tiene_contexto() -> None:
+    """Su skill para sin contexto.json y espera los sin-marca del seguimiento."""
+    condicion = _paso("Contexto de la tarea")["if"]
+    assert "inputs.papel == 'revisar'" in condicion
+
+
+def _entradas_sesion(
+    tmp_path: Path, **cambios: str
+) -> tuple[subprocess.CompletedProcess[str], dict[str, Any] | None]:
+    """El paso «Entradas de la sesión», ejecutado con bash y jq."""
+    (tmp_path / "t").mkdir()
+    bash = shutil.which("bash") or "/bin/bash"
+    entorno = {
+        "ENTRADA_ISSUE": "53",
+        "ENTRADA_TAREA": "cierre",
+        "ENTRADA_PAPEL": "revisar",
+        "ENTRADA_INTENTO": "1",
+        "ENTRADA_RAMA": "",
+        "ENTRADA_MAIN": "a" * 40,
+        "ENTRADA_SHA": "b" * 40,
+        "ENTRADA_PR": "60",
+        "ENTRADA_CABEZA": "",
+        "ENTRADA_MOTIVO": "",
+        "ENTRADA_RONDA": "0",
+        "ENTRADA_REVISION": "0",
+    } | cambios
+    hecho = subprocess.run(
+        [
+            bash,
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _paso("Entradas de la sesión")["run"],
+        ],
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path / "t"), **entorno},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    destino = tmp_path / ".cache" / "menairos" / "sesion" / "entradas.json"
+    datos = json.loads(destino.read_text("utf-8")) if destino.exists() else None
+    return hecho, datos
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+def test_el_revisar_del_pr_de_cierre_no_tiene_rama_ni_hito(tmp_path: Path) -> None:
+    """Con revisar no hay rama: sacar de ella el hito rompía el paso."""
+    hecho, datos = _entradas_sesion(tmp_path)
+    assert hecho.returncode == 0, hecho.stderr
+    assert datos is not None
+    assert datos["papel"] == "revisar" and datos["tarea"] == "cierre"
+    assert "hito" not in datos and "revision" not in datos
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+@pytest.mark.parametrize(
+    ("cambios", "revision"),
+    [
+        ({"ENTRADA_PAPEL": "cerrar"}, 0),
+        (
+            {
+                "ENTRADA_PAPEL": "corregir",
+                "ENTRADA_CABEZA": "c" * 40,
+                "ENTRADA_MOTIVO": "revision-pedro",
+                "ENTRADA_REVISION": "4567",
+            },
+            4567,
+        ),
+    ],
+)
+def test_cerrar_y_su_correccion_llevan_el_hito_de_la_rama(
+    tmp_path: Path, cambios: dict[str, str], revision: int
+) -> None:
+    hecho, datos = _entradas_sesion(
+        tmp_path, ENTRADA_RAMA="chore/h2-cierre", ENTRADA_PR="0", **cambios
+    )
+    assert hecho.returncode == 0, hecho.stderr
+    assert datos is not None
+    assert datos["hito"] == 2 and datos["revision"] == revision
 
 
 def test_la_revision_de_pedro_se_vuelve_a_leer_y_su_cabeza_es_la_de_la_puerta() -> None:

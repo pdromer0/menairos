@@ -279,6 +279,21 @@ def test_la_correccion_va_con_el_dispatch_y_la_revision_de_pedro() -> None:
     assert publicar["cabeza"] == "${{ needs.preparar-correccion.outputs.cabeza }}"
 
 
+def test_los_dispatch_de_un_mismo_pr_van_en_fila() -> None:
+    """Un segundo dispatch de la misma revisión espera al primero y, con la cabeza
+    ya movida, no pasa la puerta: no gasta otra sesión. El cierre y la revisión no
+    esperan a nadie (su grupo es su propia ejecución)."""
+    grupo = CERRAR["concurrency"]
+    assert grupo["cancel-in-progress"] is False
+    assert grupo["queue"] == "max"
+    expresion = " ".join(grupo["group"].split())
+    assert expresion == (
+        "${{ github.event_name == 'workflow_dispatch' "
+        "&& format('menairos-correccion-cierre-{0}', inputs.pr) "
+        "|| format('menairos-cerrar-{0}', github.run_id) }}"
+    )
+
+
 @pytest.mark.parametrize("fino", [CERRAR, REPASO], ids=["cerrar", "repaso"])
 def test_cada_job_llama_con_entradas_que_existen(fino: dict[Any, Any]) -> None:
     for nombre, job in fino["jobs"].items():

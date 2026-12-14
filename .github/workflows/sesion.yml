@@ -507,9 +507,10 @@ jobs:
           sudo install -o root -g root -m 644 "$RUNNER_TEMP/menairos-ajustes.json" /usr/local/lib/menairos/ajustes.json
           rm "$RUNNER_TEMP/menairos-ajustes.json"
 
-      # Con la tarea cierre no hay contexto: el issue es el de seguimiento (T-18).
+      # Con cerrar y su corrección no hay contexto: el issue es el de seguimiento
+      # (T-18). El revisar del PR de cierre sí lo lee (sus errores sin-marca).
       - name: Contexto de la tarea
-        if: inputs.issue != 0 && inputs.tarea != 'cierre'
+        if: inputs.issue != 0 && (inputs.tarea != 'cierre' || inputs.papel == 'revisar')
         env:
           GH_TOKEN: ${{ github.token }}
           ENTRADA_ISSUE: ${{ inputs.issue }}
@@ -562,9 +563,10 @@ jobs:
               .cache/menairos/sesion/entradas.json > "$RUNNER_TEMP/entradas.json"
             mv "$RUNNER_TEMP/entradas.json" .cache/menairos/sesion/entradas.json
           fi
-          # Con la tarea cierre, el hito (de la rama de cierre) y, en una
-          # corrección, la revisión de Pedro (T-18).
-          if [ "$ENTRADA_TAREA" = cierre ]; then
+          # Con cerrar y su corrección, el hito (de la rama de cierre) y, en una
+          # corrección, la revisión de Pedro (T-18). El revisar del PR de cierre
+          # no tiene rama.
+          if [ "$ENTRADA_TAREA" = cierre ] && [[ "$ENTRADA_PAPEL" =~ ^(cerrar|corregir)$ ]]; then
             hito="${ENTRADA_RAMA#chore/h}"
             hito="${hito%-cierre}"
             [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]

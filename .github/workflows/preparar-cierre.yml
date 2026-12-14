@@ -18,7 +18,7 @@
 #   corre sin hooks.
 # - MENAIROS_PAUSA no lo para (3.ª validación, R-17 y R-18): el repaso, que sí
 #   para con ella, no lo relanza mientras esté puesta.
-# `test_workflow_preparar_cierre.py` lo comprueba.
+# `test_workflow_cerrar.py` lo comprueba.
 
 name: preparar-cierre
 
