@@ -4,7 +4,7 @@
 tarea: T-09
 decisiones:
   - id: T-09-D1
-    decision: T-09 va en dos PR en la rama feat/h1-politica. El 1.º («Parte 1 de #82», sin Closes) trae la CLI (pr_policy.decide, menairos politica con --aplicar y --fallo) y sus tests con dobles; el 2.º (Closes #82), los workflows, el fino en THIN_WORKFLOWS, la comprobación de la política de Actions ampliada, la skill y el manual, y las pruebas reales en menairos-prueba
+    decision: 'T-09 va en dos PR en la rama feat/h1-politica. El 1.º («Parte 1 de #82», sin Closes) trae la CLI (pr_policy.decide, menairos politica con --aplicar y --fallo) y sus tests con dobles; el 2.º (Closes #82), los workflows, el fino en THIN_WORKFLOWS, la comprobación de la política de Actions ampliada, la skill y el manual, y las pruebas reales en menairos-prueba'
     motivo: Ocho criterios, una función común con T-10 y T-19, dos workflows y varias ejecuciones reales no caben con holgura en una sesión (nota 6, P5)
     alternativas:
       - Un solo PR
@@ -57,7 +57,7 @@ decisiones:
     revision: aceptada
 
   - id: T-09-D6
-    decision: Un PR sin identidad (sin una sola línea «## Closes #N», con un issue ajeno, sin tarea o con otra rama) se retiene como un motivo más, que deja pasar la aprobación de Pedro; un PR que no es de la App, de otro repo o contra otra base sale con 1 sin escribir nada, y uno cerrado da nada
+    decision: 'Un PR sin identidad (sin una sola línea «## Closes #N», con un issue ajeno, sin tarea o con otra rama) se retiene como un motivo más, que deja pasar la aprobación de Pedro; un PR que no es de la App, de otro repo o contra otra base sale con 1 sin escribir nada, y uno cerrado da nada'
     motivo: Falla cerrado y avisa a Pedro, que ve el PR y decide; lo que el if del fino ya filtra, si llega, es un error visible, como en la puerta de revisar (P8)
     alternativas:
       - Salir con 1 también sin identidad

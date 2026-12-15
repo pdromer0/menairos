@@ -29,7 +29,7 @@ decisiones:
     motivo: Es la versión publicada que usa el repo; la pista de reinstalar de contexto da @v3.0.1
     alternativas:
       - 3.1.0-dev, la versión que se construye
-      - Dejarlo y sacarlo de la lista del #72
+      - 'Dejarlo y sacarlo de la lista del #72'
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro

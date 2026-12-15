@@ -62,7 +62,7 @@ decisiones:
     decidido_por: pedro
 
   - id: T-20-D7
-    decision: No se cambia el contrato del N.1, y su tarea sigue enlazando solo #validación-funcional. La pregunta de enlazar también la sección de la tarea original va a abiertas.md, y test_h1_n1.py exige el test sembrado y que su fichero no cambió
+    decision: 'No se cambia el contrato del N.1, y su tarea sigue enlazando solo #validación-funcional. La pregunta de enlazar también la sección de la tarea original va a abiertas.md, y test_h1_n1.py exige el test sembrado y que su fichero no cambió'
     motivo: P7. Enlazar la tarea de origen pide un marcador nuevo en el formato de la ✅ y una regla de validación nueva tras aprobar la especificación sin una cuarta validación
     alternativas:
       - Un marcador con la tarea de origen en cada ✅ y su regla de validación

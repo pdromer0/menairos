@@ -26,7 +26,7 @@ decisiones:
 
   - id: T-19-D3
     decision: En el camino automático solo cuentan los checks obligatorios del ruleset, cada uno el más reciente con su nombre y de la App que dice su integration_id, en success; revision vale también en neutral (R-37). skipped no vale. En el camino del H0 sigue P14 de T-25 (cualquier check en rojo para)
-    motivo: P2. Un revisar cortado y recuperado deja en la misma cabeza jobs de Actions en rojo (publicar y sesion en el #78); con P14 no se fusionaría nunca
+    motivo: 'P2. Un revisar cortado y recuperado deja en la misma cabeza jobs de Actions en rojo (publicar y sesion en el #78); con P14 no se fusionaría nunca'
     alternativas:
       - Mantener P14 en los dos caminos
       - Aceptar success, skipped y neutral como GitHub

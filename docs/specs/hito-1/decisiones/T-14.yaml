@@ -4,7 +4,7 @@
 tarea: T-14
 decisiones:
   - id: T-14-D1
-    decision: T-14 va en dos PR en la rama feat/h1-escalado. El 1.º («Parte 1 de #87», sin palabras de cierre) trae todo el código, la skill, el manual, las decisiones y la entrada «1.ª parte» del anexo. El 2.º (Closes #87) trae las pruebas reales en menairos-prueba, con los finos fijados al squash del 1.º, lo que corrijan y la entrada «2.ª parte»
+    decision: 'T-14 va en dos PR en la rama feat/h1-escalado. El 1.º («Parte 1 de #87», sin palabras de cierre) trae todo el código, la skill, el manual, las decisiones y la entrada «1.ª parte» del anexo. El 2.º (Closes #87) trae las pruebas reales en menairos-prueba, con los finos fijados al squash del 1.º, lo que corrijan y la entrada «2.ª parte»'
     motivo: Las pruebas reales corren sobre código ya fusionado, sin subir la rama antes de la N3, que R-21 no permite a T-14 (P7, nota 6)
     alternativas:
       - Un solo PR, con las pruebas reales sobre la rama

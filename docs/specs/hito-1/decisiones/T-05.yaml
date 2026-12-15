@@ -4,7 +4,7 @@
 tarea: T-05
 decisiones:
   - id: T-05-D1
-    decision: T-05 va en dos PR en la rama feat/h1-publicador. El 1.º («Parte 1 de #78», sin Closes) trae menairos publicar para implementar y corregir y la marca de la App (criterios 1, 2 sin el check, 4 en la CLI, 5, 6, 7 y 9 de esos papeles). El 2.º (Closes #78) trae revisar, cerrar, la identidad de cierre y el workflow publicar.yml (criterios 3, 4 en el workflow, 8, 10, 11 y lo que queda de 1, 2 y 9). T-03 va después del PR 1, para reutilizar la marca
+    decision: 'T-05 va en dos PR en la rama feat/h1-publicador. El 1.º («Parte 1 de #78», sin Closes) trae menairos publicar para implementar y corregir y la marca de la App (criterios 1, 2 sin el check, 4 en la CLI, 5, 6, 7 y 9 de esos papeles). El 2.º (Closes #78) trae revisar, cerrar, la identidad de cierre y el workflow publicar.yml (criterios 3, 4 en el workflow, 8, 10, 11 y lo que queda de 1, 2 y 9). T-03 va después del PR 1, para reutilizar la marca'
     motivo: Once criterios y unas 3 000 líneas no caben con holgura en una sesión. Las métricas del hito leen todos los PR de la rama de la tarea
     alternativas:
       - Un solo PR
@@ -151,7 +151,7 @@ decisiones:
 
   - id: T-05-D15
     decision: Las palabras de cierre se neutralizan en todo el cuerpo con <code>…</code> (no con comillas invertidas), también dentro de código, con los espacios de dentro reducidos a uno
-    motivo: <code> es código en un párrafo de Markdown y en un bloque HTML, donde las comillas invertidas no lo son (lo encontró /code-review con <div>Fixes #12</div>); dentro de un bloque de código se ve tal cual y sigue sin cerrar nada
+    motivo: '<code> es código en un párrafo de Markdown y en un bloque HTML, donde las comillas invertidas no lo son (lo encontró /code-review con <div>Fixes #12</div>); dentro de un bloque de código se ve tal cual y sigue sin cerrar nada'
     alternativas:
       - Código en línea con una racha de comillas invertidas más larga que cualquiera del cuerpo (vivo en un bloque HTML)
       - Saltarse los bloques de código, como los ve menairos.markdown
@@ -173,7 +173,7 @@ decisiones:
     agente: claude-opus-5-5
 
   - id: T-05-D17
-    decision: Si el cuerpo del PR acaba dentro de un bloque de código sin cerrar, el publicador lo cierra con su misma valla antes de añadir ## Métricas o la línea «PR abierto»
+    decision: 'Si el cuerpo del PR acaba dentro de un bloque de código sin cerrar, el publicador lo cierra con su misma valla antes de añadir ## Métricas o la línea «PR abierto»'
     motivo: Si no, la línea quedaba dentro del bloque y ni GitHub la mostraba ni opened_value la leía en la repetición (/code-review)
     alternativas:
       - Poner la línea siempre al principio del cuerpo
