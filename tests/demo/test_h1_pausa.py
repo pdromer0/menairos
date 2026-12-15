@@ -42,7 +42,10 @@ PLAZO_SESION = 600.0
 """Segundos desde el dispatch hasta que arranca la sesión de la cuarta tarea."""
 SESION = "sesion / sesion"
 REGISTRO = Path(
-    os.environ.get("MENAIROS_PAUSA_REGISTRO", ".cache/menairos/pausa-t20.txt")
+    os.environ.get(
+        "MENAIROS_PAUSA_REGISTRO",
+        str(Path(__file__).parents[2] / ".cache" / "menairos" / "pausa-t20.txt"),
+    )
 )
 LANZADORES = ("orquestador.yml", "repaso.yml")
 """Los workflows a los que para la pausa (R-17 y R-18)."""

@@ -136,6 +136,8 @@ def test_la_v3_1_0_avisa_del_e15_de_las_paradas_y_de_que_no_lleva_licencia() -> 
         "`menairos entorno actions`",
     ):
         assert frase in texto, frase
-    assert not (RAIZ / "LICENSE").exists()
     proyecto = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
-    assert "license" not in proyecto["project"]
+    if proyecto["project"]["version"] == "3.1.0":
+        # Solo mientras la versión es la 3.1.0: la licencia se decide después.
+        assert not (RAIZ / "LICENSE").exists()
+        assert "license" not in proyecto["project"]

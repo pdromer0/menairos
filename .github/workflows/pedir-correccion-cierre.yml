@@ -8,6 +8,8 @@
 #   GITHUB_TOKEN el actor era github-actions[bot], la acción rechazaba la sesión
 #   («Workflow initiated by non-human actor») y la corrección moría sin empezar
 #   (T-20, demo del H1). allowed_bots no se toca.
+# - Sin `owner` ni `repositories`, la acción limita el token al repo actual (README
+#   de actions/create-github-app-token v3.4.0); un test exige esa ausencia.
 # - Coste de seguridad: con Actions en escritura, la App puede lanzar cualquier
 #   workflow de los repos donde está instalada. El token dura la hora de este job,
 #   solo pide ese permiso y solo para este repo; el dispatch lo vuelve a comprobar
