@@ -1,4 +1,4 @@
-"""Tests de `menairos decisiones validar` (T-21): D01–D04, resumen y códigos de salida.
+"""Tests de `menairos decisiones validar` (T-21): D01–D05, resumen y códigos de salida.
 
 Cada test construye un proyecto mínimo en una carpeta temporal (el YAML de tareas
 del hito 1 y sus ficheros de decisiones) y le cambia lo que prueba. Los datos son
@@ -325,6 +325,177 @@ def test_d02_dificil_alto_y_de_pedro_es_valido(tmp_path: Path) -> None:
         "T-01", _decision("T-01", 1, reversibilidad="dificil", impacto="alto")
     )
     assert validate_decisions(_proyecto(tmp_path, {"T-01.yaml": fichero})).ok
+
+
+# ── D05: un « #» sin comillas que YAML toma por comentario ──────────────────
+
+# Líneas del texto de `_con_valores`: la decisión, el motivo y la alternativa.
+_LINEA = {"decision": 4, "motivo": 5, "alternativa": 7}
+_RUTA = {
+    "decision": "decisiones[0].decision",
+    "motivo": "decisiones[0].motivo",
+    "alternativa": "decisiones[0].alternativas[0]",
+}
+
+
+def _con_valores(
+    decision: str = "Una decisión",
+    motivo: str = "Un motivo",
+    alternativa: str = "Otra",
+    resto: str = "",
+) -> str:
+    """El texto de T-01 con una decisión cuyos tres valores se escriben tal cual."""
+    return (
+        "tarea: T-01\n"
+        "decisiones:\n"
+        "  - id: T-01-D1\n"
+        f"    decision: {decision}\n"
+        f"    motivo: {motivo}\n"
+        "    alternativas:\n"
+        f"      - {alternativa}\n"
+        "    reversibilidad: reversible\n"
+        "    impacto: bajo\n"
+        "    decidido_por: pedro\n"
+    ) + resto
+
+
+def _d05(tmp_path: Path, texto: str) -> list[tuple[str, str, str]]:
+    return _codigos(_proyecto(tmp_path, {"T-01.yaml": texto}))
+
+
+@pytest.mark.parametrize("donde", ["decision", "motivo", "alternativa"])
+@pytest.mark.parametrize(
+    "valor",
+    [
+        "Sale en la lista del #72",
+        "Un valor # con nota",
+        "Un valor #",
+        "Un valor  # nota",
+    ],
+    ids=[
+        "número",
+        "comentario con espacio",
+        "almohadilla final",
+        "dos espacios",
+    ],
+)
+def test_d05_un_escalar_plano_con_espacio_y_almohadilla(
+    tmp_path: Path, donde: str, valor: str
+) -> None:
+    texto = _con_valores(**{donde: valor})
+    assert _d05(tmp_path, texto) == [("D05", f"{CARPETA}/T-01.yaml", _RUTA[donde])]
+
+
+def test_d05_el_mensaje_da_la_linea_la_decision_y_lo_que_se_pierde(
+    tmp_path: Path,
+) -> None:
+    texto = _con_valores(alternativa="Dejarlo y sacarlo de la lista del #72")
+    informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto}))
+    (error,) = informe.errors
+    assert error.message == (
+        "línea 7, decisión T-01-D1: YAML toma «#72» por un comentario y lo quita "
+        "del texto: pon el valor entre comillas"
+    )
+    assert (error.file, error.path) == (
+        f"{CARPETA}/T-01.yaml",
+        "decisiones[0].alternativas[0]",
+    )
+
+
+def test_d05_un_comentario_largo_se_acorta_en_el_mensaje(tmp_path: Path) -> None:
+    texto = _con_valores(decision="Algo #" + "x" * 80)
+    (error,) = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto})).errors
+    assert "«#" + "x" * 39 + "…»" in error.message
+
+
+def test_d05_un_escalar_de_varias_lineas_da_la_linea_de_la_almohadilla(
+    tmp_path: Path,
+) -> None:
+    texto = _con_valores(decision="primera línea\n      segunda línea #72")
+    (error,) = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto})).errors
+    assert error.message.startswith("línea 5, decisión T-01-D1: ")
+    assert error.path == "decisiones[0].decision"
+
+
+def test_d05_da_un_error_por_valor_en_orden_del_fichero(tmp_path: Path) -> None:
+    texto = _con_valores(decision="Uno #1", motivo="Dos #2", alternativa="Tres #3")
+    assert [p for _, _, p in _d05(tmp_path, texto)] == list(_RUTA.values())
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [
+        "a#b",
+        "versión v#3 y c#",
+        "'Entre comillas simples # con nota #72'",
+        '"Entre comillas dobles # con nota #72"',
+        ">-\n      Un bloque plegado con #72 y # nota",
+        "|-\n      Un bloque literal con #72 y # nota",
+    ],
+    ids=["pegado", "pegado y final", "simples", "dobles", "plegado", "literal"],
+)
+def test_d05_lo_que_yaml_lee_entero_no_es_error(tmp_path: Path, valor: str) -> None:
+    informe = validate_decisions(
+        _proyecto(tmp_path, {"T-01.yaml": _con_valores(decision=valor)})
+    )
+    assert informe.ok
+
+
+def test_d05_un_comentario_de_linea_completa_o_tras_una_clave_no_es_error(
+    tmp_path: Path,
+) -> None:
+    texto = "# Cabecera # con almohadillas\n" + _con_valores(
+        resto="  # nota al final\n"
+    ).replace("    alternativas:\n", "    alternativas:  # lista\n")
+    assert validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto})).ok
+
+
+def test_d05_con_el_esquema_roto_sale_tambien_y_sigue_sin_resumen(
+    tmp_path: Path,
+) -> None:
+    texto = _con_valores(decision="Algo #72").replace(
+        "impacto: bajo", "impacto: enorme"
+    )
+    informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto}))
+    assert [(e.code, e.path) for e in informe.errors] == [
+        ("D01", "decisiones[0].impacto"),
+        ("D05", "decisiones[0].decision"),
+    ]
+    assert informe.files == ()
+
+
+def test_d05_con_el_esquema_bien_deja_el_resumen(tmp_path: Path) -> None:
+    informe = validate_decisions(
+        _proyecto(tmp_path, {"T-01.yaml": _con_valores(decision="Algo #72")})
+    )
+    assert not informe.ok
+    assert [(f.task, f.total) for f in informe.files] == [("T-01", 1)]
+
+
+def test_d05_sin_id_el_mensaje_no_nombra_decision(tmp_path: Path) -> None:
+    texto = _con_valores(decision="Algo #72").replace("  - id: T-01-D1\n    ", "  - ")
+    informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto}))
+    d05 = [e for e in informe.errors if e.code == "D05"]
+    assert [e.message.split(":")[0] for e in d05] == ["línea 3"]
+
+
+def test_d05_con_bom_y_saltos_crlf_da_la_misma_linea(tmp_path: Path) -> None:
+    texto = _con_valores(motivo="Algo #72").replace("\n", "\r\n")
+    raiz = _proyecto(tmp_path, {})
+    (raiz / CARPETA / "T-01.yaml").write_bytes(("\ufeff" + texto).encode())
+    (error,) = validate_decisions(raiz).errors
+    assert error.message.startswith("línea 5, decisión T-01-D1: ")
+
+
+def test_cli_d05_sale_con_1_y_muestra_el_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _proyecto(tmp_path, {"T-01.yaml": _con_valores(decision="Algo #72")})
+    codigo, salida, _ = _cli(capsys, "--raiz", str(raiz))
+    assert codigo == 1
+    assert f"  D05  {CARPETA}/T-01.yaml  decisiones[0].decision" in salida
+    assert "línea 4, decisión T-01-D1: YAML toma «#72»" in salida
+    assert salida.splitlines()[-1] == "Resultado: 1 fichero y 1 error."
 
 
 # ── D03 y D04: nombre y tarea ───────────────────────────────────────────────
