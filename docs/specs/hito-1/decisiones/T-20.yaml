@@ -87,3 +87,31 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro
+
+  - id: T-20-D10
+    decision: El «Request changes» del PR de cierre lanza el workflow_dispatch de la corrección con el token de la App y solo permission-actions en escritura, desde un reutilizable nuevo (pedir-correccion-cierre.yml) al que llama el fino cerrar. allowed_bots de sesion.yml sigue siendo solo menairos-agente[bot]
+    motivo: En la demo, el dispatch con el GITHUB_TOKEN dio como actor a github-actions[bot] y claude-code-action rechazó la sesión de corregir antes de empezar. Con la App como actor, el dispatch lo acepta la lista que ya existe
+    alternativas:
+      - Añadir github-actions[bot] a allowed_bots, que amplía la confianza de todas las sesiones
+      - Dejar la corrección del cierre solo con el dispatch a mano de Pedro
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D11
+    decision: La App menairos-agente pasa a tener Actions en lectura y escritura. Con ese permiso puede lanzar cualquier workflow de los repos donde está instalada. El token dura el job, pide solo ese permiso y solo para el repo que lo pide
+    motivo: La API de «Create a workflow dispatch event» exige el permiso «Actions» de repositorio en escritura. Subirlo y aceptarlo en cada instalación lo hace Pedro en la web
+    alternativas:
+      - Un dispatch con la cuenta de Pedro, que no es automático
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D12
+    decision: El arreglo se prueba con una ejecución real antes de /cerrar-hito 1, en el PR de cierre de la demo, que se deja abierto con un segundo «Request changes» sin el atajo del dispatch a mano. El --aprobar de la demo espera a esa prueba
+    motivo: En T-18 el dispatch automático no corrió entero nunca, y T-20 lo descubrió. El cierre del N.1 de la demo no sirve de prueba, porque no tiene PR de cierre propio
+    alternativas:
+      - Cerrar la demo primero y probar el arreglo solo con tests
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
