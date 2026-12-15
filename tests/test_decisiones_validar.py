@@ -498,6 +498,20 @@ def test_d05_con_bom_y_saltos_crlf_da_la_misma_linea(tmp_path: Path) -> None:
     assert error.message.startswith("línea 5, decisión T-01-D1: ")
 
 
+def test_d05_un_alias_recursivo_no_cuelga_ni_rompe(tmp_path: Path) -> None:
+    texto = _con_valores(decision="&a [*a]", motivo="Algo #72")
+    informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto}))
+    assert [e.code for e in informe.errors].count("D05") == 1
+
+
+def test_d05_un_valor_con_alias_se_da_una_sola_vez(tmp_path: Path) -> None:
+    texto = _con_valores(decision="&a Algo #72", motivo="*a")
+    informe = validate_decisions(_proyecto(tmp_path, {"T-01.yaml": texto}))
+    assert [(e.code, e.path) for e in informe.errors] == [
+        ("D05", "decisiones[0].decision")
+    ]
+
+
 def test_cli_d05_sale_con_1_y_muestra_el_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

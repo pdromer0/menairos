@@ -215,7 +215,7 @@ def _inline_comments(root: Path, file: str) -> list[Finding]:
         return []
     lines = _LINE_BREAK.split(text)
     found: list[Finding] = []
-    _walk_plain(node, (), "", lines, file, found)
+    _walk_plain(node, (), "", lines, file, found, set())
     return found
 
 
@@ -226,8 +226,16 @@ def _walk_plain(
     lines: list[str],
     file: str,
     found: list[Finding],
+    seen: set[int],
 ) -> None:
-    """Visit the values and items under ``node``; ``ident`` is the decision's id."""
+    """Visit the values and items under ``node``; ``ident`` is the decision's id.
+
+    A node reached again through an alias is visited once, so a recursive or
+    exponentially aliased file ends and reports each value at its first place.
+    """
+    if id(node) in seen:
+        return
+    seen.add(id(node))
     if isinstance(node, yaml.ScalarNode):
         if node.style is None and node.value:
             tail = _comment_after(node, lines)
@@ -237,11 +245,11 @@ def _walk_plain(
         for index, item in enumerate(node.value):
             if len(path) == 1 and path[0] == "decisiones":
                 ident = _node_id(item)
-            _walk_plain(item, (*path, index), ident, lines, file, found)
+            _walk_plain(item, (*path, index), ident, lines, file, found, seen)
     elif isinstance(node, yaml.MappingNode):
         for key, value in node.value:
             name = key.value if isinstance(key, yaml.ScalarNode) else "?"
-            _walk_plain(value, (*path, name), ident, lines, file, found)
+            _walk_plain(value, (*path, name), ident, lines, file, found, seen)
 
 
 def _node_id(node: Any) -> str:
