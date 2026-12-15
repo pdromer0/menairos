@@ -429,10 +429,21 @@ def test_d05_da_un_error_por_valor_en_orden_del_fichero(tmp_path: Path) -> None:
         "versión v#3 y c#",
         "'Entre comillas simples # con nota #72'",
         '"Entre comillas dobles # con nota #72"',
+        "'Entre comillas' # un comentario de verdad",
+        '"Entre comillas" # un comentario de verdad',
         ">-\n      Un bloque plegado con #72 y # nota",
         "|-\n      Un bloque literal con #72 y # nota",
     ],
-    ids=["pegado", "pegado y final", "simples", "dobles", "plegado", "literal"],
+    ids=[
+        "pegado",
+        "pegado y final",
+        "simples",
+        "dobles",
+        "plegado",
+        "literal",
+        "simples y comentario",
+        "dobles y comentario",
+    ],
 )
 def test_d05_lo_que_yaml_lee_entero_no_es_error(tmp_path: Path, valor: str) -> None:
     informe = validate_decisions(
