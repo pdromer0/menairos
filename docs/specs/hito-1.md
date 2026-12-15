@@ -3296,7 +3296,7 @@ ajustes. Sin licencia: decisión de Pedro (D1).
 
 **Decisiones del diff:** T-20-D1 a D12, todas de Pedro (D10 y D11 marcadas: impacto alto).
 
-**Medidas:** 21 commits; +19 −24 en `src/`, +81 −0 en `.github/`, +1580 −18 en `tests/`, +257 −23 en
+**Medidas:** 23 commits; +19 −24 en `src/`, +81 −0 en `.github/`, +1580 −18 en `tests/`, +331 −23 en
 `docs/`. 4 pruebas externas, 26 tests, que pasan contra la demo.
 
 **Versiones incorrectas:** las del plan (datos, marcador, versiones y manual), 7 del arreglo del dispatch
