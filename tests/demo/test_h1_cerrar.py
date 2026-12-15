@@ -13,6 +13,7 @@ Pedro en su «Request changes» se comprueba aparte, en la cabeza de la rama.
 
 import base64
 import re
+import tomllib
 from typing import Any
 
 import pytest
@@ -27,6 +28,7 @@ from ayuda_h1 import (
     ejecuciones,
     momento,
     pr_de,
+    trabajos,
 )
 
 from menairos.github import GitHub
@@ -139,3 +141,52 @@ def test_el_yaml_del_n1_tiene_una_tarea_por_comprobacion_que_falla() -> None:
     assert [t["comprobacion"] for t in datos["tareas"]] == [SEMBRADA]
     assert datos["tareas"][0]["modo"] == "automatico"
     assert datos["tareas"][0]["especificacion"] == ["../hito-1.md#validación-funcional"]
+
+
+def _ultimo_commit(gh: GitHub, pr: dict[str, Any]) -> str:
+    commits = gh.get_all(f"repos/{REPO}/pulls/{pr['number']}/commits")
+    return str(commits[-1]["sha"])
+
+
+def test_el_request_changes_de_pedro_lanza_la_correccion_con_la_app_de_actor() -> None:
+    """T-20: con el GITHUB_TOKEN, el actor del dispatch era github-actions[bot] y la
+    sesión moría antes de empezar; con el token de la App, la sesión corre entera."""
+    gh = cliente()
+    lanzadas = [
+        e
+        for e in ejecuciones(gh, "cerrar.yml", event="workflow_dispatch")
+        if e["triggering_actor"]["login"] == APP_LOGIN
+    ]
+    assert lanzadas, "ningún dispatch de cerrar con la App de actor"
+    dispatch = min(lanzadas, key=lambda e: e["created_at"])
+    assert dispatch["conclusion"] == "success"
+    jobs = trabajos(gh, dispatch["id"])
+    for nombre in ("correccion / sesion", "publicar-correccion / publicar"):
+        assert jobs[nombre]["conclusion"] == "success", nombre
+    pedido = [
+        e
+        for e in ejecuciones(gh, "cerrar.yml", event="pull_request_review")
+        if e["triggering_actor"]["login"] == DUENO
+        and 0
+        <= (momento(dispatch["created_at"]) - momento(e["created_at"])).total_seconds()
+        <= 60
+    ]
+    assert len(pedido) == 1, "una sola revisión de Pedro pidió esta corrección"
+    assert trabajos(gh, pedido[0]["id"])["pedir-correccion / pedir"]["conclusion"] == (
+        "success"
+    )
+
+
+def test_la_correccion_deja_solo_el_ajuste_aceptado_y_la_desviacion_pedida() -> None:
+    gh = cliente()
+    ultimo = _ultimo_commit(gh, _pr_de_cierre(gh))
+    config = tomllib.loads(_fichero(gh, ultimo, "menairos.toml"))
+    assert config["guardarrailes"]["max_turnos"] == {"implementacion": 82}
+    assert set(config["guardarrailes"]) >= {"max_turnos"}
+    assert "timeout_min" not in config["guardarrailes"]
+    informe = _fichero(gh, ultimo, INFORME)
+    desviaciones = informe.split("## Desviaciones y pendientes", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    assert "github-actions[bot]" in desviaciones
+    assert "Ninguna." not in desviaciones
