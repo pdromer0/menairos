@@ -19,13 +19,16 @@ from typing import Any
 import pytest
 import yaml
 from ayuda_h1 import (
+    APP_INTEGRATION,
     APP_LOGIN,
     APP_USER_ID,
     DUENO,
     RAMAS,
     REPO,
+    checks,
     cliente,
     ejecuciones,
+    eventos,
     momento,
     pr_de,
     trabajos,
@@ -88,8 +91,21 @@ def test_cerrar_lo_lanza_el_cierre_de_la_ultima_tarea_y_la_app_abre_el_pr() -> N
 def test_el_pr_de_cierre_lo_retiene_politica_hasta_que_lo_apruebe_pedro() -> None:
     gh = cliente()
     pr = _pr_de_cierre(gh)
-    assert pr["merged"] is False
-    assert "aprobado-pedro" not in {etiqueta["name"] for etiqueta in pr["labels"]}
+    primera = checks(gh, _primer_commit(gh, pr))
+    assert primera["politica"]["conclusion"] == "failure"
+    assert primera["politica"]["app"]["id"] == APP_INTEGRATION
+    lista = eventos(gh, pr["number"])
+    puestas = [
+        e
+        for e in lista
+        if e["event"] == "labeled" and e["label"]["name"] == "aprobado-pedro"
+    ]
+    assert puestas, "Pedro no puso aprobado-pedro"
+    assert {e["actor"]["login"] for e in puestas} == {DUENO}
+    assert momento(puestas[0]["created_at"]) > momento(
+        primera["politica"]["started_at"]
+    )
+    assert pr["merged"] is True and pr["merged_by"]["login"] == DUENO
 
 
 def test_el_informe_ejecuta_las_comprobaciones_y_solo_la_sembrada_falla() -> None:
