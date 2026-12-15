@@ -9,10 +9,10 @@ of each file by ``decidido_por`` and the marked ones.
 * D02: the coherences of :func:`menairos.schemas.check_decisions`.
 * D03: the name of the file is not the ``tarea`` it holds.
 * D04: that task is not in the milestone's tasks file.
-* D05: a plain (unquoted) value is followed by `` #``: YAML reads the rest of the
-  line as a comment and drops it from the text. A decision file has no inline
-  comments, so any ``<space>#`` after a plain value is an error, followed or not
-  by a space.
+* D05: a plain (unquoted) value is followed by whitespace and a ``#``: YAML reads
+  the rest of the line as a comment and drops it from the text. A decision file
+  has no inline comments, so that is an error whatever comes after the ``#``
+  (``x #72``, ``x # nota``, ``x #``). ``a#b`` and quoted values are fine.
 
 A missing or invalid tasks file is a :class:`UsageError` (exit code 2 in the
 CLI): without it the existence of the task cannot be checked, and
