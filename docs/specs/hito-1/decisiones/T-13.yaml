@@ -4,7 +4,7 @@
 tarea: T-13
 decisiones:
   - id: T-13-D1
-    decision: T-13 va en dos PR en la misma rama. El primero trae la CLI, sin workflows y sin palabra de cierre; el segundo trae los workflows, el fino, el manual y las pruebas reales, con Closes #86
+    decision: 'T-13 va en dos PR en la misma rama. El primero trae la CLI, sin workflows y sin palabra de cierre; el segundo trae los workflows, el fino, el manual y las pruebas reales, con Closes #86'
     motivo: 14 criterios, unas 2 000 líneas entre código y tests, y pruebas reales que piden a Pedro actuar. No caben con holgura en una sesión (P1)
     alternativas:
       - Un solo PR
@@ -188,7 +188,7 @@ decisiones:
 
   - id: T-13-D19
     decision: 'Límite aceptado: una corrección por cambios pedidos tras un revisar que relanzó el repaso espera al siguiente repaso (como mucho repaso_horas), porque el check_run de revision da corregir-pendiente y no llega el workflow_run de revisar. Llamar a fusionar en el fino tras publicar-revision queda como mejora futura, no de T-13'
-    motivo: Visto en real con el PR #74 de menairos-prueba; opción A de Pedro
+    motivo: 'Visto en real con el PR #74 de menairos-prueba; opción A de Pedro'
     alternativas:
       - Encadenar fusionar tras publicar-revision en el fino (opción B)
     reversibilidad: reversible

@@ -4,7 +4,7 @@
 tarea: T-06
 decisiones:
   - id: T-06-D1
-    decision: T-06 va en dos PR en la rama feat/h1-sesion-actions. El 1.º («Parte 1 de #79», sin Closes) trae la barrera y las verificaciones de §1.6 (criterios 1, 3, 4, 6, 7, 9 y la parte sin escritura del 5); el 2.º (Closes #79), el ciclo completo, implementar.yml, salida completar y la ejecución real hasta el PR del publicador (criterios 2, 5 en real y 8)
+    decision: 'T-06 va en dos PR en la rama feat/h1-sesion-actions. El 1.º («Parte 1 de #79», sin Closes) trae la barrera y las verificaciones de §1.6 (criterios 1, 3, 4, 6, 7, 9 y la parte sin escritura del 5); el 2.º (Closes #79), el ciclo completo, implementar.yml, salida completar y la ejecución real hasta el PR del publicador (criterios 2, 5 en real y 8)'
     motivo: Nueve commits de código, unas diez ejecuciones reales y dos PR en menairos-prueba no caben con holgura en una sesión (nota 4 de Pedro)
     alternativas:
       - Un solo PR

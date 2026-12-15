@@ -523,14 +523,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validar_decisiones: _Parser = decisiones_commands.add_parser(
         "validar",
-        help="comprueba los ficheros de decisiones (errores D01–D04) y los resume",
+        help="comprueba los ficheros de decisiones (errores D01–D05) y los resume",
         description=(
             "Comprueba docs/specs/hito-N/decisiones/: el esquema, las coherencias de "
-            "las decisiones, que el fichero se llame como su tarea y que esa tarea "
-            "esté en hito-N.tareas.yaml. Resume las decisiones de cada fichero y del "
-            "total por quién las decidió (pedro o agente) y lista las marcadas "
-            "(difíciles de revertir o de impacto alto). Sale con 0 sin errores, 1 con "
-            "errores y 2 si no se puede ejecutar."
+            "las decisiones, que el fichero se llame como su tarea, que esa tarea "
+            "esté en hito-N.tareas.yaml y que ningún valor sin comillas lleve un "
+            "« #» que YAML tome por comentario. Resume las decisiones de cada "
+            "fichero y del total por quién las decidió (pedro o agente) y lista las "
+            "marcadas (difíciles de revertir o de impacto alto). Sale con 0 sin "
+            "errores, 1 con errores y 2 si no se puede ejecutar."
         ),
     )
     validar_decisiones.add_argument_group("argumentos").add_argument(

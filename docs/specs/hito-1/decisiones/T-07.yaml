@@ -75,7 +75,7 @@ decisiones:
     decision: El PR de menairos-prueba que sustituye el fino escrito a mano se abre tras la fusión de T-07, con el SHA del commit de squash de T-07 en main de Menairos, como --ref explícita; hasta entonces su rama apunta a la rama de T-07 y no tiene PR
     motivo: Fusionado antes, el main de menairos-prueba apuntaría a un commit que desaparece al borrar la rama (nota 2 de Pedro, P8)
     alternativas:
-      - Un PR con el SHA de la rama, actualizado tras la fusión, como el #21 de T-06
+      - 'Un PR con el SHA de la rama, actualizado tras la fusión, como el #21 de T-06'
     reversibilidad: reversible
     impacto: bajo
     decidido_por: pedro

@@ -149,7 +149,7 @@ decisiones:
       Es la limitación aceptada de P4: leer «Closes #N» pide el número del issue de cada tarea y otra
       llamada por tarea
     alternativas:
-      - Leer «Closes #N» del cuerpo de los PR
+      - 'Leer «Closes #N» del cuerpo de los PR'
       - Listar todos los PR del milestone
     reversibilidad: reversible
     impacto: bajo

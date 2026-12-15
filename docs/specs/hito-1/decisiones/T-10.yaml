@@ -4,7 +4,7 @@
 tarea: T-10
 decisiones:
   - id: T-10-D1
-    decision: T-10 va en tres PR en la rama feat/h1-fusion-automatica, cada parte desde origin/main tras fusionarse la anterior. La 1.ª («Parte 1 de #83», sin palabras de cierre) trae el ruleset por modo y menairos fusion (fusionar, actualizar, conservar); la 2.ª (sin palabras de cierre), las rondas, la reserva y corregir en la CLI y la skill; la 3.ª (Closes #83), los workflows, el fino, el manual, las pruebas reales en menairos-prueba y el anexo
+    decision: 'T-10 va en tres PR en la rama feat/h1-fusion-automatica, cada parte desde origin/main tras fusionarse la anterior. La 1.ª («Parte 1 de #83», sin palabras de cierre) trae el ruleset por modo y menairos fusion (fusionar, actualizar, conservar); la 2.ª (sin palabras de cierre), las rondas, la reserva y corregir en la CLI y la skill; la 3.ª (Closes #83), los workflows, el fino, el manual, las pruebas reales en menairos-prueba y el anexo'
     motivo: Quince criterios, tres bloques con estados concurrentes y pruebas reales con sesiones no caben con holgura en un PR (nota 7, P1)
     alternativas:
       - Un solo PR

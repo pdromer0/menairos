@@ -4,7 +4,7 @@
 tarea: T-08
 decisiones:
   - id: T-08-D1
-    decision: T-08 va en dos PR en la rama feat/h1-revisar. El 1.º («Parte 1 de #81», sin Closes) trae la CLI (diff propio, la puerta, completar --sha, publicar --revisada, ajustes y topes de revisar, y las marcas del revisor en informe y --aprobar); el 2.º (Closes #81), los workflows, la skill revisar, el agente revisor-pr, el fino en el generador y las pruebas reales en menairos-prueba
+    decision: 'T-08 va en dos PR en la rama feat/h1-revisar. El 1.º («Parte 1 de #81», sin Closes) trae la CLI (diff propio, la puerta, completar --sha, publicar --revisada, ajustes y topes de revisar, y las marcas del revisor en informe y --aprobar); el 2.º (Closes #81), los workflows, la skill revisar, el agente revisor-pr, el fino en el generador y las pruebas reales en menairos-prueba'
     motivo: Seis criterios, una puerta nueva, tres workflows y cinco ejecuciones reales no caben con holgura en una sesión (nota 7, P1)
     alternativas:
       - Un solo PR
@@ -47,7 +47,7 @@ decisiones:
     revision: aceptada
 
   - id: T-08-D5
-    decision: La identidad del PR sale de su única línea «## Closes #N», que escribe el publicador, y se contrasta. Con la rama de cierre, un issue de confianza sin marca de tarea; con otra rama, la marca de confianza del issue y la rama de esa tarea en el YAML de main. Comprueba también que el PR es de la App, del repo, contra la rama por defecto y con su cabeza en el sha del evento
+    decision: 'La identidad del PR sale de su única línea «## Closes #N», que escribe el publicador, y se contrasta. Con la rama de cierre, un issue de confianza sin marca de tarea; con otra rama, la marca de confianza del issue y la rama de esa tarea en el YAML de main. Comprueba también que el PR es de la App, del repo, contra la rama por defecto y con su cabeza en el sha del evento'
     motivo: Sin el issue de seguimiento (T-12) no hay otra forma de dar con él en el PR de cierre; un cuerpo editado a mano falla cerrado (nota 4 y 5, hallazgo 9 de revisor-plan)
     alternativas:
       - Buscar la tarea por la rama en los YAML y el issue por su marca
@@ -128,7 +128,7 @@ decisiones:
     revision: aceptada
 
   - id: T-08-D13
-    decision: Las escrituras en menairos-prueba fuera de la rama de la tarea las hace el agente, cada orden sola y dicha antes. Son el PR del fino antes de probar, que también vuelve a fijar implementar.yml; los commits sembrado y propio en feat/h2-saludo; y update-branch del PR #22. Los PR triviales de main los fusiona Pedro, y el PR #22 queda abierto y sin fusionar
+    decision: 'Las escrituras en menairos-prueba fuera de la rama de la tarea las hace el agente, cada orden sola y dicha antes. Son el PR del fino antes de probar, que también vuelve a fijar implementar.yml; los commits sembrado y propio en feat/h2-saludo; y update-branch del PR #22. Los PR triviales de main los fusiona Pedro, y el PR #22 queda abierto y sin fusionar'
     motivo: Es la prueba real de la nota 6 y el criterio 5; pull_request_target lee el fino de main (P5, P11)
     alternativas:
       - Que Pedro lance cada orden
