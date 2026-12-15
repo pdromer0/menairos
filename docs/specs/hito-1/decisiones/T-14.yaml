@@ -21,6 +21,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-14-D3
     decision: 'La ventana se mide con created_at. Una respuesta cuyo updated_at es posterior a la retirada no vale (editada): no se toma la anterior y se vuelve a preguntar. Una edición anterior a la retirada vale. Una respuesta ya usada no se invalida: en la fusión, si hay una reserva con la clave de su escalado; en la sesión, si la cabeza ya tiene una decisión con esa respuesta'
@@ -30,6 +31,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D4
     decision: 'Respondido exige el comentario de Pedro también en menairos fusion: amplía T-10-D22. Si Pedro quita la etiqueta sin un comentario en la ventana, o lo edita después, el job de fusión vuelve a escalar con texto fijo (respuesta-ausente o respuesta-editada): la misma pregunta, opciones y recomendación copiadas del escalado anterior, con su enlace, marca escalado y papel fusion, una vez por escalado; sin sesión y sin rondas nuevas'
@@ -39,6 +41,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D5
     decision: Sin PR abierto, la nueva pregunta tras una retirada sin respuesta la hace la sesión implementar relanzada, como dice §4.5; el orquestador de T-11 no cambia
@@ -57,6 +60,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D7
     decision: 'El comentario de escalado sigue con los textos del modelo en bloques de código, partidos a 30 columnas; primero la pregunta, las opciones con su consecuencia y la recomendación, y el contexto al final. La cabecera fija dice cómo responder: un comentario en el issue y después quitar la etiqueta'
@@ -77,6 +81,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D9
     decision: En los escalados de texto fijo del job de fusión, bloquea son las tareas del YAML de main que dependen directamente de esta, y las dos opciones piden comentar la letra antes de quitar la etiqueta
@@ -104,6 +109,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D12
     decision: 'Pruebas reales en el hito 2 de menairos-prueba, dos tareas en cadena: T-07 (normal, Sonnet), un escalado sin PR con una retirada sin respuesta y dos respuestas; y T-08 (crítica, Opus), las rondas 1 y 2 por conflictos que provoca Pedro, el escalado de la tercera, la respuesta y corregir con dos rondas nuevas. 12 sesiones: 3 de Sonnet y 9 de Opus. El conflicto que corregir no resuelve se cubre con el doble y va al anexo como no probado en real'

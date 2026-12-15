@@ -22,6 +22,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D3
     decision: 'Una marca muerta sin comentario de su ejecución cuenta como intento perdido (unaccounted de T-16), pero solo si su ejecución arrancó la sesión: un job <llamador> / sesion con pasos, el criterio de consumption. Sin ninguna marca (lanzamientos anteriores a T-13), está viva si queda sin acabar alguna ejecución de orquestador, implementar o repaso que no sea la propia; si no, se relanza sin contar fallo'
@@ -31,6 +32,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D4
     decision: 'El escalón de modelo del repaso sale siempre del modelo base de [modelos] (implementacion de la tarea, revisor_pr o informe), con retry_step, nunca del que ya movió contexto. Para corregir, la ronda dice sus fallos (Plan.failures, ronda.fallos) y menairos sesion modelo envuelve retry_step para los workflows. El otro enfoque solo llega a la sesión de implementar, por contexto'
@@ -41,6 +43,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D5
     decision: Una ronda puede llegar al intento 3 o 4 cuando la cuota cortó alguno, que no gasta intento (T-16). La decisión de fusion acepta cualquier intento ≥ 1 (la ronda sigue siendo 1 o 2), y el escalado por intentos cuenta los intentos reales de la ronda
@@ -50,6 +53,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D6
     decision: 'El repaso decide en este orden: la pausa; los recordatorios, también con la pausa; sus propios escalados, cortados o retirados sin respuesta; los PR de la App con pr_merge.decide y relaunch, y su revisar cortado; el en-curso sin ejecución viva; la siguiente tarea como el orquestador; y el cierre. Como mucho una sesión (revisar, luego relanzar implementar, luego una nueva) y una llamada a la fusión por repaso; el resto espera al siguiente'
@@ -60,6 +64,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D7
     decision: 'Pausa: vacía, todo; 1, solo recordatorios; cualquier otro valor, solo recordatorios y el aviso pausa-ilegible. La corrección que se debe tras una respuesta de Pedro durante la pausa no tiene estado propio: con la pausa quitada, pr_merge.decide ve el escalado respondido sin reserva y da corregir (ronda-nueva), y la reserva hace que sea una sola vez'
@@ -69,6 +74,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D8
     decision: 'Recordatorio: un issue de tarea abierto o de seguimiento con necesita-pedro puesto (su último labeled) hace al menos escalado.recordatorio_horas recibe un comentario de la App que menciona al dueño, una vez por ese evento. Si se quita y se vuelve a poner, hay otro'
@@ -88,6 +94,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D10
     decision: 'La política de revisar es por cabeza: fallos son las ejecuciones acabadas del fino revisar con esa head_sha y las marcas revisar muertas de esa cabeza, una vez por run_id, que arrancaron su sesión, desde la última respuesta de Pedro y sin las de cuota. El escalado es de texto fijo propio, con las ejecuciones'
@@ -97,6 +104,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D11
     decision: El PR de cierre no se mira en el repaso de T-13. No es la rama de ninguna tarea, y el bucle solo recorre las tareas, así que ni su corrección ni su revisar cortados se relanzan aquí. La recuperación de su revisar con la identidad de cierre la adapta T-18
@@ -106,6 +114,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D12
     decision: 'La escritura va en dos ámbitos de --aplicar: tareas (los issues de tarea, dentro de menairos-plaza) y seguimiento (los recordatorios del seguimiento y el escalado del cierre, dentro de menairos-seguimiento)'
@@ -124,6 +133,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Completa lo que el plan pide (escalar al segundo fallo) en el único caso que nadie cubría, con las mismas reglas de T-14 que ya usa la fusión; no decide nada nuevo por Pedro
 
   - id: T-13-D14
@@ -174,6 +184,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-13-D19
     decision: 'Límite aceptado: una corrección por cambios pedidos tras un revisar que relanzó el repaso espera al siguiente repaso (como mucho repaso_horas), porque el check_run de revision da corregir-pendiente y no llega el workflow_run de revisar. Llamar a fusionar en el fino tras publicar-revision queda como mejora futura, no de T-13'

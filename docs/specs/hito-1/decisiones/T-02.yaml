@@ -34,6 +34,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-02-D4
     decision: El $id de los cinco esquemas es https://raw.githubusercontent.com/pdromer0/menairos/v<versión del paquete>/src/menairos/esquemas/<nombre>.schema.json, y tests/test_versiones.py comprueba cada uno contra pyproject.toml

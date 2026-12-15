@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D2
     decision: Sin responder es «abierto». «resuelto» y «descartado con motivo» no bloquean, la CLI no comprueba que la respuesta esté en hito-N.md, y Preguntas y Mejoras abiertas siguen sin bloquear

@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D2
     decision: Los fallos se cuentan desde la última respuesta de Pedro a un escalado (la ventana, la misma regla que las rondas de T-10 y que la de cerrar de T-13). Un fallo es un fallo o un plan-rechazado de la sesión, o un «Intento fallido» del publicador. Un escalado no gasta intento ni sube el modelo, y la cuota de Max agotada tampoco
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D3
     decision: 'La escalera es haiku, sonnet y opus. Con un fallo, el modelo sube un escalón y el esfuerzo no sube (máximo high); con Opus, o con un modelo fuera de la lista, se repite con otro enfoque. Dos intentos por ventana: al segundo fallo, escalado con el historial'
@@ -62,6 +64,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D7
     decision: 'La señal de cuota de Max agotada es verificable (rama A), con las dos señales a la vez: el rechazo de una ventana del plan (un rate_limit_event con status rejected y un rateLimitType de five_hour, seven_day, seven_day_opus, seven_day_sonnet o seven_day_overage_included, o el mensaje del asistente con error rate_limit y ese mismo rate_limit_info) y un result de error con is_error true y api_error_status 429. Con una sola, es un fallo ordinario. La fuente (SDK 0.3.337, Claude Code 2.1.337) va citada en el anexo'
@@ -72,6 +75,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D8
     decision: No hay prueba real en menairos-prueba. La política solo se ejecuta de verdad cuando T-13 relance, y la cuota agotada no se puede provocar a voluntad; el riesgo de T-14 lo cubre un test con su historial de marcas
@@ -90,6 +94,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Aplica a la letra la especificación (4.5) y la condición de Pedro de no romper las pruebas reales de T-14, que ya probaron ese camino; frenar ahí lo habría roto
     agente: claude-sonnet-5-5
 

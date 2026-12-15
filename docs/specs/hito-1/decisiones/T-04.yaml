@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D2
     decision: metricas la escribe entera el workflow, es un objeto o null (sin dato) y lleva duracion_ms, turnos y modelos (modelo y cuatro cuentas de tokens), con los nombres de SDKResultMessage y ModelUsage del Agent SDK
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D3
     decision: El $id de salida.schema.json apunta a main, como los otros cuatro esquemas; T-02 lo cambiará con los demás, y no se lanza hasta que esta rama esté fusionada
@@ -40,6 +42,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D5
     decision: Cada maxLength se mide también en bytes UTF-8 (comprobación estricta en código); solo habla si los caracteres caben, para no dar dos errores por un texto
@@ -60,6 +63,7 @@ decisiones:
     reversibilidad: dificil
     impacto: bajo
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D7
     decision: Los casos del esquema van en YAML en tests/data/esquemas/salida, con la cabecera de comentarios de los demás esquemas; los tests de la CLI escriben JSON de verdad
@@ -79,6 +83,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D9
     decision: Un fichero de más de 1 MiB sale con 1 sin parsearlo
@@ -98,6 +103,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D11
     decision: No se tocan los criterios de otras tareas en hito-1.tareas.yaml; el paso que completa el fichero con --sesion queda en el anexo, «Para T-06/T-08», y en «Pendiente» del PR
@@ -107,6 +113,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D12
     decision: Longitudes máximas de la sección 4 del plan, con un techo de 65 535 por comentario (el summary de un check, por debajo de los 65 536 del cuerpo de un comentario o un PR) y cada grupo de textos de un comentario dentro de él; el título del PR, 256
@@ -117,6 +124,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-04-D13
     decision: Las restricciones de cada variante sobre tarea y resultado se escriben con not (por ejemplo, implementar no admite «cierre»), no repitiendo un enum o un patrón más estrecho

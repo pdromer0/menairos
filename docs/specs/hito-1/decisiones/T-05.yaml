@@ -22,6 +22,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D3
     decision: En los comentarios de la App, cada texto del modelo va en un bloque de código con una valla más larga que cualquier racha de comillas invertidas del texto, y sus líneas se parten a 100 columnas (tras el último espacio, o a las 100 si no hay), respetando los saltos que ya hay. texts() los devuelve partidos
@@ -32,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D4
     decision: 'La marca de los comentarios estructurados de la App es <!-- menairos:comentario tipo=K hito=H tarea=T papel=P intento=N ejecucion=RUN huella=H16 -->, en la primera línea del comentario, y solo app_comments la escribe y la lee. Tipos de este PR: sesion, escalado, metricas y fallo. huella es el resumen del salida.json recibido'
@@ -42,6 +44,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-05-D5
     decision: Un comentario o un cuerpo de PR de más de 65 535 bytes sustituye su texto más largo por un aviso fijo, y repite hasta que cabe
@@ -60,6 +63,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D7
     decision: 'El publicador escribe él mismo ## Closes #<issue de las entradas> (en la línea de la plantilla o, si no está, al principio) y neutraliza en el cuerpo del PR todo comentario HTML (&lt;!--) y toda palabra de cierre de GitHub (close, closes, closed, fix, fixes, fixed, resolve, resolves, resolved, con : opcional) seguida de referencias a issues (#N, owner/repo#N, GH-N, la URL de un issue, en lista con comas), metiéndola en código (<code>, T-05-D15). Las @menciones del cuerpo quedan en «Pendiente». El título va tal cual'
@@ -69,6 +73,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D8
     decision: El «veredicto» del criterio 4 es la revisión del plan (revision_plan), en el comentario sesion; el comentario de escalado va completo aquí (contexto, pregunta, opciones A–F con su consecuencia, recomendación y tareas que bloquea) y T-14 lo da por hecho
@@ -87,6 +92,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D10
     decision: El publicador trabaja en un repo vacío y temporal, sin checkout del proyecto; toda orden git lleva -c core.hooksPath=/dev/null (vacío buscaría hooks en /), y el push va sin forzar y con --porcelain, de modo que un push que GitHub rechaza es un fallo push-rechazado y uno que no llega es salida 2
@@ -97,6 +103,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D11
     decision: El issue de las entradas tiene que llevar la marca de spec publicar de esa tarea y ese hito, de un autor de confianza (si no, salida 2 sin escribir nada), y la rama se toma del YAML de tareas del commit --main, con git show
@@ -106,6 +113,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D12
     decision: corregir recibe además --cabeza, la cabeza del PR de la que partió la sesión. Vale si la punta del bundle desciende de ella con algún commit nuevo y la rama de GitHub sigue en ella (se sube) o ya está en la punta (una repetición); si no, no-avance-rapido o sin-commits
@@ -195,6 +203,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D20
     decision: 'El check revision va en revision.sha, con conclusión success con aprobado, neutral con cambios en el PR de cierre (rama closing_branch del hito) y failure con cambios en cualquier otro. Título y resumen fijos (veredicto, intento, sha y enlace a la ejecución, sin texto del modelo), details_url la ejecución y external_id ejecucion.intento.huella. Antes de crearlo, se leen todas las páginas de los checks del sha con check_name=revision, app_id de la App y filter=all: si ya hay uno de la App con ese external_id, no se crea otro'
@@ -205,6 +214,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D21
     decision: 'El comentario de revisión (tipo revision, que entra en KINDS) lleva el veredicto, la cabeza revisada, en el PR de cierre con cambios una línea fija (informa y no bloquea; decide Pedro) y la línea «Decisiones marcadas:» con los ids en código o «ninguna»; el informe, en un bloque bajo #### Informe. Cada hilo (el issue y cada PR) tiene su propio conjunto de marcas publicadas'
@@ -215,6 +225,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D22
     decision: '--tarea cierre lleva la identidad de cierre: cerrar la exige e implementar no la admite (si no, salida 2). El issue tiene que ser un issue de un autor de confianza sin la marca de ninguna tarea (si no, salida 2); la marca propia del seguimiento la exigirá T-12. La rama es closing_branch(hito), sin leer el YAML. cerrar sube la rama de cierre como implementar (desde el main esperado, con commits propios) y abre el PR de cierre; revisar y corregir actúan sobre ese PR; comentarios y métricas van al issue de seguimiento'
@@ -224,6 +235,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D23
     decision: 'El PR de cierre lleva ## Closes #<issue de seguimiento>, como cualquier PR del publicador (P1)'
@@ -252,6 +264,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D26
     decision: Solo un PR abierto de un autor de confianza (el dueño o la App, is_trusted) es el de la rama. Un PR de otro autor en la rama da el fallo pr-ajeno (comentario de fallo y salida 1), antes del push y en la relectura tras el 422 al crear el PR (P6)
@@ -261,6 +274,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-05-D27
     decision: 'En publicar.yml, además de contents: read en el job, permissions: {} a nivel del workflow; las entradas llegan al paso de publicar como variables ENTRADA_* y --cabeza solo se pasa si no está vacía'

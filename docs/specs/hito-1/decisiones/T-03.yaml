@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D2
     decision: 'is_app(item) acepta a la App solo si user.login es ASCII y en minúsculas es menairos-agente[bot], user.type es Bot, y user.id es 362780672 o performed_via_github_app.id es 5980951. Los ids solo valen como enteros (type is int): True, "362780672" o 362780672.0 no. El dueño no cambia (login entero, ASCII, tipo User)'
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D3
     decision: Los ids son constantes de src/menairos/environment/github_settings.py (APP_ID 5980951 y APP_BOT_ID 362780672, vistos en T-26), junto a APP_NAME, con su test. Ninguna función ni orden de la CLI recibe un id (P1)
@@ -31,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D4
     decision: menairos contexto cuenta en ignorados, como uno ajeno, cada comentario de la App cuya primera línea no es su marca (app_comments.read_mark). La marca no se compara con la tarea ni el hito del issue. Al dueño no se le pide, y el cuerpo de un issue de la App tampoco la necesita. La forma de la salida no cambia
@@ -41,6 +44,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D5
     decision: La idempotencia del publicador reconoce sus comentarios con is_app (los ids incluidos) y su marca; _by_app desaparece

@@ -22,6 +22,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D3
     decision: En el camino automático solo cuentan los checks obligatorios del ruleset, cada uno el más reciente con su nombre y de la App que dice su integration_id, en success; revision vale también en neutral (R-37). skipped no vale. En el camino del H0 sigue P14 de T-25 (cualquier check en rojo para)
@@ -32,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D4
     decision: Justo antes del PUT, --aprobar relee el PR (misma cabeza), los checks obligatorios y, en automático, pr_policy.decide con head_of = la punta de origin/main traída antes; fusiona con sha = esa cabeza. Un 409 para con cabeza-cambiada y un 405 con no-fusionable, sin escribir nada más
@@ -41,6 +43,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D5
     decision: Nada se escribe en GitHub antes de la fusión, también en el camino del H0. Los issues de correcciones, del N.1 y de lecciones, la marca, la etiqueta, la Release y el dispatch van detrás del PUT; repetir tras la fusión sigue el camino «PR fusionado» de T-25
@@ -50,6 +53,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D6
     decision: En el camino automático, si hay veredictos o ADR que escribir, --aprobar hace el commit, lo sube, espera los checks y para pidiendo un aprobado-pedro sobre esa cabeza; la aprobación solo se exige antes del PUT. Los veredictos, la versión y las 👁 los marca Pedro con commits suyos en la rama de cierre
@@ -69,6 +73,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D8
     decision: Una función común (task_files.py) carga las tareas de un hito y las de su N.1, del disco o de un commit, cada una con su ruta. La usan contexto, identity (politica, la fusión, revisar, corregir), lo crítico, dependents y el título del squash, el publicador, la sincronización, el estado (con la puerta de la publicación completa), la validación de decisiones y el hook de inicio de sesión, que busca la rama en los dos ficheros de todos los hitos. spec publicar no toma por huérfanos los issues del otro fichero
@@ -78,6 +83,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D9
     decision: El cambio de menairos.toml en la rama de cierre tiene que ser exactamente el de los aceptados (change_problems contra el de main). En automático, los aceptados son la unión de las líneas «Ak acepto» de los «Request changes» de la cuenta de Pedro, leídas solo por su gramática, y tienen que coincidir con los estado=aceptado del informe; las marcas «al siguiente hito» y «juzgada por Pedro» de los registros también tienen que salir de sus revisiones. En el camino del H0, los aceptados son los del informe
@@ -88,6 +94,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D10
     decision: En el camino automático el YAML del N.1 del PR tiene que ser exactamente closing_n1.correction de los registros del informe (o no existir sin fallos que cuenten); en el del H0 no puede haberlo, y --aplicar-marcas en un proyecto manual no lo escribe. El lector del informe acepta una ✅ [ ] con falla (automático) o con «falla · al siguiente hito» (H0) sin C03, y para con no-ejecutada en los dos caminos
@@ -97,6 +104,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-19-D11
     decision: Fórmulas de los ajustes (R-35), con up(o) = (6·o + 4) // 5. Política con el historial de veredictos de los hitos hasta N (D ≥ 10; 100·A ≥ 80·D, A = aceptada o elevar-a-adr), en los dos sentidos. Umbrales con el máximo observado (max_turnos y timeout_min de implementación y revisión, sesiones_por_tarea), sin plan, sesiones_dia ni claves sin efecto. [modelos] con S ≥ 5 tareas normales empezadas en Sonnet y 2·R ≥ S reintentadas en Opus, en modelos.implementacion.normal (o su .modelo en una tabla). Un ajuste que no cabe en menairos.toml no se propone

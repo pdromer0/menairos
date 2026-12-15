@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D2
     decision: MENAIROS_PAUSA llega como entrada desde el fino (vars del proyecto); vacía o sin poner, sin pausa; 1, pausa sin aviso; otro valor o la entrada que falta (valor por defecto «(sin leer)»), falla cerrado y avisa con pausa-ilegible. Solo para implementar y la corrección tras la respuesta de Pedro
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D3
     decision: El paso común del tope es un job nuevo tope en sesion.yml, solo con papel implementar, del que depende el job sesion; nunca acaba en rojo, su salida es lanzar, agotado o ilegible; publicar de implementar y de orquestador corre si no es agotado ni ilegible
@@ -31,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D4
     decision: La fuente del tope es el historial de Actions. Una sesión es un job «… / sesion» de una ejecución de un fino que llama a sesion.yml (THIN_WORKFLOWS), en marcha o acabado y no saltado, en el día UTC de su started_at; cuenta una vez por (ejecución, nombre, started_at). Ejecuciones creadas desde el día anterior, por workflow; sin leer los jobs de las saltadas ni de las que no cambiaron ese día; con total_count mayor que lo leído, falla cerrado
@@ -41,6 +44,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D5
     decision: Solo cuentan las sesiones de Actions; las locales de Claude Code gastan la misma suscripción y no cuentan, así que sesiones_dia limita el gasto del automático, no el total. Va al anexo y a abiertas.md. Tampoco cuentan los arneses de prueba fuera de THIN_WORKFLOWS
@@ -60,6 +64,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D7
     decision: El orquestador no lanza una tarea quien codex ni una cuyo modo efectivo no sea automatico (etiqueta modo:*, luego la tarea, luego modo.defecto; con dos etiquetas, falla cerrado). En un proyecto automático la tabla las muestra como «esperando a Pedro», cuentan para «hito parado» y no se asignan. D33 de T-06 solo se aplica en el orquestador; el fino implementar lanzado a mano lanza lo que se le pida
@@ -69,6 +74,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D8
     decision: 'Los avisos son comentarios de la App en el issue de seguimiento con tipo aviso (nuevo en KINDS) y papel orquestador (nuevo en ROLES), tarea cierre e intento 1, una vez por clave: presupuesto por hito y día UTC, local por hito y tarea, parado por sus filas, y los de fallo cerrado por código, hito y día. La tabla añade la línea del presupuesto agotado del día'
@@ -96,6 +102,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D11
     decision: Con el PR abierto, quitar necesita-pedro lanza corregir llamando a fusionar.yml con el evento issues y la cabeza del PR, más sesion y publicar, sin plaza ni tope. T-14 hace que la respuesta llegue a la sesión (R-12, entradas, la sección Corregir de automatico.md y decidido_por pedro) y prueba el recorrido completo; lo mismo con el implementar relanzado sin PR
@@ -105,6 +112,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-11-D12
     decision: 'Si tope bloquea después de elegir, el job final avisar del orquestador quita el en-curso que puso esa ejecución y avisa; con el fino implementar lanzado a mano solo queda el ::error. La reejecución a mano de un sesion fallido se salta el tope (tope se copia): límite al anexo'

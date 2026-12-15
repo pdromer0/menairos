@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-01-D2
     decision: Las secciones de diseno.md se citan por su nombre en los documentos vivos (hito-0.md, abiertas.md, ADR 0002 y el Origen de 0015, 0016 y 0018 a 0020, el índice, el código y los tests); los registros del H0, la especificación del H1 y el ADR 0017 se quedan como estaban
