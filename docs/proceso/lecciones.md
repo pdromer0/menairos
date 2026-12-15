@@ -314,6 +314,15 @@ tareas a las que afecta.
   segundo, quedó su `.pyc` y la N3 falló con el código bien. *Origen:* T-18. *Afecta a:* toda tarea
   con versiones incorrectas.
 
+- **Tras arreglar un fallo que salió de una prueba real, se repite el camino original entero, no solo
+  el atajo con el que se comprobó el resto.** En T-20 el «Request changes» del PR de cierre lanzó
+  un `workflow_dispatch` con el `GITHUB_TOKEN`; su actor, `github-actions[bot]`, no está en
+  `allowed_bots` y la sesión de `corregir` murió antes de empezar. En T-18 solo se había lanzado
+  ese dispatch a mano, con un actor humano, así que el tramo automático no corrió nunca entero. Si
+  una prueba se salta un eslabón (un dispatch a mano, un token de otra cuenta, un evento
+  simulado), el anexo lo dice y el eslabón queda pendiente de una ejecución real. *Origen:* T-20
+  (demo del H1) y T-18. *Afecta a:* toda tarea con workflows de GitHub y a la demo de cada hito.
+
 ## Plugins y Claude Code
 
 - **Mientras se desarrolla con la versión fija, `claude plugin update` no refresca el plugin**: se
