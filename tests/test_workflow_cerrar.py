@@ -21,6 +21,7 @@ from menairos.environment import actions
 WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
 PREPARAR = WORKFLOWS / "preparar-cierre.yml"
 CORRECCION = WORKFLOWS / "preparar-correccion-cierre.yml"
+PEDIR = WORKFLOWS / "pedir-correccion-cierre.yml"
 SHA_FINO = "c3" * 20
 MAIN = "0123456789abcdef0123456789abcdef01234567"
 CABEZA = "fedcba9876543210fedcba9876543210fedcba98"
@@ -65,6 +66,7 @@ P = _yaml(PREPARAR)
 HITO, DECIDIR = P["jobs"]["hito"], P["jobs"]["decidir"]
 C = _yaml(CORRECCION)
 PUERTA = C["jobs"]["preparar"]
+PEDIDO = _yaml(PEDIR)["jobs"]["pedir"]
 CERRAR = _fino("cerrar")
 REPASO = _fino("repaso")
 
@@ -115,7 +117,7 @@ def test_el_evento_y_el_repaso_llaman_al_mismo_reutilizable() -> None:
     assert desde_el_repaso["if"] == "needs.repasar.outputs.cierre != ''"
 
 
-@pytest.mark.parametrize("ruta", [PREPARAR, CORRECCION])
+@pytest.mark.parametrize("ruta", [PREPARAR, CORRECCION, PEDIR])
 def test_cada_accion_va_fijada_por_su_sha_con_su_version(ruta: Path) -> None:
     texto = ruta.read_text(encoding="utf-8")
     usadas = re.findall(r"^\s*uses:\s*(\S+)(.*)$", texto, flags=re.MULTILINE)
@@ -232,8 +234,11 @@ def test_la_sesion_se_llama_cierre_con_su_identidad() -> None:
     assert publicar["if"].startswith("always() && needs.preparar.result == 'success'")
 
 
-def test_pedir_correccion_filtra_la_revision_y_no_tiene_secretos() -> None:
-    """A2 y P5: sin secretos ni checkout; solo un dispatch con el GITHUB_TOKEN."""
+def test_pedir_correccion_filtra_la_revision_y_llama_al_reutilizable_con_la_app() -> (
+    None
+):
+    """T-20: el dispatch con el GITHUB_TOKEN daba el actor github-actions[bot], que
+    sesion.yml no admite; ahora lo crea la App, solo con Actions en escritura."""
     job = CERRAR["jobs"]["pedir-correccion"]
     for trozo in (
         "github.event_name == 'pull_request_review'",
@@ -248,14 +253,58 @@ def test_pedir_correccion_filtra_la_revision_y_no_tiene_secretos() -> None:
         "endsWith(github.event.pull_request.head.ref, '-cierre')",
     ):
         assert trozo in job["if"], trozo
-    assert job["permissions"] == {"actions": "write"}
-    assert "uses" not in job and "secrets" not in job
-    texto = json.dumps(job)
-    assert "secrets." not in texto and "checkout" not in texto
-    [paso] = job["steps"]
-    assert "${{" not in paso["run"]
-    assert "actions/workflows/cerrar.yml/dispatches" in paso["run"]
-    assert paso["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert job["permissions"] == {}
+    assert job["uses"].startswith(
+        "pdromer0/menairos/.github/workflows/pedir-correccion-cierre.yml@"
+    )
+    assert job["with"] == {
+        "pr": "${{ github.event.pull_request.number }}",
+        "revision": "${{ github.event.review.id }}",
+        "app-client-id": "${{ vars.MENAIROS_APP_CLIENT_ID }}",
+    }
+    assert job["secrets"] == {
+        "MENAIROS_APP_PRIVATE_KEY": "${{ secrets.MENAIROS_APP_PRIVATE_KEY }}"
+    }
+    assert "steps" not in job and "checkout" not in json.dumps(job)
+    assert "github.token" not in json.dumps(job)
+
+
+def test_el_dispatch_del_cierre_lo_crea_la_app_solo_con_actions_en_escritura() -> None:
+    workflow = _yaml(PEDIR)
+    assert workflow["permissions"] == {} and PEDIDO["permissions"] == {}
+    entradas = _entradas("pedir-correccion-cierre.yml")
+    assert set(entradas) == {"pr", "revision", "app-client-id"}
+    assert [entradas[k]["type"] for k in ("pr", "revision")] == ["number", "number"]
+    secretos = workflow[True]["workflow_call"]["secrets"]
+    assert set(secretos) == {"MENAIROS_APP_PRIVATE_KEY"}
+    [token] = [
+        p for p in PEDIDO["steps"] if "create-github-app-token" in p.get("uses", "")
+    ]
+    assert token["id"] == "token"
+    assert {k for k in token["with"] if k.startswith("permission-")} == {
+        "permission-actions"
+    }
+    assert token["with"]["permission-actions"] == "write"
+    # Sin `repositories` ni `owner`: el token es solo del repo que lo pide.
+    assert set(token["with"]) == {"client-id", "private-key", "permission-actions"}
+    dispatch = _paso(PEDIDO, "Pedir la corrección (workflow_dispatch)")
+    assert dispatch["env"]["GH_TOKEN"] == "${{ steps.token.outputs.token }}"
+    assert "github.token" not in PEDIR.read_text(encoding="utf-8").replace(
+        "GITHUB_TOKEN", ""
+    )
+    for paso in PEDIDO["steps"]:
+        assert "${{" not in str(paso.get("run", "")), paso.get("name")
+        assert "checkout" not in paso.get("uses", "")
+
+
+def test_ningun_workflow_admite_a_github_actions_como_actor_de_una_sesion() -> None:
+    """El actor es la App; `allowed_bots` no se abre (decisión de Pedro, T-20)."""
+    for ruta in sorted(WORKFLOWS.glob("*.yml")):
+        texto = ruta.read_text(encoding="utf-8")
+        for linea in texto.splitlines():
+            if "allowed_bots" in linea and not linea.lstrip().startswith("#"):
+                assert linea.split(":", 1)[1].strip() == "menairos-agente[bot]", ruta
+    assert "github-actions[bot]" not in (WORKFLOWS / "sesion.yml").read_text("utf-8")
 
 
 def test_la_correccion_va_con_el_dispatch_y_la_revision_de_pedro() -> None:
@@ -306,7 +355,8 @@ def test_cada_job_llama_con_entradas_que_existen(fino: dict[Any, Any]) -> None:
             if entradas[clave]["type"] != "number" or not isinstance(valor, str):
                 continue
             assert re.fullmatch(
-                r"\$\{\{ (fromJSON\(.+\)|github\.event\.issue\.number) \}\}",
+                r"\$\{\{ (fromJSON\(.+\)|github\.event\.("
+                r"issue\.number|pull_request\.number|review\.id)) \}\}",
                 valor,
             ), (nombre, clave)
 
@@ -538,3 +588,54 @@ def test_sin_poder_leerla_el_job_falla(tmp_path: Path) -> None:
 def test_el_cierre_del_repaso_no_cuenta_para_avisar() -> None:
     """El aviso del tope diario es de implementar: el cierre no lo cambia."""
     assert REPASO["jobs"]["avisar"]["needs"] == ["repasar", "sesion"]
+
+
+GH_FALSO = """#!/usr/bin/env bash
+printf '%s|%s\\n' "$GH_TOKEN" "$*" >> "$FALSO_LLAMADAS"
+"""
+
+
+def _con_gh_falso(tmp_path: Path) -> None:
+    (tmp_path / "bin").mkdir(exist_ok=True)
+    gh = tmp_path / "bin" / "gh"
+    gh.write_text(GH_FALSO, encoding="utf-8")
+    gh.chmod(0o755)
+
+
+def test_el_dispatch_va_con_el_token_de_la_app_y_las_entradas_del_pr(
+    tmp_path: Path,
+) -> None:
+    _con_gh_falso(tmp_path)
+    hecho, llamadas, _ = _corre(
+        tmp_path,
+        _paso(PEDIDO, "Pedir la corrección (workflow_dispatch)"),
+        {},
+        GH_TOKEN="token-de-la-app",
+        RAMA_DEFECTO="main",
+        PR="12",
+        REVISION="345",
+    )
+    assert hecho.returncode == 0, hecho.stderr
+    assert llamadas == [
+        "token-de-la-app|api --method POST "
+        "repos/ejemplo/ejemplo/actions/workflows/cerrar.yml/dispatches "
+        "-f ref=main -f inputs[pr]=12 -f inputs[revision]=345"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("pr", "revision"), [("0", "345"), ("12", "x"), ("1;id", "345"), ("", "345")]
+)
+def test_unas_entradas_que_no_son_numeros_no_piden_nada(
+    tmp_path: Path, pr: str, revision: str
+) -> None:
+    _con_gh_falso(tmp_path)
+    hecho, llamadas, _ = _corre(
+        tmp_path,
+        _paso(PEDIDO, "Entradas"),
+        {},
+        ENTRADA_PR=pr,
+        ENTRADA_REVISION=revision,
+    )
+    assert hecho.returncode == 1
+    assert llamadas == []

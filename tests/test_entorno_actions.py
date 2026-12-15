@@ -51,6 +51,7 @@ REUTILIZABLES = [
     "repasar.yml",
     "preparar-cierre.yml",
     "preparar-correccion-cierre.yml",
+    "pedir-correccion-cierre.yml",
 ]
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"

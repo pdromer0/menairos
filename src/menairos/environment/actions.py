@@ -168,6 +168,7 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
             "preparar-cierre.yml",
             "sesion.yml",
             "publicar.yml",
+            "pedir-correccion-cierre.yml",
             "preparar-correccion-cierre.yml",
             "sesion.yml",
             "publicar.yml",

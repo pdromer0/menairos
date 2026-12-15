@@ -9,9 +9,11 @@
 #   modelos.informe) y el publicador, que abre el PR de cierre. Si ya hay rama o
 #   PR de cierre, no hace nada. El repaso lo relanza si se corta (R-24).
 # - Con el «Request changes» de Pedro en el PR de cierre, pedir-correccion, sin
-#   secretos ni checkout, relanza este fino con workflow_dispatch (pr y revision)
-#   y el GITHUB_TOKEN: corregir no corre con un evento de PR (la acción copiaría
-#   ficheros en .claude-pr/, T-10). Una revisión de otra cuenta no lanza nada.
+#   checkout, relanza este fino con workflow_dispatch (pr y revision) y el token
+#   de la App con solo Actions en escritura: corregir no corre con un evento de PR
+#   (la acción copiaría ficheros en .claude-pr/, T-10), y con el GITHUB_TOKEN el
+#   actor del dispatch sería github-actions[bot], que sesion.yml no admite
+#   (T-20). Una revisión de otra cuenta no lanza nada.
 # - Con ese workflow_dispatch, que puede lanzar a mano cualquiera con escritura,
 #   preparar-correccion-cierre lo comprueba todo otra vez por la API (el PR de
 #   cierre de la App, la cuenta del dueño, que pide cambios y la cabeza actual);
@@ -135,22 +137,14 @@ jobs:
       && github.event.pull_request.user.id == 362780672
       && startsWith(github.event.pull_request.head.ref, 'chore/h')
       && endsWith(github.event.pull_request.head.ref, '-cierre')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Pedir la corrección (workflow_dispatch)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RAMA_DEFECTO: ${{ github.event.repository.default_branch }}
-          PR: ${{ github.event.pull_request.number }}
-          REVISION: ${{ github.event.review.id }}
-        run: |
-          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
-          [[ "$REVISION" =~ ^[1-9][0-9]*$ ]]
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/cerrar.yml/dispatches" -f "ref=$RAMA_DEFECTO" -f "inputs[pr]=$PR" -f "inputs[revision]=$REVISION"
-          echo "corrección pedida: #$PR, revisión $REVISION"
+    permissions: {}
+    uses: pdromer0/menairos/.github/workflows/pedir-correccion-cierre.yml@SHA
+    with:
+      pr: ${{ github.event.pull_request.number }}
+      revision: ${{ github.event.review.id }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
 
   preparar-correccion:
     if: github.event_name == 'workflow_dispatch'

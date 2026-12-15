@@ -1,0 +1,79 @@
+# El dispatch que pide la corrección del PR de cierre, sin modelo (hito-1.md 5.1,
+# T-18 y T-20): el «Request changes» de Pedro lo lanza desde el job
+# pedir-correccion del fino cerrar.
+#
+# - Crea el workflow_dispatch de cerrar.yml (pr, revision) con el token de la App,
+#   solo con Actions en escritura: así el actor de la ejecución es
+#   menairos-agente[bot], que sí está en allowed_bots de sesion.yml. Con el
+#   GITHUB_TOKEN el actor era github-actions[bot], la acción rechazaba la sesión
+#   («Workflow initiated by non-human actor») y la corrección moría sin empezar
+#   (T-20, demo del H1). allowed_bots no se toca.
+# - Coste de seguridad: con Actions en escritura, la App puede lanzar cualquier
+#   workflow de los repos donde está instalada. El token dura la hora de este job,
+#   solo pide ese permiso y solo para este repo; el dispatch lo vuelve a comprobar
+#   todo por la API (preparar-correccion-cierre).
+# - No saca el repo ni ejecuta nada de la rama del PR. El fino comprueba antes
+#   quién revisa y qué PR es; aquí solo se validan las entradas.
+#
+# El workflow fino cerrar.yml de cada proyecto lo llama por @SHA.
+# `test_workflow_cerrar.py` lo comprueba.
+
+name: pedir-correccion-cierre
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: El número del PR de cierre
+        required: true
+        type: number
+      revision:
+        description: El id del «Request changes» de Pedro
+        required: true
+        type: number
+      app-client-id:
+        description: El client id de la App (variable MENAIROS_APP_CLIENT_ID del proyecto)
+        required: true
+        type: string
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY:
+        description: La clave privada de la App
+        required: true
+
+permissions: {}
+
+jobs:
+  pedir:
+    name: pedir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Entradas
+        env:
+          ENTRADA_PR: ${{ inputs.pr }}
+          ENTRADA_REVISION: ${{ inputs.revision }}
+        run: |
+          fallo=0
+          [[ "$ENTRADA_PR" =~ ^[1-9][0-9]*$ ]] || { echo "PR no válido"; fallo=1; }
+          [[ "$ENTRADA_REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "revisión no válida"; fallo=1; }
+          exit "$fallo"
+
+      - name: Token de la App, solo con Actions en escritura
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+          permission-actions: write
+
+      - name: Pedir la corrección (workflow_dispatch)
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          RAMA_DEFECTO: ${{ github.event.repository.default_branch }}
+          PR: ${{ inputs.pr }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          [[ "$RAMA_DEFECTO" =~ ^[A-Za-z0-9._/-]+$ ]]
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/cerrar.yml/dispatches" -f "ref=$RAMA_DEFECTO" -f "inputs[pr]=$PR" -f "inputs[revision]=$REVISION"
+          echo "corrección pedida: #$PR, revisión $REVISION"
