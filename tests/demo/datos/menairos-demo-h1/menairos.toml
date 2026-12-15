@@ -1,0 +1,20 @@
+# Configuración de Menairos de la demo del H1 (datos sintéticos).
+# La versión «-dev» fija los workflows finos a una referencia explícita (hito-1.md, 1.7).
+
+[menairos]
+version = "3.1.0-dev"
+
+[proyecto]
+nombre = "menairos-demo-h1"
+repo = "pdromer0/menairos-demo-h1"
+visibilidad = "publico"
+
+[stack]
+plantillas = ["base", "python-uv"]
+
+[modo]
+defecto = "automatico"
+
+# La especificación sintética se revisa con Claude: así no sale ningún documento a otro servicio.
+[revisores]
+spec = "claude"

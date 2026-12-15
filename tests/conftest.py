@@ -14,6 +14,9 @@
   igual que ``doble_github``.
 - ``_sin_sistema_real`` (autouse): ``menairos entorno`` no puede usar la máquina
   real; ``default_system`` lanza ``RealSystemCall``.
+- ``externa`` (marcador, T-20): las pruebas externas de ``tests/demo/test_h1_*.py``
+  se saltan salvo con ``MENAIROS_PRUEBAS_EXTERNAS=1`` y, solo a ellas, se les quitan
+  las barreras de ``gh`` y de la máquina real.
 - ``_sesion_local`` (autouse): sin ``CLAUDE_CODE_REMOTE`` ni ``GITHUB_ACTIONS``, los
   tests pasan igual en una sesión en la nube y en la CI de Actions.
 - ``doble_sistema``: un ``FakeSystem`` con base + python-uv en orden, que
@@ -32,6 +35,25 @@ from doble_sistema import FakeSystem, RealSystemCall, preparado
 from menairos import github
 from menairos.environment import core
 from menairos.session_place import ACTIONS_VARIABLE, CLOUD_VARIABLE
+
+EXTERNAS = "MENAIROS_PRUEBAS_EXTERNAS"
+"""Con ``1``, las pruebas marcadas ``externa`` se ejecutan (con GitHub real)."""
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Salta las pruebas ``externa`` salvo con ``MENAIROS_PRUEBAS_EXTERNAS=1``."""
+    if os.environ.get(EXTERNAS) == "1":
+        return
+    saltar = pytest.mark.skip(
+        reason=f"prueba externa: se lanza con {EXTERNAS}=1 y sus credenciales"
+    )
+    for item in items:
+        if item.get_closest_marker("externa"):
+            item.add_marker(saltar)
+
+
+def _es_externa(request: pytest.FixtureRequest) -> bool:
+    return request.node.get_closest_marker("externa") is not None
 
 
 @pytest.fixture(autouse=True)
@@ -84,8 +106,17 @@ def _sin_codex_real(
 
 
 @pytest.fixture(autouse=True)
-def _sin_github_real(monkeypatch: pytest.MonkeyPatch, _carpeta_gh_falso: Path) -> None:
-    """Hace fallar cualquier ejecución de ``gh``, también en los procesos hijos."""
+def _sin_github_real(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    _carpeta_gh_falso: Path,
+) -> None:
+    """Hace fallar cualquier ejecución de ``gh``, también en los procesos hijos.
+
+    No se aplica a las pruebas ``externa``: son las que hablan con GitHub de verdad.
+    """
+    if _es_externa(request):
+        return
     monkeypatch.setattr(subprocess, "Popen", GuardedPopen)
     monkeypatch.setenv(
         "PATH", f"{_carpeta_gh_falso}{os.pathsep}{os.environ.get('PATH', '')}"
@@ -117,8 +148,15 @@ def _sistema_real() -> core.System:
 
 
 @pytest.fixture(autouse=True)
-def _sin_sistema_real(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``menairos entorno`` sin sistema inyectado lanza ``RealSystemCall``."""
+def _sin_sistema_real(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``menairos entorno`` sin sistema inyectado lanza ``RealSystemCall``.
+
+    No se aplica a las pruebas ``externa``, que usan la máquina real.
+    """
+    if _es_externa(request):
+        return
     monkeypatch.setattr(core, "default_system", _sistema_real)
 
 

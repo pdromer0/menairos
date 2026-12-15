@@ -1,0 +1,117 @@
+# Registro de decisiones de T-20 (demo y cierre del H1). Formato: decisiones.schema.json. Lo que
+# está en el plan aprobado (P1 a P9 y la licencia, con las respuestas de Pedro del 2026-12-14) va
+# con decidido_por: pedro; lo que el agente decidió durante la implementación sin estar en el
+# plan, con decidido_por: agente.
+tarea: T-20
+decisiones:
+  - id: T-20-D1
+    decision: Menairos sigue sin licencia. La pregunta de la licencia se queda en abiertas.md con el disparador «antes de abrir Menairos a otros usuarios», y la v3.1.0 se publica sin license en pyproject.toml ni plugin.json y sin LICENSE
+    motivo: Decisión de Pedro (2026-12-14). Cambia el plazo «antes de la v3.1.0» de T-01-D4, porque no hay más usuarios que él
+    alternativas:
+      - Elegir MIT o Apache-2.0 y añadir LICENSE antes de la v3.1.0
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D2
+    decision: Hoy se hacen la base de la demo, el repo con su especificación publicada y el arranque del hito (T1 entera y T2 hasta quedar retenida por politica); el escalado, la pausa, el cierre de la demo y el N.1 van en los días siguientes
+    motivo: P1. El tope de 15 sesiones por día UTC no cabe en un solo día con las 16 sesiones previstas, y la parada natural es el aprobado-pedro de T2
+    alternativas:
+      - Hacer toda la demo en un día subiendo sesiones_dia
+      - Seguir esta noche con el escalado
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D3
+    decision: Los workflows finos de la demo van fijados al SHA 291ecc3911b51c38dc3a3f66b41dab31e03c3d4b (la cabeza de main, ya probada en menairos-prueba), con una versión 3.1.0-dev; la rama de T-20 no se sube antes de la N3
+    motivo: P3. Nada de T-20 entra en Actions, y R-21 de la 3.ª validación no incluye a T-20
+    alternativas:
+      - Subir la rama antes de la N3 y fijar la demo a su SHA
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D4
+    decision: Las pruebas externas llevan el marcador externa y se saltan salvo con MENAIROS_PRUEBAS_EXTERNAS=1; solo a ellas se les quitan las barreras de gh de conftest.py. Se documenta en diseno.md, en Calidad
+    motivo: P4 y R-18. La N3 corre pytest entero y la suite ordinaria no puede llamar a GitHub
+    alternativas:
+      - Excluir tests/demo/test_h1_* con collect_ignore_glob
+      - Sacarlos con addopts -m "not externa"
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D5
+    decision: En el PR de cierre de la demo, Pedro acepta el ajuste de guardarrailes.max_turnos.implementacion y rechaza el de guardarrailes.timeout_min.implementacion; los dos salen de las 5 sesiones de implementación del mini-hito. Se añade a abiertas.md si bajar los topes entre un 70 % y un 90 % con solo 5 sesiones es demasiado agresivo, con el disparador «el primer hito real con ajustes a la baja»
+    motivo: P5. Con 4 tareas solo salen los ajustes de umbrales, y a la baja
+    alternativas:
+      - Aceptar el de minutos y rechazar el de turnos
+      - Añadir un ajuste de revisión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D6
+    decision: T-20 no implementa el aviso de que __version__ no cuadra con la versión del informe. La versión del paquete del proyecto entra como una línea de la lista de comprobaciones previa a --aprobar del manual, y la pregunta de si cierre debe avisar va a abiertas.md
+    motivo: P6. El hallazgo era la versión del paquete del proyecto, no la de Menairos, y un cambio de código en cierre no estaba en el alcance de la tarea
+    alternativas:
+      - Un aviso no bloqueante en cierre solo si el proyecto es Menairos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D7
+    decision: No se cambia el contrato del N.1, y su tarea sigue enlazando solo #validación-funcional. La pregunta de enlazar también la sección de la tarea original va a abiertas.md, y test_h1_n1.py exige el test sembrado y que su fichero no cambió
+    motivo: P7. Enlazar la tarea de origen pide un marcador nuevo en el formato de la ✅ y una regla de validación nueva tras aprobar la especificación sin una cuarta validación
+    alternativas:
+      - Un marcador con la tarea de origen en cada ✅ y su regla de validación
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D8
+    decision: En la demo no se cuenta con el repaso, se anota cada ejecución programada que aparezca y los tests usan el workflow_dispatch. La respuesta propuesta para abiertas.md es no añadir eventos al repaso en el H1 y abrir una tarea del H2 (workflow_run de implementar, revisar y cerrar) solo si una recuperación espera más de un ciclo del cron
+    motivo: P8. En menairos-prueba schedule sí lanzó el repaso (5 ejecuciones del 11 al 13 de diciembre, un 17 % de las ranuras de 3 h), pero irregular
+    alternativas:
+      - Disparar también el repaso desde workflow_run en el H1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D9
+    decision: La especificación sintética de la demo pasa por un /validar-spec real, con revisor-spec, antes de spec aprobar y spec publicar
+    motivo: P9. Es el camino del piloto, y spec publicar exige la aprobación y el informe de la revisión
+    alternativas:
+      - Escribir a mano el informe de la revisión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-20-D10
+    decision: El «Request changes» del PR de cierre lanza el workflow_dispatch de la corrección con el token de la App y solo permission-actions en escritura, desde un reutilizable nuevo (pedir-correccion-cierre.yml) al que llama el fino cerrar. allowed_bots de sesion.yml sigue siendo solo menairos-agente[bot]
+    motivo: En la demo, el dispatch con el GITHUB_TOKEN dio como actor a github-actions[bot] y claude-code-action rechazó la sesión de corregir antes de empezar. Con la App como actor, el dispatch lo acepta la lista que ya existe
+    alternativas:
+      - Añadir github-actions[bot] a allowed_bots, que amplía la confianza de todas las sesiones
+      - Dejar la corrección del cierre solo con el dispatch a mano de Pedro
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D11
+    decision: La App menairos-agente pasa a tener Actions en lectura y escritura. Con ese permiso puede lanzar cualquier workflow de los repos donde está instalada. El token dura el job, pide solo ese permiso y solo para el repo que lo pide
+    motivo: La API de «Create a workflow dispatch event» exige el permiso «Actions» de repositorio en escritura. Subirlo y aceptarlo en cada instalación lo hace Pedro en la web
+    alternativas:
+      - Un dispatch con la cuenta de Pedro, que no es automático
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-20-D12
+    decision: El arreglo se prueba con una ejecución real antes de /cerrar-hito 1, en el PR de cierre de la demo, que se deja abierto con un segundo «Request changes» sin el atajo del dispatch a mano. El --aprobar de la demo espera a esa prueba
+    motivo: En T-18 el dispatch automático no corrió entero nunca, y T-20 lo descubrió. El cierre del N.1 de la demo no sirve de prueba, porque no tiene PR de cierre propio
+    alternativas:
+      - Cerrar la demo primero y probar el arreglo solo con tests
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro

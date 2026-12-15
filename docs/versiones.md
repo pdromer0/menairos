@@ -4,6 +4,19 @@ Una sección por versión, la más reciente arriba. La CLI y el plugin van siemp
 versión: cada una la fija `pyproject.toml` y la repite `plugin/.claude-plugin/plugin.json`. Para
 instalar o actualizar, ver `docs/manual.md`.
 
+## v3.1.0
+
+El hito 1 entero ([Release v3.1.0](https://github.com/pdromer0/menairos/releases/tag/v3.1.0)): el **modo automático** en GitHub Actions. Un hito de un proyecto se construye con el orquestador, una sesión sin token de escritura por tarea, un publicador, la revisión y la fusión por política; tú respondes a los escalados, apruebas las críticas y revisas el cierre. Todo el H1 se hizo en modo manual; el primer uso real del automático es el piloto.
+
+- **Sesión y publicador:** cada intento es una sesión sin token de escritura (`dontAsk` y *sandbox* impuestos por Menairos) y el contrato `salida.json`; un publicador sin modelo sube la rama y abre el PR. El plugin llega al runner por ruta local desde el commit del workflow; los workflows finos los genera `menairos entorno` con el SHA de la etiqueta (o de una referencia, en una versión `-dev`).
+- **Revisión y fusión:** `revisor-pr` y los checks `revision` y `politica`, que crea la App; el ruleset exige `ci` de GitHub Actions, esos dos y CodeQL; fusión por *squash* con un job por REST; dos rondas de corrección y `necesita-pedro` a la tercera.
+- **Orquestador y estado:** `menairos siguiente`, el repaso programado, `MENAIROS_PAUSA` (solo la escribes tú), el issue de seguimiento con su tabla de estado y `menairos estado`.
+- **Escalado, reintentos y consumo:** el comentario de escalado y tu respuesta, el reintento con un escalón de modelo (esfuerzo máximo `high`), las métricas de cada sesión, el tope diario y los guardarraíles suaves.
+- **Cierre:** el workflow `cerrar`, `/cerrar-hito N --aprobar` (siempre tuyo), el N.1 automático con las comprobaciones que fallan y los ajustes de `menairos.toml` que propone un script y tú aceptas.
+- **`/validar-spec` con paradas adelantadas.** Ojo al actualizar la CLI: el aviso **E15 cubre también las paradas**, así que un informe de revisión anterior con una parada `abierto` pone en rojo `menairos spec validar` (y la N3) hasta que la respondas o la descartes.
+- **Sin licencia.** Menairos sigue sin licencia (decisión de Pedro, 2026-12-14): la v3.1.0 sale sin `license` ni `LICENSE`, y se decide antes de abrirlo a otros usuarios (`docs/abiertas.md`).
+- **Para actualizar un proyecto con el modo automático:** vuelve a generar sus workflows finos con `menairos entorno actions`, pon la App y los secretos (`docs/manual.md`) y crea, en un repo público, la política de Actions que permite `pull_request_target`.
+
 ## v3.0.1
 
 Parche de la v3.0.0. Arregla lo que salió de la prueba de punta a punta del hito 0 y de su cierre.

@@ -3245,6 +3245,80 @@ escrituras), todas cazadas; la 35c y la 46b necesitaron reforzar su test o su te
 - **Límite:** un `revisar` lanzado por el evento del PR numera con `GITHUB_RUN_ATTEMPT`, aunque el
   repaso haya relanzado antes uno de otra cabeza con un intento mayor (solo es la etiqueta).
 
+### T-20 — Demo y cierre del H1 (Closes #93)
+
+*Hecha el 2026-12-14 y 15.* Sesión larga acordada con Pedro, en fases. Plan aprobado el
+2026-12-14 a las 18:53:38Z. Los finos de la demo se fijaron a `291ecc3` y, tras el arreglo, a
+`d92ca53` (la rama; al fusionar hay que volver a fijarlos al squash).
+
+**La demo** (`pdromer0/menairos-demo-h1`, público, mini-hito sintético de 4 tareas, 13 de 15 sesiones
+del día 15 y 9 del 14, UTC):
+
+- **Repo y especificación:** `entorno repo`, `github`, `nube` y `actions`; `/validar-spec` real
+  (2 rondas, 22 hallazgos respondidos por Pedro) y `spec aprobar` y `publicar` (PR #7).
+- **T-01** normal: #8, fusionada por la App en 4 min. **T-02** crítica: `revision` pidió cambios, una
+  ronda de corrección y `politica` la retuvo hasta el `aprobado-pedro` de Pedro (#9). **T-03**
+  escalado: escaló sola; Pedro respondió «hacia el par» y se relanzó (#10). **T-04**: #11.
+- **La pausa** (`MENAIROS_PAUSA`): entró 19 s después de arrancar la sesión relanzada de T-03 y antes
+  de abrirse su PR; el PR se revisó y fusionó igual; hasta el `workflow_dispatch` de Pedro (2026-12-15
+  10:03:18Z) no arrancó ninguna sesión. La sesión de T-04 arrancó a las 10:04:31Z.
+- **Cierre** (#12): `cerrar` lo lanzó al cerrar el issue de T-04. V1 a V3 pasan y V4 (sembrada) falla;
+  el informe propuso A1 a A4 (`max_turnos` 100 → 82 y `timeout_min` 90 → 6 en implementación, más
+  los dos de revisión). Pedro aceptó A1 y rechazó el resto. `--aprobar`: 2 tiradas (la primera sube
+  el veredicto y para en `sin-aprobacion`), fusión en `07f5f00`, `v0.1.0`, Release y el N.1.
+- **N.1** (T-08, #15): lo fusionó la App sin Pedro. Implementó `agrupar` y dejó
+  `aceptacion/test_agrupar.py` intacto, aunque su tarea solo enlaza `#validación-funcional` (P7).
+- **El repaso** no se ejecutó con `schedule` en ~17 h; no hizo falta (se anotó en `abiertas.md`).
+
+**Lo que encontró la demo: el «Request changes» automático estaba roto.** El job `pedir-correccion`
+creaba el `workflow_dispatch` con el `GITHUB_TOKEN`; su actor era `github-actions[bot]`, que no está
+en `allowed_bots`, y la sesión de `corregir` moría antes de empezar (ejecución `49536256258`). En
+T-18 solo se había lanzado ese dispatch a mano, con un actor humano.
+
+- **Arreglo** (T-20-D10 y D11, de Pedro): un reutilizable nuevo, `pedir-correccion-cierre.yml`, crea
+  el token de la App con **solo `actions: write`** y el dispatch lo hace `menairos-agente[bot]`.
+  `allowed_bots` sigue con solo la App. El fino `cerrar` pierde su `actions: write` del `GITHUB_TOKEN`.
+- **Coste de seguridad del permiso `Actions: write`:** la App puede lanzar cualquier workflow de los
+  repos donde está instalada. Se acota así: el token dura el job, pide solo ese permiso, no lleva
+  `owner` ni `repositories` (alcance: el repo actual) y el `if` del fino sigue exigiendo la revisión
+  de Pedro, el PR de la App y una rama `chore/h*-cierre`; el dispatch lo vuelve a comprobar todo
+  por la API. Pedro lo subió y lo aceptó en la instalación; hay que repetirlo en cada cuenta.
+- **Prueba real, sin atajo** (D12): tras el arreglo y con #12 abierto, un segundo «Request changes»
+  lanzó `pedir` (`success`), un dispatch con actor `menairos-agente[bot]` (`49542914722`) y una
+  sesión `corregir` entera, con su commit `f4fd4113`. El primero se había relanzado a mano
+  (`49538138265`), así que este es el primer camino entero que corre.
+
+**Qué recoge T-20 de T-13 a T-19:** el aviso de `__version__` no se implementa (T-20-D6: era la
+versión del paquete del proyecto): una línea del manual y una pregunta en `abiertas.md`; la tarea
+del N.1 no cambia (D7); `docs/versiones.md` de la v3.1.0, la solución de problemas del manual, el
+marcador `externa` y los datos sintéticos de la demo, con 5 sesiones de implementación para dos
+ajustes. Sin licencia: decisión de Pedro (D1).
+
+**Decisiones del diff:** T-20-D1 a D12, todas de Pedro (D10 y D11 marcadas: impacto alto).
+
+**Medidas:** 23 commits; +19 −24 en `src/`, +81 −0 en `.github/`, +1580 −18 en `tests/`, +331 −23 en
+`docs/`. 4 pruebas externas, 26 tests, que pasan contra la demo.
+
+**Versiones incorrectas:** las del plan (datos, marcador, versiones y manual), 7 del arreglo del dispatch
+y 4 de `test_h1_n1.py` y 2 de `test_h1_cerrar.py`, todas cazadas; las de las pruebas externas se
+aplicaron contra el repo real.
+
+**Revisión:** `/code-review medium`, 5 hallazgos, todos menores, clasificados antes de corregir.
+
+- **Corregidos (3):** la prohibición de `LICENSE` solo vale mientras la versión es la 3.1.0; la ruta
+  del registro de la pausa es la del repo; el alcance del token queda dicho en el workflow.
+- **No se cambia (2):** que el job pida la App (la necesitan ya el publicador y todo el modo
+  automático) y el enlace de `versiones.md` a una Release que se crea en `/cerrar-hito 1`.
+
+**Pendiente**
+
+- **Pedro:** tras fusionar T-20, un PR de finos de la demo fijado al squash (`d92ca53` vive en la
+  rama); lo mismo para `menairos-prueba`. Después, `/cerrar-hito 1` y su `--aprobar` en manual.
+- **Preguntas nuevas en `abiertas.md`:** topes a la baja con 5 sesiones, versión del paquete, enlace
+  de la tarea del N.1, el permiso `Actions` en `--comprobar` y quién escribe las Métricas del PR.
+- **Límite:** `d92ca53` no está en la historia de `main`: la demo lo usa con aviso hasta que se
+  vuelva a fijar.
+
 ## Cobertura de la preparación
 
 Dónde queda cada decisión de `hito-1-preparacion.md`. «Hecho» es lo que ya estaba resuelto antes de
