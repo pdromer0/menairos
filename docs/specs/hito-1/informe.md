@@ -4,7 +4,7 @@
 
 Cambia `Versión: pendiente` por la versión que se publica (`X.Y.Z`): la etiqueta y la Release serán `vX.Y.Z`.
 
-Versión: pendiente
+Versión: 3.1.0
 
 ## Decisiones marcadas
 
@@ -24,7 +24,7 @@ Cambia cada `Veredicto: pendiente` por `aceptada`, `corregir` o `elevar-a-adr`.
 > - Calidad como sección propia, fuera de la plantilla
 > - Conservar los números en los encabezados (check_phase no los acepta)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-02-D3
 
@@ -39,7 +39,7 @@ Veredicto: pendiente
 > - Comparar también menairos.toml
 > - Ignorar un fichero ilegible
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D1
 
@@ -53,7 +53,7 @@ Veredicto: pendiente
 > - is_trusted(user, owner, via=None), con performed_via_github_app aparte
 > - Mantener la firma y mirar solo user.id
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D2
 
@@ -67,7 +67,7 @@ Veredicto: pendiente
 > - Exigir los dos ids (un PR de la App no pasaría)
 > - Comparar los ids con == (362780672.0 pasaría)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D3
 
@@ -80,7 +80,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Campos de menairos.toml validados por el esquema
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D4
 
@@ -94,7 +94,7 @@ Veredicto: pendiente
 > - Exigir que la marca sea de la tarea y el hito del issue
 > - Pedir marca también al cuerpo de los issues de la App
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D1
 
@@ -108,7 +108,7 @@ Veredicto: pendiente
 > - Que T-04 traiga también `menairos salida completar` (sin execution_file ni sha reales, solo tendría dobles)
 > - Que el workflow sobrescriba los campos sin rechazar el fichero del modelo que los trae
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D2
 
@@ -122,7 +122,7 @@ Veredicto: pendiente
 > - Dejar la forma de metricas para T-15 (el esquema no admite objetos sin additionalProperties false)
 > - Métricas escritas por el modelo además del consumo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D4
 
@@ -135,7 +135,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Rechazar `<!--\s*menairos` sin distinguir mayúsculas en todos los textos del modelo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D6
 
@@ -149,7 +149,7 @@ Veredicto: pendiente
 > - Un id con forma de tarea reservado (T-00)
 > - El nombre de la rama de cierre
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D8
 
@@ -163,7 +163,7 @@ Veredicto: pendiente
 > - Solo las reglas de §1.4, con todo lo demás opcional
 > - Las variantes en código, fuera del esquema
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D10
 
@@ -176,7 +176,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Admitirlos y dejar que T-05 los rechace
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D11
 
@@ -189,7 +189,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Añadir el paso a los criterios de T-06 y T-08 y republicar sus issues
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-04-D12
 
@@ -203,7 +203,7 @@ Veredicto: pendiente
 > - Un mismo máximo para todos los textos
 > - Límites más bajos con un margen fijo de 50 000
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D2
 
@@ -216,7 +216,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - El criterio 1 al pie de la letra, sin ninguna escritura y salida 1
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D3
 
@@ -230,7 +230,7 @@ Veredicto: pendiente
 > - Markdown neutralizando solo los comentarios HTML (deja menciones, referencias y texto oculto)
 > - Bloques sin partir las líneas
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D4
 
@@ -244,7 +244,7 @@ Veredicto: pendiente
 > - La marca en la última línea, como menairos:cierre
 > - Sin huella (la sesión de un workflow repetido entero no se publicaría)
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-05-D6
 
@@ -257,7 +257,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Todo en el issue
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D7
 
@@ -270,7 +270,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - No comprobarlo en T-05 y dejarlo en «Pendiente»
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D9
 
@@ -283,7 +283,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Salir con 0 también al publicar el fallo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D10
 
@@ -297,7 +297,7 @@ Veredicto: pendiente
 > - core.hooksPath vacío
 > - Cualquier fallo del push como salida 2
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D11
 
@@ -310,7 +310,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Confiar en las entradas sin mirar el issue
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D19
 
@@ -324,7 +324,7 @@ Veredicto: pendiente
 > - Sin PR abierto, el fallo sin-pr con salida 1
 > - Rechazar también el bundle de una revisión con fallo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D20
 
@@ -338,7 +338,7 @@ Veredicto: pendiente
 > - Idempotencia por el último check del sha (filter=latest)
 > - El informe en el resumen del check
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D21
 
@@ -352,7 +352,7 @@ Veredicto: pendiente
 > - Las decisiones en el fichero de la tarea (un commit relanzaría la revisión)
 > - Un solo conjunto de marcas para todo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D22
 
@@ -365,7 +365,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Confiar en las entradas sin mirar el issue de seguimiento
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D25
 
@@ -379,7 +379,7 @@ Veredicto: pendiente
 > - uv tool install con restricciones exportadas del lock (sin hashes)
 > - El client id por vars dentro del workflow reutilizable
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D26
 
@@ -392,7 +392,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Salida 2 sin comentario
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D2
 
@@ -406,7 +406,7 @@ Veredicto: pendiente
 > - Verificar solo con tareas reales
 > - Un arnés que copia el job de la sesión en menairos-prueba
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D3
 
@@ -420,7 +420,7 @@ Veredicto: pendiente
 > - Solo --settings (el proyecto podría añadir reglas allow)
 > - --restricted (no cargaría el plugin instalado en el ámbito de usuario)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D9
 
@@ -434,7 +434,7 @@ Veredicto: pendiente
 > - Proteger el git de los hooks con core.fsmonitor=false, core.hooksPath=/dev/null, --no-ext-diff y --no-textconv
 > - Parar la tarea y reabrir el tema 5
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D10
 
@@ -447,7 +447,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - El token de la App en lectura, con la clave en el job
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-06-D12
 
@@ -461,7 +461,7 @@ Veredicto: pendiente
 > - El sysctl, como hace claude-code-action con allowed_non_write_users
 > - Parar la tarea
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D13
 
@@ -474,7 +474,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Mantener el deny y buscar otra forma de montar .git
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D14
 
@@ -488,7 +488,7 @@ Veredicto: pendiente
 > - Pasar el modo por la entrada settings de la acción
 > - Aceptar default sin la prueba
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D15
 
@@ -501,7 +501,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Ignorarlos en el .gitignore del proyecto
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D19
 
@@ -514,7 +514,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Quitar las reglas WebFetch de dominio y dejar WebFetch denegado
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D20
 
@@ -529,7 +529,7 @@ Veredicto: pendiente
 > - Un sandbox.filesystem.denyWrite propio en los ajustes, sin verificar que la versión lo admita
 > - Instalar en $RUNNER_TEMP con chown de root (se puede renombrar la carpeta)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D21
 
@@ -543,7 +543,7 @@ Veredicto: pendiente
 > - Que la huella ignore los ficheros del sandbox (otra lista que mantener en la plantilla)
 > - Dejar la N2 como está y no usarla en Actions
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D22
 
@@ -557,7 +557,7 @@ Veredicto: pendiente
 > - Solo la lista observada en V4 (D15)
 > - Patrones (.env*, *.lock), que rechazarían ficheros legítimos de otros stacks
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D31
 
@@ -570,7 +570,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - plan-rechazado, como permite el esquema
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D35
 
@@ -584,7 +584,7 @@ Veredicto: pendiente
 > - Read de todo /usr/local/lib/menairos (no hace falta)
 > - Que el workflow copie automatico.md al proyecto (la sesión podría cambiar la copia)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D1
 
@@ -598,7 +598,7 @@ Veredicto: pendiente
 > - Un paso de la capa repo antes del primer commit
 > - Un paso de la capa github
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D2
 
@@ -612,7 +612,7 @@ Veredicto: pendiente
 > - Regenerar si solo cambia el SHA
 > - No regenerar nunca, como la capa repo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D9
 
@@ -626,7 +626,7 @@ Veredicto: pendiente
 > - Un checkout disperso de menairos.toml
 > - Tomar la versión de las salidas de preparar (no sería la comprobación de publicar)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D11
 
@@ -640,7 +640,7 @@ Veredicto: pendiente
 > - Rechazarlo
 > - No mirarlo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D13
 
@@ -653,7 +653,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un paso en bash con gh api y jq
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D19
 
@@ -668,7 +668,7 @@ Veredicto: pendiente
 > - Mirar solo el modo, también con un fino que existe
 > - modulos.orquestador, o el modo de las tareas de la especificación
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D2
 
@@ -682,7 +682,7 @@ Veredicto: pendiente
 > - git patch-id --verbatim, que ignora los números de línea y conservaría el veredicto con un trozo movido
 > - El diff entero, con las líneas index
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D3
 
@@ -696,7 +696,7 @@ Veredicto: pendiente
 > - Que cada tarea escriba su comparación
 > - Que revisar cree también el check conservado
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D4
 
@@ -710,7 +710,7 @@ Veredicto: pendiente
 > - Solo los checks de los commits del PR
 > - Solo el último comentario
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D5
 
@@ -723,7 +723,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Buscar la tarea por la rama en los YAML y el issue por su marca
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D6
 
@@ -736,7 +736,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Confiar en el fichero completado sin contrastarlo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D7
 
@@ -749,7 +749,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Los ajustes de implementar
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D9
 
@@ -763,7 +763,7 @@ Veredicto: pendiente
 > - Una lista informativa en el informe, sin veredicto
 > - Solo el último comentario de la tarea entera
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D10
 
@@ -776,7 +776,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Sacar la cabeza del PR, sin uv sync
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D11
 
@@ -790,7 +790,7 @@ Veredicto: pendiente
 > - pull_request
 > - cancel-in-progress
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D12
 
@@ -803,7 +803,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Ignorarlas sin más
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D14
 
@@ -816,7 +816,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Verificarlo en Actions pidiendo un token con permission-workflows
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D18
 
@@ -831,7 +831,7 @@ Veredicto: pendiente
 > - Restringir también el actor (Pedro como User y el bot como Bot)
 > - Crear la política por la API, cuyo permiso no está documentado
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D19
 
@@ -845,7 +845,7 @@ Veredicto: pendiente
 > - Crearla por la API con permiso de Pedro
 > - No comprobarla
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D2
 
@@ -859,7 +859,7 @@ Veredicto: pendiente
 > - Comparar distinguiendo mayúsculas
 > - Leer la configuración de la cabeza
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D3
 
@@ -873,7 +873,7 @@ Veredicto: pendiente
 > - Retener con cualquier cambio en pyproject.toml o uv.lock, también una subida de versión
 > - Solo los nombres nuevos de uv.lock
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D4
 
@@ -887,7 +887,7 @@ Veredicto: pendiente
 > - Contar también el aprobado-pedro del issue
 > - Comparar solo el login
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D5
 
@@ -901,7 +901,7 @@ Veredicto: pendiente
 > - Una regla estricta por tiempo, que tendría que distinguir el update-branch de un push del modelo (los dos de la App)
 > - Guardar la cabeza aprobada en el check
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D6
 
@@ -914,7 +914,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Salir con 1 también sin identidad
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D7
 
@@ -928,7 +928,7 @@ Veredicto: pendiente
 > - Una sola orden con los dos tokens
 > - Un POST nuevo en cada cálculo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D13
 
@@ -942,7 +942,7 @@ Veredicto: pendiente
 > - pull_request
 > - Meter politica como un job más de revisar.yml, que habría compartido su concurrencia con las sesiones de revisión
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D14
 
@@ -955,7 +955,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - checks, pull_requests e issues, como decía §1.5
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D15
 
@@ -969,7 +969,7 @@ Veredicto: pendiente
 > - Un solo paso con el token de la App
 > - La concurrencia a nivel de workflow, como revisar
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-09-D17
 
@@ -982,7 +982,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Escribir el failure con gh api, sin la CLI, también cuando falla su instalación
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D2
 
@@ -995,7 +995,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Los cuatro checks con origen en todos los proyectos
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D3
 
@@ -1008,7 +1008,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - La regla code_scanning con sus umbrales
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D4
 
@@ -1021,7 +1021,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar manual cualquier ruleset distinto
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D6
 
@@ -1034,7 +1034,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un segundo ruleset para los PR de Pedro
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D7
 
@@ -1047,7 +1047,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Fiarse del check politica verde
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D9
 
@@ -1061,7 +1061,7 @@ Veredicto: pendiente
 > - Dar el permiso workflows a la App
 > - Reintentar en cada evento
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D10
 
@@ -1074,7 +1074,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Que lo cree la puerta de revisar, sin token de escritura
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D17
 
@@ -1088,7 +1088,7 @@ Veredicto: pendiente
 > - Solo check_run y workflow_run de ci, como decía §2.3
 > - Lanzar la sesión con workflow_dispatch desde el job
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D18
 
@@ -1102,7 +1102,7 @@ Veredicto: pendiente
 > - Un check corregir en la cabeza
 > - Una ref de git creada con la API
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D22
 
@@ -1115,7 +1115,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Respondido con solo no tener la etiqueta
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D33
 
@@ -1128,7 +1128,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Sacar la cabeza del PR en el checkout
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D1
 
@@ -1142,7 +1142,7 @@ Veredicto: pendiente
 > - push a main (actor medido en T-10, con carrera con el cierre del issue)
 > - workflow_run de fusion (no ve las fusiones de Pedro)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D2
 
@@ -1156,7 +1156,7 @@ Veredicto: pendiente
 > - Cualquier valor no vacío es pausa, sin caso ilegible
 > - Leer vars dentro del reutilizable
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D3
 
@@ -1169,7 +1169,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un paso dentro del job sesion (contaría como arrancada y el publicador gastaría el intento)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D4
 
@@ -1183,7 +1183,7 @@ Veredicto: pendiente
 > - Una marca de la App al lanzar (contaría lanzamientos, y sesion no tiene token de escritura)
 > - Paginar 30 días de cada fino
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D6
 
@@ -1197,7 +1197,7 @@ Veredicto: pendiente
 > - Contar todos los en-curso
 > - Elegir por número de issue
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D7
 
@@ -1210,7 +1210,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Asignarlas a Pedro con aviso, como las locales
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D10
 
@@ -1223,7 +1223,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un grupo por issue además del de la plaza
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D11
 
@@ -1236,7 +1236,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un camino propio de corregir en el orquestador
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D1
 
@@ -1250,7 +1250,7 @@ Veredicto: pendiente
 > - Una marca propia, fuera de app_comments
 > - Buscarlo por el título
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D3
 
@@ -1263,7 +1263,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Exigirla solo en el publicador
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D9
 
@@ -1276,7 +1276,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - pull_request_target, con un tercer fichero en la política de Actions
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D2
 
@@ -1290,7 +1290,7 @@ Veredicto: pendiente
 > - Buscar la ejecución por el nombre de sus jobs
 > - Tomar como viva cualquier ejecución sin acabar de los finos que lanzan
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D3
 
@@ -1303,7 +1303,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Contar toda marca muerta sin comentario
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D4
 
@@ -1317,7 +1317,7 @@ Veredicto: pendiente
 > - Que contexto reciba los intentos perdidos
 > - Una entrada nueva de sesion.yml para el otro enfoque
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D5
 
@@ -1330,7 +1330,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Reutilizar el número del intento cortado por la cuota
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D6
 
@@ -1344,7 +1344,7 @@ Veredicto: pendiente
 > - Varias fusiones a la vez con una matriz
 > - Varias sesiones por repaso
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D7
 
@@ -1357,7 +1357,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un estado propio de «corrección debida»
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D9
 
@@ -1371,7 +1371,7 @@ Veredicto: pendiente
 > - Volver a preguntar si Pedro retira sin comentar, como en las tareas
 > - Dos intentos tras la retirada
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D10
 
@@ -1384,7 +1384,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Contar los comentarios de fallo de revisar
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D11
 
@@ -1397,7 +1397,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Mirarlo y descartarlo por closing_branch
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D13
 
@@ -1410,7 +1410,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar que Pedro vuelva a poner la etiqueta
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D18
 
@@ -1423,7 +1423,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Disparar ya el repaso desde el fin del orquestador o de la fusión
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D2
 
@@ -1437,7 +1437,7 @@ Veredicto: pendiente
 > - Comparar con < la retirada
 > - Que cada lector tenga su regla
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ### T-14-D3
 
@@ -1450,7 +1450,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Leer el texto actual y anotar cuándo se editó
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D4
 
@@ -1463,7 +1463,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Que la sesión corregir relanzada vuelva a escalar (§4.5 al pie de la letra)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D6
 
@@ -1476,7 +1476,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Pasar la respuesta en entradas.json
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D8
 
@@ -1490,7 +1490,7 @@ Veredicto: pendiente
 > - Solo la regla en automatico.md
 > - Mirar solo el fichero de la tarea
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D11
 
@@ -1503,7 +1503,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar que revisar los lea como datos
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-15-D1
 
@@ -1517,7 +1517,7 @@ Veredicto: pendiente
 > - Meter las denegaciones en el esquema de salida.json
 > - Pasarlas como salida del job y una entrada nueva de publicar.yml
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D1
 
@@ -1531,7 +1531,7 @@ Veredicto: pendiente
 > - Dejar el tope en pr_rounds y copiarlo en la política de implementar
 > - Contar cada muerte de una corrección como una ronda
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D2
 
@@ -1545,7 +1545,7 @@ Veredicto: pendiente
 > - Contar todo el historial de la tarea
 > - Contar el escalado como un fallo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D6
 
@@ -1559,7 +1559,7 @@ Veredicto: pendiente
 > - Dejar el tope a T-13 (el repaso)
 > - Que siguiente escale él mismo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D7
 
@@ -1573,7 +1573,7 @@ Veredicto: pendiente
 > - La rama B, sin señal, que gasta intento y deja la pregunta en abiertas.md
 > - Reconocerla solo por el rate_limit_event
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D9
 
@@ -1586,7 +1586,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Frenar también sin-respuesta y editada, como decía el plan al pie de la letra
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D1
 
@@ -1600,7 +1600,7 @@ Veredicto: pendiente
 > - Un código E16, que habría que excluir en cada sitio que excluye E15
 > - Mover las paradas a «Preguntas para Pedro», perdiendo que son paradas
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D2
 
@@ -1614,7 +1614,7 @@ Veredicto: pendiente
 > - Un id por la huella del texto, estable si se reordena la lista pero difícil de citar
 > - Numerar todas las casillas, con huecos en las ✅
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D3
 
@@ -1627,7 +1627,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Clasificar por el código de salida, como antes
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D4
 
@@ -1641,7 +1641,7 @@ Veredicto: pendiente
 > - Un hito-N.1.tareas.yaml, que no cabe en el esquema (hito es entero)
 > - Ids desde T-01, que chocarían con las marcas de los issues del hito N
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D5
 
@@ -1654,7 +1654,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dar a la sesión un token de lectura, que rompe la barrera de T-06
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D6
 
@@ -1667,7 +1667,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Filtrar solo por el login de la App
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D8
 
@@ -1681,7 +1681,7 @@ Veredicto: pendiente
 > - Aplicar las válidas y avisar de las demás
 > - Que el modelo interprete el texto libre
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D9
 
@@ -1695,7 +1695,7 @@ Veredicto: pendiente
 > - Añadir tomlkit
 > - Reescribir el fichero entero desde el TOML leído, perdiendo sus comentarios
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D10
 
@@ -1708,7 +1708,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Fiarse del filtro del job que recibe pull_request_review
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D12
 
@@ -1721,7 +1721,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Pasar desde el repaso el intento, el modelo y el esfuerzo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D2
 
@@ -1735,7 +1735,7 @@ Veredicto: pendiente
 > - Decidir el camino por modo.defecto de menairos.toml
 > - Seguir con el aviso del H0 y exigir solo ci
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D3
 
@@ -1749,7 +1749,7 @@ Veredicto: pendiente
 > - Mantener P14 en los dos caminos
 > - Aceptar success, skipped y neutral como GitHub
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D4
 
@@ -1762,7 +1762,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Comprobar solo antes de la primera escritura
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D5
 
@@ -1775,7 +1775,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - El orden del H0, con los issues antes de la fusión
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D7
 
@@ -1789,7 +1789,7 @@ Veredicto: pendiente
 > - Un comentario de Pedro en el issue de seguimiento, que ya está cerrado
 > - La huella de los bytes del YAML
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D8
 
@@ -1802,7 +1802,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un hito-N.1.tareas.yaml, que no cabe en el esquema (T-18-D4)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D9
 
@@ -1816,7 +1816,7 @@ Veredicto: pendiente
 > - Repetir las revisiones con parse sobre un estado que evoluciona
 > - Leer los aceptados del informe también en automático
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D10
 
@@ -1829,7 +1829,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Publicar el YAML tal como llegue
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-20-D10
 
@@ -1843,7 +1843,7 @@ Veredicto: pendiente
 > - Añadir github-actions[bot] a allowed_bots, que amplía la confianza de todas las sesiones
 > - Dejar la corrección del cierre solo con el dispatch a mano de Pedro
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-20-D11
 
@@ -1856,7 +1856,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un dispatch con la cuenta de Pedro, que no es automático
 
-Veredicto: pendiente
+Veredicto: elevar-a-adr
 
 ## Validación funcional
 
@@ -1868,15 +1868,15 @@ En el PR de cierre de Actions, marca cada ✅ por su id en tu «Request changes�
   Comprobación `V1`: pasa <!-- menairos:comprobacion id=V1 resultado=pasa -->
 - [x] ✅ Una tarea normal: el orquestador la lanza, el publicador abre el PR, los tres checks salen en verde y la fusión automática la fusiona sin Pedro — `uv run pytest tests/demo/test_h1_fusion_automatica.py`
   Comprobación `V2`: pasa <!-- menairos:comprobacion id=V2 resultado=pasa -->
-- [ ] 👁 Una tarea crítica: `politica` retiene el PR y se lo asigna a Pedro; con su `aprobado-pedro`, se fusiona.
-- [ ] 👁 Un escalado provocado: Pedro lo responde desde el móvil y quita `necesita-pedro`; la tarea se relanza y la decisión queda como «decidido por Pedro».
-- [ ] 👁 Pedro pone `MENAIROS_PAUSA` mientras corre la tercera tarea; tras la fusión de su PR, la quita y lanza el orquestador con `workflow_dispatch` (2.ª validación, R-20).
+- [x] 👁 Una tarea crítica: `politica` retiene el PR y se lo asigna a Pedro; con su `aprobado-pedro`, se fusiona.
+- [x] 👁 Un escalado provocado: Pedro lo responde desde el móvil y quita `necesita-pedro`; la tarea se relanza y la decisión queda como «decidido por Pedro».
+- [x] 👁 Pedro pone `MENAIROS_PAUSA` mientras corre la tercera tarea; tras la fusión de su PR, la quita y lanza el orquestador con `workflow_dispatch` (2.ª validación, R-20).
 - [x] ✅ Con `MENAIROS_PAUSA` el orquestador no lanza nada; al quitarla, sigue donde estaba — `uv run pytest tests/demo/test_h1_pausa.py`
   Comprobación `V3`: pasa <!-- menairos:comprobacion id=V3 resultado=pasa -->
-- [ ] 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
+- [x] 👁 La tabla de estado del issue de seguimiento está al día durante todo el hito.
 - [x] ✅ `cerrar` prepara el informe con las métricas, y la comprobación sembrada sale como fallo — `uv run pytest tests/demo/test_h1_cerrar.py`
   Comprobación `V4`: pasa <!-- menairos:comprobacion id=V4 resultado=pasa -->
-- [ ] 👁 `/cerrar-hito 1 --aprobar` en el repo de la demo (su hito 1), lanzado por Pedro: fusiona, etiqueta, publica la Release y crea el N.1.
+- [x] 👁 `/cerrar-hito 1 --aprobar` en el repo de la demo (su hito 1), lanzado por Pedro: fusiona, etiqueta, publica la Release y crea el N.1.
 - [x] ✅ El N.1 corrige el fallo sin Pedro — `uv run pytest tests/demo/test_h1_n1.py`
   Comprobación `V5`: pasa <!-- menairos:comprobacion id=V5 resultado=pasa -->
 
@@ -2332,4 +2332,4 @@ Los propone un script sin modelo. Acepta o rechaza cada uno en tu «Request chan
 
 Cambia «Ninguna.» por una lista, con un elemento `- …` por lección sobre Menairos: `menairos cierre --aprobar` abre un issue por cada una en el repo de Menairos.
 
-Ninguna.
+- decisiones validar no detecta un # sin comillas que YAML toma por comentario y corta el texto (17 líneas en 11 ficheros del H1 y 1 en el H0)
