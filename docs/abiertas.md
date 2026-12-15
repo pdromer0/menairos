@@ -92,8 +92,11 @@ y se creyó que GitHub no la lanzaba nunca. **No era así:** desde el 2026-12-11
 que no son el :23. Propuesta (T-20, T-20-D8): no añadir eventos en el H1, tratar el repaso como una
 «red de seguridad lenta» (el manual lo dice) y abrir una tarea del H2 que lo dispare con
 `workflow_run` de `implementar`, `revisar` y `cerrar` completados, con su propio presupuesto de
-sesiones, **solo si** en la demo de T-20 una recuperación espera más de un ciclo del cron. Se decide
-con lo que se vea allí y con el primer hito del piloto.
+sesiones, **solo si** en la demo de T-20 una recuperación espera más de un ciclo del cron. **Lo que
+se vio en la demo** (`menairos-demo-h1`, del 2026-12-14 19:57 UTC al 2026-12-15 13:35): ninguna
+ejecución con `event=schedule` del repaso en unas 17 h (con el cron de 3 h cabían unas 6) y ninguna
+recuperación que lo necesitara: todo lo lanzaron eventos y el `workflow_dispatch` de Pedro. No cambia
+la propuesta. Se decide con el primer hito del piloto.
 
 ## Repo de Menairos
 
@@ -157,10 +160,11 @@ decide **antes de especificar el piloto**.
 
 **Justificación:** las reglas de R-21 (T-19) bajan un umbral de `guardarrailes` cuando hay 5 sesiones
 con datos o más (`MIN_DOWN`), con un margen del 20 % sobre lo observado. En la demo del H1, con
-sesiones del tamaño de un mini-hito, `max_turnos.implementacion` pasa de 100 a unos 11 y
-`timeout_min.implementacion` de 90 a unos 10 (un 89 % menos los dos): con cinco datos pequeños, el
-tope puede quedar por debajo de lo que necesita una tarea normal y cortar la siguiente. Se decide
-con **el primer hito real con ajustes a la baja**.
+sesiones del tamaño de un mini-hito, el informe propuso `max_turnos.implementacion` 100 → 82 (A1, un
+18 % menos), `max_turnos.revision` → 15 (A2), `timeout_min.implementacion` 90 → 6 (A3, un 93 % menos)
+y `timeout_min.revision` → 4 (A4). Pedro aceptó A1 y rechazó A2 a A4: con cinco datos pequeños, un tope
+de 6 minutos puede cortar la siguiente tarea normal. Se decide con **el primer hito real con ajustes a
+la baja**.
 
 ### ¿Debe `cierre` avisar si la versión instalada del paquete del proyecto no cuadra con la del informe?
 
@@ -176,7 +180,24 @@ del piloto**.
 comprobación (`closing_n1.py`): un test cualquiera bastaría si la comprobación no fuera concreta.
 Enlazar la sección de origen pide un marcador nuevo en el formato de la ✅ y una regla de validación
 nueva (T-20-D7). Se decide cuando **una comprobación fallida de un hito real se arregle con un test
-ajeno al sembrado**.
+ajeno al sembrado**. En la demo, la revisión del PR de cierre marcó el hueco («podría cumplir el
+criterio editando `aceptacion/test_agrupar.py`»), pero la sesión de T-08 implementó `agrupar` y dejó
+la comprobación intacta; con una comprobación concreta, el hueco no se materializó.
+
+### ¿Debe `entorno --comprobar` verificar que la App tiene el permiso «Actions» en escritura?
+
+**Justificación:** desde T-20 el «Request changes» del PR de cierre crea su `workflow_dispatch` con un
+token de la App con `actions: write` (T-20-D10 y D11). Sin ese permiso aceptado en la instalación, el
+job `pedir` falla al crear el token. `--comprobar` no puede leerlo: pide un JWT de la App, no el token
+de Pedro. Se decide cuando **un proyecto falle por este permiso**, o con el primer hito del piloto.
+
+### ¿Debe el publicador escribir las líneas de Métricas del PR, en vez de la sesión?
+
+**Justificación:** en la demo, el informe de cierre salió con «sin dato» o «ilegible» en el plan
+aprobado de T-02 y T-04 y en la N3 de T-03: la sesión escribe esas tres líneas a mano y a veces las
+omite, las dice con otro texto o las aproxima. Lo que el publicador ya conoce (la hora de arranque de
+la sesión y de apertura del PR) lo podría escribir él. Se decide con **el primer hito real cuyas
+métricas salgan incompletas**.
 
 ## Producto
 
