@@ -66,7 +66,7 @@ Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: con un marketplac
 3. En «Network access», «Custom», con la lista por defecto y `releases.astral.sh`.
 4. Comprobar en una sesión nueva que responden `menairos --version`, `gh --version`, que `echo $BASH_DEFAULT_TIMEOUT_MS` da 900000 y que `scripts/n3.sh` termina.
 
-**La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta y se usa en el modo automático: con su token escriben `revision`, `politica`, el publicador, el orquestador, el seguimiento y el repaso. Cada repo automático necesita, además de tener la App instalada:
+**La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta y se usa en el modo automático: con su token escriben `revision`, `politica`, el publicador, el orquestador, el seguimiento y el repaso. Sus permisos de repositorio son `contents`, `issues`, `pull_requests` y `checks` en escritura y, para que tu «Request changes» del PR de cierre lance la corrección, **`actions` en escritura** (la App puede entonces lanzar cualquier workflow de los repos donde está instalada; al subir el permiso, hay que aceptarlo en la instalación). Cada repo automático necesita, además de tener la App instalada:
 
 ```bash
 gh secret set MENAIROS_APP_PRIVATE_KEY --repo DUENO/REPO < clave-privada.pem
@@ -499,6 +499,7 @@ Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves,
 | 403 al asignar un PR o al comentar en él | El token de la App solo tenía `issues`; asignar o comentar en un PR pide `pull_requests` | Revisa los permisos de la App (`/preparar-entorno` da la lista) y repite |
 | 403 al hacer push o poner etiquetas en la nube | La app de Claude para GitHub no tiene acceso de escritura al repo; o es un límite de uso, no un permiso | Dale acceso al repo; si no, mira primero si es un límite de uso antes de tocar permisos |
 | Una corrección falla con `Unexpected value '78'` | Las entradas de un `workflow_dispatch` llegan como texto y el fino viejo no las convertía (`fromJSON`) | Regenera los finos (`menairos entorno actions`) y fíjalos al commit nuevo; un fino viejo sigue fallando hasta refijarlo |
+| Tu «Request changes» del PR de cierre lanza la ejecución y la sesión muere con «Workflow initiated by non-human actor: github-actions» | El fino `cerrar` es de una versión anterior a la v3.1.0 y pide el dispatch con el `GITHUB_TOKEN` (actor `github-actions[bot]`, que la sesión no admite) | Regenera los finos (`menairos entorno actions`), sube el permiso `actions` de la App a escritura y acéptalo en la instalación. Mientras, lanza tú el dispatch: `gh workflow run cerrar.yml --ref main -f pr=N -f revision=ID` |
 | `revision` sale en `neutral` en el PR de cierre | Es el «hay cambios» del PR de cierre: GitHub lo da por superado, como `success`. No es un corte | Lee el comentario de la App; pide cambios con un «Request changes» o pon `aprobado-pedro` |
 | La sesión muere en 2 segundos, con coste 0 (`sin-arrancar`) | El `CLAUDE_CODE_OAUTH_TOKEN` caducó | Genera otro con `claude setup-token` y vuelve a ponerlo como secreto |
 | `pausa-ilegible` en el seguimiento | `MENAIROS_PAUSA` vale algo que no es `1` | Pon `1` para pausar o borra la variable |

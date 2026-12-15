@@ -173,7 +173,7 @@ revisión del PR del fino.
 | `orquestador` | PR fusionado; `necesita-pedro` quitada por Pedro; `workflow_dispatch` (solo Pedro) | `menairos siguiente`, pone `en-curso` y lanza `implementar` como un job más (T-11) | App: `issues` |
 | `seguimiento` | Etiquetas o estado de un issue (del dueño o la App); fin de `ci`, `implementar`, `revisar`, `politica` o `fusion`; `workflow_dispatch` (solo Pedro). Sin `pull_request_target` | El issue de seguimiento del hito, con la tabla de estado y los avisos; una ejecución a la vez, en el grupo `menairos-seguimiento` con `queue: max` (T-12) | App: `issues` |
 | `repaso` | Programado (cada 3 h por defecto) | Recupera sesiones colgadas o cortadas, escala al segundo fallo, recordatorio de 24 h, red de seguridad de la fusión y del cierre (T-13) | App: `issues` |
-| `cerrar` | Cerrado el issue de la última tarea publicada del hito | Una sesión hace las ✅ y escribe el informe; el publicador abre el PR de cierre (T-18) | Token de Claude; App de solo lectura y publicador |
+| `cerrar` | Cerrado el issue de la última tarea publicada del hito | Una sesión hace las ✅ y escribe el informe; el publicador abre el PR de cierre (T-18) | Token de Claude; App de solo lectura y publicador. Para el «Request changes» del PR de cierre, un job sin modelo crea el `workflow_dispatch` con la App y solo `actions: write` (T-20; ver abajo) |
 
 - **El autor del evento:** todos los workflows comprueban primero que lo lanzó `pdromer0` o la App;
   llevan `timeout-minutes` y un grupo de concurrencia por issue (y por PR en la fusión). Ninguno de
