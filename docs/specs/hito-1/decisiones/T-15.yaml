@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-15-D2
     decision: El comentario «Métricas de la sesión» sale en todos los caminos del publicador, también en los rechazos, con «sin dato» si no hay result. Lleva los disparos y las denegaciones; de cada denegación, solo el nombre de la herramienta y cuántas veces, nunca su entrada

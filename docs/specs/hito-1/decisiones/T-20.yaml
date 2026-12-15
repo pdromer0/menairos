@@ -97,6 +97,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-20-D11
     decision: La App menairos-agente pasa a tener Actions en lectura y escritura. Con ese permiso puede lanzar cualquier workflow de los repos donde está instalada. El token dura el job, pide solo ese permiso y solo para el repo que lo pide
@@ -106,6 +107,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-20-D12
     decision: El arreglo se prueba con una ejecución real antes de /cerrar-hito 1, en el PR de cierre de la demo, que se deja abierto con un segundo «Request changes» sin el atajo del dispatch a mano. El --aprobar de la demo espera a esa prueba

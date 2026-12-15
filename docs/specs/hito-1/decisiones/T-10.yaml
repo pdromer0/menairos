@@ -21,6 +21,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D3
     decision: CodeQL obligatorio es el check CodeQL de GitHub Advanced Security (integration_id 57789) en required_status_checks, no la regla code_scanning del ruleset
@@ -30,6 +31,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D4
     decision: menairos entorno refuerza con un PUT de rulesets/{id} un ruleset «Proteger main» existente al que solo le faltan checks obligatorios o su origen (un check sin integration_id); el cuerpo es el ruleset leído con solo la lista de checks cambiada, que conserva los checks de más y los campos que añade GitHub. Con cualquier otra diferencia, un check de otra App o repetido, sigue siendo manual; --comprobar nunca escribe
@@ -39,6 +41,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D5
     decision: Si el ajuste CodeQL no puede quedar en ok en el modo automático (repo privado sin el plan), --comprobar sale manual con el motivo «el modo automático exige el check CodeQL»; en manual sigue siendo un aviso (dónde va, en T-10-D16)
@@ -58,6 +61,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D7
     decision: El job de fusión fusiona solo con ci, revision, politica y CodeQL en verde para la cabeza actual, cada uno el más reciente con su nombre y de su App (status completed y conclusion success; neutral no cuenta); justo antes del PUT recalcula politica con pr_policy.decide; PUT con merge_method squash y sha de la cabeza; un 405 o un 409 no hacen nada; el PR de cierre, uno ajeno, uno sin tarea reconocida o con necesita-pedro en su issue no se tocan
@@ -67,6 +71,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D8
     decision: Una rama desfasada (el main del checkout no es antecesor de la cabeza) se actualiza con update-branch y expected_head_sha solo con los cuatro checks en verde. El 422 se aclara releyendo el PR (con reread si mergeable es null) cabeza distinta, nada; mergeable false, conflicto; null, nada (lo recoge el repaso); cualquier otro 422 o un 403, error
@@ -87,6 +92,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D10
     decision: El veredicto conservado lo vuelve a crear el job de fusión, en cuanto ve una cabeza sin revision de la App cuya última revisión es un antecesor con el mismo diff propio contra este main (same_own_diff de T-08), con la conclusión del check de esa revisión y external_id conservado-<sha revisado>, que no tiene la forma ejecucion.intento.huella del publicador
@@ -96,6 +102,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D11
     decision: 'El título del squash es «<prefijo de la rama>: <título de la tarea en el YAML de main> (<T-xx>) (#N)», y «<T-xx> (#N)» si lleva una palabra de cierre; commit_message vacío, como cierre --aprobar'
@@ -168,6 +175,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D18
     decision: 'La reserva es un comentario de la App en el PR con la marca tipo=reserva y líneas fijas (cabeza, ronda, escalado, motivo; el intento y la ejecución van en la marca), escrito por quien tiene el grupo de concurrencia del PR y releído antes de soltarlo. Viva: la ejecución de la marca sin completed; publicada: la cabeza ya no es la reservada; muerta: acabó y la cabeza es la misma. Las rondas son las reservas distintas con el escalado vigente; como mucho dos'
@@ -178,6 +186,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D19
     decision: El job de fusión por eventos no relanza una corrección muerta; solo menairos fusion --relanzar (el repaso, T-13, con la política de T-16) le da otro intento de la misma ronda, que no gasta ronda
@@ -214,6 +223,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-10-D23
     decision: 'El escalado del job escribe primero el comentario y después la etiqueta, como el publicador. Con un escalado sin la etiqueta que nadie quitó después (el corte entre las dos escrituras), el siguiente evento solo pone la etiqueta (escalado-sin-etiqueta); si la quitó otra cuenta, no la vuelve a poner: espera la respuesta de Pedro (escalado-sin-respuesta, con el aviso de T-10-D30)'
@@ -335,6 +345,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
     agente: claude-opus-5-5
 
   - id: T-10-D34

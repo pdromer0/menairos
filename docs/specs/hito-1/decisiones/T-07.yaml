@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D2
     decision: El generador escribe el fino que falta, regenera el que lleva su marca en la primera línea y no toca uno sin ella, que da un conflicto manual
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D3
     decision: Con una versión -dev, sin --ref y con --comprobar, se acepta el commit que ya tiene el fichero (las tres llamadas, al mismo) y se compara el resto, con un aviso; sin --comprobar, se fija a la cabeza de main. La parte «sin --comprobar» la sustituye T-07-D18
@@ -87,6 +89,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D10
     decision: Push temprano de la rama de T-07 y, en menairos-prueba, push de chore/t07-fino-generado y chore/t07-version-publicada y los dos workflow_dispatch de R1 y R2, aprobados con el plan
@@ -106,6 +109,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D12
     decision: El generador comprueba por la API que los reutilizables que llama el fino existen en ese commit (contents/.github/workflows?ref=sha); si no, manual sin escribir
@@ -124,6 +128,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D14
     decision: V4, V11 y V12 no se repiten. La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts) y T-07 no cambia su SHA; el test que lo fija y un comentario en sesion.yml recuerdan repetirlas si cambia
@@ -186,6 +191,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-07-D20
     decision: Con una versión -dev y sin --ref, si el fino con el commit que conserva (T-07-D18) no es el que generaría esta CLI, no se regenera con ese commit; el paso es manual y pide el commit con --ref

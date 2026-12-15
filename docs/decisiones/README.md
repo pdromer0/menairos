@@ -45,6 +45,10 @@ sustituido conserva su texto y solo cambia su estado.
 | [0029](0029-modelos-por-papel-esfuerzo-maximo-high-y-presupuesto-en-sesiones.md) | Modelos por papel, esfuerzo máximo `high` y presupuesto en sesiones | Temas 1, 6.2 y 9 de la preparación del H1 | proceso | reversible |
 | [0030](0030-workflows-reutilizables-y-un-solo-commit-de-menairos.md) | Workflows reutilizables y un solo commit de Menairos | Tema 3 de la preparación del H1 | arquitectura | reversible |
 | [0031](0031-fusion-automatica-por-un-job-rest.md) | Fusión automática por un job REST, no el auto-merge de GitHub | Tema 7 de la preparación del H1 | proceso | reversible |
+| [0032](0032-la-marca-de-los-comentarios-estructurados-de-la-app-es.md) | La marca de los comentarios estructurados de la App es \<!-- menairos:comentario… | T-05-D4, cierre del hito 1 | arquitectura | difícil de revertir |
+| [0033](0033-la-sesion-usa-el-github-token-del-job-en-lectura-contents.md) | La sesión usa el GITHUB\_TOKEN del job en lectura (contents, issues y… | T-06-D10, cierre del hito 1 | arquitectura | reversible |
+| [0034](0034-una-sola-funcion-escalation-py-dice-que-respuesta-vale-r-12.md) | Una sola función (escalation.py) dice qué respuesta vale (R-12) | T-14-D2, cierre del hito 1 | arquitectura | reversible |
+| [0035](0035-la-app-menairos-agente-pasa-a-tener-actions-en-lectura-y.md) | La App menairos-agente pasa a tener Actions en lectura y escritura | T-20-D11, cierre del hito 1 | arquitectura | reversible |
 
 ## Del punto del diseño al ADR
 

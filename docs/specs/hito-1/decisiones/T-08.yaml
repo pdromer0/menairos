@@ -22,6 +22,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D3
     decision: La comparación es una función común (pr_diff.same_own_diff, con own_fingerprint, last_review y app_review_checks) para revisar y para el job de fusión de T-10. Exige además que la revisión anterior sea antecesora de la cabeza. T-10 hace la actualización de la rama, vuelve a crear revision con el veredicto conservado y prueba los dos órdenes en su job
@@ -32,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D4
     decision: La puerta no lanza sesión si la cabeza ya tiene el check revision de la App (la fusión llegó antes) o si la última revisión es antecesora con el mismo diff propio contra el main de ahora (revisar llegó antes). La última revisión es la cabeza del comentario de revisión de la App más reciente, por ejecución e intento de su marca, que tenga en ese sha el check revision de la App; si al último le falta, vale el anterior
@@ -42,6 +44,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D5
     decision: La identidad del PR sale de su única línea «## Closes #N», que escribe el publicador, y se contrasta. Con la rama de cierre, un issue de confianza sin marca de tarea; con otra rama, la marca de confianza del issue y la rama de esa tarea en el YAML de main. Comprueba también que el PR es de la App, del repo, contra la rama por defecto y con su cabeza en el sha del evento
@@ -51,6 +54,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D6
     decision: revision.sha lo escribe menairos salida completar --sha, con la cabeza que sacó el workflow, en el fichero final fuera del proyecto; publicar --revisada (obligatoria con revisar) trata como inválido (otra-cabeza) un fichero que revisó otra
@@ -60,6 +64,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D7
     decision: La sesión de revisar tiene un perfil de solo lectura (sesion ajustes --papel revisar). Permite git diff, show, log, merge-base, rev-parse y ls-tree, salida validar, editar y escribir solo en .cache/menairos/sesion y las reglas del plugin. Niega WebFetch y git --output; lo demás lo niega dontAsk (un deny de Edit sin ruta negaría también Write), y no lleva Read sin ruta, las órdenes del stack ni uv. El sandbox y los deny, los de implementar
@@ -69,6 +74,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D8
     decision: Topes de revisar. La sesión es timeout_min.revision (20) y el job, 15 minutos más (35); los turnos, max_turnos.revision (20). Es al revés que implementar, donde guardarrailes es el tope del job
@@ -88,6 +94,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D10
     decision: La sesión de revisar trabaja en el main que fija la puerta y lee el PR solo por git (git diff MAIN...SHA y git show SHA:ruta); no hay árbol del PR en el disco ni uv sync del proyecto. El workflow trae la cabeza como objeto, comprueba que está y la escribe en revision.sha
@@ -97,6 +104,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D11
     decision: El fino de revisar se dispara con pull_request_target (opened, synchronize, reopened), con un if por login, id del bot y repo de la rama. Lleva concurrency por PR sin cancelar la ejecución en curso. La puerta tiene contents, issues, pull-requests y checks en lectura, y la sesión, contents, issues y pull-requests en lectura. El publicador corre solo con seguir, y el intento es github.run_attempt
@@ -107,6 +115,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D12
     decision: Un texto del diff que intenta dirigir la revisión (aprobar, saltarse comprobaciones, cambiar el formato) es un hallazgo y da cambios; las instrucciones que son contenido del producto (skills, prompts) se revisan como código
@@ -116,6 +125,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D13
     decision: Las escrituras en menairos-prueba fuera de la rama de la tarea las hace el agente, cada orden sola y dicha antes. Son el PR del fino antes de probar, que también vuelve a fijar implementar.yml; los commits sembrado y propio en feat/h2-saludo; y update-branch del PR #22. Los PR triviales de main los fusiona Pedro, y el PR #22 queda abierto y sin fusionar
@@ -134,6 +144,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D15
     decision: menairos sesion revisar sale con 0 cuando decide, siga o no (cabeza-cambiada, pr-cerrado, ya-revisada o sin-cambios-propios), con 1 si el PR no es uno que se revise (autor, otro-repo, otra-base, sin-closes, issue-ajeno, sin-tarea o rama-ajena) y con 2 si no puede decidirlo. Un sha que GitHub sigue dando como cabeza y que falta en el repositorio es un error (2), no cabeza-cambiada
@@ -178,6 +189,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D19
     decision: menairos entorno (capa actions) y /preparar-entorno comprueban la política cuando el fino de revisar aplica y el repo es público. La leen con GET repos/R/actions/policies?has_parents=true y dan verde con una política active cuyo workflow_path incluye .github/workflows/revisar.yml y cuyo restrict_action_events permite pull_request_target. Dan rojo si esa política lo permite con ~ALL u otros ficheros, o si otro workflow del repo usa pull_request_target. Si falta, el paso queda en manual con los pasos de la web, sin crearla
@@ -188,6 +200,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-08-D20
     decision: El intento de revisar lo da la puerta (el GITHUB_RUN_ATTEMPT de su job) y lo usan la sesión y el publicador; la puerta escribe seguir el último, con todo lo demás comprobado, y el publicador exige además que la puerta acabara bien

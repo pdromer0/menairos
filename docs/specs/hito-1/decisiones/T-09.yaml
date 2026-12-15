@@ -21,6 +21,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D3
     decision: Una dependencia nueva es, en python-uv, un nombre o un source nuevo en uv.lock, un nombre o una URL directa nueva en las dependencias de pyproject.toml (project, optional-dependencies, dependency-groups y tool.uv.dev-dependencies), o un cambio en [build-system] o en tool.uv.sources; en base, un repo nuevo de .pre-commit-config.yaml. Un fichero que no se puede leer y una plantilla sin lector retienen
@@ -31,6 +32,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D4
     decision: La aprobación sale de los eventos del PR (no del issue de la tarea). De los labeled y unlabeled de aprobado-pedro, ordenados por fecha e id, el último tiene que ser un labeled de la cuenta del dueño del repo (login en ASCII, tipo User e id iguales a los de base.repo.owner), y la etiqueta tiene que estar puesta. En un repo de una organización retiene siempre
@@ -41,6 +43,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D5
     decision: El cambio de cabeza sale de la actividad de la rama (GET repos/R/activity?ref=refs/heads/RAMA, todas sus páginas). La cabeza aprobada es el after de la última actividad con timestamp estrictamente anterior al labeled (el mismo segundo cuenta como posterior); si es un branch_deletion, si no hay ninguna o si su commit no está en el repo, no hay aprobación. Vale para la cabeza actual si es ella o una antecesora con el mismo diff propio contra este main (pr_diff.same_own_diff)
@@ -51,6 +54,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D6
     decision: Un PR sin identidad (sin una sola línea «## Closes #N», con un issue ajeno, sin tarea o con otra rama) se retiene como un motivo más, que deja pasar la aprobación de Pedro; un PR que no es de la App, de otro repo o contra otra base sale con 1 sin escribir nada, y uno cerrado da nada
@@ -60,6 +64,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D7
     decision: menairos politica PR decide con un token de lectura y da un JSON; --aplicar lo valida entero (claves exactas, SHA, motivos y coherencia) y escribe con el token de la App el check politica en su sha, con un PATCH de todos los de la App en ese sha si ya hay alguno, y, al retener, la asignación al dueño, que se lee después (hasta 3 veces más); --fallo deja failure en la cabeza del evento si no se pudo decidir. Los textos del check los escribe el código, y las rutas y los paquetes solo salen con letras ASCII, cifras y . _ / @ + [ ] -, y como mucho diez
@@ -70,6 +75,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D8
     decision: El lector de python-uv cuenta además cualquier cambio en [tool.uv] (sources, índices, overrides, constraints), un uv.toml del diff propio que existe en la cabeza y las dependencias de todo pyproject.toml y uv.lock del diff propio, no solo los de la raíz; cada tabla cambiada sale en la lista entre corchetes («[build-system]», «[tool.uv]», «[uv.toml]»)
@@ -137,6 +143,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D14
     decision: El token de la App de politica solo tiene checks y pull_requests en escritura. En menairos-prueba (A0, ejecución 47827188192), asignar un PR con solo issues dio 403 y con solo checks también; con solo pull_requests, 201 y la asignación leída después. La fila de politica de §1.5 y diseno.md quedan con esos dos permisos
@@ -146,6 +153,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D15
     decision: El workflow calcular-politica.yml decide con github.token (contents, issues y pull-requests en lectura) y escribe con el token de la App pedido al final; con la salida 2 de menairos politica escribe failure con --fallo en la cabeza del evento y deja el job en rojo, y con la 1 lo deja en rojo sin escribir. El fino lleva la concurrencia por PR en el job, después de su if, sin cancelar
@@ -156,6 +164,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-09-D16
     decision: El job del reutilizable se llama calcular, y el del fino también, para que ningún check de GitHub Actions se llame politica
@@ -176,5 +185,6 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Solo hace que falle cerrado en más casos y que no corra con PR que ya se rechazaban; no cambia ninguna regla aprobada
     agente: claude-opus-5-5

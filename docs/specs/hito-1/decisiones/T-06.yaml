@@ -22,6 +22,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D3
     decision: La sesión arranca con --settings, un fichero que genera menairos sesion ajustes fuera del proyecto, y --setting-sources user; el .claude/settings.json y el .claude/settings.local.json del proyecto no se leen en Actions, y siguen igual para los modos manual y didáctico
@@ -32,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D4
     decision: BASH_DEFAULT_TIMEOUT_MS y BASH_MAX_TIMEOUT_MS valen 900 000 (CLOUD_TIMEOUT_MS de stacks.py), sin campo nuevo en menairos.toml
@@ -87,6 +89,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D10
     decision: La sesión usa el GITHUB_TOKEN del job en lectura (contents, issues y pull-requests en read), sin id-token; la clave privada de la App no entra en ese job (P0, b)
@@ -96,6 +99,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: elevar-a-adr
 
   - id: T-06-D11
     decision: Si el ./ anidado de un workflow reutilizable no resuelve a Menairos, el workflow fino llama él mismo a sesion.yml@SHA y a publicar.yml@SHA, sin parar (P3; se comprueba en la 2.ª parte)
@@ -115,6 +119,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D13
     decision: Los ajustes de la sesión no deniegan Edit ni Write en ./.git/**; .claude/ sigue denegado
@@ -124,6 +129,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D14
     decision: menairos sesion init acepta permissionMode default o dontAsk y rechaza acceptEdits, auto, bypassPermissions, plan y cualquier otro. El workflow sigue pasando --permission-mode dontAsk y defaultMode dontAsk. V4 es la prueba y se repite si cambia la versión de la acción (T-07)
@@ -134,6 +140,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D15
     decision: Para la 2.ª parte, automatico.md hace git add por rutas, nunca de todo, y el paso del bundle falla con una rama cuyos commits traigan los ficheros que crea el sandbox (.bash_profile, .bashrc, .gitconfig, .idea, .mcp.json, .profile, .ripgreprc, .vscode, .zprofile y .zshrc) o node_modules, package.json, bunfig.toml y ficheros de bloqueo que no sean del proyecto; antes de la E1 se averigua de dónde salen node_modules, package.json y bunfig.toml
@@ -143,6 +150,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D16
     decision: Las reglas allow de los ajustes son las órdenes de la plantilla base (n1 a n3, con y sin argumentos), las reglas permitir de las plantillas de lenguaje (en python-uv, uv run y uv sync), git local por subórdenes, menairos, Edit y Write dentro del proyecto, Skill, Agent, Read de ~/.claude/plugins/** y WebFetch por dominio. Las reglas permitir de base no entran
@@ -187,6 +195,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D20
     decision: Lo que corre fuera del sandbox es de root. La CLI de Menairos (sin modo editable), su venv con un Python propio de uv, la marketplace del plugin y los ajustes se instalan antes de la sesión en /usr/local/lib/menairos (sudo chown -R root:root, chmod go-w), no en $RUNNER_TEMP. run.sh, en Actions, llama a la CLI por su ruta, con PATH=/usr/bin:/bin y PYTHONNOUSERSITE=1. Los pasos posteriores a la sesión corren con /usr/bin/bash sin perfiles, PATH=/usr/bin:/bin, la CLI por su ruta, un HOME de root vacío (/usr/local/lib/menairos/casa) y PYTHONNOUSERSITE=1
@@ -198,6 +207,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D21
     decision: La N2 comprueba a mano que su huella se pudo calcular (git add -A || exit 1), en la plantilla base y en scripts/n2.sh. En Actions, el ciclo automático usa la N1 con las rutas que cambió y la N3, nunca la N2, y los avisos de los hooks stop y format lo dicen
@@ -208,6 +218,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D22
     decision: menairos sesion bundle rechaza una rama si algún commit de main..rama (con merges, -m) toca un nombre de primer nivel de los 28 que crea Claude Code en el proyecto (los 9 ficheros y las 2 carpetas del sandbox; los 9 stubs del borrado de credenciales, con .gitmodules en las dos listas, y sus 8 .env con nombre; node_modules, también por debajo), salvo que esa ruta ya esté en main. La lista va literal en el código y en el test
@@ -218,6 +229,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D24
     decision: Los ajustes de la sesión llevan CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1, para que los subagentes (revisor-plan) y Bash corran en primer plano. La N3 corre así en primer plano, con su tope de 900 000 ms
@@ -274,6 +286,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D32
     decision: Con intento mayor que 1, la sesión de T-06 hace el plan desde cero; reutilizar el plan aprobado de un intento anterior (comentario de la App) queda para T-16
@@ -332,6 +345,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-06-D36
     decision: preparar rebaja a high el esfuerzo de modelo.implementacion que pase de high (xhigh o max) y lo dice en el log y en el resumen del job; sesion.yml solo acepta low, medium y high. Sustituye la corrección de la revisión, que aceptaba xhigh y max en los dos workflows

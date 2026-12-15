@@ -21,6 +21,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D3
     decision: no-ejecutada es solo lo que no llegó a ejecutarse (una orden vacía o no válida, el programa que falta, el tope de 600 s, un error del sistema, o ningún resultado guardado). Un 124 o un 127 de la propia orden es falla. El ejecutor lo dice con Result.ran
@@ -30,6 +31,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D4
     decision: El YAML del N.1 es docs/specs/hito-N/correccion.tareas.yaml, con hito N, título «Hito N.1 — Corrección», una tarea por ✅ que falla con id T-(máximo del hito + k), rama fix/hN.1-vk y el campo opcional nuevo comprobacion en tareas.schema.json. Solo lo escribe el camino de Actions (informe --datos)
@@ -40,6 +42,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D5
     decision: La sesión de cerrar no lee GitHub. Un paso del workflow, con token de solo lectura, ejecuta informe N --recoger antes de la sesión, y la sesión escribe el informe con informe N --datos, sin red. Las ✅ se ejecutan una a una con informe N --comprobacion Vk, que guarda su resultado
@@ -49,6 +52,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D6
     decision: informe --recoger solo guarda lo que escribió un autor de confianza o lo que lleva la marca de la App (con su id), es decir, métricas de los PR, decisiones marcadas por el revisor, comentarios metricas y avisos de presupuesto cuyo día da la huella de su marca
@@ -58,6 +62,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D7
     decision: La sección «Consumo y guardarraíles» del informe agrega los comentarios metricas de las tareas y del seguimiento (sesiones, duración, turnos, tokens por modelo, disparos y denegaciones), los avisos de presupuesto y el disparo hito-sesiones, que cuenta solo las sesiones de las tareas
@@ -77,6 +82,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D9
     decision: Los ajustes tienen una línea con marca menairos:ajuste en la sección «Ajustes propuestos», que llenará el script de T-19. Un ajuste aceptado se escribe en menairos.toml por líneas, sin dependencias nuevas, solo con valores escalares; el resultado tiene que ser exactamente el anterior con los aceptados y cumplir el esquema (change_problems, que reutilizará --aprobar). El que no se cita queda rechazado
@@ -87,6 +93,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D10
     decision: El corregir del PR de cierre sigue el «Request changes» de Pedro, que sesion cambios --revision vuelve a comprobar por la API (el PR de cierre de la App de este repo, la cuenta del dueño por login, tipo e id, CHANGES_REQUESTED y la cabeza actual), porque el workflow_dispatch que lo pide lo puede lanzar a mano cualquiera con escritura
@@ -96,6 +103,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D11
     decision: El papel cerrar tiene la barrera de implementar y los topes de corregir (implementacion + 15 min, 105/90/100), sin claves nuevas en menairos.toml, así que sus sesiones registran sesion-turnos y sesion-tiempo. El anti-bucle no se registra en el informe
@@ -115,6 +123,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-18-D13
     decision: El repaso recupera el revisar cortado del PR de cierre leyendo el check revision de la App en su cabeza, sin pr_merge, con la identidad de cierre. Al segundo fallo deja un aviso en el seguimiento, con marca y huella de la cabeza y las ejecuciones, que menciona a Pedro, sin necesita-pedro, y no lo relanza más. cerrar va aparte de la sesión por repaso de las tareas, con uno como mucho

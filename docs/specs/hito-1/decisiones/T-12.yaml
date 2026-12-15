@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: dificil
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D2
     decision: La creación es idempotente por un grupo de concurrencia (menairos-seguimiento, queue max, sin cancelar) y por volver a listar justo antes del POST; un POST dudoso se busca en la lista y no se repite; con dos del mismo hito vale el número menor y se nombran los demás, sin cerrar ni borrar nada
@@ -30,6 +31,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D4
     decision: Cada celda sale del YAML de main (ids, rama, depende_de, donde), de GitHub (issue con marca de tarea de un autor de confianza, sus etiquetas, los PR propios de la rama y los checks politica y revision de la App en su cabeza) o de comentarios de la App con marca. Estado por este orden, hecha, esperando a Pedro, en revisión, en curso, local pendiente y pendiente; el paso, de una lista de textos fijos
@@ -84,6 +86,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D10
     decision: Lo que escribe va en un módulo aparte, tracking_sync.py; tracking.py queda solo con la identidad, que importan el publicador y la puerta
