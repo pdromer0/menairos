@@ -281,3 +281,118 @@ def test_crear_spec_ya_no_dice_que_validar_spec_falta() -> None:
     texto = _otra("crear-spec")
     assert "de otra tarea" not in texto
     assert "`/validar-spec`" in texto and "un E15" in texto
+
+
+# ── El cierre de la ronda 2 (parche 3.1.1) ──────────────────────────────────
+
+CIERRE = SKILL.parent / "cierre.md"
+
+
+def _cierre() -> str:
+    return CIERRE.read_text(encoding="utf-8")
+
+
+def _cierre_texto() -> str:
+    return re.sub(r"\s+", " ", _cierre())
+
+
+def _encargo_de_cierre() -> list[str]:
+    """Las líneas del bloque literal bajo «## Encargo»."""
+    resto = _cierre().split("## Encargo\n", 1)[1]
+    bloque = re.search(r"```\n(.*?)```", resto, re.DOTALL)
+    assert bloque is not None
+    return bloque[1].splitlines()
+
+
+def test_la_segunda_ronda_manda_al_cierre_con_las_condiciones() -> None:
+    segunda = _seccion("Segunda ronda")
+    assert "${CLAUDE_PLUGIN_ROOT}/skills/validar-spec/cierre.md" in segunda
+    assert "Si quedan 3 o menos, ninguno cambia el alcance ni contradice" in segunda
+    assert "se vuelve a `/crear-spec`" in segunda
+    assert "No hay tercera ronda" in segunda
+    assert CIERRE.is_file()
+
+
+def test_la_tabla_de_reanudar_conoce_el_commit_de_los_arreglos() -> None:
+    assert "docs: arregla los bloqueantes de la ronda 2 del hito N" in _seccion(
+        "Empezar o reanudar"
+    )
+
+
+def test_el_cierre_pide_tres_bloqueantes_o_menos_sin_alcance_y_el_ok() -> None:
+    texto = _cierre_texto()
+    assert "**3 bloqueantes o menos sin descartar**" in texto
+    assert "**Ninguno cambia el alcance ni contradice una decisión de Pedro**" in texto
+    assert "Pedro da su **OK a esta vía**" in texto
+    assert "se vuelve a `/crear-spec`" in texto
+
+
+def test_el_cierre_pasa_los_cambios_en_un_fichero_fuera_del_repo() -> None:
+    texto = _cierre_texto()
+    assert "`git diff --output=FICHERO HEAD~1 HEAD`" in texto
+    assert "fuera del repo" in texto
+    assert "dile a Pedro qué fichero es y para qué" in texto
+    assert "`docs: arregla los bloqueantes de la ronda 2 del hito N`" in texto
+    assert "Bash(git diff *)" in _partes()[0]["allowed-tools"]
+
+
+def test_los_bloqueantes_no_pasan_a_resuelto_hasta_que_la_revision_sale_limpia() -> (
+    None
+):
+    texto = _cierre_texto()
+    pasos = [
+        texto.index(frase)
+        for frase in (
+            "1. Aplica **solo** los arreglos",
+            "2. Escribe los cambios en un fichero",
+            "3. Lanza el subagente `menairos:revisor-spec`",
+            "4. Escribe su respuesta",
+            "5. **Si hay algún bloqueante**",
+            "6. **Si sale limpia**",
+        )
+    ]
+    assert pasos == sorted(pasos)
+    assert "siguen `abierto` a propósito" in texto
+    assert "solo ahora los bloqueantes de la ronda 2 pasan a `resuelto`" in texto
+    assert "`## Decisiones de Pedro`" in texto
+    assert "Se hace **una sola vez**" in texto
+
+
+def test_el_cierre_no_guarda_la_revision_ni_usa_gh_ni_push() -> None:
+    texto = _cierre_texto()
+    assert "**No la guardes** con `menairos spec revision guardar`" in texto
+    assert "guardar --de" not in texto
+    for codigo in re.findall(r"`([^`]+)`", texto):
+        assert not codigo.startswith(("gh ", "git push")), codigo
+    assert "siempre Claude" in texto
+
+
+def test_el_encargo_de_cierre_lleva_hito_ronda_raiz_documentos_e_id_inicial() -> None:
+    """Lo que `revisor-spec` espera del encargo: si falta algo, para."""
+    lineas = _encargo_de_cierre()
+    # Como el encargo de la CLI (spec_review_rounds.prepare), con la ronda 2.
+    assert (
+        lineas[0] == "Revisa la especificación del hito N, ronda 2, revisión de cierre."
+    )
+    assert lineas[1] == "Raíz del proyecto: RAIZ"
+    assert lineas[2] == "Documentos (lee solo estos, enteros):"
+    documentos = [
+        linea.removeprefix("- ").split(" (")[0]
+        for linea in lineas[3:]
+        if linea.startswith("- ")
+    ]
+    esperados = [d.replace("hito-7", "hito-N") for d in spec_review.documents(7)]
+    informe = "docs/specs/revision-hito-N.md"
+    assert documentos == ["RUTA_DIFF", informe, *esperados]
+    texto = "\n".join(lineas)
+    assert "Empieza los ids en R-NN." in texto
+    assert "siguen «abierto» a propósito, hasta que esta revisión salga limpia" in texto
+    assert "Devuelve solo bloqueantes nuevos o sin resolver" in texto
+
+
+def test_el_encargo_de_cierre_tiene_el_formato_que_espera_el_agente() -> None:
+    """El agente pide el hito, la ronda, la raíz, los documentos y el id."""
+    agente = (RAIZ / "plugin" / "agents" / "revisor-spec.md").read_text("utf-8")
+    assert "el hito, la ronda, la raíz del proyecto, los" in re.sub(r"\s+", " ", agente)
+    primera = _encargo_de_cierre()[0]
+    assert re.fullmatch(r"Revisa la especificación del hito N, ronda 2, .*\.", primera)
