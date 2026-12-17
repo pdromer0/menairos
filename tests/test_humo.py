@@ -21,8 +21,10 @@ def test_version_devuelve_cero_e_imprime_la_version(
 
 
 def test_version_del_paquete() -> None:
-    """La versión del paquete procede de pyproject.toml y es 3.0.0."""
-    assert menairos.__version__ == "3.1.0"
+    """La versión del paquete es la de pyproject.toml (sin fijarla aquí a mano)."""
+    ruta = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    proyecto = tomllib.loads(ruta.read_text(encoding="utf-8"))["project"]
+    assert menairos.__version__ == proyecto["version"]
 
 
 def test_sin_argumentos_devuelve_cero(

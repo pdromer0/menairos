@@ -1,10 +1,10 @@
-# Menairos v3.1.0 — manual de usuario
+# Menairos v3.1.1 — manual de usuario
 
 ## Qué es Menairos
 
 Menairos lleva un proyecto de software de la idea a una versión publicada con agentes de IA (Claude Code, y Codex como revisor). Tú decides el producto, apruebas los planes y validas lo que se entrega. Los agentes especifican contigo, implementan y revisan. Es la v3 del método: continúa el método v2 y lo convierte en un plugin de Claude Code más una CLI en Python.
 
-**Qué hace la v3.1.0** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
+**Qué hace la v3.1.1** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
 
 - **Especificar** un proyecto nuevo por fases, conversando contigo, o a partir de una demo que ya existe (modo MVP).
 - **Validar** la especificación con reglas sin modelo y con un revisor de contexto limpio (Claude o Codex), y publicarla en GitHub como milestone, issues y dependencias.
@@ -35,8 +35,8 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.1.0
-claude plugin marketplace add "pdromer0/menairos#v3.1.0"
+uv tool install git+https://github.com/pdromer0/menairos@v3.1.1
+claude plugin marketplace add "pdromer0/menairos#v3.1.1"
 claude plugin install menairos@menairos --scope user
 ```
 
