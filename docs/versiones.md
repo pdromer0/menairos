@@ -4,6 +4,17 @@ Una sección por versión, la más reciente arriba. La CLI y el plugin van siemp
 versión: cada una la fija `pyproject.toml` y la repite `plugin/.claude-plugin/plugin.json`. Para
 instalar o actualizar, ver `docs/manual.md`.
 
+## v3.1.1
+
+Parche de la v3.1.0, previo al piloto ([#129](https://github.com/pdromer0/menairos/issues/129)). Ajusta la validación de la especificación, los permisos de las sesiones locales y la fase del stack; no cambia el modo automático.
+
+- **`/validar-spec` cierra la ronda 2 con una revisión corta.** Con 3 bloqueantes o menos, ninguno que cambie el alcance ni contradiga una decisión tuya, y con tu OK, los arreglos van en un commit propio, un revisor de contexto limpio mira solo ese diff, una vez, y los bloqueantes no pasan a «resuelto» hasta que sale limpio. Si encuentra otro, se vuelve a `/crear-spec`, como antes. El uso queda en «Decisiones de Pedro». La CLI no cambia: no es una tercera ronda y no se guarda en el informe.
+- **`menairos spec validar` da el error E16** (ahora E01–E16): un `#` sin comillas tras un espacio corta un texto de `hito-N.tareas.yaml` (YAML lo toma por un comentario). Da fichero, línea, tarea y ruta del dato, con el criterio de D05 y su misma detección (`src/menairos/yaml_inline.py`). Si tu `spec validar` se pone en rojo tras actualizar, pon ese texto entre comillas. No cubre `correccion.tareas.yaml`, que escribe la CLI ya con comillas.
+- **D05 en `menairos decisiones validar`** ([#128](https://github.com/pdromer0/menairos/pull/128)): el mismo aviso para los ficheros de decisiones, con 18 textos arreglados.
+- **Las sesiones locales no pueden poner ni quitar `aprobado-pedro` ni `necesita-pedro` con `gh`**: doce reglas `deny` (`gh pr edit` y `gh issue edit` con `--add-label` o `--remove-label`, y `gh api` con la etiqueta en la ruta de `…/issues/N/labels` o en `labels[]=`), en la plantilla `base` y en `.claude/settings.json`. Un PR o un comentario que solo las nombran, y `en-curso`, siguen pasando. Es una barrera contra el descuido, no una frontera de seguridad. **Los proyectos ya generados no las reciben solos**: copia las reglas a mano (ver `docs/manual.md`).
+- **La fase 4 de `/crear-spec` consulta internet** para elegir stack y librerías: el ADR cita el enlace, la fecha de consulta y la compatibilidad con la versión del lenguaje; sin red, lo dice y no da versiones de memoria.
+- **`docs/abiertas.md` y `docs/hitos.md`**, al día con lo decidido para el piloto (una plataforma de juegos en Python).
+
 ## v3.1.0
 
 El hito 1 entero ([Release v3.1.0](https://github.com/pdromer0/menairos/releases/tag/v3.1.0)): el **modo automático** en GitHub Actions. Un hito de un proyecto se construye con el orquestador, una sesión sin token de escritura por tarea, un publicador, la revisión y la fusión por política; tú respondes a los escalados, apruebas las críticas y revisas el cierre. Todo el H1 se hizo en modo manual; el primer uso real del automático es el piloto.

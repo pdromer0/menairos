@@ -182,8 +182,8 @@ Cada pieza entra con su disparador, como un módulo:
 
 ## Después: el piloto
 
-Otro proyecto (pendiente de elegir; ver `abiertas.md`), con esta secuencia (punto 20 del diseño
-del método):
+Otro proyecto, una plataforma de juegos en Python (en el hito 1: serpiente, buscaminas y bloques que
+caen), con esta secuencia (punto 20 del diseño del método):
 
 1. **Menairos, hito 0 (manual):** el núcleo.
 2. **Menairos, hito 1:** el modo automático.
@@ -192,10 +192,10 @@ del método):
 4. **Piloto, hito 1 en modo automático:** la prueba de verdad.
 5. **Cierre y evaluación** con los criterios de éxito; las lecciones vuelven a Menairos.
 
-**Características del producto piloto:** útil para Pedro (validación funcional real); pequeño
-(hito 1 de 5 a 8 tareas); stack con plantilla (Python + uv); sin Docker ni servicios en el hito 1;
-sin datos personales (repo público); con algo de criterio de producto, para que haya decisiones
-que registrar. Puede salir de una idea (lluvia de ideas) o de una demo (modo MVP).
+**Características que se pidieron al producto piloto:** útil para Pedro (validación funcional
+real); pequeño (hito 1 de 5 a 8 tareas); stack con plantilla (Python + uv); sin Docker ni servicios
+en el hito 1; sin datos personales (repo público); con algo de criterio de producto, para que haya
+decisiones que registrar. Puede salir de una idea (lluvia de ideas) o de una demo (modo MVP).
 
 **Criterios de éxito del piloto:**
 

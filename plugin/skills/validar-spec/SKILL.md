@@ -1,6 +1,6 @@
 ---
 name: validar-spec
-description: Valida la especificación de un hito con la capa 1 sin modelo, un revisor con contexto limpio (Claude o Codex) en dos rondas como mucho, la aprobación de Pedro y la publicación.
+description: Valida la especificación de un hito con la capa 1 sin modelo, un revisor con contexto limpio (Claude o Codex) en dos rondas como mucho (con un cierre corto de la ronda 2 si caben sus bloqueantes), la aprobación de Pedro y la publicación.
 disable-model-invocation: true
 allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec revision preparar *) Bash(menairos spec revision guardar *) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
@@ -38,6 +38,7 @@ guarda; tú llevas la conversación con Pedro y aplicas lo que decida. `--hito N
 | No existe | Capa 2 |
 | Ronda 1 con algún hallazgo `abierto` | Aplicar los hallazgos |
 | Ronda 1 sin nada `abierto` y con algún bloqueante `resuelto` | Capa 2 (segunda ronda) |
+| Ronda 2 con bloqueantes `abierto` y el último commit es «docs: arregla los bloqueantes de la ronda 2 del hito N» | `cierre.md`, paso 2 |
 | Ronda 2 con algún hallazgo `abierto` | Segunda ronda, paso 2 |
 | Cualquier otro caso | Aprobar y publicar |
 
@@ -94,11 +95,14 @@ Por este orden, y sin tocar un documento antes de que Pedro decida:
 
 1. Hay segunda ronda si la primera dejó algún bloqueante que no se descartó: con todo tratado,
    vuelve a «Capa 2». Si no hubo ninguno, ve a «Aprobar y publicar».
-2. En la ronda 2, enseña sus bloqueantes. Pedro puede rechazar uno (`descartado: motivo`). **Si
-   queda alguno `abierto`, para:** se vuelve a `/crear-spec` (que reabre la fase que toque). Cuando
-   esté rehecho, Pedro borra `docs/specs/revision-hito-N.md` y lanza `/validar-spec` otra vez. No
+2. En la ronda 2, enseña sus bloqueantes. Pedro puede rechazar uno (`descartado: motivo`). Si
+   quedan 3 o menos, ninguno cambia el alcance ni contradice una decisión suya y él lo acepta,
+   sigue `${CLAUDE_PLUGIN_ROOT}/skills/validar-spec/cierre.md`. **Si no, y si queda alguno
+   `abierto`, para:** se vuelve a `/crear-spec` (que reabre la fase que toque). Cuando esté
+   rehecho, Pedro borra `docs/specs/revision-hito-N.md` y lanza `/validar-spec` otra vez. No
    apliques tú esos cambios, ni apruebes, ni publiques.
-3. Sin bloqueantes abiertos, trata el resto como en «Aplicar los hallazgos». No hay tercera ronda.
+3. Sin bloqueantes abiertos, trata el resto como en «Aplicar los hallazgos». No hay tercera ronda:
+   la revisión corta de `cierre.md` no es una, y no se guarda en el informe.
 
 ## Aprobar y publicar
 

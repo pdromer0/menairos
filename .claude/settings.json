@@ -25,7 +25,19 @@
       "Bash(gh api *pulls/*/merge*)",
       "Bash(gh api *repos/*/merges*)",
       "Bash(gh api *DELETE*)",
-      "Bash(gh repo delete *)"
+      "Bash(gh repo delete *)",
+      "Bash(gh pr edit *--add-label*aprobado-pedro*)",
+      "Bash(gh pr edit *--remove-label*aprobado-pedro*)",
+      "Bash(gh issue edit *--add-label*aprobado-pedro*)",
+      "Bash(gh issue edit *--remove-label*aprobado-pedro*)",
+      "Bash(gh api *issues/*/labels*aprobado-pedro*)",
+      "Bash(gh api *labels[]=aprobado-pedro*)",
+      "Bash(gh pr edit *--add-label*necesita-pedro*)",
+      "Bash(gh pr edit *--remove-label*necesita-pedro*)",
+      "Bash(gh issue edit *--add-label*necesita-pedro*)",
+      "Bash(gh issue edit *--remove-label*necesita-pedro*)",
+      "Bash(gh api *issues/*/labels*necesita-pedro*)",
+      "Bash(gh api *labels[]=necesita-pedro*)"
     ],
     "ask": [
       "Bash(*menairos cierre *--aprobar*)"

@@ -4,7 +4,8 @@
 > parche 3.0.1, con la especificación del H1 en su T-01 (2026-12-05), con los plazos pasados en
 > su T-02, con el plugin en Actions cerrado en su T-06 (2026-12-06), con dos preguntas de `politica`
 > en su T-09 (2026-12-07) y con el tope diario en su T-11 (2026-12-08) y con la demo del H1 en su T-20
-> (2026-12-14).
+> (2026-12-14) y con el parche 3.1.1 (2026-12-17: sale el producto piloto, la regla de cierre de
+> `/validar-spec` y la denegación de `aprobado-pedro`).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -63,16 +64,6 @@ PR). En un repo de una organización el dueño no es una persona, así que `poli
 falla cerrado. Se decide con el primer proyecto que viva en una organización: quién cuenta como
 Pedro (una cuenta fijada en `menairos.toml`, por id) y cómo se comprueba.
 
-### ¿Debe impedirse que una sesión local de agente ponga `aprobado-pedro`?
-
-**Justificación:** en local, los agentes usan el `gh` de Pedro (paso 3 de `AGENTS.md`), así que una
-sesión podría poner `aprobado-pedro` como Pedro, y `politica` la daría por buena: es su cuenta.
-Una regla `deny` o `ask` para `*aprobado-pedro*` en `.claude/settings.json` y en la plantilla `base`
-ayudaría, pero no es una frontera de seguridad (lección de T-25), y cambia la plantilla de todos
-los proyectos. Por ahora, la regla es de trabajo: un agente nunca pone ni quita esa etiqueta con el
-`gh` de Pedro (decisión de Pedro en el plan de T-09). Se decide **antes del piloto**, con las reglas
-de permisos de la plantilla.
-
 ### ¿Debe el tope diario contar también las sesiones locales?
 
 **Justificación:** `guardarrailes.sesiones_dia` cuenta solo las sesiones de Actions: los jobs
@@ -114,9 +105,10 @@ usuarios**; opciones valoradas: MIT y Apache-2.0, con el aviso de copyright a no
 **Justificación:** la N3 de un proyecto generado con las plantillas de stack no ejecuta
 `menairos spec validar`, porque necesitaría la CLI de Menairos instalada en el CI, fijada a una
 versión publicada (decisión de Pedro, T-10), y un CI que la instalara desde `main` dejaría de ser
-reproducible (decisión de Pedro, T-12). Desde la `v3.0.0` hay versiones publicadas (`v3.0.0` y
-`v3.0.1`), pero falta decidir si compensa instalar la CLI en cada CI. Sigue abierta y se decide
-**al especificar el piloto**.
+reproducible (decisión de Pedro, T-12). Desde la `v3.0.0` hay versiones publicadas, pero falta
+decidir si compensa instalar la CLI en cada CI. Sigue abierta: **en el piloto se mide a mano**, con
+`menairos spec validar` y `menairos decisiones validar` en cada hito (qué errores habría parado un
+CI y cuántos se escaparon sin él), y se decide con esos datos.
 
 ### ¿Debe `spec publicar` cerrar los issues de Backlog que cubre una tarea?
 
@@ -142,17 +134,6 @@ pide bash 4 y coreutils. *Origen:* revisión de T-10; anotado en T-11.
 `xhigh` y `max`. Quitarlos del enum rompe la compatibilidad, y el H1 sale como v3.1.0 (decisión de
 Pedro al especificarlo): hasta entonces la CLI rebaja a `high` lo que pase de `high` y avisa. Se
 quitan en la próxima versión mayor.
-
-### ¿Cuándo basta en `/validar-spec` con revisar el diff de los arreglos de la ronda 2?
-
-**Justificación:** cada `/validar-spec` nueva revisa la especificación entera y siempre encuentra
-algo, así que sin una regla de convergencia el ciclo no acaba (`proceso/lecciones.md`). En la 3.ª
-validación del H1, Pedro usó la vía b′: una revisión independiente con `revisor-spec` solo del diff
-de los arreglos de la ronda 2, en lugar de validar desde cero, porque la especificación convergía
-(«Decisiones de Pedro» de `specs/hito-1.md`). Falta formalizar en `/validar-spec` cuándo vale esa
-vía (cuántos bloqueantes, si derivan de los arreglos) y cómo se registra. Se relaciona con la idea
-«Especificación automática con un agente decisor» (Project de Claude, `menairos/ideas.md`). Se
-decide **antes de especificar el piloto**.
 
 ## Cierre del hito y ajustes (lo que dejó T-20)
 
@@ -200,13 +181,6 @@ la sesión y de apertura del PR) lo podría escribir él. Se decide con **el pri
 métricas salgan incompletas**.
 
 ## Producto
-
-### ¿Cuál es el producto piloto?
-
-**Justificación:** Pedro lo elegirá más adelante; se necesita antes del paso 3 de la secuencia del
-punto 20 (piloto, hito 0), es decir, después de los hitos 0 y 1 de Menairos. Debe cumplir las
-características del punto 20: útil para Pedro, pequeño, Python + uv, sin Docker en su hito 1, sin
-datos personales y con algo de criterio de producto.
 
 ### ¿Cuántos elementos debe tener el inventario de un MVP?
 

@@ -26,11 +26,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Any
 
-import yaml
-
-from menairos import task_files
+from menairos import task_files, yaml_inline
 from menairos.schemas import check_decisions, format_path, is_marked, load_schema
 from menairos.spec_validation import (
     SPECS_DIR,
@@ -42,9 +39,6 @@ from menairos.spec_validation import (
 )
 
 _SUFFIX = ".yaml"
-# The line breaks that PyYAML counts for the marks of its nodes.
-_LINE_BREAK = re.compile(r"\r\n|[\n\r\x85\u2028\u2029]")
-_SHOWN = 40
 
 
 @dataclass(frozen=True)
@@ -204,85 +198,12 @@ def _check_file(
 def _inline_comments(root: Path, file: str) -> list[Finding]:
     """D05: the plain values that YAML cuts short because ``<space>#`` follows them.
 
-    Reads the file again as nodes with their marks. Nothing is reported if the
-    file cannot be read as YAML (``load_validated`` already says so). Quoted
-    values, block scalars, keys, empty values and whole-line comments are fine.
+    The detection is :func:`menairos.yaml_inline.find` (E16 of ``spec validar``
+    uses it for the tasks file).
     """
-    try:
-        text = (root / file).read_text(encoding="utf-8-sig")
-        node = yaml.compose(text, Loader=yaml.SafeLoader)
-    except OSError, ValueError, yaml.YAMLError, RecursionError:
-        return []
-    lines = _LINE_BREAK.split(text)
-    found: list[Finding] = []
-    _walk_plain(node, (), "", lines, file, found, set())
-    return found
-
-
-def _walk_plain(
-    node: Any,
-    path: tuple[str | int, ...],
-    ident: str,
-    lines: list[str],
-    file: str,
-    found: list[Finding],
-    seen: set[int],
-) -> None:
-    """Visit the values and items under ``node``; ``ident`` is the decision's id.
-
-    A node reached again through an alias is visited once, so a recursive or
-    exponentially aliased file ends and reports each value at its first place.
-    """
-    if id(node) in seen:
-        return
-    seen.add(id(node))
-    if isinstance(node, yaml.ScalarNode):
-        if node.style is None and node.value:
-            tail = _comment_after(node, lines)
-            if tail:
-                found.append(_inline_finding(file, path, ident, node, tail))
-    elif isinstance(node, yaml.SequenceNode):
-        for index, item in enumerate(node.value):
-            if len(path) == 1 and path[0] == "decisiones":
-                ident = _node_id(item)
-            _walk_plain(item, (*path, index), ident, lines, file, found, seen)
-    elif isinstance(node, yaml.MappingNode):
-        for key, value in node.value:
-            name = key.value if isinstance(key, yaml.ScalarNode) else "?"
-            _walk_plain(value, (*path, name), ident, lines, file, found, seen)
-
-
-def _node_id(node: Any) -> str:
-    """The ``id`` of a decision node, or ``""`` if it has none as a plain text."""
-    if isinstance(node, yaml.MappingNode):
-        for key, value in node.value:
-            if (
-                isinstance(key, yaml.ScalarNode)
-                and key.value == "id"
-                and isinstance(value, yaml.ScalarNode)
-            ):
-                return value.value
-    return ""
-
-
-def _comment_after(node: yaml.ScalarNode, lines: list[str]) -> str:
-    """What YAML takes as a comment after the scalar: ``#…`` to the end of its line."""
-    mark = node.end_mark
-    rest = lines[mark.line][mark.column :]
-    if rest[:1] in (" ", "\t") and rest.lstrip(" \t").startswith("#"):
-        return rest.strip(" \t")
-    return ""
-
-
-def _inline_finding(
-    file: str, path: tuple[str | int, ...], ident: str, node: yaml.ScalarNode, tail: str
-) -> Finding:
-    shown = tail if len(tail) <= _SHOWN else tail[:_SHOWN] + "…"
-    where = f"línea {node.end_mark.line + 1}"
-    if ident:
-        where += f", decisión {ident}"
-    message = (
-        f"{where}: YAML toma «{shown}» por un comentario y lo quita del texto: "
-        "pon el valor entre comillas"
-    )
-    return Finding("D05", message, file, format_path(path))
+    return [
+        Finding(
+            "D05", yaml_inline.message(hit, "decisión"), file, format_path(hit.path)
+        )
+        for hit in yaml_inline.find(root / file, "decisiones")
+    ]

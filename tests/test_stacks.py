@@ -150,6 +150,98 @@ def test_las_demas_fusiones_estan_prohibidas(orden: str) -> None:
     assert _casa(stacks.load("base").deny, orden)
 
 
+# ── Las etiquetas de la puerta humana (parche 3.1.1) ────────────────────────
+
+ETIQUETAS = ("aprobado-pedro", "necesita-pedro")
+
+
+@pytest.mark.parametrize("etiqueta", ETIQUETAS)
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "gh pr edit 7 --add-label ETIQ",
+        "gh pr edit 7 --add-label=ETIQ",
+        'gh pr edit 7 --add-label "en-curso,ETIQ"',
+        "gh pr edit --remove-label ETIQ",
+        "gh pr edit 7 --remove-label ETIQ -R o/r",
+        "gh issue edit 9 --add-label ETIQ",
+        "gh issue edit 9 9 --remove-label ETIQ",
+        'gh api --method POST repos/o/r/issues/7/labels -f "labels[]=ETIQ"',
+        'gh api -f "labels[]=ETIQ" repos/o/r/issues/7/labels',
+        "gh api -f labels[]=en-curso -f labels[]=ETIQ repos/o/r/issues/7/labels",
+        "gh api --method PUT repos/o/r/issues/7/labels -f 'labels[]=ETIQ'",
+        "gh api --method DELETE repos/o/r/issues/7/labels/ETIQ",
+        "gh api -X delete repos/o/r/issues/7/labels/ETIQ",
+        "gh api --method PATCH repos/o/r/issues/7 -f 'labels[]=ETIQ'",
+    ],
+)
+def test_una_sesion_no_pone_ni_quita_las_etiquetas_de_la_puerta(
+    orden: str, etiqueta: str
+) -> None:
+    assert _casa(stacks.load("base").deny, orden.replace("ETIQ", etiqueta))
+
+
+@pytest.mark.parametrize("etiqueta", ETIQUETAS)
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "gh api --method POST repos/o/r/issues/7/comments -f 'body=Pedro quita ETIQ'",
+        "gh api --method POST repos/o/r/issues/7/comments -f 'body=labels: ETIQ'",
+        'gh api --method POST repos/o/r/pulls -f title=x -f "body=Pone ETIQ con '
+        'gh pr edit --add-label ETIQ"',
+        "gh api --method POST repos/o/r/pulls -f title=x -F body=@cuerpo.md",
+        'gh pr create --title t --body "la etiqueta ETIQ"',
+        'gh pr comment 7 --body "falta ETIQ"',
+        'gh issue comment 9 --body "quitada ETIQ"',
+        'gh pr edit 7 --title "ETIQ" --add-label en-curso',
+        "gh pr view 7 --json labels",
+        "gh api repos/o/r/issues/7/labels",
+    ],
+)
+def test_lo_que_solo_nombra_las_etiquetas_no_se_deniega(
+    orden: str, etiqueta: str
+) -> None:
+    assert not _casa(stacks.load("base").deny, orden.replace("ETIQ", etiqueta))
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        "gh pr edit 7 --add-label en-curso",
+        "gh pr edit 7 --remove-label en-curso",
+        "gh issue edit 9 --add-label en-curso",
+        "gh issue edit 9 --remove-label en-curso",
+        'gh api --method POST "repos/o/r/issues/7/labels" -f "labels[]=en-curso"',
+        "gh api --method PUT repos/o/r/issues/7/labels -f 'labels[]=en-curso'",
+        "gh api --method PATCH repos/o/r/issues/7 -f 'labels[]=en-curso'",
+    ],
+)
+def test_poner_o_quitar_en_curso_no_se_deniega(orden: str) -> None:
+    assert not _casa(stacks.load("base").deny, orden)
+
+
+@pytest.mark.parametrize(
+    "orden",
+    [
+        'gh pr edit 7 --body "usa --add-label aprobado-pedro"',
+        "gh api repos/o/r/issues/7/labels -q '.[] | select(.name==\"aprobado-pedro\")'",
+    ],
+)
+def test_casos_en_que_la_denegacion_casa_de_mas_y_se_acepta(orden: str) -> None:
+    """Pedro los acepta (parche 3.1.1): la regla mira el texto, no la intención."""
+    assert _casa(stacks.load("base").deny, orden)
+
+
+def test_las_reglas_de_las_etiquetas_son_doce_y_las_mismas_en_los_ajustes() -> None:
+    reglas = [r for r in stacks.load("base").deny if "label" in r]
+    assert len(reglas) == 12
+    assert len(stacks.load("base").deny) == 36
+    for etiqueta in ETIQUETAS:
+        assert sum(etiqueta in r for r in reglas) == 6
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
+    assert [r for r in ajustes["permissions"]["deny"] if "label" in r] == reglas
+
+
 def test_las_ordenes_de_las_skills_no_estan_prohibidas() -> None:
     """Las órdenes de GitHub de las skills, tal como están escritas en ellas."""
     ordenes = [

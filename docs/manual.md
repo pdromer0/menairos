@@ -1,10 +1,10 @@
-# Menairos v3.1.0 — manual de usuario
+# Menairos v3.1.1 — manual de usuario
 
 ## Qué es Menairos
 
 Menairos lleva un proyecto de software de la idea a una versión publicada con agentes de IA (Claude Code, y Codex como revisor). Tú decides el producto, apruebas los planes y validas lo que se entrega. Los agentes especifican contigo, implementan y revisan. Es la v3 del método: continúa el método v2 y lo convierte en un plugin de Claude Code más una CLI en Python.
 
-**Qué hace la v3.1.0** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
+**Qué hace la v3.1.1** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
 
 - **Especificar** un proyecto nuevo por fases, conversando contigo, o a partir de una demo que ya existe (modo MVP).
 - **Validar** la especificación con reglas sin modelo y con un revisor de contexto limpio (Claude o Codex), y publicarla en GitHub como milestone, issues y dependencias.
@@ -35,8 +35,8 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.1.0
-claude plugin marketplace add "pdromer0/menairos#v3.1.0"
+uv tool install git+https://github.com/pdromer0/menairos@v3.1.1
+claude plugin marketplace add "pdromer0/menairos#v3.1.1"
 claude plugin install menairos@menairos --scope user
 ```
 
@@ -57,7 +57,7 @@ Después, abre una sesión nueva. Con el marketplace fijado no basta con actuali
 
 Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: con un marketplace sin fijar, Claude Code solo lo actualiza cuando esa versión sube, también con un parche como la v3.0.1.
 
-**Los proyectos ya generados** (con una versión anterior) no reciben solos lo nuevo de la v3.0.1: sus `.claude/settings.json` y `AGENTS.md` siguen como estaban, con `Bash(git push *)` como regla de push y sin las reglas `deny` nuevas. `menairos entorno --comprobar` los lista en `cambiados_por_el_proyecto`, y `menairos entorno repo` nunca sobrescribe un fichero: copia tú a mano lo que quieras tomar. Las reglas de la v3.0.1 son las de [`.claude/settings.json`](https://github.com/pdromer0/menairos/blob/v3.0.1/.claude/settings.json) (sus `deny` y sus reglas `git push` de `allow` son las de la plantilla `base`), y el ciclo, el de su `AGENTS.md`.
+**Los proyectos ya generados** (con una versión anterior) no reciben solos lo nuevo de la v3.0.1: sus `.claude/settings.json` y `AGENTS.md` siguen como estaban, con `Bash(git push *)` como regla de push y sin las reglas `deny` nuevas (tampoco las de la v3.1.1, que impiden a una sesión local poner o quitar `aprobado-pedro` y `necesita-pedro` con `gh pr edit`, `gh issue edit` o `gh api`: no es una frontera de seguridad, y se deniega de más un `gh pr edit --body` que lleve la bandera y el nombre). `menairos entorno --comprobar` los lista en `cambiados_por_el_proyecto`, y `menairos entorno repo` nunca sobrescribe un fichero: copia tú a mano lo que quieras tomar. Las reglas de la v3.0.1 son las de [`.claude/settings.json`](https://github.com/pdromer0/menairos/blob/v3.0.1/.claude/settings.json) (sus `deny` y sus reglas `git push` de `allow` son las de la plantilla `base`), y el ciclo, el de su `AGENTS.md`.
 
 **La nube** (sesiones en claude.ai/code), por proyecto. Lo guía `/preparar-entorno` como pasos manuales:
 
@@ -114,7 +114,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 - **Para qué:** de una idea a los documentos de la especificación: `producto.md`, `diseno.md`, `hitos.md`, `specs/hito-1.md` y sus tareas en YAML, los ADR y `abiertas.md`.
 - **Cuándo:** al empezar un proyecto. Con `--mvp RUTA`, a partir de una demo que ya existe. Con `--siguiente`, al cerrar un hito.
-- **Qué te pide:** que contestes por fases, con preguntas cerradas: (1) visión, (2) usuarios y casos de uso, (3) alcance y restricciones, (4) stack y coste, (5) arquitectura y datos, (6) entornos y modo, (7) hitos, (8) el primer hito y sus tareas. En el stack te da opciones con pros y contras; decides tú.
+- **Qué te pide:** que contestes por fases, con preguntas cerradas: (1) visión, (2) usuarios y casos de uso, (3) alcance y restricciones, (4) stack y coste, (5) arquitectura y datos, (6) entornos y modo, (7) hitos, (8) el primer hito y sus tareas. En el stack te da opciones con pros y contras, consultadas en internet (cada opción del ADR lleva su enlace, la fecha de consulta y su compatibilidad con la versión del lenguaje; sin red, lo dice y no da versiones de memoria); decides tú.
 - **Qué esperar:** un commit por fase cerrada. Cada cierre lo comprueba la CLI (secciones con contenido, ADR del stack, `menairos.toml` válido). Reabrir una fase marca «a revisar» las que dependen de ella. Se retoma tras un `/clear` si abres la sesión **dentro** de la carpeta del proyecto (`claude --continue` retoma la última conversación de la carpeta desde la que lo lances): la skill lo comprueba y, si abriste la sesión en otra carpeta, te dice dónde está el proyecto. Un `cd` dentro de la sesión no sirve.
 - **`--mvp`:** fase 0 que pasa gitleaks por toda la historia de la demo y un inventario de lo que hay. Con claves en la historia, no deja publicar el repo en abierto.
 - **`--siguiente`:** lee el informe del hito cerrado, avisa de los fallos `[!]`, te ofrece cada decisión «corregir» (entra como tarea o se queda en Backlog) y solo recorre las fases 7 y 8, salvo que el cierre pida reabrir la 4, la 5 o la 6.
@@ -122,7 +122,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 ### /validar-spec
 
 - **Para qué:** revisar la especificación antes de publicarla.
-- **Qué esperar:** primero la capa 1, sin tokens (`menairos spec validar`). Si falla, no llama a ningún modelo. Después, la capa 2: un revisor con contexto limpio (Codex por defecto, o el subagente de Claude) escribe `docs/specs/revision-hito-N.md` con bloqueantes, mejoras, preguntas y una predicción de paradas. Dos rondas como mucho.
+- **Qué esperar:** primero la capa 1, sin tokens (`menairos spec validar`). Si falla, no llama a ningún modelo. Después, la capa 2: un revisor con contexto limpio (Codex por defecto, o el subagente de Claude) escribe `docs/specs/revision-hito-N.md` con bloqueantes, mejoras, preguntas y una predicción de paradas. Dos rondas como mucho. Si la ronda 2 deja 3 bloqueantes o menos, ninguno cambia el alcance ni contradice una decisión tuya y das tu OK, no hace falta volver a `/crear-spec`: los arreglos van en un commit propio, un revisor de contexto limpio mira solo ese diff, una vez, y los bloqueantes no pasan a «resuelto» hasta que sale limpio (si encuentra otro, sí se vuelve a `/crear-spec`). El uso de esta vía queda en «Decisiones de Pedro».
 - **Qué te pide:** decidir cada hallazgo (aplicar, en parte, descartar) y dar el OK final. Cada parada que predice el revisor es una pregunta para ti, y tu respuesta queda en «Decisiones de Pedro». Con un bloqueante o una parada abiertos no se puede publicar (E15).
 - **Al terminar:** `spec aprobar` y, si el repo ya existe, la publicación: milestone, issues, dependencias «blocked by» y etiquetas. Sin repo, la publica `/preparar-entorno`.
 
@@ -431,7 +431,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec nuevo NOMBRE [--mvp RUTA]` | Crea la carpeta de la especificación con `git init`, el esqueleto y el estado | La lanza `/crear-spec` |
 | `menairos spec estado` | Fases cerradas, abiertas y «a revisar» | Para ver por dónde vas |
 | `menairos spec fase cerrar N` / `reabrir N` | Cierra una fase comprobándola, o la reabre | Las lanza `/crear-spec` |
-| `menairos spec validar` | Capa 1: errores E01–E15 y avisos, sin modelo | Tras tocar la especificación a mano |
+| `menairos spec validar` | Capa 1: errores E01–E16 y avisos, sin modelo | Tras tocar la especificación a mano |
 | `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2 | Las lanza `/validar-spec` |
 | `menairos spec aprobar` | Marca el hito aprobado | Las lanza `/validar-spec` |
 | `menairos spec publicar [--seco]` | Milestone, issues, dependencias y etiquetas; idempotente | Con `--seco`, para ver qué publicaría |
@@ -507,6 +507,7 @@ Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves,
 | El orquestador con `workflow_dispatch` solo ejecuta `evento` y para | La pausa sigue puesta | Quítala y lánzalo otra vez |
 | Los workflows no ven los arreglos de una versión nueva | El fino va fijado a una rama borrada o a un SHA viejo | Regenera con `menairos entorno actions` (con `--ref` si la versión es `-dev`) |
 | El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Se desactiva solo a los 60 días sin actividad |
+| `spec validar` da E16: «línea N, tarea T-xx: YAML toma «#…» por un comentario» | Un `#` sin comillas, tras un espacio, corta el texto de una tarea de `hito-N.tareas.yaml`: YAML lo toma por un comentario y lo quita (como D05 en los ficheros de decisiones) | Pon el texto entre comillas |
 | `spec validar` (y la N3) se ponen en rojo tras actualizar la CLI con un informe de revisión antiguo | E15 cubre también las paradas: una parada `abierto` bloquea | Respóndela o descártala en el informe y apunta su respuesta en «Decisiones de Pedro» |
 
 ## Problemas conocidos y lo que viene
