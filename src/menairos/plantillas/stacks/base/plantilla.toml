@@ -25,6 +25,12 @@ n3 = "scripts/n3.sh"
 # Las reglas de permitir llevan «*» en medio, así que una orden con varias ramas también casa con
 # ellas: las de denegar cubren el destino «refs/heads/main» y el borrado de una rama («:RAMA»,
 # «--delete», «-d»), también con más ramas en la misma orden (#70).
+# Las dos etiquetas de la puerta humana, «aprobado-pedro» y «necesita-pedro», no las pone ni las
+# quita una sesión con el «gh» de Pedro (parche 3.1.1): «gh pr edit» y «gh issue edit» con
+# «--add-label» o «--remove-label», y «gh api» con la etiqueta en la ruta de «…/issues/N/labels» o
+# en «labels[]=». No cubre «gh api --input» ni «graphql»: no es una frontera de seguridad. Las
+# reglas casan de más con un «gh pr edit --body» que lleve la bandera y el nombre, y con una
+# lectura de «…/labels» que nombre la etiqueta en su «--jq».
 [permisos]
 denegar = [
     "Bash(git push *--force*)",
@@ -51,6 +57,18 @@ denegar = [
     "Bash(gh api *repos/*/merges*)",
     "Bash(gh api *DELETE*)",
     "Bash(gh repo delete *)",
+    "Bash(gh pr edit *--add-label*aprobado-pedro*)",
+    "Bash(gh pr edit *--remove-label*aprobado-pedro*)",
+    "Bash(gh issue edit *--add-label*aprobado-pedro*)",
+    "Bash(gh issue edit *--remove-label*aprobado-pedro*)",
+    "Bash(gh api *issues/*/labels*aprobado-pedro*)",
+    "Bash(gh api *labels[]=aprobado-pedro*)",
+    "Bash(gh pr edit *--add-label*necesita-pedro*)",
+    "Bash(gh pr edit *--remove-label*necesita-pedro*)",
+    "Bash(gh issue edit *--add-label*necesita-pedro*)",
+    "Bash(gh issue edit *--remove-label*necesita-pedro*)",
+    "Bash(gh api *issues/*/labels*necesita-pedro*)",
+    "Bash(gh api *labels[]=necesita-pedro*)",
 ]
 preguntar = ["Bash(*menairos cierre *--aprobar*)"]
 permitir = [
