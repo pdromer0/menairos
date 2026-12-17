@@ -32,7 +32,10 @@ rehecho):
    edites. Se hace **una sola vez**: no se repite tras otro arreglo.
 5. **Si hay algún bloqueante** (`## Bloqueantes` distinta de `Ninguno.`): los de la ronda 2 siguen
    `abierto`, se vuelve a `/crear-spec` y no apruebas ni publicas. Lo que traiga en otras
-   secciones, dilo a Pedro sin aplicarlo.
+   secciones, dilo a Pedro sin aplicarlo. Deja constancia en `## Decisiones de Pedro` de `hito-N.md`
+   (la revisión de cierre encontró bloqueantes, con sus ids) y haz un commit:
+   `docs: la revisión de cierre del hito N encontró bloqueantes`. Así la tabla de reanudar ya no
+   te manda al paso 2 y la revisión no se repite.
 6. **Si sale limpia** (`## Bloqueantes` es `Ninguno.`): solo ahora los bloqueantes de la ronda 2
    pasan a `resuelto` en `docs/specs/revision-hito-N.md`. Apunta en `## Decisiones de Pedro` de
    `hito-N.md` un punto: los ids, que Pedro dio su OK a cerrar la ronda 2 con una revisión corta y

@@ -356,6 +356,9 @@ def test_los_bloqueantes_no_pasan_a_resuelto_hasta_que_la_revision_sale_limpia()
     assert "solo ahora los bloqueantes de la ronda 2 pasan a `resuelto`" in texto
     assert "`## Decisiones de Pedro`" in texto
     assert "Se hace **una sola vez**" in texto
+    # Con bloqueantes, un commit propio: la fila de reanudar deja de casar.
+    assert "`docs: la revisión de cierre del hito N encontró bloqueantes`" in texto
+    assert "la revisión no se repite" in texto
 
 
 def test_el_cierre_no_guarda_la_revision_ni_usa_gh_ni_push() -> None:
