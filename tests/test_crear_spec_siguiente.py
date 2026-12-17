@@ -171,7 +171,7 @@ def test_no_usa_github_ni_push_ni_no_verify() -> None:
 
 
 def test_siguiente_md_no_se_cuenta_en_el_tope_de_la_skill() -> None:
-    assert len(SKILL.read_text(encoding="utf-8")) <= 10_000
+    assert len(SKILL.read_text(encoding="utf-8")) <= 11_000
 
 
 # ── /validar-spec: los issues de Backlog que cubre la publicación ───────────
