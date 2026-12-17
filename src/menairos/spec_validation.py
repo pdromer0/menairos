@@ -2,15 +2,16 @@
 
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
-under a root folder and returns a :class:`Report` with the errors (E01–E15) and
+under a root folder and returns a :class:`Report` with the errors (E01–E16) and
 warnings (A01–A07). A05 reads ``.menairos/estado-spec.toml``, if there is one.
 E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has, and
 E15 ``docs/specs/revision-hito-N.md``, which only a reviewed milestone has.
+E16 reads the tasks file as text: a plain value cut short by ``<space>#``.
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
 E02 fail, E03–E09 are skipped, because they need valid data; E10–E12 do not
-use the data and always run. E13 only needs ``menairos.toml``: it is skipped
+use the data and always run, like E16. E13 only needs ``menairos.toml``: it is skipped
 when E01 fails. A01 and A02 look at the documents as written, before
 :func:`menairos.schemas.apply_defaults`.
 """
@@ -27,7 +28,7 @@ from typing import Any
 
 import yaml
 
-from menairos import markdown, spec_mvp, spec_review, spec_state, stacks
+from menairos import markdown, spec_mvp, spec_review, spec_state, stacks, yaml_inline
 from menairos.inert_keys import inert_keys
 from menairos.models import MAX_EFFORT, OVER_MAX
 from menairos.schemas import (
@@ -144,6 +145,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
         errors += _link_checks(root, tasks_eff["tareas"], tasks_file)
     else:
         skipped = DATA_CHECKS
+    errors += _inline_comments(root, tasks_file)
     errors += check_functional_section(root, spec_file)
     errors += _open_questions(root)
     errors += stack_adr(root)
@@ -648,6 +650,19 @@ def _in_mvp_mode(root: Path) -> bool:
         return spec_state.exists(root) and spec_state.read(root).mvp is not None
     except spec_state.StateError:
         return False  # A05 already says that it cannot be read
+
+
+def _inline_comments(root: Path, file: str) -> list[Finding]:
+    """E16: a plain value of the tasks file that YAML cuts short at ``<space>#``.
+
+    Nothing is said if the file cannot be read as YAML (E02 does). It runs
+    whether or not the data are valid. The detection is shared with D05 of
+    ``decisiones validar`` (:mod:`menairos.yaml_inline`).
+    """
+    return [
+        Finding("E16", yaml_inline.message(hit, "tarea"), file, format_path(hit.path))
+        for hit in yaml_inline.find(root / file, "tareas")
+    ]
 
 
 def _open_in_review(root: Path, milestone: int) -> list[Finding]:

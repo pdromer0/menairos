@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 import yaml
 
-from menairos import attempts, pr_rounds, spec_validation
+from menairos import attempts, pr_rounds, spec_validation, yaml_inline
 from menairos.cli import _translate, main  # pyright: ignore[reportPrivateUsage]
 from menairos.inert_keys import ATTEMPTS, PLAN_ROUNDS, ROUNDS
 from menairos.schemas import load_schema
@@ -1406,3 +1406,141 @@ def test_las_rondas_de_plan_son_las_que_admite_salida_json() -> None:
 
 def test_las_politicas_usan_las_constantes_que_nombra_el_aviso() -> None:
     assert (attempts.ATTEMPTS, pr_rounds.ROUNDS) == (ATTEMPTS, ROUNDS)
+
+
+# ── E16: un «#» sin comillas que corta un texto de las tareas ───────────────
+
+TAREAS_E16 = """\
+hito: 1
+titulo: "Hito 1 — Ejemplo"
+tareas:
+  - id: T-01
+    titulo: {titulo}
+    rama: feat/h1-tarea-1
+    area: nucleo
+    especificacion:
+      - {especificacion}
+    criterios_aceptacion:
+      - {criterio}
+"""
+
+
+def _e16(
+    raiz: Path,
+    titulo: str = "Tarea 1",
+    especificacion: str = "hito-1.md#11-primera",
+    criterio: str = "Funciona",
+) -> list[tuple[str, str, str]]:
+    texto = TAREAS_E16.format(
+        titulo=titulo, especificacion=especificacion, criterio=criterio
+    )
+    informe = validate_spec(_proyecto(raiz, tareas_texto=texto))
+    return [c for c in _codigos(informe) if c[0] == "E16"]
+
+
+@pytest.mark.parametrize(
+    ("donde", "ruta"),
+    [
+        ("titulo", "tareas[0].titulo"),
+        ("criterio", "tareas[0].criterios_aceptacion[0]"),
+        ("especificacion", "tareas[0].especificacion[0]"),
+    ],
+)
+@pytest.mark.parametrize("valor", ["Corrige #72", "Algo # nota", "Algo #"])
+def test_e16_un_escalar_plano_con_espacio_y_almohadilla(
+    tmp_path: Path, donde: str, ruta: str, valor: str
+) -> None:
+    assert _e16(tmp_path, **{donde: valor}) == [("E16", TAREAS, ruta)]
+
+
+def test_e16_el_mensaje_da_la_linea_la_tarea_y_lo_que_se_pierde(tmp_path: Path) -> None:
+    texto = TAREAS_E16.format(
+        titulo="Corrige el #72", especificacion="hito-1.md", criterio="Funciona"
+    )
+    informe = validate_spec(_proyecto(tmp_path, tareas_texto=texto))
+    (error,) = [e for e in informe.errors if e.code == "E16"]
+    assert error.message == (
+        "línea 5, tarea T-01: YAML toma «#72» por un comentario y lo quita del texto: "
+        "pon el valor entre comillas"
+    )
+    assert (error.file, error.path) == (TAREAS, "tareas[0].titulo")
+
+
+@pytest.mark.parametrize(
+    "valor",
+    ['"Corrige #72"', "'Corrige #72'", "Corrige#72", "a#b", "|\n        x #72"],
+    ids=["comillas dobles", "comillas simples", "pegado", "dentro", "bloque"],
+)
+def test_e16_lo_que_yaml_lee_entero_no_es_error(tmp_path: Path, valor: str) -> None:
+    assert _e16(tmp_path, titulo=valor) == []
+
+
+def test_e16_un_comentario_de_linea_completa_o_tras_una_clave_no_es_error(
+    tmp_path: Path,
+) -> None:
+    texto = "# Tareas del hito 1 #1\n" + TAREAS_E16.format(
+        titulo="Tarea 1", especificacion="hito-1.md", criterio="Funciona"
+    ).replace("tareas:\n", "tareas: # lista\n  # una #\n")
+    informe = validate_spec(_proyecto(tmp_path, tareas_texto=texto))
+    assert [e for e in informe.errors if e.code == "E16"] == []
+
+
+def test_e16_sale_tambien_con_el_esquema_roto(tmp_path: Path) -> None:
+    texto = TAREAS_E16.format(
+        titulo="Corrige #72", especificacion="hito-1.md", criterio="Funciona"
+    ).replace("rama: feat/h1-tarea-1", "rama: mala")
+    informe = validate_spec(_proyecto(tmp_path, tareas_texto=texto))
+    assert {e.code for e in informe.errors} == {"E02", "E16"}
+
+
+def test_e16_con_el_yaml_ilegible_solo_da_e02(tmp_path: Path) -> None:
+    informe = validate_spec(_proyecto(tmp_path, tareas_texto="tareas: [x #1\n"))
+    assert {e.code for e in informe.errors} == {"E02"}
+
+
+def test_e16_sin_id_el_mensaje_no_nombra_la_tarea(tmp_path: Path) -> None:
+    texto = TAREAS_E16.format(
+        titulo="Corrige #72", especificacion="hito-1.md", criterio="Funciona"
+    ).replace("  - id: T-01\n    titulo", "  - titulo")
+    informe = validate_spec(_proyecto(tmp_path, tareas_texto=texto))
+    (error,) = [e for e in informe.errors if e.code == "E16"]
+    assert error.message.startswith("línea 4: YAML toma")
+
+
+def test_e16_con_bom_y_saltos_crlf_da_la_misma_linea(tmp_path: Path) -> None:
+    texto = TAREAS_E16.format(
+        titulo="Corrige #72", especificacion="hito-1.md", criterio="Funciona"
+    ).replace("\n", "\r\n")
+    raiz = _proyecto(tmp_path)
+    (raiz / TAREAS).write_bytes(("﻿" + texto).encode())
+    (error,) = [e for e in validate_spec(raiz).errors if e.code == "E16"]
+    assert error.message.startswith("línea 5, tarea T-01: ")
+
+
+def test_e16_un_alias_recursivo_no_cuelga(tmp_path: Path) -> None:
+    informe = validate_spec(
+        _proyecto(tmp_path, tareas_texto="tareas: &a [*a]\nhito: 1\ntitulo: x\n")
+    )
+    assert [e for e in informe.errors if e.code == "E16"] == []
+
+
+def test_la_plantilla_de_tareas_no_da_e16() -> None:
+    plantilla = RAIZ / "src/menairos/plantillas/docs/hito-N.tareas.yaml"
+    assert yaml_inline.find(plantilla, "tareas") == []
+
+
+def test_e16_y_d05_detectan_lo_mismo_con_la_misma_implementacion(
+    tmp_path: Path,
+) -> None:
+    """Un texto con «#» da la misma línea y el mismo trozo perdido en ambos."""
+    texto = "tareas:\n  - id: T-01\n    titulo: Corrige #72\n"
+    decisiones = texto.replace("tareas:", "decisiones:")
+    (tmp_path / "t.yaml").write_text(texto, encoding="utf-8")
+    (tmp_path / "d.yaml").write_text(decisiones, encoding="utf-8")
+    (tarea,) = yaml_inline.find(tmp_path / "t.yaml", "tareas")
+    (decision,) = yaml_inline.find(tmp_path / "d.yaml", "decisiones")
+    assert (tarea.line, tarea.tail, tarea.ident) == (3, "#72", "T-01")
+    assert (decision.line, decision.tail, decision.ident) == (3, "#72", "T-01")
+    # Con otra clave de lista el valor se encuentra igual, pero sin nombre de elemento.
+    (sin_id,) = yaml_inline.find(tmp_path / "t.yaml", "decisiones")
+    assert (sin_id.line, sin_id.ident) == (3, "")

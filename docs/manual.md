@@ -431,7 +431,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec nuevo NOMBRE [--mvp RUTA]` | Crea la carpeta de la especificación con `git init`, el esqueleto y el estado | La lanza `/crear-spec` |
 | `menairos spec estado` | Fases cerradas, abiertas y «a revisar» | Para ver por dónde vas |
 | `menairos spec fase cerrar N` / `reabrir N` | Cierra una fase comprobándola, o la reabre | Las lanza `/crear-spec` |
-| `menairos spec validar` | Capa 1: errores E01–E15 y avisos, sin modelo | Tras tocar la especificación a mano |
+| `menairos spec validar` | Capa 1: errores E01–E16 y avisos, sin modelo | Tras tocar la especificación a mano |
 | `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2 | Las lanza `/validar-spec` |
 | `menairos spec aprobar` | Marca el hito aprobado | Las lanza `/validar-spec` |
 | `menairos spec publicar [--seco]` | Milestone, issues, dependencias y etiquetas; idempotente | Con `--seco`, para ver qué publicaría |
