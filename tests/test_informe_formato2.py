@@ -511,8 +511,8 @@ def test_un_aviso_de_algo_revocado_se_lee_y_se_escribe_como_estaba() -> None:
 def test_un_aviso_puede_nombrar_otro_hallazgo_y_va_antes_de_los_de_pedro() -> None:
     texto = informe2(
         hallazgo(1, 1, "resuelto", decidido="pedro"),
-        hallazgo(1, 2, "de-pedro", clase="duda"),
         ("De Pedro", "- V1-R-01 dependía de otro hallazgo, revocado"),
+        hallazgo(1, 2, "de-pedro", clase="duda"),
     )
     leido, problemas = _leer(texto)
     assert problemas == []
@@ -573,3 +573,37 @@ def test_un_depende_de_con_un_cero_de_mas_es_un_error_que_dice_cual() -> None:
     texto = informe2(hallazgo(1, 1, "resuelto"), hallazgo(1, 2, depende=("V1-R-001",)))
     (problema,) = _problemas(texto)
     assert "«V1-R-001» no es un id" in problema
+
+
+@pytest.mark.parametrize(
+    ("aviso", "fragmento"),
+    [
+        ("- V1-R-02 dependía de V1-R-09, revocado", "nombra V1-R-09, que no existe"),
+        ("- V1-R-02 dependía de V1-R-02, revocado", "nombra V1-R-02, que no existe"),
+    ],
+)
+def test_un_aviso_que_nombra_lo_que_no_existe_o_a_si_mismo_es_un_error(
+    aviso: str, fragmento: str
+) -> None:
+    (problema,) = _problemas(_con_aviso(aviso))
+    assert fragmento in problema
+
+
+def test_un_aviso_repetido_es_un_error() -> None:
+    (problema,) = _problemas(_con_aviso(AVISO, AVISO))
+    assert problema == f"el aviso «{AVISO[2:]}» está repetido"
+
+
+def test_un_aviso_despues_de_un_hallazgo_es_un_error() -> None:
+    texto = informe2(
+        hallazgo(1, 1, "resuelto", decidido="pedro"),
+        hallazgo(1, 2, "resuelto", decidido="pedro"),
+        ("De Pedro", hallazgo(1, 3, "de-pedro", clase="duda") + "\n" + AVISO),
+    )
+    (problema,) = _problemas(texto)
+    assert "los avisos van antes de los hallazgos" in problema
+
+
+def test_un_aviso_con_un_punto_final_no_es_un_aviso() -> None:
+    (problema,) = _problemas(_con_aviso(AVISO + "."))
+    assert "no empieza como un hallazgo" in problema

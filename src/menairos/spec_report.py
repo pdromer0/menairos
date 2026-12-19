@@ -128,7 +128,7 @@ _ID_ONLY = re.compile(_ID)
 ANOTHER = "otro hallazgo"
 _NOTICE = re.compile(
     rf"[-*+][ \t]+(?P<id>{_BARE_ID})[ \t]+dependía de[ \t]+"
-    rf"(?P<other>{_BARE_ID}|{ANOTHER}),[ \t]+revocado\.?[ \t]*"
+    rf"(?P<other>{_BARE_ID}|{ANOTHER}),[ \t]+revocado[ \t]*"
 )
 _ITEM = re.compile(r"[-*+][ \t]+(.*)")
 _HEAD = re.compile(
@@ -371,6 +371,11 @@ def _section(
             current = None
             noticed += 1
             notices.append(notice_text(notice["id"], notice["other"]))
+            if blocks:
+                problems.append(
+                    f"«{section}», línea {line.number}: los avisos van antes de los "
+                    "hallazgos"
+                )
         elif _ITEM.fullmatch(line.text):
             current = [line]
             blocks.append((line.number, current))
@@ -652,13 +657,20 @@ def _check_findings(
             elif name not in ids:
                 problems.append(f"{finding.id} depende de {name}, que no existe")
     decided = {f.id for f in findings if f.state in CLOSED and f.decided_by == PEDRO}
-    for notice in notices:
-        name = notice.split()[0]
+    for position, notice in enumerate(notices):
+        name, _, other = notice.removesuffix(", revocado").partition(" dependía de ")
         if name not in decided:
             problems.append(
                 f"el aviso «{notice}» nombra {name}, que no es un hallazgo que Pedro "
                 "haya decidido: solo se avisa de lo suyo"
             )
+        if other not in (ANOTHER, *ids) or other == name:
+            problems.append(
+                f"el aviso «{notice}» nombra {other}, que no existe o es el mismo "
+                "hallazgo; pon el id del que se revocó o «otro hallazgo»"
+            )
+        if notice in notices[:position]:
+            problems.append(f"el aviso «{notice}» está repetido")
 
 
 # ── Writing ─────────────────────────────────────────────────────────────────
