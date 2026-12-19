@@ -1,6 +1,6 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
-fase_actual = 5
+fase_actual = 6
 hito_actual = 2
 
 [fase.1]
@@ -20,9 +20,8 @@ estado = "cerrada"
 resumen = "sin cambios: el stack de Menairos y el coste (0 €) siguen igual; typescript-node es una plantilla (fase 5)"
 
 [fase.5]
-estado = "a_revisar"
-resumen = "anteriores al estado"
-por = [2]
+estado = "cerrada"
+resumen = "contratos del H2: bucle con solucionador-spec, informe de revisión formato 2, cambios como diff, métricas de la especificación, claves de menairos.toml, pausa en la primera publicación y typescript-node"
 
 [fase.6]
 estado = "a_revisar"
