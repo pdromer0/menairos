@@ -2,11 +2,13 @@
 
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
-under a root folder and returns a :class:`Report` with the errors (E01–E16) and
+under a root folder and returns a :class:`Report` with the errors (E01–E17) and
 warnings (A01–A07). A05 reads ``.menairos/estado-spec.toml``, if there is one.
 E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has, and
 E15 ``docs/specs/revision-hito-N.md``, which only a reviewed milestone has.
 E16 reads the tasks file as text: a plain value cut short by ``<space>#``.
+E17 reads the state tables of ``producto.md``, ``diseno.md`` and ``hito-N.md``
+(:mod:`menairos.spec_tables`).
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
@@ -28,7 +30,15 @@ from typing import Any
 
 import yaml
 
-from menairos import markdown, spec_mvp, spec_review, spec_state, stacks, yaml_inline
+from menairos import (
+    markdown,
+    spec_mvp,
+    spec_review,
+    spec_state,
+    spec_tables,
+    stacks,
+    yaml_inline,
+)
 from menairos.inert_keys import inert_keys
 from menairos.models import MAX_EFFORT, OVER_MAX
 from menairos.schemas import (
@@ -44,6 +54,8 @@ CONFIG_FILE = "menairos.toml"
 SPECS_DIR = "docs/specs"
 OPEN_QUESTIONS_FILE = "docs/abiertas.md"
 ADR_DIR = "docs/decisiones"
+STATE_TABLE_DOCUMENTS = ("docs/producto.md", "docs/diseno.md")
+"""The documents whose state tables E17 reads, besides ``hito-N.md``."""
 
 FUNCTIONAL_SECTION = "Validación funcional"
 DATA_CHECKS = ("E03", "E04", "E05", "E06", "E07", "E08", "E09")
@@ -151,6 +163,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     errors += stack_adr(root)
     errors += _mvp_inventory(root)
     errors += _open_in_review(root, milestone)
+    errors += _state_tables(root, milestone)
     if config_eff is not None:
         errors += stack_templates(config_eff)
     else:
@@ -663,6 +676,29 @@ def _inline_comments(root: Path, file: str) -> list[Finding]:
         Finding("E16", yaml_inline.message(hit, "tarea"), file, format_path(hit.path))
         for hit in yaml_inline.find(root / file, "tareas")
     ]
+
+
+def _state_tables(root: Path, milestone: int) -> list[Finding]:
+    """E17: an empty cell, or one with only a dash, in a state table of
+    ``producto.md``, ``diseno.md`` or ``hito-N.md`` (hito-2.md «Reglas de contenido»).
+
+    A document that is not there, or cannot be read, says nothing here: the checks
+    that need it say so (E10 for ``hito-N.md``).
+    """
+    found: list[Finding] = []
+    for file in STATE_TABLE_DOCUMENTS + (f"{SPECS_DIR}/hito-{milestone}.md",):
+        document = read_markdown(root / file) if (root / file).is_file() else None
+        if document is None or isinstance(document, str):
+            continue
+        for cell in spec_tables.empty_cells(document):
+            where = f"línea {cell.line}, columna {cell.column}"
+            message = (
+                f"{where} («{cell.header}», fila «{cell.row}»): la celda de la tabla "
+                "de estados no dice nada; escribe qué pasa y a qué estado va, "
+                "«igual» o «no ocurre»"
+            )
+            found.append(Finding("E17", message, file, f"#{cell.anchor}"))
+    return found
 
 
 def _open_in_review(root: Path, milestone: int) -> list[Finding]:
