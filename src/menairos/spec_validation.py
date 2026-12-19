@@ -33,6 +33,8 @@ import yaml
 from menairos import (
     markdown,
     spec_mvp,
+    spec_report,
+    spec_report_files,
     spec_review,
     spec_state,
     spec_tables,
@@ -711,6 +713,9 @@ def _open_in_review(root: Path, milestone: int) -> list[Finding]:
     file = spec_review.report_file(milestone)
     if not (root / file).exists():
         return []
+    second = spec_report_files.read_format2(root, milestone)
+    if second is not None:
+        return _open_in_report2(*second, file)
     review, problems = spec_review.read_report(root, milestone)
     if problems:
         why = "no se puede comprobar si quedan bloqueantes o paradas abiertos"
@@ -737,6 +742,25 @@ def _open_in_review(root: Path, milestone: int) -> list[Finding]:
         for item in spec_review.open_stops(review)
     ]
     return blockers + stops
+
+
+def _open_in_report2(
+    report: spec_report.Report, problems: Sequence[str], file: str
+) -> list[Finding]:
+    """E15 for a report of format 2: what stops approving and publishing (diseno.md,
+    «Informe de revisión de la especificación, formato 2»)."""
+    if problems:
+        why = "no se puede comprobar qué hallazgos quedan pendientes"
+        return [Finding("E15", f"{why}: {p}", file, "") for p in problems]
+    return [
+        Finding(
+            "E15",
+            spec_report.reason(item),
+            file,
+            f"#{markdown.github_slug(item.section)}",
+        )
+        for item in spec_report.blocking(report)
+    ]
 
 
 def stack_templates(config: Mapping[str, Any]) -> list[Finding]:

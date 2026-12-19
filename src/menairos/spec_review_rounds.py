@@ -14,7 +14,6 @@ goes back to ``/crear-spec``, and a new cycle starts when the report is deleted.
 Messages are in Spanish, because they are shown to the user.
 """
 
-import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -22,7 +21,7 @@ from datetime import date
 from importlib.resources import files
 from pathlib import Path
 
-from menairos import spec_review, spec_state
+from menairos import spec_report_files, spec_review, spec_state
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
@@ -175,8 +174,8 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
     file = spec_review.report_file(milestone)
     written = spec_review.Review((*old, *returned.items), round_number)
     # Before the report: if the state cannot be written, nothing is.
-    withdrawn = _withdraw_approval(root, milestone)
-    _write(root / file, "\n".join(lines) + "\n")
+    withdrawn = spec_report_files.withdraw_approval(root, milestone)
+    spec_report_files.write_text(root / file, "\n".join(lines) + "\n")
     return Saved(
         milestone,
         file,
@@ -186,20 +185,6 @@ def save(root: Path, milestone: int, text: str, *, today: date | None = None) ->
         tuple(i.id for i in spec_review.open_stops(written)),
         withdrawn,
     )
-
-
-def _withdraw_approval(root: Path, milestone: int) -> bool:
-    """Remove the approval of a milestone not published: a new report replaces what
-    was approved. A state that cannot be read is left to ``spec validar`` (A05)."""
-    try:
-        state = spec_state.read(root)
-    except spec_state.StateError:
-        return False
-    withdrawn = spec_state.withdraw(state, milestone)
-    if withdrawn == state:
-        return False
-    spec_state.write(root, withdrawn)
-    return True
 
 
 @dataclass(frozen=True)
@@ -238,17 +223,19 @@ def approve(
         raise ReviewRefused(
             "ronda", [f"falta {file}: el hito {milestone} no se ha revisado"]
         )
-    review, problems = spec_review.read_report(root, milestone)
-    if problems:  # E15 already says it; kept for a file changed in between
-        raise ReviewRefused("formato", problems)
-    blockers = review.of(spec_review.BLOCKERS)
-    if review.round < spec_review.LAST_ROUND and any(
-        not item.discarded for item in blockers
-    ):
-        raise ReviewRefused(
-            "ronda",
-            ["falta la segunda ronda: la primera dejó bloqueantes que repasar"],
-        )
+    # A report of format 2 has no rounds: E15 above already looked at what is pending.
+    if spec_report_files.read_format2(root, milestone) is None:
+        review, problems = spec_review.read_report(root, milestone)
+        if problems:  # E15 already says it; kept for a file changed in between
+            raise ReviewRefused("formato", problems)
+        blockers = review.of(spec_review.BLOCKERS)
+        if review.round < spec_review.LAST_ROUND and any(
+            not item.discarded for item in blockers
+        ):
+            raise ReviewRefused(
+                "ronda",
+                ["falta la segunda ronda: la primera dejó bloqueantes que repasar"],
+            )
     day = today or date.today()
     marked = spec_state.approve(state, milestone, day)
     new = marked != state
@@ -267,6 +254,14 @@ def _previous(root: Path, milestone: int) -> spec_review.Review | None:
     file = spec_review.report_file(milestone)
     if not (root / file).exists():
         return None
+    if spec_report_files.read_format2(root, milestone) is not None:
+        raise ReviewRefused(
+            "formato",
+            [
+                f"{file} es del formato 2: lo lleva el bucle de /validar-spec, y "
+                "las dos rondas de spec revision son las del formato anterior"
+            ],
+        )
     review, problems = spec_review.read_report(root, milestone)
     if problems:
         raise ReviewRefused(
@@ -300,14 +295,3 @@ def _previous(root: Path, milestone: int) -> spec_review.Review | None:
             ],
         )
     return review
-
-
-def _write(path: Path, text: str) -> None:
-    """Atomically: a failure leaves the previous report as it was."""
-    temporary = path.with_name(path.name + ".tmp")
-    try:
-        temporary.write_text(text, encoding="utf-8", newline="\n")
-        os.replace(temporary, path)
-    except OSError:
-        temporary.unlink(missing_ok=True)
-        raise
