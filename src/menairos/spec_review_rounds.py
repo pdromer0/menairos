@@ -21,7 +21,7 @@ from datetime import date
 from importlib.resources import files
 from pathlib import Path
 
-from menairos import spec_report_files, spec_review, spec_state
+from menairos import spec_report, spec_report_files, spec_review, spec_state
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
@@ -223,8 +223,17 @@ def approve(
         raise ReviewRefused(
             "ronda", [f"falta {file}: el hito {milestone} no se ha revisado"]
         )
-    # A report of format 2 has no rounds: E15 above already looked at what is pending.
-    if spec_report_files.read_format2(root, milestone) is None:
+    second = spec_report_files.read_format2(root, milestone)
+    if second is not None:
+        # No rounds in format 2. E15 already looked at all this; it is asked again for
+        # a file changed in between.
+        written, problems = second
+        if problems:
+            raise ReviewRefused("formato", problems)
+        pending = spec_report.blocking(written)
+        if pending:
+            raise ReviewRefused("capa-1", [spec_report.reason(i) for i in pending])
+    else:
         review, problems = spec_review.read_report(root, milestone)
         if problems:  # E15 already says it; kept for a file changed in between
             raise ReviewRefused("formato", problems)

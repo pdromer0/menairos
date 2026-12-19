@@ -69,7 +69,9 @@ def empty_cells(document: markdown.Document) -> list[EmptyCell]:
 
 
 def _empty_in(row: markdown.Line, header: list[str], anchor: str) -> list[EmptyCell]:
-    cells = _cells(row.text) or []
+    cells = _cells(row.text)
+    if cells is None:  # only escaped bars: one cell, as GitHub shows it
+        cells = [row.text.strip()]
     cells += [""] * (len(header) - len(cells))
     return [
         EmptyCell(

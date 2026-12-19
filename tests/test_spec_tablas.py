@@ -68,6 +68,14 @@ def test_una_barra_escapada_es_texto_de_la_celda() -> None:
     assert _vacias(texto) == []
 
 
+def test_una_fila_con_solo_barras_escapadas_es_una_celda_con_su_texto() -> None:
+    texto = TABLA.replace("| Libre | Ocupado | no ocurre |", "Libre \\| parcial")
+    assert _vacias(texto) == [
+        (3, 2, "Llega un pedido", "Libre | parcial"),
+        (3, 3, "Se cancela", "Libre | parcial"),
+    ]
+
+
 def test_una_tabla_sin_barras_en_los_extremos_se_lee_igual() -> None:
     texto = "Estado | Evento\n--- | ---\nLibre | -\n"
     assert _vacias(texto) == [(3, 2, "Evento", "Libre")]

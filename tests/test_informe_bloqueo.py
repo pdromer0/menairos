@@ -15,7 +15,13 @@ from ayuda_informe2 import INFORME, escribir2, hallazgo, informe2
 from ayuda_spec import proyecto, rellenar
 from doble_github import FakeGitHub
 
-from menairos import spec_report, spec_review, spec_review_rounds, spec_state
+from menairos import (
+    spec_report,
+    spec_review,
+    spec_review_rounds,
+    spec_state,
+    spec_validation,
+)
 from menairos.cli import main
 from menairos.spec_publication import publish_spec
 from menairos.spec_review_rounds import ReviewRefused
@@ -253,6 +259,31 @@ def test_aprobar_no_aprueba_con_un_pendiente(raiz: Path, pendiente: str) -> None
     assert error.value.reason == "capa-1"
     assert any("E15" in p and "V1-R-01" in p for p in error.value.problems)
     assert spec_state.read(raiz).mark(1) == spec_state.Mark()
+
+
+@pytest.mark.parametrize("pendiente", PENDIENTES, ids=IDS)
+def test_aprobar_vuelve_a_mirar_si_el_informe_cambio_tras_la_capa_1(
+    raiz: Path, pendiente: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sin_errores = spec_validation.Report(1, "docs/specs/hito-1.tareas.yaml", (), ())
+    monkeypatch.setattr(spec_review_rounds, "validate_spec", lambda *_: sin_errores)
+    escribir2(raiz, informe2(pendiente))
+    with pytest.raises(ReviewRefused) as error:
+        spec_review_rounds.approve(raiz, today=HOY)
+    assert error.value.reason == "capa-1"
+    assert error.value.problems[0].startswith("el hallazgo V1-R-01")
+    assert spec_state.read(raiz).mark(1) == spec_state.Mark()
+
+
+def test_aprobar_vuelve_a_mirar_si_el_informe_ya_no_se_lee(
+    raiz: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sin_errores = spec_validation.Report(1, "docs/specs/hito-1.tareas.yaml", (), ())
+    monkeypatch.setattr(spec_review_rounds, "validate_spec", lambda *_: sin_errores)
+    escribir2(raiz, informe2(hallazgo(1, 1, "resuelto")).replace("Ninguno.", "Algo", 1))
+    with pytest.raises(ReviewRefused) as error:
+        spec_review_rounds.approve(raiz, today=HOY)
+    assert error.value.reason == "formato"
 
 
 def test_aprobar_aprueba_con_una_mejora_sin_resolver_y_sin_rondas(raiz: Path) -> None:
