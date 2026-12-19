@@ -1,0 +1,112 @@
+# Registro de decisiones de T-06 (subagente solucionador-spec). Formato: decisiones.schema.json.
+# Sesión automática: Pedro no ha aprobado el plan, así que todas van con decidido_por: agente.
+tarea: T-06
+decisiones:
+  - id: T-06-D1
+    decision: 'Las herramientas del subagente son Read, Grep, Glob, Edit y Bash: sin WebFetch, WebSearch, Write ni MCP. Bash queda solo para la capa 1 (menairos spec validar) y las instrucciones prohíben git, GitHub, la red y las redirecciones a ficheros'
+    motivo: 'hito-2.md pide que el solucionador pase la capa 1 tras cada arreglo, y eso necesita Bash. El criterio separa «sus herramientas no incluyen la red» de «sus instrucciones prohíben git y GitHub», que solo tiene sentido si hay un Bash. Bash puede llegar a la red: lo frenan las instrucciones, los permisos de la sesión local y, después, la comprobación del diff'
+    alternativas:
+      - 'Sin Bash, y la capa 1 la pasa la sesión al recibir la respuesta (un arreglo con la capa 1 en rojo pararía el bucle, sin que el solucionador pueda corregirlo)'
+      - 'Bash(menairos spec validar *) en tools: no se pudo comprobar que Claude Code admita patrones en el tools de un subagente'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Sigue la especificación (el solucionador pasa la capa 1) y se cambia con una línea del frontmatter. Se marca como de impacto alto para que Pedro lo mire: la prueba real es de la demo (T-21)'
+
+  - id: T-06-D2
+    decision: 'Los hallazgos llegan a la CLI y al subagente como JSON propio ({"hallazgos": [...]}, con id, bloqueante B1-B4 o null, documento, seccion, problema, cambio y estado abierto o sin-resolver), estricto, y no como el informe'
+    motivo: 'T-06 solo depende de T-04: el informe en formato 2 es de T-05, que no está hecho. T-07 llenará este JSON desde el informe'
+    alternativas:
+      - 'Leer el informe de formato 1 (no tiene clase, caso ni sin-resolver)'
+      - 'Esperar a T-05 (rompe el orden publicado de las tareas)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es un contrato interno entre la CLI y el bucle; relajarlo después no rompe nada'
+
+  - id: T-06-D3
+    decision: 'La respuesta es JSON: por hallazgo id, clase, estado (resuelto, descartado o de-pedro, que es un veredicto y no el estado del informe), decision y apoyo; con de-pedro, contexto, opciones y recomendacion; con no-converge, toca. Admite un único bloque json alrededor. Además de lo que pide el criterio, rechaza ids que faltan o sobran, claves de más, una clase del solucionador mandada a Pedro, ya-cubierto sin descartar y refuerza o contradiccion-interna sin resolver'
+    motivo: 'Estricto ahora donde es barato (lección de T-05): relajar una regla después no rompe nada. Las combinaciones de clase y estado salen de lo que hace cada clase en la preparación 2.1; ante la duda, la clase es duda'
+    alternativas:
+      - 'Markdown como el del revisor (más difícil de comprobar sin ambigüedad)'
+      - 'Solo las reglas del criterio (dejaría pasar una clasificación incoherente a las métricas)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo puede mandar más hallazgos a Pedro o pedir otra respuesta, nunca decidir algo suyo'
+
+  - id: T-06-D4
+    decision: 'Ningún hallazgo sin-resolver lo decide el solucionador, sea B3 o no: su veredicto tiene que ser de-pedro, con la clase que tenga, y a ese no se le aplican las reglas de clase y estado'
+    motivo: 'En la tabla de estados de diseno.md, «El solucionador decide» no ocurre en sin-resolver; el criterio solo nombra el B3, pero aplicarlo a todos es lo más conservador. Lo propuso la revisión del plan'
+    alternativas:
+      - 'Solo el B3 sin-resolver (dejaría al solucionador cerrar uno que la tabla no le deja)'
+      - 'Rechazar un sin-resolver en la entrada (pararía el bucle en vez de mandárselo a Pedro)'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Es la lectura más conservadora de diseno.md y solo hace que llegue más a Pedro; se marca de impacto alto porque cambia qué le llega'
+
+  - id: T-06-D5
+    decision: 'Una tabla de estados que falta es refuerza (refuerza la regla 4, que es de Pedro), no mejora, así que no cuenta en el tope de cinco mejoras aceptadas. El tope cuenta las mejora con resuelto'
+    motivo: 'V2-R-11 a V2-R-14: las tablas que faltaban no cuentan en el tope porque las pide la regla 4. Con la clase, la CLI cuenta el tope sin saber qué es una tabla'
+    alternativas:
+      - 'Un campo aparte en la respuesta para marcar las tablas (más formato para lo mismo)'
+      - 'Contar todas las mejoras resueltas (rechazaría una respuesta correcta)'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Aplica una decisión de Pedro ya tomada; se marca de impacto alto porque decide qué entra sin pasar por él'
+
+  - id: T-06-D6
+    decision: 'Las decisiones anteriores de Pedro son la sección «Decisiones de Pedro» (por su ancla, en cualquier nivel y con sus subsecciones) de cada hito-K.md hasta el hito, y van como texto dentro del encargo. La preparación es la de spec_next.preparation_files (los hito-N-*.md sin enlaces simbólicos) y va por ruta, como los documentos de la especificación'
+    motivo: 'La preparación 2.4 habla de las «Decisiones de Pedro» anteriores; como texto, el encargo lleva solo eso y no el resto de cada hito-K.md. preparation_files es la convención que ya usa /crear-spec --siguiente'
+    alternativas:
+      - 'Las decisiones por ruta (el agente leería los hitos enteros)'
+      - 'Incluir también los informes de revisión anteriores (más texto, y lo de Pedro ya queda en Decisiones de Pedro)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Sigue la preparación y una convención que ya existe'
+
+  - id: T-06-D7
+    decision: 'El encargo (spec revision solucionador) da el modelo de modelos.solucionador_spec, con el esfuerzo rebajado a high y su aviso; el frontmatter del agente lleva el valor por defecto (opus, high). /validar-spec no cambia: lanzar el subagente con ese modelo es del bucle (T-07)'
+    motivo: 'Igual que /implementar con revisor-plan. Meter ahora el solucionador en /validar-spec, sin el bucle, dejaría la skill a medias'
+    alternativas:
+      - 'Añadir ya a /validar-spec la línea que lo lanza'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'El bucle es de T-07, y el anexo lo deja dicho en «Para T-07»'
+
+  - id: T-06-D8
+    decision: 'spec revision cambios mira con git, en un entorno aislado (sin configuración global, sin hooks ni fsmonitor), lo cambiado desde un commit en el índice, en el árbol y los ficheros sin seguimiento no ignorados, en todo el repositorio y no solo bajo la raíz, con un renombrado como sus dos nombres. Los documentos que valen son los de spec_review.documents(N), los mismos que recibe el revisor'
+    motivo: 'Lo que puede cambiar el solucionador es lo que se revisa. Un cambio fuera de la raíz tiene que salir (revisión del plan)'
+    alternativas:
+      - 'Comparar una foto del árbol de antes y de después (es del bucle, T-07)'
+      - 'Usar la configuración global de git (vería los ignorados globales, pero dependería del portátil)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Ante la duda para de más, que es el lado seguro; los límites van en el anexo'
+
+  - id: T-06-D9
+    decision: 'Cada clase lleva en el agente un ejemplo inventado y, entre paréntesis, el id del piloto de la preparación 2.1 (o «—»)'
+    motivo: 'Los ejemplos de 2.1 son ids de otro proyecto que el agente no puede leer; con los dos se cumple la letra y el agente entiende la clase'
+    alternativas:
+      - 'Solo los ids del piloto'
+      - 'Solo ejemplos inventados'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'No contradice nada y se cambia en una tabla'
+
+  - id: T-06-D10
+    decision: 'no-converge lleva toca, la lista de las clases de Pedro (las cinco, duda incluida) que toca su simplificación: no vacía, es de-pedro; vacía, lo decide el solucionador. Lo de Pedro lleva de 2 a 6 opciones y el contexto en 2 líneas como mucho'
+    motivo: 'diseno.md dice «alguna clase suya», que incluye duda; 2 a 6 opciones es el tope de los escalados de salida.json'
+    alternativas:
+      - 'Las cuatro de la preparación, sin duda'
+      - 'Sin tope de opciones'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Sigue diseno.md, que manda sobre la preparación, y un formato que ya existe'
