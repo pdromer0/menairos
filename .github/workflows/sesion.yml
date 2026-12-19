@@ -46,6 +46,11 @@
 # - Tras la sesión, el job falla si el init no trae el plugin, la skill pedida y
 #   un modo que no pregunta (dontAsk, o default, que es como lo informa la acción;
 #   menairos sesion init): sin plugin, la sesión acaba en verde igual.
+# - Con un papel que entrega un PR (implementar, corregir y cerrar), que la sesión
+#   falle no pone este job en rojo (T-01 del hito 2): metricas.json dice qué la
+#   cortó y es menairos publicar, el único que sabe si hay entrega, quien deja el
+#   run en rojo o en verde con su aviso. Si no hay metricas.json que lo cuente, el
+#   job falla aquí. Con revisar o sin papel, la sesión que falla es un job en rojo.
 # - El tope diario (hito-1.md 3.1, T-11): con implementar, el job tope cuenta
 #   antes las sesiones del día (menairos consumo dia) y, en el límite o si no
 #   puede contarlas, el job sesion no arranca, así que no cuenta ni gasta intento.
@@ -636,6 +641,7 @@ jobs:
       # cambia su SHA, repite V4, V11 y V12 (anexo de T-06).
       - name: Sesión
         id: claude
+        continue-on-error: ${{ contains(fromJSON('["implementar", "corregir", "cerrar"]'), inputs.papel) }}
         timeout-minutes: ${{ inputs.timeout_sesion_min }}
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
@@ -705,12 +711,14 @@ jobs:
           CARPETA: ${{ steps.artefacto.outputs.carpeta }}
           ENTRADA_PAPEL: ${{ inputs.papel }}
           ENTRADA_SHA: ${{ inputs.sha }}
+          ENTRADA_TOPE: ${{ inputs.max_turnos }}
+          FIN_SESION: ${{ steps.claude.outcome }}
         run: |
           export PATH=/usr/bin:/bin
           fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
           # Con revisar, revision.sha es la cabeza que sacó el workflow (T-08).
-          opciones=()
-          if [ "$ENTRADA_PAPEL" = revisar ]; then opciones=(--sha "$ENTRADA_SHA"); fi
+          opciones=(--fin-sesion "$FIN_SESION" --max-turnos "$ENTRADA_TOPE")
+          if [ "$ENTRADA_PAPEL" = revisar ]; then opciones+=(--sha "$ENTRADA_SHA"); fi
           /usr/local/lib/menairos/repo/.venv/bin/menairos salida completar "$GITHUB_WORKSPACE/.cache/menairos/sesion/salida.json" --ejecucion "$fichero" --destino "$CARPETA" --raiz "$GITHUB_WORKSPACE" "${opciones[@]}"
 
       - name: La rama, en un bundle
@@ -754,12 +762,35 @@ jobs:
           include-hidden-files: false
           retention-days: 7
 
-      - name: Sin el plugin o la skill, el job falla
-        if: always() && steps.init.outcome != 'success'
+      # Falla siempre sin el plugin o la skill. Una sesión cortada antes de dejar su
+      # execution_file (el tope de tiempo) tampoco pasa el init, pero puede haber
+      # entregado: con un papel que entrega, eso lo decide el publicador (T-01 del H2).
+      - name: Sin el plugin, la skill o metricas.json, el job falla
+        if: always() && (steps.init.outcome != 'success' || steps.claude.outcome != 'success')
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
           PATH: /usr/bin:/bin
           HOME: /usr/local/lib/menairos/casa
+          EJECUCION: ${{ steps.claude.outputs.execution_file }}
+          CARPETA: ${{ steps.artefacto.outputs.carpeta }}
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+          FIN_INIT: ${{ steps.init.outcome }}
+          FIN_SESION: ${{ steps.claude.outcome }}
         run: |
-          echo "La sesión no arrancó, o no lo hizo con el plugin de Menairos, la skill pedida y un modo que no pregunta (ver los pasos de arriba)."
-          exit 1
+          export PATH=/usr/bin:/bin
+          fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
+          entrega=no
+          case "$ENTRADA_PAPEL" in implementar | corregir | cerrar) entrega=si ;; esac
+          if [ "$FIN_INIT" != success ]; then
+            if [ "$entrega" = no ] || [ "$FIN_SESION" = success ] || [ -e "$fichero" ]; then
+              echo "La sesión no arrancó, o no lo hizo con el plugin de Menairos, la skill pedida y un modo que no pregunta (ver los pasos de arriba)."
+              exit 1
+            fi
+          fi
+          if [ "$FIN_SESION" != success ]; then
+            if [ "$entrega" = no ] || [ -z "$CARPETA" ] || [ ! -s "$CARPETA/metricas.json" ]; then
+              echo "La sesión falló y no hay metricas.json que se lo cuente al publicador."
+              exit 1
+            fi
+            echo "::warning title=Menairos::La sesión no acabó bien. El job publicar dice si la tarea se entregó."
+          fi

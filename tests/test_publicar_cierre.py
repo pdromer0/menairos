@@ -176,7 +176,7 @@ def test_cerrar_con_fallo_deja_la_sesion_y_las_metricas_en_el_seguimiento(
 ) -> None:
     _rama_de_cierre(esc)
     esc.escribe(salida_cierre(resultado="fallo"))
-    assert _publica(esc, capsys)[0] == 0
+    assert _publica(esc, capsys)[0] == 1
     assert esc.punta(CIERRE) is None and esc.doble.pulls == {}
     cuerpos = _de(esc, SEGUIMIENTO)
     assert _tipos(cuerpos) == ["sesion", "metricas"]
@@ -370,7 +370,7 @@ def test_una_correccion_del_cierre_con_fallo_avisa_en_el_pr(
 ) -> None:
     cabeza, numero = _pr_de_cierre(esc)
     esc.escribe(salida_cierre("corregir", "fallo"))
-    assert _publica(esc, capsys, "corregir", cabeza=cabeza)[0] == 0
+    assert _publica(esc, capsys, "corregir", cabeza=cabeza)[0] == 1
     assert _tipos(_de(esc, SEGUIMIENTO)) == ["sesion", "metricas"]
     assert _de(esc, numero) == [_aviso(esc, None)]
     assert "la sesión acabó en `fallo`" in _de(esc, numero)[0]
@@ -394,7 +394,7 @@ def test_una_correccion_de_una_tarea_que_falla_no_avisa_en_su_pr(
             "metricas": METRICAS,
         }
     )
-    assert esc.publica(capsys, "corregir", cabeza=cabeza)[0] == 0
+    assert esc.publica(capsys, "corregir", cabeza=cabeza)[0] == 1
     assert _de(esc, pr["number"]) == []
 
 

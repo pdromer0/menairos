@@ -944,11 +944,13 @@ def build_parser() -> argparse.ArgumentParser:
             "la rama sin forzar, abre o actualiza el PR y publica los comentarios con "
             "su marca y las etiquetas. Nunca fusiona. Con una salida que falta, no es "
             "válida o no encaja, solo publica un comentario de fallo con texto fijo. "
-            "Sale con 0 si ha publicado, 1 si el intento ha fallado y 2 si no ha "
-            "podido (entradas, git o GitHub). Lo lanza el workflow, con el token de "
-            "la App. Con revisar, comenta la revisión en el PR y crea el check "
-            "revision en la cabeza revisada, si sigue siendo la del PR. Con --tarea "
-            "cierre, el issue es el de seguimiento y la rama, la de cierre del hito."
+            "Sale con 0 si ha publicado, 1 si el intento ha fallado o la tarea no se "
+            "entregó (la sesión acabó en fallo, o la cortaron antes de dejar el PR) y "
+            "2 si no ha podido (entradas, git o GitHub). Lo lanza el workflow, con el "
+            "token de la App. Con revisar, comenta la revisión en el PR y crea el "
+            "check revision en la cabeza revisada, si sigue siendo la del PR. Con "
+            "--tarea cierre, el issue es el de seguimiento y la rama, la de cierre del "
+            "hito."
         ),
     )
     inputs_group = publish_parser.add_argument_group("entradas del workflow")
@@ -2385,6 +2387,7 @@ def _publish(args: argparse.Namespace) -> int:
             "ok": result.code == 0,
             "codigo": result.code,
             "motivo": result.reason,
+            "entregada": result.delivered,
             "rama": result.branch,
             "pasos": result.steps,
         }
@@ -2396,6 +2399,8 @@ def _publish(args: argparse.Namespace) -> int:
             print(f"  {step['paso']:<22}{step['estado']:<12}{step['mensaje']}")
         if result.reason is not None:
             print(f"\nIntento fallido: {result.reason} ({REASONS[result.reason]}).")
+        elif result.code == 1:
+            print("\nTarea sin entregar: la sesión acabó en fallo o la cortaron.")
     return result.code
 
 

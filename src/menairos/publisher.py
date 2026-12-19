@@ -43,6 +43,14 @@ refused (:mod:`menairos.session_facts`, :mod:`menairos.guardrails`): they
 record and change nothing else. A session that died on arrival also gets a
 notice in the milestone's tracking issue.
 
+**The result of the run** (milestone 2, T-01). A role that has to deliver a pull
+request (:data:`DELIVERS`) leaves the job of the session green even if its step
+failed: ``corte`` of ``metricas.json`` says what cut it, and this order, which is
+the one that knows whether the task was delivered, gives the exit code. It is
+delivered when the pull request was opened or updated: 0, with a warning if the
+session was cut. If not, 1 with ``fallo`` or with a session that was cut;
+``escalado`` and ``plan-rechazado`` of a session that ended on its own are 0.
+
 It never merges: its client has no ``allow_merge``. What it prints holds no free
 text of the model (only ``resultado``, an enum of the schema): a line that starts
 with ``::`` is an order to the runner. A ``corregir`` never opens a pull
@@ -93,6 +101,8 @@ OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
 ROLES = ("implementar", "corregir", "revisar", "cerrar")
 """The roles of a session."""
+DELIVERS = ("implementar", "corregir", "cerrar")
+"""The roles whose session has to leave a pull request (``sesion.yml`` too)."""
 NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
@@ -206,6 +216,9 @@ class Publication:
     code: int = 0
     reason: str | None = None
     branch: str | None = None
+    delivered: bool | None = None
+    """Whether the task's pull request was opened or updated; ``None`` in a
+    review, which delivers none."""
     steps: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
 
     def step(self, name: str, state: str, message: str) -> None:
@@ -310,6 +323,22 @@ class _Publisher:
                 self._quota_comment()
             self._closing_notice(ac.QUOTA_REASON if quota_window else None)
         self._labels(output["resultado"])
+        self._result(output["resultado"])
+
+    def _result(self, result: str) -> None:
+        """The exit code of an artifact that was published: see the module."""
+        if self.inputs.role not in DELIVERS:
+            return
+        self.out.delivered = result == "pr-listo"
+        if not self.out.delivered and (result == "fallo" or self._cut() is not None):
+            self.out.code = 1
+
+    def _cut(self) -> str | None:
+        """What cut the session, or ``None``: :data:`session_facts.CUT_CAP` or
+        :data:`session_facts.CUT_FAILURE`."""
+        if self.facts is None:
+            return None
+        return session_facts.CUT_CAP if self.facts.hit_cap else self.facts.cut
 
     # ── 1: the inputs ───────────────────────────────────────────────────
 
@@ -717,6 +746,8 @@ class _Publisher:
 
     def _failure(self, reason: str) -> None:
         self.out.code, self.out.reason = 1, reason
+        if self.inputs.role in DELIVERS:
+            self.out.delivered = False
         mark = self._mark("fallo")
         body = ac.failure_comment(
             mark, self.inputs.issue, self.inputs.run_url, reason, pushed=self._pushed
@@ -726,7 +757,7 @@ class _Publisher:
     def _quota_comment(self) -> None:
         """The failure comment with the reason of the quota, as a note: the
         session's own ``fallo`` was published as usual (and the exit code is
-        still the one of a ``fallo``)."""
+        still the one of a ``fallo``: 1)."""
         mark = self._mark("fallo")
         body = ac.failure_comment(
             mark, self.inputs.issue, self.inputs.run_url, ac.QUOTA_REASON
