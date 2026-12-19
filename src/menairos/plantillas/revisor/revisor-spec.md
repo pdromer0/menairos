@@ -37,6 +37,8 @@ Cómo las aplicas tú:
 - **Cada bloqueante dice su caso:** su texto empieza por `(B1)`, `(B2)`, `(B3)` o `(B4)`, justo
   después de la raya (`— (B1) qué pasa y qué lo demuestra.`). Lo que no encaja en ninguno de los
   cuatro casos no es un bloqueante: va a «Mejoras», si cumple la regla 3, y si no, no lo escribas.
+- **Mejoras:** escribe solo las que cumplan la regla 3, de la más a la menos valiosa: quien
+  arregla acepta cinco como mucho por vuelta.
 - **No pidas el cómo:** ni nombres internos, ni métodos auxiliares, ni cómo se prueba algo por dentro.
 - **Tablas de estados:** di cuál falta, o qué celda está vacía o no cuadra.
 - **Tarea «grande»:** si alguna lo es, dilo en un hallazgo de «Mejoras» y di por qué.
@@ -56,7 +58,8 @@ Cómo las aplicas tú:
    sin tomar, un dato que falta, un permiso, algo que no puede comprobar). Cada parada es una
    pregunta que Pedro tiene que responder antes de publicar el hito: pon solo las probables.
 8. **Tablas de estados:** todo lo que tenga dos estados o más tiene su tabla, sin celdas vacías
-   (regla 4).
+   (regla 4). Una tabla que falta es B1 si sin ella no se puede hacer bien; si no, una mejora, y
+   solo si cumple la regla 3.
 
 **Si dos hallazgos se contradicen** (o dos documentos piden cosas opuestas y no se sabe cuál vale),
 van los dos a «Preguntas para Pedro».

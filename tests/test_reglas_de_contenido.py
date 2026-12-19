@@ -133,6 +133,8 @@ def test_el_prompt_pide_b1_a_b4_en_cada_bloqueante_y_manda_lo_demas_a_mejoras() 
 def test_el_prompt_pide_no_exigir_el_como_ni_dejar_tablas_sin_hacer() -> None:
     texto = _normalizado(spec_review_rounds.prompt())
     assert "ni nombres internos, ni métodos auxiliares" in texto
+    assert "escribe solo las que cumplan la regla 3" in texto
+    assert "Una tabla que falta es B1 si sin ella no se puede hacer bien" in texto
     assert "**Tablas de estados:** todo lo que tenga dos estados o más" in texto
     assert (
         "Tarea «grande»:** si alguna lo es, dilo en un hallazgo de «Mejoras»" in texto
@@ -180,8 +182,13 @@ def test_el_ejemplo_de_tabla_no_se_lee_como_una_tabla_real() -> None:
     """Va en un bloque de código dentro del comentario: no cuenta como contenido."""
     for nombre in ("diseno.md", "hito-N.md"):
         texto = (PLANTILLAS / nombre).read_text(encoding="utf-8")
-        antes, tabla = texto.split("| Estado |", 1)
+        antes, _ = texto.split("| Estado |", 1)
         assert antes.rstrip().endswith("```text"), nombre
+        # Para el parser del repo, la tabla del ejemplo es código, no una tabla.
+        lineas = markdown.parse(texto).lines
+        filas = [linea for linea in lineas if linea.text.startswith("| ")]
+        assert filas
+        assert all(linea.in_code for linea in filas), nombre
 
 
 @pytest.mark.parametrize("nombre", ["diseno.md", "hito-N.md", "producto.md"])
