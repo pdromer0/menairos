@@ -213,7 +213,7 @@ tareas:
     especificacion: ["hito-2.md#plugins-de-terceros", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "plugins_terceros acepta solo un commit de 40 cifras hexadecimales, y la CLI rechaza una rama, una etiqueta o un SHA corto (tests)"
-      - "En una sesión real de menairos-prueba, un plugin de la lista carga desde su commit y el run dice cuál; con un commit que no existe, la sesión no arranca"
+      - "En una sesión real de menairos-prueba, un plugin de la lista carga desde su commit y el run dice cuál; con un commit que no existe, una sesión automática de un modo de su lista no arranca"
       - "La admisión de un plugin sigue la tabla de «Plugins de terceros»: un test por celda"
       - "--comprobar dice si un plugin de la lista trae hooks o servidores MCP (test)"
       - "Un plugin con hooks o servidores MCP sin codigo_revisado, o con el de otro commit, no carga en ningún modo: en automático la sesión no arranca, y en manual y didáctico Menairos no lo habilita; en los dos casos dice cuál (tests)"

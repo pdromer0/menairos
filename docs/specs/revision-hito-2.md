@@ -50,9 +50,9 @@
 - **R-18** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V2-R-18] La comprobación de los arreglos heredados puede pasar sin que haya una sola denegación en la demo. No se exige provocar ninguna, aunque la validación funcional pide comprobar que se recoge su orden.
   **Cambio:** Sembrar una denegación inocua en la demo y exigir que su orden aparezca filtrada en las métricas. **Estado:** resuelto
 - **R-31** · `docs/specs/hito-2.tareas.yaml` § T-02 — [V2-R-31] La tarea marcada grande por primera vez en V2-R-14 sigue siendo grande en la segunda ronda. Conserva las dos piezas con estados independientes, la pausa al publicar y la preparación de la App y el ruleset. La nueva tabla confirma la segunda. Se cumple ahora la condición de dos vueltas seguidas de «Reglas de la especificación».
-  **Cambio:** Separar la pausa al publicar en una tarea que dependa de T-01 y dejar la preparación de GitHub en T-02. **Estado:** abierto
+  **Cambio:** Separar la pausa al publicar en una tarea que dependa de T-01 y dejar la preparación de GitHub en T-02. **Estado:** descartado: Pedro no parte T-02, salvo que no quepa en una sesión de Codex («Decisiones de Pedro»)
 - **R-32** · `docs/specs/hito-2.tareas.yaml` § T-13 — [V2-R-32] La tabla añadida por V2-R-11 permite continuar en manual y didáctico sin habilitar un plugin cuyo commit no se puede obtener. El criterio de la sesión real sigue diciendo sin precisar el modo que, con un commit inexistente, la sesión no arranca.
-  **Cambio:** Precisar que la prueba real de rechazo se hace en una sesión automática incluida en los modos del plugin. **Estado:** abierto
+  **Cambio:** Precisar que la prueba real de rechazo se hace en una sesión automática incluida en los modos del plugin. **Estado:** resuelto
 
 ## Preguntas para Pedro
 

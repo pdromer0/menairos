@@ -530,7 +530,7 @@ Respuestas de Pedro a la ronda 1 de la V2 (2026-12-19):
   informe lo marca. Solo es siempre suyo el que queda `sin-resolver`. No se aplica lo que proponía el informe, que
   todos los B3 fueran suyos, porque cambiaba el tema 2.1 de la preparación.
 - **V2-R-11 a V2-R-14.** Las tablas de estados que faltaban no cuentan en el tope de cinco mejoras: las pide la regla
-  4. T-02 queda marcada como grande por primera vez, sin partirla.
+  4. T-02 queda marcada como grande por primera vez, sin partirla. Volvió a serlo en la ronda 2: V2-R-31.
 - **V2-R-19.** El límite de cuatro vueltas y una revisión corta es del bucle, hasta el informe. Las pasadas tras las
   respuestas se cuentan aparte.
 - **V2-R-20.** Una parada temprana no obliga a otra revisión completa. En su lugar, el informe marca las decisiones
@@ -550,6 +550,10 @@ Cierre de la V2 (2026-12-19). La ronda 2 la hizo Codex solo sobre el diff de los
 - **Excepción a la regla de la v3.1.1.** Dejó 3 bloqueantes nuevos (V2-R-28, V2-R-29 y V2-R-30). Por decisión de
   Pedro, los que se arreglan con una frase y no cambian el diseño se arreglan sin otra revisión: el arreglo de estos
   tres no lo ha visto ningún revisor.
+- **V2-R-31.** T-02 no se parte, aunque sale grande dos rondas seguidas: es una excepción a la regla 5. Sus dos piezas
+  con estados son tablas pequeñas, y una tarea nueva no la habría visto ninguna revisión completa. **Con una
+  condición:** si T-02 no cabe en una sesión de Codex, se parte entonces, y la pausa al publicar pasa a una tarea
+  aparte que depende de T-01.
 
 ## Preguntas cerradas con el primer piloto
 
