@@ -259,6 +259,14 @@ def test_pasar_a_pedro_sin_opciones_ni_recomendacion_se_rechaza(estado: str) -> 
     assert "«**Opciones:**» y «**Recomendación:**»" in mensaje
 
 
+def test_depender_de_una_pregunta_de_pedro_sin_opciones_se_rechaza() -> None:
+    # Una clase de Pedro sin opciones no sale del lector, pero sí puede construirse.
+    sin_opciones = replace(_h("abierto", clase="duda"), options=(), recommendation="")
+    with pytest.raises(TransitionRefused) as error:
+        apply(sin_opciones, E.DEPENDS)
+    assert "«**Opciones:**» y «**Recomendación:**»" in str(error.value)
+
+
 def test_pasar_a_pedro_con_una_sola_opcion_se_rechaza() -> None:
     una = replace(
         _h("abierto", opciones=True),

@@ -831,6 +831,10 @@ sesiones a la vez, que el bucle no hace.
 - Sin cambio: la aprobación se retira antes de escribir el informe (menor 2, como `spec revision guardar`), y
   que este repo ya tenga `revision-hito-2-anterior.md` (menor 3, T-05-D9) ya está en «Pendiente» para T-07 y T-08.
 - Versión incorrecta: pedir las opciones solo por la clase, como antes, hace fallar 4 tests.
+- `/code-review medium` de los ajustes: 4 hallazgos. Corregidos 3: la misma guarda vale para `pasa a depender de
+  una pregunta de Pedro` de una clase de Pedro, y los mensajes dicen «lo que espera a Pedro» para una clase del
+  solucionador y no suenan a consejo ajeno. Sin cambio: el lector ya rechaza un campo vacío, así que «tiene
+  recomendación» significa lo mismo al leer que al pasar a Pedro.
 
 **Pendiente**
 

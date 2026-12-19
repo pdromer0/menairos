@@ -127,22 +127,28 @@ def _pedro_decides(finding: Finding, given: _Input) -> Change:
     return _closing(finding, given, spec_report.PEDRO)
 
 
-def _to_pedro(finding: Finding, given: _Input) -> Change:
-    """To Pedro, with the options and the recommendation he chooses from.
+def _waits_for_pedro(finding: Finding) -> Change:
+    """The finding in ``de-pedro``, with the options he chooses from.
 
-    The caller adds them before: a question without them is not one he can answer.
+    The caller adds them and the recommendation before: a question without them is
+    not one he can answer.
     """
     moved = replace(finding, state=spec_report.WITH_PEDRO, raw=None)
     problem = spec_report.options_problem(moved)
     if problem:
-        raise TransitionRefused(f"{problem}: añádelas antes de pasarlo a Pedro")
+        raise TransitionRefused(f"{problem} (antes de pasarlo a Pedro)")
     return Change(moved)
+
+
+def _to_pedro(finding: Finding, given: _Input) -> Change:
+    return _waits_for_pedro(finding)
 
 
 def _depends(finding: Finding, given: _Input) -> Change:
     """Parked if the solver can decide it later; a question of Pedro stays his."""
-    state = spec_report.WITH_PEDRO if finding.of_pedro else spec_report.PARKED
-    return Change(replace(finding, state=state, raw=None))
+    if finding.of_pedro:
+        return _waits_for_pedro(finding)
+    return Change(replace(finding, state=spec_report.PARKED, raw=None))
 
 
 def _unpark(finding: Finding, given: _Input) -> Change:

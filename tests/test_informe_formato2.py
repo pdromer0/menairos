@@ -367,7 +367,8 @@ def test_lo_que_espera_a_pedro_lleva_opciones_aunque_su_clase_no_sea_de_pedro(
     )
     (problema,) = _problemas(informe2(quitado))
     assert (
-        f"de Pedro ({clase}) lleva «**Opciones:**» y «**Recomendación:**»" in problema
+        f"lo que espera a Pedro ({clase}) lleva «**Opciones:**» y «**Recomendación:**»"
+        in problema
     )
 
 

@@ -609,8 +609,11 @@ def _coherence(
         options and has_recommendation
     ):
         # What waits for Pedro is his, whatever its class: he gets options to choose.
+        whose = (
+            "un hallazgo de Pedro" if kind in PEDRO_CLASSES else "lo que espera a Pedro"
+        )
         return (
-            f"{where}: un hallazgo de Pedro ({kind}) lleva «**{L_OPTIONS}:**» y "
+            f"{where}: {whose} ({kind}) lleva «**{L_OPTIONS}:**» y "
             f"«**{L_RECOMMENDATION}:**»"
         )
     if bool(options) != has_recommendation:
