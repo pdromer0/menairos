@@ -1,13 +1,14 @@
 # Menairos — diseño
 
-> **Estado:** v3 (2026-12-05), puesta al día en T-01 del H1 con «Cambios sobre el diseño» de
-> `specs/hito-1.md` y con los encabezados de la plantilla (los que comprueba `/crear-spec` al cerrar
-> las fases 4 a 6). La v2 (2026-11-25) la aceptó Pedro, con seis propuestas suyas: plugin + CLI,
+> **Estado:** v4 (2026-12-19), con los contratos del H2, escritos al especificarlo. Lo que lleva
+> «(H2)» es diseño acordado, aún sin construir: qué tarea lo trae lo dice `specs/hito-2.md`. La v3
+> (2026-12-05) la puso al día T-01 del H1, con los encabezados de la plantilla (los que comprueba
+> `/crear-spec` al cerrar las fases 4 a 6). La v2 (2026-11-25) la aceptó Pedro, con seis propuestas suyas: plugin + CLI,
 > GitHub por `gh api`, workflows reutilizables, esquemas, estado de los módulos en `menairos.toml` y
 > stack de Menairos.
 > El cómo. El qué y el porqué están en `producto.md`; las decisiones de fondo, en `decisiones/`
-> (ADRs), cuyo índice relaciona cada punto del diseño del método con su ADR. Lo que trae el H1 lleva
-> su tarea (T-xx de `specs/hito-1.tareas.yaml`): es el diseño acordado, aún sin construir.
+> (ADRs), cuyo índice relaciona cada punto del diseño del método con su ADR. Lo que trajo el H1 lleva
+> su tarea (T-xx de `specs/hito-1.tareas.yaml`).
 
 ## Arquitectura
 
@@ -71,7 +72,7 @@ y la CLI.
 | Pieza | Contenido |
 | --- | --- |
 | Comandos (skills) | `/crear-spec`, `/validar-spec`, `/preparar-entorno`, `/implementar`, `/sincronizar`, `/cerrar-hito`, `/actualizar-menairos` |
-| Subagentes | `revisor-spec`, `revisor-plan`, `revisor-pr`, `mutante` (versiones incorrectas), `inventario-mvp` (modo MVP de `/crear-spec`) |
+| Subagentes | `revisor-spec`, `solucionador-spec` (H2), `revisor-plan`, `revisor-pr`, `mutante` (versiones incorrectas), `inventario-mvp` (modo MVP de `/crear-spec`) |
 | Hooks | `SessionStart` (rama, hito en curso, estado), `Stop` (N2 con sello), `PostToolUse` (formato), `PreToolUse`, `PostToolUse` y `PostToolUseFailure` de Bash (anti-bucle) |
 
 - Los prompts de los comandos son cortos y delegan en la CLI todo lo que se pueda calcular: el
@@ -97,10 +98,10 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | Orden | Para qué | Usado por |
 | --- | --- | --- |
 | `menairos spec validar` | Capa 1 de `/validar-spec`: esquemas, dependencias sin ciclos, enlaces a secciones, `abiertas.md`, ADRs de stack, validación funcional, plantilla del stack | `/validar-spec`, CI |
-| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe en dos rondas | `/validar-spec` |
+| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe. En el H2, las vueltas del bucle, el encargo del solucionador, las respuestas de Pedro y sus marcas de hora | `/validar-spec` |
 | `menairos spec aprobar` | Anota el OK de Pedro a la especificación revisada | `/validar-spec` |
 | `menairos spec siguiente` | Abre la especificación del hito N+1 tras cerrar el N: reabre la fase 7, anota `hito_actual` y crea sus documentos | `/crear-spec --siguiente` |
-| `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente | `/validar-spec` (tras el OK), `/preparar-entorno` |
+| `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente. En el H2, también la pausa, en la primera publicación del hito (ver «Workflows reutilizables») | `/validar-spec` (tras el OK), `/preparar-entorno` |
 | `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13): dependencias, `paralelismo` y `donde` (T-11) | Orquestador, repaso |
 | `menairos salida validar FICHERO [--sesion]` | Valida `salida.json` contra su esquema (T-04): el fichero final o, con `--sesion`, el que deja el modelo, sin los campos del workflow | Publicador, workflows con sesión |
@@ -110,7 +111,7 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos seguimiento --repo R` | Crea o localiza el issue de seguimiento y regenera su tabla: decide en lectura y, con `--aplicar`, escribe (T-12) | Workflow de seguimiento, orquestador |
 | `menairos sincronizar [PR]` | Tras la fusión de un PR: actualiza `main`, borra la rama local, quita `en-curso` del issue y enseña las tareas desbloqueadas | `/sincronizar` |
 | `menairos decisiones …` | Valida los ficheros de decisiones y agrega el resumen del hito | `/implementar`, `/cerrar-hito` |
-| `menairos informe N` | Informe del hito: métricas, decisiones marcadas, validación funcional, disparadores | `/cerrar-hito`, `cerrar` |
+| `menairos informe N` | Informe del hito: métricas (en el H2, también las de la especificación), decisiones marcadas, validación funcional, disparadores | `/cerrar-hito`, `cerrar` |
 | `menairos cierre N --aprobar` | Los pasos deterministas del cierre (issues, ADRs, `menairos.toml`, etiqueta, Release y, en el H1, el N.1) | `/cerrar-hito --aprobar`, siempre lanzado por Pedro |
 | `menairos consumo …` | Registra y agrega el consumo; el presupuesto se cuenta en sesiones y el tope diario se comprueba antes de cada sesión, sin escribir nunca `MENAIROS_PAUSA` | Workflows, hooks |
 | `menairos entorno [--comprobar] [--ref]` | Las cinco capas de `/preparar-entorno`: local, repo, github, nube y, desde el H1, `actions`, con los workflows finos fijados al SHA de la etiqueta (con `-dev`, al de `--ref`, al que ya tienen o, si faltan, a la cabeza de `main`; T-07). Solo exige el que falta con el modo automático en Actions | `/preparar-entorno` |
@@ -122,6 +123,38 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 - Salidas en JSON para que el modelo las lea sin interpretar texto libre, y en markdown cuando las
   lee Pedro.
 
+### Validación de la especificación en bucle (H2)
+
+`/validar-spec` revisa y arregla la especificación sin Pedro de mensajero: el **revisor** busca
+fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le llega un único informe
+(«Datos», «Informe de revisión»). Las vueltas y sus estados, en `specs/hito-2.md`.
+
+| Pieza | Recibe | Entrega | No puede |
+| --- | --- | --- | --- |
+| Revisor (Codex, o `revisor-spec`) | La especificación entera o, en una vuelta de cambios, el diff y las secciones que toca; las reglas de contenido | Hallazgos con su id | Escribir nada |
+| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos, con la capa 1 en verde (sin contar lo pendiente del informe en curso) | Tocar otra cosa que los documentos de la especificación; usar git, GitHub o la red |
+| La sesión de `/validar-spec` | Lo de los dos | El informe, los commits y las preguntas a Pedro | Decidir un hallazgo |
+
+- **Qué decide el solucionador y qué llega a Pedro** es una lista cerrada de doce clases:
+
+  | Lo decide | Clases |
+  | --- | --- |
+  | Solucionador | `ya-cubierto`, `detalle`, `refuerza`, `contradiccion-interna`, `jurisprudencia`, `mejora` |
+  | Pedro | `contradice-pedro`, `alcance-coste-autonomia`, `riesgo`, `opciones`, `duda` |
+  | Pedro si la simplificación que propone toca alguna clase suya; si no, el solucionador | `no-converge` |
+
+- **Invariantes:**
+  - el bucle siempre llega al informe: cuatro vueltas como mucho y una revisión corta. Después hay una
+    pasada por cada bloque de respuestas de Pedro que cambie o desbloquee algo, y se cuentan aparte;
+  - lo de Pedro nunca lo decide el solucionador, y la duda es de Pedro;
+  - tras cada arreglo la sesión comprueba, con el diff, que solo cambiaron documentos de la
+    especificación; si no, para;
+  - tras las respuestas de Pedro se revisa solo lo que cambian, nunca todo desde cero;
+  - toda decisión dice quién la tomó y sirve de jurisprudencia en las validaciones siguientes.
+- **Las reglas de contenido son las mismas para quien redacta, quien revisa y quien arregla:** nivel de
+  detalle («qué», no «cómo»), bloqueante solo en cuatro casos, cinco mejoras por vuelta como mucho,
+  tablas de estados y tamaño de las tareas.
+
 ### Plantillas
 
 ```
@@ -129,9 +162,10 @@ src/menairos/plantillas/      dentro del paquete, para que viajen con la CLI ins
 ├── docs/        las plantillas de documentos de hito-0.md 3.2, con las de issue y de PR
 ├── stacks/      una carpeta por plantilla: plantilla.toml y ficheros/ (con el sufijo .plantilla)
 │   ├── base/        pre-commit, gitleaks, .gitignore, CI fino, AGENTS.md, CLAUDE.md, scripts N1–N3
-│   └── python-uv/   pyproject (ruff, pytest, pyright, timeout), sus partes de N1 y N3
+│   ├── python-uv/   pyproject (ruff, pytest, pyright, timeout), sus partes de N1 y N3
+│   └── typescript-node/   (H2) package.json con los scripts del contrato, sus partes de N1 y N3
 └── extras/
-    └── servicios/   compose.yaml, N3 de integración (módulo opcional)
+    └── servicios/   compose.yaml, N3 de integración (módulo opcional; en el H2, si se verifica)
 ```
 
 Toda plantilla de stack cumple el **contrato común** (punto 11): las órdenes de lint, formato,
@@ -144,6 +178,31 @@ no es una plantilla: lo genera la CLI con las reglas de cada una, y es el mismo 
 propio del automático lo impone el workflow, ver «Entornos»). En el H1, el manifiesto de cada
 plantilla declara además los dominios de documentación a los que puede ir `WebFetch` en Actions
 (T-06). El detalle, en `hito-0.md` 3.3.
+
+**En el H2, para la web:**
+
+- **Cada plantilla de lenguaje declara en su manifiesto qué necesita antes de la sesión:** cómo se
+  instalan sus dependencias desde el fichero de bloqueo, de qué registro y qué navegadores. Lo ejecuta
+  un paso del workflow sin modelo. Qué parte del registro puede leer la sesión lo fija la tarea que lo
+  construye, con lo que verifique la primera tarea web.
+- **Invariante:** la sesión de un proyecto solo Python hace lo mismo que antes del H2.
+- **El contrato de `typescript-node` son cinco scripts del `package.json`**, no herramientas concretas:
+
+  | Script | Qué comprueba | Nivel |
+  | --- | --- | --- |
+  | `lint` | Estilo y errores comunes | N1 y N3 |
+  | `typecheck` | Los tipos | N1 y N3 |
+  | `test` | Los tests sin navegador | N1 (los del área) y N3 |
+  | `build` | Que la aplicación se construye | N3 |
+  | `test:e2e` | La aplicación en un navegador | N3 |
+
+  El gestor de paquetes y las herramientas los elige la tarea que construye la plantilla, con fuentes y
+  fecha. La plantilla fija el lenguaje; el framework lo elige la especificación de cada proyecto, en la
+  fase 4 y con un ADR, a partir de una recomendación por defecto.
+- **Un repo puede llevar `python-uv` y `typescript-node` a la vez:** cada fichero tiene una sola dueña,
+  la N3 ejecuta la parte de las dos y `--comprobar` mira cada fichero con la suya.
+- **Docker** (`extras/servicios`) entra solo si la verificación sale bien. Los servicios los arranca un
+  paso sin modelo y la sesión los usa por `localhost`. **El agente nunca lanza Docker ni ve su socket.**
 
 ### Workflows reutilizables **[aceptada]**
 
@@ -185,6 +244,17 @@ revisión del PR del fino.
   lance nada, Pedro desactiva los workflows en Actions o suspende la App. `MENAIROS_PAUSA` solo la
   escribe Pedro; al quitarla, lanza el orquestador con `workflow_dispatch` (decisiones de Pedro,
   3.ª validación del H1, R-17 y R-18).
+- **La pausa al publicar (H2; decisión de Pedro, 2026-12-19):** en un proyecto con el modo automático
+  en Actions, `menairos spec publicar`, que se lanza con la sesión de Pedro y su OK, la pone en la
+  primera publicación de un hito, para que nada arranque sin él. **Ningún workflow la escribe nunca.**
+
+  | Estado de la pausa | Publica y crea el milestone | Publica, el milestone existe y ninguna tarea ha arrancado | Publica y alguna tarea ha arrancado (a mitad de hito) |
+  | --- | --- | --- | --- |
+  | Sin poner | La pone y lo avisa en su salida | La pone y lo avisa en su salida | No la toca |
+  | Puesta | La deja como está | La deja como está | No la toca |
+
+  La pone antes de crear la primera tarea; si no puede, para sin publicar. Una tarea ha arrancado si
+  su issue tiene `en-curso`, un PR o está cerrado.
 - **Presupuesto:** cuentan todas las sesiones con modelo, por día en UTC. Al llegar a
   `guardarrailes.sesiones_dia` no se lanza ninguna `implementar` más ese día y se avisa en el issue
   de seguimiento; corrección, revisión y cierre siguen. Lo comprueba un paso común antes de cada
@@ -196,6 +266,9 @@ revisión del PR del fino.
   checks, sin *bypass*. Antes del `PUT` recalcula la decisión de `politica`. No toca el PR de cierre,
   que fusiona `--aprobar`. El ruleset exige `ci` (de GitHub Actions), `revision` y `politica` (de la
   App) y CodeQL.
+- **Los PR de Pedro no reciben `revision` ni `politica`:** esos dos workflows solo atienden los de la
+  App. En un proyecto en automático los fusiona él en la web, con su excepción del ruleset, tras ver
+  `ci` y CodeQL en verde (T-10-D6).
 - **El cierre:** `cerrar` prepara el informe en Actions, y `--aprobar` lo lanza siempre Pedro (en
   local o en la nube): fusiona el PR de cierre, etiqueta, publica la Release y crea el N.1. Los
   ajustes de `menairos.toml` que Pedro acepta entran con el PR de cierre (ADR 0028).
@@ -204,8 +277,8 @@ revisión del PR del fino.
 
 | Comando | Lo hace el modelo | Lo hace la CLI |
 | --- | --- | --- |
-| `/crear-spec` | La conversación por fases, las opciones de stack y coste, la redacción | Plantillas, guardado por fases, comprobación de formato al cerrar cada fase |
-| `/validar-spec` | Capa 2 (revisor con contexto limpio) y aplicar lo que Pedro acepte | Capa 1, encargo e informe, aprobación, publicación |
+| `/crear-spec` | La conversación por fases, las opciones de stack y coste, la redacción. En el H2 propone las respuestas en bloque; las preguntas de producto van juntas al final de sus fases, y las técnicas, en una sola lista | Plantillas, guardado por fases, comprobación de formato al cerrar cada fase |
+| `/validar-spec` | Capa 2 (revisor con contexto limpio) y aplicar lo que Pedro acepte. En el H2, el bucle de revisor y solucionador | Capa 1, encargos e informe, aprobación, publicación |
 | `/preparar-entorno` | Solo lo que se sale de la plantilla | Las cinco capas y `--comprobar` |
 | `/implementar` | Plan, implementación, revisión propia, PR (en Actions, sin PR: `salida.json`) | Contexto, modo, modelo y esfuerzo, N1–N3, validación del fichero de decisiones |
 | `/sincronizar` | Nada: enseña el resultado | Comprobar la fusión, actualizar `main`, borrar la rama, quitar `en-curso`, la siguiente tarea |
@@ -321,6 +394,30 @@ auto_merge = "inactivo"
 - `resumen_aprendizaje` y `segunda_opinion_critica` siguen en el esquema, pero sin efecto: están
   aplazados con su disparador en `hitos.md`, «Más adelante».
 
+### `menairos.toml` en el H2
+
+Claves nuevas, todas con valor por defecto, y topes nuevos. El ejemplo de arriba los recoge cuando
+cambie el esquema (un test los compara).
+
+| Clave | Qué es | Por defecto |
+| --- | --- | --- |
+| `sesion.dominios_documentacion` | Dominios de documentación del proyecto. En Actions se suman a los de las plantillas | Ninguno |
+| `plugins_terceros` | Lista de plugins ajenos: `nombre`, `repo`, `commit` (el SHA entero, nunca una rama ni una etiqueta), `modos` en los que carga y, si trae código que corre fuera del *sandbox*, `codigo_revisado`: el commit que Pedro autorizó | Ninguno |
+| `modelos.solucionador_spec` | Modelo de `solucionador-spec` | Opus `high` |
+| `guardarrailes.max_turnos.implementacion` | Tope de turnos | 250 (antes, 100) |
+| `guardarrailes.max_turnos.revision` | Tope de turnos | 25 (antes, 20) |
+
+- **Las dos primeras amplían lo que la sesión puede leer o ejecutar.** Valen las de `main`, y cambiarlas
+  pasa por Pedro, porque `menairos.toml` es una ruta protegida.
+- **Un plugin ajeno se admite según lo que trae:** el conocimiento entra; lo que corre fuera del
+  *sandbox* (hooks, MCP) entra solo con su código revisado, en todos los modos; un proceso de trabajo
+  completo no entra. La autorización es de un commit concreto: si `codigo_revisado` falta o no es igual a
+  `commit`, el plugin no carga en ningún modo.
+- **`modulos.orquestador` y `modulos.auto_merge` no tienen efecto:** siguen en el esquema hasta la
+  próxima versión mayor, la CLI lo avisa y el informe no los da por inactivos.
+- **Ajustes del cierre:** subir un tope se propone siempre. Bajarlo, solo con 10 sesiones o más de ese
+  papel, como mucho un 25 % por cierre y nunca por debajo del valor por defecto.
+
 ### `hito-N.tareas.yaml` (ejemplo)
 
 ```yaml
@@ -376,13 +473,79 @@ informe` (un commit en la rama relanzaría la revisión).
 - **Métricas y guardarraíles suaves** (T-15): el publicador escribe «Métricas de la sesión» en todos
   los caminos, también en los de fallo. `salida completar` deja además `metricas.json` (consumo,
   denegaciones de `dontAsk` por herramienta y si la sesión murió al arrancar), que no depende de
-  `salida.json`. Los suaves solo registran: por sesión y tarea en ese comentario, el del día como
+  `salida.json`. En el H2, de cada denegación se guarda también la orden, recortada y sin secretos,
+  y las tres líneas de Métricas del PR las escribe el publicador, no la sesión. Los suaves solo registran: por sesión y tarea en ese comentario, el del día como
   aviso en el seguimiento y el del hito en su informe. Los topes duros actúan siempre.
 - **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro. Se reconoce por la
   marca `tipo=seguimiento` en la primera línea de su cuerpo, nunca por el título, y con la tarea
   `cierre` el publicador, `revisar`, `politica` y la fusión la exigen. El cuerpo entero es del
   script: la tabla de estado por tarea (sin títulos ni texto libre) y debajo los avisos («tarea
   local pendiente», «hito parado» y, desde T-11, «presupuesto agotado»). Las notas, en comentarios.
+
+### Informe de revisión de la especificación, formato 2 (H2)
+
+`docs/specs/revision-hito-N.md` sigue siendo el contrato entre `/validar-spec`, `menairos spec validar`
+(E15), `menairos spec aprobar` y el informe del hito. **La CLI lee los dos formatos**: el de antes del
+H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conserva aparte, en
+`docs/specs/revision-hito-N-anterior.md`, y el nuevo empieza con el prefijo `V2`.
+
+- **Cuatro secciones:** Resumen (vueltas, hallazgos por clase, cuántos de Pedro, tiempo y paradas que
+  saltaron), De Pedro, Resuelto y Sin resolver.
+- **Cada hallazgo lleva:** id, clase, si es bloqueante y su caso (B1 a B4), dónde está, qué pasa, el
+  cambio, en qué se apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro,
+  además, las opciones con su consecuencia y una recomendación. Quién lo decidió es `solucionador` o
+  `pedro` si está `resuelto` o `descartado`, y `sin-decidir` en los demás estados. Los que decidió el
+  solucionador dicen también si alguna revisión completa los ha visto después.
+- **El id es `V4-R-13`:** la cuarta validación de ese hito, hallazgo 13. Una validación nueva sigue en el
+  mismo fichero con el prefijo siguiente; nada se borra, porque sus decisiones son jurisprudencia.
+- **Pedro responde en bloque y en texto:** `V4-R-13: b`, `revoco V4-R-12: …`.
+
+| Estado | El solucionador decide | Es de Pedro | Pasa a depender de una pregunta de Pedro sin responder | Pedro responde | Pedro lo revoca | Pedro revoca otro del que depende | Acaba el bucle o la pasada corta |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `abierto` | `resuelto` o `descartado` | `de-pedro` | `aparcado`, si es delegable; si es de Pedro, `de-pedro` | no ocurre | no ocurre | igual | `sin-resolver` |
+| `de-pedro` | no ocurre | igual | igual | `resuelto` o `descartado` | no ocurre | igual | igual |
+| `aparcado` | no ocurre | `de-pedro` | igual | `abierto`, si ya no depende de ninguna sin responder; si no, igual | no ocurre | igual | igual |
+| `resuelto` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
+| `descartado` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
+| `sin-resolver` | no ocurre | no ocurre | no ocurre | `resuelto` o `descartado` | no ocurre | `abierto`; si es un B3, igual: lo cierra Pedro | igual |
+
+- **Revocar trae la decisión de Pedro:** el hallazgo queda cerrado con ella y el solucionador no vuelve
+  a decidirlo. Lo que dependía de él y decidió el solucionador vuelve a `abierto` y lo mira la pasada
+  corta. Lo que ya decidió Pedro no se reabre, pero el informe lo lista en De Pedro como «dependía de
+  <id>, revocado», para que lo vea (decisión suya, 2026-12-19).
+- **En `aparcado`, la respuesta es la de la pregunta de la que depende**, no una propia. Un hallazgo depende
+  de una pregunta de Pedro cuando toca la misma pieza o sección que ella. Solo se aparca lo delegable: una
+  pregunta de Pedro sigue en `de-pedro` aunque dependa de otra.
+- **No se aprueba ni se publica** con un hallazgo `abierto`, `de-pedro` o `aparcado`, ni con un
+  bloqueante `sin-resolver`, sean de la validación que sean. La excepción: un bloqueante `sin-resolver` de
+  una validación anterior deja de impedirlo cuando la última ha acabado sin bloqueantes `sin-resolver`.
+  Sigue en el historial tal cual. Un B3 `sin-resolver` no tiene excepción: lo cierra siempre Pedro. Un B3
+  `abierto` sigue su clase, como cualquier otro, y el informe lo marca si lo decidió el solucionador.
+
+### Cambios como diff (H2)
+
+Al especificar el hito siguiente, o al reabrir una fase de un hito que empezó con diff, lo que cambia en
+`producto.md` y `diseno.md` se escribe aparte, en `docs/specs/cambios-hito-N.md`: **añadido**, **modificado** o **quitado**, cada uno
+con la sección a la que va.
+
+| Estado del cambio | Se edita | Pedro aprueba la especificación | La sección de destino cambió entretanto |
+| --- | --- | --- | --- |
+| Propuesto | Sigue propuesto | Fusionado en su documento | Conflicto |
+| Conflicto | Propuesto | No se aprueba | Igual |
+| Fusionado | No ocurre: es otro cambio | Igual | Igual |
+
+Hasta que se fusiona, manda el diff sobre el documento, y el bucle revisa el diff y lo que toca. Una
+fase que el diff no toca no se reconfirma.
+
+### Métricas de la especificación (H2)
+
+Tiempo de Pedro, vueltas y pasadas, hallazgos por clase, cuántos le llegaron y qué porcentaje de lo
+decidido al principio por el solucionador revocó. Salen del Resumen del informe de revisión, y
+`menairos informe` las copia al del hito.
+
+**El tiempo de Pedro** se mide con marcas de hora (decisión suya, 2026-12-19): la CLI anota cuándo se le
+presenta cada bloque, en `/crear-spec` y en `/validar-spec`, y cuándo responde, y los suma. Es una cota
+superior, porque cuenta sus pausas, y él puede corregirla en el informe.
 
 ### Etiquetas de GitHub
 
@@ -442,6 +605,27 @@ informe` (un commit en la rama relanzaría la revisión).
 Son entornos por defecto (`[entornos]` de `menairos.toml`), no una restricción; solo `donde: local`
 obliga a trabajar en local. Las tareas programadas de Claude Code son la alternativa configurable al
 modo automático, mientras estén en vista previa.
+
+### Proyectos web (H2)
+
+| Entorno | Dependencias de Node | Navegadores para `test:e2e` | Base de datos |
+| --- | --- | --- | --- |
+| Local | Las instala `/preparar-entorno`, que comprueba Node | Los instala `/preparar-entorno` | SQLite. Si Docker entra, los servicios los arranca Pedro |
+| CI | Las instala el job `ci` | Los instala el job `ci` | SQLite. Si Docker entra, los arranca el propio job |
+| Sesión automática | Un paso sin modelo, antes de la sesión | El mismo paso | SQLite. Si Docker entra, los arranca ese paso y la sesión llega por `localhost` |
+| Nube de Claude Code | El script de entorno | Sin verificar | SQLite. Docker, sin verificar (`abiertas.md`) |
+
+Las tres incógnitas de la sesión automática (`localhost` desde el *sandbox*, navegadores sin red y
+registro de npm) las verifica la primera tarea web antes de que se construya nada encima.
+
+### El propio repo de Menairos en el H2
+
+- **Construcción mixta** (decisión de Pedro, 2026-12-19): `modo.defecto = "automatico"`. A mano van las
+  tareas que tocan los workflows (la App no tiene ese permiso), el *sandbox* o `politica`, y la
+  plantilla `typescript-node`, porque la sesión no llega al registro de npm.
+- **Las sesiones automáticas usan la v3.1.1 publicada**, no el código que están cambiando.
+- **Nada arranca al fusionar la especificación:** hacen falta antes la App, sus secretos y los workflows
+  finos, que pone Pedro.
 
 ### Local y nube
 
@@ -561,3 +745,7 @@ el anexo de `hito-0.md` y en `specs/hito-1-notas.md`):
 | La revisión de Codex no se puede convertir en check | Viable (T-26), pero su señal es una frase: Claude es el revisor bloqueante; Codex como check o como segunda opinión, aplazado con su disparador |
 | Las funciones en vista previa cambian (tareas programadas, Agent Teams) | No son la opción por defecto; quedan como alternativas configurables |
 | El método crece demasiado antes de tiempo | El sistema de módulos: cada pieza entra con su disparador |
+| El solucionador decide algo que era de Pedro (H2) | Lista cerrada de clases y la duda es de Pedro; el revisor mira todo otra vez en la vuelta final, y el informe marca lo que ninguna revisión completa ha visto; el informe lista cada decisión, Pedro puede revocarla y el porcentaje revocado se mide |
+| Un plugin de terceros ejecuta código fuera del *sandbox* (H2) | Fijado al SHA de un commit y revisado antes de admitirlo; sin eso, no carga en ningún modo |
+| La web no cabe en la sesión automática: registro, navegadores o servicios (H2) | La primera tarea web lo verifica antes de construir nada; sin Docker, los datos van en SQLite |
+| La N3 del propio Menairos no pasa en una sesión automática, donde no se ha probado nunca (H2) | La primera tarea automática del H2 es pequeña y sirve de prueba; si falla, esas tareas se hacen a mano |

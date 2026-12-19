@@ -1,7 +1,7 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
 fase_actual = 9
-hito_actual = 1
+hito_actual = 2
 
 [fase.1]
 estado = "cerrada"
@@ -9,32 +9,36 @@ resumen = "anteriores al estado"
 
 [fase.2]
 estado = "cerrada"
-resumen = "anteriores al estado"
+resumen = "casos de uso al día con el H2: propuestas en bloque (CU-01), bucle con informe único (CU-03), web (CU-04), pausa en la primera publicación (CU-07) y diffs (CU-13); CU-11 y CU-12, posteriores"
 
 [fase.3]
 estado = "cerrada"
-resumen = "anteriores al estado"
+resumen = "entran typescript-node, dos lenguajes y plugins fijados, y Docker según TW-0; fuera producción, adoptar proyectos y otras plantillas; qué llega siempre a Pedro; éxito del H2, su demo y sus criterios de salida"
 
 [fase.4]
 estado = "cerrada"
-resumen = "anteriores al estado"
+resumen = "sin cambios: el stack de Menairos y el coste (0 €) siguen igual; typescript-node es una plantilla (fase 5)"
 
 [fase.5]
 estado = "cerrada"
-resumen = "anteriores al estado"
+resumen = "contratos del H2: bucle con solucionador-spec, informe de revisión formato 2, cambios como diff, métricas de la especificación, claves de menairos.toml, pausa en la primera publicación y typescript-node"
 
 [fase.6]
 estado = "cerrada"
-resumen = "anteriores al estado"
+resumen = "repo en automático con construcción mixta, sesiones en la v3.1.1 y topes de 250 y 25 turnos; qué necesita un proyecto web en cada entorno"
 
 [fase.7]
 estado = "cerrada"
-resumen = "H1 Modo automático: 6 tramos (base, revisión y fusión, orquestador, escalado, cierre y N.1, demo), 9 pasos de demo en repo nuevo, v3.1.0"
+resumen = "H2 Especificación dinámica y web: 4 tramos (base, especificación, web, demo), unas 21 tareas en construcción mixta, 10 pasos de demo en repo nuevo, v3.2.0; primer piloto evaluado y piloto web en borrador"
 
 [fase.8]
 estado = "cerrada"
-resumen = "Hito 1 en 20 tareas (T-01 a T-20), 13 críticas; 3.ª validación en dos rondas (R-01 a R-27) y revisión independiente del diff de la ronda 2 (R-28 a R-39)"
+resumen = "21 tareas en 4 tramos: 11 en automático y 10 a mano (T-02 con Codex, T-03 en didáctico); 7 críticas; bucle con su tabla de estados; actas para las ✅ de la demo; menairos.toml en 3.1.1 hasta publicar la v3.2.0"
 
 [hito.1]
 aprobado = "2026-12-05"
 publicado = "2026-12-05"
+
+[hito.2]
+aprobado = "2026-12-19"
+publicado = "2026-12-19"
