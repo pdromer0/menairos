@@ -391,6 +391,10 @@ así que esas tareas no pueden ir en automático.
 **Qué se rompe:** los PRs a mano también pasan por `revision` y `politica`; los que toquen rutas
 protegidas quedan retenidos hasta `aprobado-pedro`.
 
+> **Nota (2026-12-19, al especificar):** dos frases de este tema no cuadran con el código: los PRs a
+> mano en `revision` y `politica`, y TW-2 en automático. Lo que vale está en «Decisiones de Pedro» de
+> `hito-2.md` (P3 y P4).
+
 **Descartado:** todo a mano (el doble de tiempo de Pedro) y todo en automático (imposible por el
 permiso de workflows).
 

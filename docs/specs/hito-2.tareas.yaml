@@ -1,6 +1,6 @@
 # Tareas del hito 2. Formato: tareas.schema.json; lo comprueba `menairos spec validar`.
 hito: 2
-titulo: "Siguiente hito"
+titulo: "Especificación dinámica y web"
 tareas: []
 # Tarea de ejemplo: cambia «tareas: []» por «tareas:» y añade cada tarea con esta forma.
 # Opcionales: critica (con motivo_critica), complejidad, donde, quien y modo.

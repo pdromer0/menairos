@@ -1,6 +1,6 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
-fase_actual = 7
+fase_actual = 8
 hito_actual = 2
 
 [fase.1]
@@ -28,9 +28,8 @@ estado = "cerrada"
 resumen = "repo en automático con construcción mixta, sesiones en la v3.1.1 y topes de 250 y 25 turnos; qué necesita un proyecto web en cada entorno"
 
 [fase.7]
-estado = "pendiente"
-resumen_previo = "H1 Modo automático: 6 tramos (base, revisión y fusión, orquestador, escalado, cierre y N.1, demo), 9 pasos de demo en repo nuevo, v3.1.0"
-motivo = "especificar el hito 2"
+estado = "cerrada"
+resumen = "H2 Especificación dinámica y web: 4 tramos (base, especificación, web, demo), unas 21 tareas en construcción mixta, 10 pasos de demo en repo nuevo, v3.2.0; primer piloto evaluado y piloto web en borrador"
 
 [fase.8]
 estado = "a_revisar"

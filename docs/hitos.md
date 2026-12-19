@@ -1,25 +1,29 @@
 # Menairos — hitos
 
-> **Estado:** v1 (2026-11-25), estructura aceptada por Pedro; el H1, especificado el 2026-12-05.
+> **Estado:** v2 (2026-12-19), con el H2 y el piloto web. La v1 (2026-11-25), con la estructura, la
+> aceptó Pedro; el H1 se especificó el 2026-12-05 y salió como v3.1.0.
 > La hoja de ruta. Cada hito se detalla en `specs/hito-N.md` al cerrar el anterior (punto 8 del
-> diseño del método, ADR 0003): el H0 en `specs/hito-0.md` y el H1 en `specs/hito-1.md`.
+> diseño del método, ADR 0003): el H0 en `specs/hito-0.md`, el H1 en `specs/hito-1.md` y el H2 en `specs/hito-2.md`.
 
 ## Vista general
 
 ```mermaid
 ---
-title: "Dos hitos de Menairos y después el piloto"
+title: "Tres hitos de Menairos, con un piloto detrás del segundo y otro detrás del tercero"
 ---
 flowchart LR
     h0["Hito 0<br/>núcleo en modo manual"] --> h1["Hito 1<br/>modo automático"]
-    h1 --> piloto["Piloto<br/>otro proyecto, hito 1 en automático"]
-    h1 -.-> despues["Más adelante<br/>plantillas nuevas, actualizar-menairos…"]
+    h1 --> piloto["Piloto (hecho)<br/>otro proyecto, hito 1 en automático"]
+    piloto --> h2["Hito 2<br/>especificación dinámica y web"]
+    h2 --> web["Piloto web<br/>front y back, en automático"]
+    h2 -.-> despues["Más adelante<br/>producción, adoptar proyectos…"]
 ```
 
 | Hito | Objetivo | Casos de uso | Modo de trabajo |
 | --- | --- | --- | --- |
 | **H0** | Menairos sustituye al método v2 en un proyecto nuevo | CU-01 a CU-06, CU-10 básico, CU-13 | Manual: primero con el flujo del método v2, después con el propio `/implementar` |
 | **H1** | Un hito de un proyecto se construye sin intervención salvo escalados | CU-07 a CU-09, CU-10 completo | Manual con `/implementar` (el modo automático aún no existe) |
+| **H2** | Especificar un hito le cuesta a Pedro menos de una hora, y Menairos construye también webs | CU-03 y CU-13 en bucle y con diffs; CU-01, CU-04 y CU-07 para la web | Mixto: unas 11 tareas en automático y unas 10 a mano |
 | Más adelante | Lo que no hace falta hasta que se use | CU-11, CU-12 y alternativas | Según el disparador de cada módulo |
 
 ## Hito 0 — Núcleo en modo manual
@@ -161,20 +165,92 @@ En un repo público nuevo, con un mini-hito sintético de 4 tareas en modo autom
 
 ✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
 
+## Hito 2 — Especificación dinámica y web
+
+**Preparación:** `docs/specs/hito-2-preparacion.md` (los temas grandes, con las decisiones de Pedro ya
+cerradas, y la evaluación del piloto). El detalle, en `specs/hito-2.md`; los contratos, en `diseno.md`.
+
+### Objetivo
+
+Con el H2 terminado:
+
+- **especificar un hito le cuesta a Pedro menos de una hora** (en el piloto, casi tres): los agentes
+  revisan y arreglan la especificación en un bucle, deciden lo menor y a él le llega un único informe
+  con lo que es suyo;
+- **Menairos construye aplicaciones web**, con front y back, como hoy construye proyectos Python:
+  especificadas, implementadas en automático y comprobadas en un navegador;
+- **los fallos que dejó el piloto** en los guardarraíles, las métricas y el arranque están arreglados.
+
+### Contenido
+
+Cuatro tramos, unas 21 tareas:
+
+| Tramo | Contenido | Casos de uso | Depende de |
+| --- | --- | --- | --- |
+| **H2.1 Base** | Arreglos heredados del piloto: topes de turnos y runs que no quedan en rojo con la tarea entregada (#131), ajustes del cierre con muestra mínima (#132), órdenes denegadas (#133), métricas del PR escritas por el publicador, pausa al publicar, la App antes del ruleset, secretos del automático, dominios de documentación y módulos sin efecto. La verificación web (servicios por `localhost`, navegadores sin red y registro de npm), que decide si Docker entra. Las reglas de contenido de la especificación | CU-03, CU-04, CU-07, CU-10 | — |
+| **H2.2 Especificación** | Capa 1 con tablas de estados e informe de revisión en dos formatos; `solucionador-spec`; el bucle de `/validar-spec`; informe único, respuestas en bloque y revocación; `/crear-spec` con propuestas en bloque; cambios como diff; métricas de la especificación | CU-01, CU-03, CU-13 | H2.1 |
+| **H2.3 Web** | La sesión automática para cualquier stack; plugins de terceros fijados a un commit; plantilla `typescript-node`; repos con dos lenguajes; comprobación con navegador y capturas; seguridad web; `/crear-spec` para web; `/preparar-entorno` con Node y navegadores; servicios con Docker, solo si la verificación sale bien | CU-01, CU-04, CU-07 | H2.1 y, para `/crear-spec` web, H2.2 |
+| **H2.4 Demo y cierre** | La demo en un repo nuevo y la versión v3.2.0 | — | H2.2 y H2.3 |
+
+**Construcción mixta.** A mano van los arreglos heredados, la verificación web, la sesión para
+cualquier stack, la plantilla `typescript-node`, el navegador, la seguridad web, los plugins de
+terceros, Docker y la demo: tocan los workflows, el *sandbox* o `politica`, o necesitan el registro de
+npm. El resto va en automático, con la v3.1.1 publicada. Los PR a mano no pasan por `revision` ni
+`politica`: los fusiona Pedro con `ci` y CodeQL en verde.
+
+**Antes de la primera tarea automática**, Pedro prepara el repo en GitHub: la App, los secretos y la
+variable, los workflows finos, la política de Actions y el ruleset con los checks del modo automático.
+
+### Criterios de salida
+
+1. La demo pasa entera en un repo nuevo, y Pedro solo interviene en sus pasos 👁.
+2. Especificar la demo le cuesta a Pedro, como mucho, **45 minutos** entre `/crear-spec` y el informe.
+3. Un proyecto solo Python no cambia: un test comprueba que su sesión hace lo mismo que antes.
+4. Nada de terceros corre fuera del *sandbox* en automático sin revisar y fijar, y la sesión nunca tiene
+   el socket de Docker.
+5. El informe del cierre recoge los datos de las tareas automáticas del propio H2.
+6. La versión se publica con `/cerrar-hito 2 --aprobar`.
+
+### Demo funcional
+
+En un repo público nuevo, `menairos-demo-h2`, con una mini-web sintética de 3 o 4 tareas, front en
+TypeScript y back en Python:
+
+1. ✅ `/preparar-entorno` en automático con `base`, `python-uv` y `typescript-node`: la App antes del
+   ruleset, los secretos pedidos, la pausa puesta y `--comprobar` en verde.
+2. 👁 `/crear-spec` propone las respuestas en bloque; se mide el tiempo de Pedro.
+3. ✅ `/validar-spec` con el bucle termina solo, con un informe único e ids con prefijo. Un hallazgo de
+   Pedro sembrado a propósito le llega, y el solucionador no lo resuelve.
+4. 👁 Pedro responde en bloque y revoca una decisión; la pasada corta revisa solo lo cambiado.
+5. ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en
+   la sesión.
+6. ✅ Solo si la verificación de Docker salió bien: el back usa una base de datos con Docker en el CI y
+   en la sesión.
+7. ✅ Ningún run en rojo por turnos con la tarea entregada, las denegaciones con su orden y las métricas
+   completas.
+8. ✅ `frontend-design` llega a la sesión, fijado a su commit.
+9. ✅ El informe de cierre trae las métricas de la especificación y capturas de la web.
+10. 👁 Pedro abre la web en su máquina y funciona como dicen las capturas.
+
+✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
+
 ## Más adelante (sin fecha)
 
 Cada pieza entra con su disparador, como un módulo:
 
 | Pieza | Disparador |
 | --- | --- |
-| Plantillas de stacks nuevos (CU-11) | Un proyecto necesita un stack sin plantilla |
-| `/actualizar-menairos` (CU-12) | Existe una segunda versión de Menairos que migrar en un proyecto |
+| Otras plantillas de stack, con `/preparar-entorno --plantilla-nueva` (CU-11) | Un proyecto necesita un stack distinto de `python-uv` y `typescript-node` |
+| Puesta en producción y entrega continua (fase 2 de la web) | El piloto web cumple sus criterios |
+| Servicios con Docker (`extras/servicios`), si la verificación del H2 sale mal | Un proyecto web necesita algo más que SQLite |
+| Adoptar proyectos que ya existen: entenderlos, auditarlos y mejorarlos, también ajenos con un fork | Es otra fase de Menairos, después del H2; los cambios como diff son su base |
+| `/actualizar-menairos` (CU-12) | El procedimiento del manual no basta para pasar un proyecto de una versión a otra |
 | Codex como revisor bloqueante | La verificación del H0 lo permite y la cuota de Claude lo pide |
 | Tareas programadas de Claude Code como alternativa a Actions | Salen de la vista previa |
 | Paralelismo 2 (antes, comprobar dos sesiones a la vez en Actions: T-26 y T-06 no lo probaron) | El piloto cumple sus criterios de éxito |
 | Codex como segunda opinión automática en las críticas (en el piloto pasan por Pedro, que puede pedir `@codex review`) | Tras el piloto, si la cuota de Claude lo pide |
 | Resumen de aprendizaje | Tras el piloto, si Pedro echa en falta saber qué hizo el agente |
-| Campo `corrige:` en el YAML de tareas | En el piloto molesta cerrar a mano los issues de Backlog |
+| Campo `corrige:` en el YAML de tareas | En el piloto web molesta cerrar a mano los issues de Backlog |
 | Estimación de tiempo y coste de las tareas | Tras el piloto, con sus métricas |
 | Página visual del estado del hito | Hay datos reales de un hito automático |
 | `menairos entorno --comprobar` compara estrictamente los ficheros del contrato (por propiedad en el manifiesto) | Un proyecto cambia sin querer un fichero del contrato |
@@ -182,8 +258,8 @@ Cada pieza entra con su disparador, como un módulo:
 
 ## Después: el piloto
 
-Otro proyecto, una plataforma de juegos en Python (en el hito 1: serpiente, buscaminas y bloques que
-caen), con esta secuencia (punto 20 del diseño del método):
+**Hecho** (hito 1 cerrado el 2026-12-19, con la CLI v3.1.1). Otro proyecto, una plataforma de juegos en
+Python (en el hito 1: serpiente, buscaminas y bloques que caen), con esta secuencia (punto 20 del diseño del método):
 
 1. **Menairos, hito 0 (manual):** el núcleo.
 2. **Menairos, hito 1:** el modo automático.
@@ -199,15 +275,34 @@ decisiones que registrar. Puede salir de una idea (lluvia de ideas) o de una dem
 
 **Criterios de éxito del piloto:**
 
+| Criterio | Umbral | Resultado |
+| --- | --- | --- |
+| Hito 1 completado en modo automático | Sí | ✅ 8 de 8 tareas |
+| Escalados | ≤ 3, todos justificados (ninguno evitable con mejor especificación) | ✅ Ninguno; el camino queda sin probar en un proyecto real |
+| Validación funcional | Sin bloqueantes, o corregidos en el mini-hito N.1 sin intervención de Pedro | ✅ Sin N.1 |
+| Decisiones marcadas aceptadas | ≥ 80 % | ✅ 2 de 2 |
+| Tiempo de Pedro | Especificación + respuestas + revisión del cierre, medido y comparado con un hito manual del método v2 | 🟡 Casi 3 h en especificar y unos 15 min en la implementación; sin dato del método v2 para comparar |
+| Cuota | El hito cabe en Max sin bloquear el uso interactivo | ✅ Unos 7 puntos de la cuota semanal |
+| Guardarraíles | Pocas falsas alarmas en modo observación; umbrales calibrados al cierre | ❌ El tope de turnos saltó en 8 de 18 sesiones sin un problema real |
+
+Fallaron los guardarraíles y el coste de especificar: es lo que ataca el H2. La evaluación completa,
+en el anexo B de `specs/hito-2-preparacion.md`. Relajar la política (las críticas sin Pedro,
+paralelismo 2…) sigue pendiente.
+
+## Después: el piloto web
+
+Tras publicar la v3.2.0, un producto web real se especifica con el bucle y se construye en automático.
+
+**Requisitos del producto:** útil para Pedro; pequeño (hito 1 de 5 a 8 tareas); front y back, y base de
+datos si Docker entra; sin datos personales (repo público); con algo de criterio de producto. Se elige
+al llegar al piloto (decisión de Pedro, 2026-12-19); los candidatos, en el tema 8 de la preparación.
+
+**Umbrales en borrador**, que se confirman entonces:
+
 | Criterio | Umbral |
 | --- | --- |
-| Hito 1 completado en modo automático | Sí |
-| Escalados | ≤ 3, todos justificados (ninguno evitable con mejor especificación) |
-| Validación funcional | Sin bloqueantes, o corregidos en el mini-hito N.1 sin intervención de Pedro |
-| Decisiones marcadas aceptadas | ≥ 80 % |
-| Tiempo de Pedro | Especificación + respuestas + revisión del cierre, medido y comparado con un hito manual del método v2 |
-| Cuota | El hito cabe en Max sin bloquear el uso interactivo |
-| Guardarraíles | Pocas falsas alarmas en modo observación; umbrales calibrados al cierre |
-
-Si se cumplen, el piloto 2 relaja la política (las críticas sin Pedro, paralelismo 2…); si no, el
-informe dice qué pieza falló.
+| Tiempo de Pedro en especificar el hito 1 | ≤ 1 hora |
+| Validaciones completas | 1, sin volver a `/crear-spec` |
+| Lo que llega a Pedro | Solo lo de su lista; se cuenta cuántos hallazgos eran suyos de verdad |
+| Revocaciones | ≤ 10 % de lo que decidió el solucionador |
+| Hito 1 en automático, escalados, validación funcional, cuota y guardarraíles | Los mismos que en el primer piloto |
