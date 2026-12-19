@@ -558,8 +558,10 @@ Cierre de la V2 (2026-12-19). La ronda 2 la hizo Codex solo sobre el diff de los
 Después de la validación (2026-12-19), sin revisión de Codex:
 
 - **La N2 con solo documentos cambiados (P-17 del piloto).** Pedro añade a T-02 el criterio de que, si desde el último
-  verde solo han cambiado documentos, la N2 no lanza los tests de código. T-02 pasa a 9 criterios y sigue sin partirse,
-  dentro de la excepción de V2-R-31 y con su misma condición.
+  verde solo han cambiado documentos (`docs/`, los `*.md` de la raíz o el YAML de tareas), la N2 lanza solo los tests
+  que los leen y, en Menairos, `spec validar`. Las skills, los agentes y las plantillas no cuentan como documentos,
+  aunque sean `*.md`: con ellos, la N2 hace lo de hoy. T-02 pasa a 9 criterios y sigue sin partirse, dentro de la
+  excepción de V2-R-31 y con su misma condición.
 
 ## Preguntas cerradas con el primer piloto
 
