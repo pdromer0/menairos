@@ -699,7 +699,8 @@ def _state_tables(root: Path, milestone: int) -> list[Finding]:
                 "de estados no dice nada; escribe qué pasa y a qué estado va, "
                 "«igual» o «no ocurre»"
             )
-            found.append(Finding("E17", message, file, f"#{cell.anchor}"))
+            path = f"#{cell.anchor}" if cell.anchor else ""
+            found.append(Finding("E17", message, file, path))
     return found
 
 

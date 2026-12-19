@@ -222,3 +222,11 @@ def test_las_tablas_de_estados_de_este_repo_estan_completas() -> None:
     repo = Path(__file__).resolve().parents[1]
     errores = [e for e in validate_spec(repo).errors if e.code == "E17"]
     assert errores == []
+
+
+def test_una_tabla_antes_del_primer_encabezado_da_e17_sin_ancla(raiz: Path) -> None:
+    ruta = raiz / "docs/diseno.md"
+    antes = ruta.read_text(encoding="utf-8")
+    ruta.write_text(TABLA.replace("igual", "-") + "\n" + antes, encoding="utf-8")
+    errores = [e for e in validate_spec(raiz, 1).errors if e.code == "E17"]
+    assert [(e.file, e.path) for e in errores] == [("docs/diseno.md", "")]
