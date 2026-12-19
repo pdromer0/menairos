@@ -392,7 +392,7 @@ estas.
   una pieza con estados nueva.
 - **Medida limpia de la lista del tema 2.1.** En `/validar-spec`, Pedro marca cada hallazgo como «mío» o
   «delegable» antes de ver la clasificación del chat, que queda sellada antes. En la ronda 1 no se cumplió
-  («Validación de esta especificación (V1)»).
+  («Validación de esta especificación (V1 y V2)»).
 - **P1 y P2.** Los contratos del H2 se escriben en `diseno.md` al especificar, y `producto.md` se pone al
   día a la vez, reabriendo la fase 2.
 - **P3.** Los PR a mano no pasan por `revision` ni `politica`, que solo atienden los de la App. Pedro los
@@ -422,34 +422,20 @@ estas.
 - **P10. Hito a medio especificar:** T-02 hace que los tests del repo lo admitan mientras su fase 8 no se haya
   cerrado nunca.
 
-### Validación de esta especificación (V1)
+### Validación de esta especificación (V1 y V2)
 
-- **Revisor e ids:** la revisa Codex, y los hallazgos se citan con el prefijo `V1-`. La CLI 3.1.1 no lo admite:
-  en el informe, cada uno conserva su `R-NN` y su texto empieza por `[V1-R-NN]`.
-- **Encargo de la ronda 1:** el estándar de la CLI más el bloque de abajo, metido con un script temporal que
-  llama a las funciones de la CLI sin cambiar código. Se copia como constancia, no como instrucciones:
+- **Revisor e ids:** la revisa Codex, y los hallazgos se citan con el prefijo de su validación, `V1-` o `V2-`. La
+  CLI 3.1.1 no lo admite: en el informe, cada uno conserva su `R-NN` y su texto empieza por el id con prefijo.
+- **Encargo:** el estándar de la CLI más un bloque de reglas, metido con un script temporal que llama a las
+  funciones de la CLI sin cambiar código. El bloque recogía las cinco reglas de contenido y el formato de los ids;
+  la V2 usó el mismo, con su prefijo. El texto literal está en `hito-2/encargo-validacion.md`, que no se le pasa al
+  revisor (V2-R-10).
+- **La medida de la lista del tema 2.1 no es limpia.** En la ronda 1 de la V1, Pedro vio la clasificación del chat
+  (sellada antes, sha256 `cbefa2c5…c005b8`) antes de decidir. El chat clasificó 4 de Pedro (V1-R-08, V1-R-20,
+  V1-R-21 y V1-R-22) y 26 delegables, y Pedro la siguió en todo. En la V2, el chat selló la suya (sha256
+  `4be83b89…ac25f6`: 3 de Pedro y 24 delegables) y Pedro le delegó la marca, así que tampoco es limpia.
 
-  ```text
-  Reglas de Pedro para esta revisión. Si no coinciden con las instrucciones generales, valen estas:
-  1. Nivel de detalle: la especificación dice qué debe pasar; el cómo lo decide quien implementa. No pidas
-     nombres internos, métodos auxiliares ni cómo se prueba algo por dentro.
-  2. Bloqueante, solo en cuatro casos: B1, con lo escrito no se puede hacer bien (falta un contrato o una
-     regla visible); B2, saldría otro producto (contradice producto.md o el alcance); B3, se pierden datos o
-     se abre un riesgo de seguridad; B4, un criterio es imposible o contradictorio. Lo demás es mejora.
-  3. Mejora: solo si cuesta una frase o un criterio y evita un fallo probable.
-  4. Tablas de estados: todo lo que tenga dos estados o más lleva una tabla de estado por evento, sin celdas
-     vacías. Di cuál falta o qué celda no cuadra.
-  5. Tarea grande: más de 8 criterios o más de una pieza con estados nueva. Dilo si alguna lo es.
-  6. Ids: cada hallazgo conserva su «**R-01**» y su problema empieza, justo después de la raya, por el mismo
-     número con el prefijo de esta validación entre corchetes: «— [V1-R-01] qué pasa». En un bloqueante, el
-     caso va detrás: «— [V1-R-01] (B1) qué pasa».
-  ```
-
-- **La medida de la lista del tema 2.1 no es limpia en esta validación:** en la ronda 1, Pedro vio la
-  clasificación del chat (sellada antes, sha256 `cbefa2c5…c005b8`) antes de decidir. El chat clasificó 4 de
-  Pedro (V1-R-08, V1-R-20, V1-R-21 y V1-R-22) y 26 delegables, y Pedro la siguió en todo.
-
-Respuestas de Pedro a la ronda 1 (2026-12-19):
+Respuestas de Pedro a la ronda 1 de la V1 (2026-12-19):
 
 - **V1-R-08.** La sesión usa el `compose.yaml` de `main`, sus cambios pasan por él y los servicios no llegan a
   ficheros ni credenciales del runner ajenos a los datos de prueba.
@@ -472,7 +458,7 @@ Respuestas de Pedro a la ronda 1 (2026-12-19):
 - **V1-R-30.** El tope diario sigue contando solo las sesiones de Actions. T-21 recoge si las sesiones a mano
   afectaron a la cuota.
 
-Respuestas de Pedro a la ronda 2 (2026-12-19), que usó el mismo encargo y el mismo bloque:
+Respuestas de Pedro a la ronda 2 de la V1 (2026-12-19), que usó el mismo encargo y el mismo bloque:
 
 - **Excepción a la regla de la v3.1.1.** La ronda 2 dejó 7 bloqueantes, y con más de 3 la regla manda volver a
   `/crear-spec`. Pedro decide arreglarlos sin reabrir ninguna fase, porque cada arreglo es una frase o una celda
