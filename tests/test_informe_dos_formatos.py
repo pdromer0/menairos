@@ -188,6 +188,14 @@ def test_el_informe_apartado_sigue_siendo_del_formato_anterior(raiz: Path) -> No
     assert problemas == [] and leido.round == 2
 
 
+def test_el_apartado_conserva_hasta_el_bom_y_los_finales_de_linea(raiz: Path) -> None:
+    texto = informe1([hallazgo1(1, "resuelto")], ronda=2)
+    original = b"\xef\xbb\xbf" + texto.replace("\n", "\r\n").encode("utf-8")
+    (raiz / INFORME).write_bytes(original)
+    start_validation(raiz, 1, HOY)
+    assert (raiz / ANTERIOR).read_bytes() == original
+
+
 def test_con_el_informe_nuevo_en_curso_e15_no_mira_el_apartado(raiz: Path) -> None:
     escribir(raiz, informe1([hallazgo1(1, "resuelto")], ronda=2))
     start_validation(raiz, 1, HOY)

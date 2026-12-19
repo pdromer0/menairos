@@ -499,6 +499,30 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
 - **El id es `V4-R-13`:** la cuarta validación de ese hito, hallazgo 13. Una validación nueva sigue en el
   mismo fichero con el prefijo siguiente; nada se borra, porque sus decisiones son jurisprudencia.
 - **Pedro responde en bloque y en texto:** `V4-R-13: b`, `revoco V4-R-12: …`.
+- **Cómo se escribe (T-05).** El formato se distingue por su cabecera, `> **Formato:** 2. **Validaciones:** N.
+  **En curso:** sí|no. **Actualizado:** fecha.`: `Validaciones` cuenta también las que no hallaron nada, y `En curso`
+  dice si la última sigue corriendo. Un hallazgo es un elemento de lista con un campo por línea, y va a la sección de
+  su estado: De Pedro (`de-pedro`, `aparcado`), Resuelto (`resuelto`, `descartado: motivo`) o Sin resolver (`abierto`,
+  `sin-resolver`).
+
+  ```markdown
+  - **V2-R-13** · `docs/diseno.md` § Sección
+    **Clase:** refuerza
+    **Bloqueante:** B1
+    **Qué pasa:** …
+    **Cambio:** …
+    **Opciones:**                  (solo en los de Pedro; con **Recomendación:** a)
+    - **a)** Una opción. **Consecuencia:** lo que pasa
+    **Apoyo:** …
+    **Depende de:** ninguno        (o ids: V2-R-01, V2-R-02)
+    **Decidido por:** solucionador
+    **Revisión completa:** no      (solo en lo que decidió el solucionador)
+    **Estado:** resuelto
+  ```
+
+- **Qué impide empezar otra validación:** que la última siga en curso o que quede un hallazgo `abierto`, `de-pedro` o
+  `aparcado`; con `sin-resolver` sí se puede. Un informe del formato anterior solo se aparta si no tiene bloqueantes ni
+  paradas abiertos, y nunca se pisa un `revision-hito-N-anterior.md` que ya exista.
 
 | Estado | El solucionador decide | Es de Pedro | Pasa a depender de una pregunta de Pedro sin responder | Pedro responde | Pedro lo revoca | Pedro revoca otro del que depende | Acaba el bucle o la pasada corta |
 | --- | --- | --- | --- | --- | --- | --- | --- |

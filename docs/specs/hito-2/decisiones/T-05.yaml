@@ -1,0 +1,88 @@
+# Registro de decisiones de T-05 (capa 1: tablas de estados e informe de revisión en dos formatos). Formato: decisiones.schema.json.
+# Sesión automática: nadie aprobó el plan, así que todas van con decidido_por: agente.
+tarea: T-05
+decisiones:
+  - id: T-05-D1
+    decision: 'El formato 2 se escribe con una cabecera «> **Formato:** 2. **Validaciones:** N. **En curso:** sí|no. **Actualizado:** fecha.» y, por hallazgo, un campo «**Etiqueta:** valor» por línea; diseno.md recoge la sintaxis'
+    motivo: 'diseno.md fija los campos y la tabla de estados pero no cómo se escriben; sin una sintaxis cerrada la CLI no puede leer ni escribir el informe, y T-06, T-07 y T-08 la necesitan. Sigue el estilo del formato anterior (elementos de lista con «**Campo:**»)'
+    alternativas:
+      - Un bloque YAML por hallazgo (más fácil de leer por máquina, pero Pedro lo lee y lo responde en el informe)
+      - Una tabla markdown por hallazgo (E17 miraría sus celdas como si fuera de estados)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible mientras ningún informe real esté en formato 2, y la especificación pide los campos pero deja la sintaxis a quien implementa
+
+  - id: T-05-D2
+    decision: 'La cabecera lleva «En curso: sí|no» y «Validaciones: N»; la excepción de «la última acabó sin bloqueantes sin resolver» solo vale con En curso: no, y una validación sin hallazgos cuenta como limpia'
+    motivo: 'Sin saber si la última sigue corriendo, una validación recién empezada (aún sin hallazgos) levantaría el bloqueo de un bloqueante sin resolver de la anterior. Y una validación que no halló nada no deja ningún id con su prefijo, así que su número tiene que estar escrito'
+    alternativas:
+      - Deducir la última del prefijo más alto (no ve una validación vacía ni una en curso)
+      - Un campo por validación en el Resumen (T-08 lo escribe, pero la capa 1 no debe depender de texto libre)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No contradice la especificación, que dice «si la última acabó sin bloqueantes», y se puede cambiar antes de que haya informes reales de formato 2
+
+  - id: T-05-D3
+    decision: 'El formato 2 vive en módulos nuevos (spec_report, spec_report_states y spec_report_files) y spec_review.py no cambia; solo E15, spec aprobar y spec revision miran qué formato tiene el fichero'
+    motivo: 'El criterio 3 pide que el formato anterior se lea igual que en la v3.1.1: lo más seguro es no tocar su lector. Los informes de este repo se leen con él en un test con valores fijos'
+    alternativas:
+      - Generalizar spec_review.py para los dos formatos (arriesga cambiar cómo se lee el anterior)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un reparto de código reversible y de impacto bajo
+
+  - id: T-05-D4
+    decision: 'No se añade ninguna orden nueva a la CLI: empezar una validación (start_validation), acabarla y cambiar el estado de un hallazgo son funciones de la biblioteca, y spec revision preparar y guardar rechazan un informe de formato 2 con un mensaje claro'
+    motivo: 'Las órdenes que las lanzan son del bucle (T-07) y de las respuestas en bloque (T-08), y sus argumentos dependen de ellos. Las dos rondas de spec revision son del formato anterior y no tienen sentido con otro'
+    alternativas:
+      - Un spec revision empezar ahora (fija un contrato de argumentos que T-07 y T-08 aún no han decidido)
+      - Dejar que spec revision lea el formato 2 como si fuera el anterior (daría errores confusos)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Los criterios hablan de leer, escribir, aplicar la tabla y bloquear, y todo eso queda cubierto por la biblioteca y por E15, spec aprobar y spec publicar; es reversible
+
+  - id: T-05-D5
+    decision: 'Una validación nueva solo aparta un informe del formato anterior si se lee entero, no tiene bloqueantes ni paradas abiertos y no existe ya revision-hito-N-anterior.md; el aparte es un renombrado (mismos bytes) que se deshace si no se puede escribir el informe nuevo'
+    motivo: 'Apartar es lo único que hace la CLI con un informe que «vale como estaba»: con algo abierto en él, E15 dejaría de verlo y se perdería un bloqueante; pisar un anterior ya existente perdería lo que contiene (en este repo, revision-hito-2-anterior.md ya existe)'
+    alternativas:
+      - Apartar siempre y avisar (E15 deja de ver lo abierto)
+      - 'Numerar los apartados (revision-hito-N-anterior-2.md), pero la especificación fija un solo nombre'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la opción más conservadora y no contradice la especificación; solo rechaza en casos donde apartar perdería información
+
+  - id: T-05-D6
+    decision: 'No se empieza otra validación con la última en curso ni con hallazgos abiertos, de-pedro o aparcados; sí con sin-resolver'
+    motivo: 'Es lo que dice la tabla del bucle de hito-2.md («Vuelta 1 de la validación siguiente, si no queda ninguna pregunta de Pedro sin responder») y que se puede pedir con bloqueantes sin resolver. Un abierto o un aparcado de una validación que acabó no puede existir: acabar deja los abiertos sin resolver'
+    alternativas:
+      - Dejar empezar siempre (una pregunta de Pedro sin responder quedaría enterrada bajo la validación nueva)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Sigue la tabla del bucle de la especificación
+
+  - id: T-05-D7
+    decision: 'Un hallazgo de una clase de Pedro lleva opciones con consecuencia y recomendación y no puede estar decidido por el solucionador; los de las demás clases pueden llevarlas; no-converge puede ir de cualquiera de los dos'
+    motivo: 'Lo dicen diseno.md («En los de Pedro, además, las opciones con su consecuencia y una recomendación») y sus invariantes («lo de Pedro nunca lo decide el solucionador»); no-converge es de Pedro solo si la simplificación toca una clase suya, y eso lo sabe T-06 y no la capa 1'
+    alternativas:
+      - Dejar que la CLI solo mire que los campos existan (T-06 rechazaría lo que el lector deja pasar)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que dice el diseño, y no-converge queda abierto a la decisión de T-06
+
+  - id: T-05-D8
+    decision: 'En las tablas de estados, un guion solo (-, – o —) cuenta como celda vacía, una fila con menos celdas que la cabecera tiene vacías las que faltan, y la tabla acaba en la primera línea en blanco o sin barras'
+    motivo: 'El criterio dice «vacía, o con solo un guion»; GitHub rellena con celdas vacías las filas cortas; y terminar la tabla en una línea sin barras evita leer un párrafo pegado a la tabla como una fila'
+    alternativas:
+      - Solo el guion corto (deja pasar el «—» que se pone igual de a menudo)
+      - Seguir la tabla hasta una línea en blanco, como GitHub (convertiría un párrafo pegado en una fila falsa)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo, y las tablas de este repo no dan ningún falso positivo con ella
