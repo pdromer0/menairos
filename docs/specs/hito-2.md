@@ -82,7 +82,7 @@ existe. No cambia nada con ello: es un dato para T-02, que no tiene acceso a ese
 
 ### CLI y entorno
 
-T-02. Arreglos que solo tocan la CLI y las skills. Cierra #132. La hace Codex en la nube, y con ella se
+T-02. Arreglos que solo tocan la CLI, las skills y la N2. Cierra #132. La hace Codex en la nube, y con ella se
 cierra la pregunta de `abiertas.md` sobre si la N3 cabe en su tiempo máximo. Lo de esa pregunta que no se
 compruebe (`proyecto.repo` entre comillas simples, la nube de Codex vista como local) sigue en `abiertas.md`.
 
@@ -554,6 +554,12 @@ Cierre de la V2 (2026-12-19). La ronda 2 la hizo Codex solo sobre el diff de los
   con estados son tablas pequeñas, y una tarea nueva no la habría visto ninguna revisión completa. **Con una
   condición:** si T-02 no cabe en una sesión de Codex, se parte entonces, y la pausa al publicar pasa a una tarea
   aparte que depende de T-01.
+
+Después de la validación (2026-12-19), sin revisión de Codex:
+
+- **La N2 con solo documentos cambiados (P-17 del piloto).** Pedro añade a T-02 el criterio de que, si desde el último
+  verde solo han cambiado documentos, la N2 no lanza los tests de código. T-02 pasa a 9 criterios y sigue sin partirse,
+  dentro de la excepción de V2-R-31 y con su misma condición.
 
 ## Preguntas cerradas con el primer piloto
 

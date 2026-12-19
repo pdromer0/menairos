@@ -46,6 +46,7 @@ tareas:
       - "El hook de formato no hace nada ni da error mientras no existe scripts/stack/plantillas.txt (test)"
       - "Los tests que comprueban la especificación del propio repo pasan con un hito cuya fase 8 no se ha cerrado nunca y siguen fallando con uno que se cerró y está roto; `menairos spec validar` da los mismos errores que antes (tests de los dos casos)"
       - "El anexo dice cuánto tardó la N3 en Codex en la nube y si cabe en su tiempo máximo, y qué pasa con proyecto.repo entre comillas simples y con la nube de Codex vista como local; de la pregunta de abiertas.md solo sale lo comprobado, y el PR cierra también el issue #132"
+      - "Si desde el último verde solo han cambiado documentos (docs/, *.md, YAML de tareas), la N2 lanza la N1 solo con esas rutas, sin tests de código (y, en Menairos, spec validar), y tarda menos de un minuto; con cualquier otro cambio, o sin un verde previo, hace lo de hoy. La plantilla y la copia del repo cambian igual, y un proyecto que no regenera no cambia (tests)"
 
   - id: T-03
     titulo: "Verificación web: localhost, navegadores, npm y servicios"
