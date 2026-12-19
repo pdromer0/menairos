@@ -1,6 +1,6 @@
 # Revisión del hito 2 — Especificación dinámica y web
 
-> **Estado:** 2026-12-19, ronda 1. La escribe el revisor de `/validar-spec`.
+> **Estado:** 2026-12-19, ronda 2. La escribe el revisor de `/validar-spec`.
 
 ## Bloqueantes
 
@@ -28,6 +28,20 @@
   **Cambio:** Distinguir explícitamente la ejecución externa autorizada contra la demo de la comprobación local del acta, y exigir que el cierre en Actions haga siempre la segunda aunque tenga su token de lectura. **Estado:** resuelto
 - **R-12** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V1-R-12] (B4) Se exige que cada ✅ tenga enlaces a un run o PR de la demo que respalde el resultado. La preparación inicial, las preguntas del bucle y las respuestas de Pedro ocurren antes de la construcción automática. Ninguna tarea exige que esas comprobaciones dejen evidencia en un run o PR de ese repositorio.
   **Cambio:** Exigir en T-21 que los resultados de la preparación y la validación de la especificación queden documentados en un PR o run de la demo antes de generar sus actas. **Estado:** resuelto
+- **R-31** · `docs/specs/hito-2.md` § El bucle — [V1-R-31] (B1) La corrección de V1-R-02 deja dos salidas para una revisión sin bloqueantes cuando la anterior tampoco tenía ninguno. Por ejemplo, si la vuelta 1 arregla solo mejoras y se hace otra vuelta de cambios, cero bloqueantes no han bajado respecto a cero. La tabla tampoco establece si las mejoras se arreglan antes de decidir que no cambió nada.
+  **Cambio:** Limitar la parada por falta de descenso a un número positivo de bloqueantes y precisar que se comprueban los cambios después de aplicar las mejoras aceptadas. **Estado:** abierto
+- **R-32** · `docs/specs/hito-2.md` § El bucle — [V1-R-32] (B1) La corrección de V1-R-04 deja una salida contradictoria en «Informe × Pedro responde o revoca». Si el informe contiene un bloqueante `sin-resolver` y una pregunta de Pedro, y Pedro responde a esta sin cambiar la especificación, la celda manda cerrar porque no queda nada suyo. La celda contigua manda seguir en Informe y E15 impide aprobar.
+  **Cambio:** Exigir también en esa celda que ningún hallazgo impida aprobar para pasar a Cerrado. **Estado:** abierto
+- **R-33** · `docs/diseno.md` § Informe de revisión de la especificación, formato 2 (H2) — [V1-R-33] (B1) La tabla permite que un bloqueante termine `sin-resolver`, pero desde ese estado el solucionador ya no puede decidirlo. T-05 exige que una validación nueva conserve intacta la anterior y E15 bloquea por ese hallazgo. Si el agente corrige el defecto al volver a validar, falta la regla que permite aprobar sin que Pedro tenga que resolverlo personalmente.
+  **Cambio:** Definir cómo una validación posterior acredita la resolución de un bloqueante anterior y cuándo deja de bloquear E15, conservando el historial. **Estado:** abierto
+- **R-34** · `docs/specs/hito-2.tareas.yaml` § T-10 — [V1-R-34] (B1) T-05 comprueba las tablas de `producto.md`, `diseno.md` y `hito-N.md`. T-10 deja los cambios de los dos primeros en `cambios-hito-N.md` hasta aprobar y solo exige validar su formato y sus destinos. Una tabla nueva con una celda vacía puede pasar la capa 1 y quedar incorporada al aprobar.
+  **Cambio:** Exigir que la capa 1 valide el contenido que quedaría tras aplicar el diff antes de permitir la aprobación. **Estado:** abierto
+- **R-35** · `docs/specs/hito-2.md` § La demo — [V1-R-35] (B1) La tabla de actas no permite obtener el primer «no aplica». Si Docker queda fuera y el acta no existe, la ejecución contra la demo debe comprobar el servicio de verdad. Solo se contempla conservar un «no aplica» ya escrito. V1-R-10 queda incompleto.
+  **Cambio:** Cuando T-20 se haya cerrado como no planificada por T-03, la ejecución externa debe crear o actualizar el acta de servicios como «no aplica», incluso si antes no existía. **Estado:** abierto
+- **R-36** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V1-R-36] (B4) V1-R-12 sigue sin resolverse para la preparación. Se han admitido enlaces a commits e issues, pero ningún paso exige dejar constancia en la demo de que `/preparar-entorno` se detuvo antes del ruleset ni de que pidió los secretos. Un enlace al estado final del repo no demuestra el orden de esas operaciones.
+  **Cambio:** Exigir que la demo deje evidencia enlazable de la primera parada, la preparación posterior y la comprobación en verde, sin registrar valores de secretos. **Estado:** abierto
+- **R-37** · `docs/specs/hito-2.md` § Validación funcional — [V1-R-37] (B4) La demo sigue necesitando intervenciones de Pedro fuera de los pasos 👁. CU-03 exige su OK para publicar y `diseno.md` reserva `--aprobar` del cierre a Pedro. T-21 exige que la demo se cierre y `hitos.md` solo admite intervenciones en los pasos 👁. Ninguno recoge esas dos aprobaciones.
+  **Cambio:** Incorporar el OK para publicar al paso de respuestas, una vez superada la pasada, y añadir el cierre con `--aprobar` al último paso 👁 tras revisar el resultado. **Estado:** abierto
 
 ## Mejoras
 
@@ -41,6 +55,12 @@
   **Cambio:** Añadir un criterio que compruebe que el script de nube instala las dependencias web desde el fichero de bloqueo y que el de un proyecto sin web sigue igual. **Estado:** resuelto
 - **R-17** · `docs/specs/hito-2.md` § Verificación web — [V1-R-17] La cuarta pregunta pide qué parte del registro de npm puede leerse y si hace falta. T-03 exige contestar sí o no a cada pregunta. Un sí no permite saber qué acceso debe conceder T-12.
   **Cambio:** Exigir para esa pregunta el alcance de lectura comprobado y una respuesta separada sobre si resulta necesario. **Estado:** resuelto
+- **R-38** · `docs/diseno.md` § Workflows reutilizables — [V1-R-38] La tabla de la pausa tiene dos estados, pero su primera cabecera es «Al publicar». La regla de T-05 solo reconoce tablas cuya primera cabecera empieza por «Estado», así que una celda vacía de esta tabla pasaría inadvertida.
+  **Cambio:** Poner los estados de la pausa en las filas bajo «Estado de la pausa» y los tres eventos de publicación en las columnas. **Estado:** abierto
+- **R-39** · `docs/specs/hito-2.tareas.yaml` § T-13 — [V1-R-39] La admisión de plugins distingue entre carga, omisión por modo y rechazo de la sesión. Falta la tabla que cruce el modo autorizado con la disponibilidad del commit y la autorización del código. En particular, no se dice si un commit inexistente de un plugin excluido del modo actual impide arrancar.
+  **Cambio:** Añadir la tabla de admisión y establecer que los plugins excluidos del modo actual se omiten sin impedir el arranque. **Estado:** abierto
+- **R-40** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V1-R-40] `docs/abiertas.md` reserva para la demo la medida de los umbrales de mejoras, tamaño de tarea y revisiones de Codex. T-21 recoge el tiempo y la cuota, pero no exige dejar el resultado de esas tres medidas para el cierre.
+  **Cambio:** Añadir al criterio del anexo las mejoras aceptadas por vuelta, las tareas marcadas grandes y el número de revisiones de Codex. **Estado:** abierto
 
 ## Preguntas para Pedro
 
@@ -60,6 +80,12 @@
   **Cambio:** Permitir redactar las tres fases como borrador antes de cerrar ninguna y mantener el cierre individual con su commit tras resolver el bloque. Aplicar la misma regla a las tandas técnicas. **Estado:** resuelto
 - **R-25** · `docs/specs/hito-2.md` § Preparar el entorno web — [V1-R-25] Aquí se pide comprobar los navegadores y dar la orden para instalarlos. La tabla «Proyectos web (H2)» de `docs/diseno.md` dice que los instala `/preparar-entorno`. T-19 solo exige instalación automática de las dependencias de Node.
   **Cambio:** Hacer que `/preparar-entorno` instale también los navegadores cuando no necesite privilegios y deje a Pedro los pasos que sí los requieran. **Estado:** resuelto
+- **R-41** · `docs/specs/hito-2.tareas.yaml` § T-07 — [V1-R-41] V1-R-23 se repite por segunda vuelta. T-07 sigue teniendo ocho criterios y reúne dos piezas nuevas con estados independientes, el bucle y la congelación de cada pieza, ahora con sus dos tablas explícitas. La regla de tamaño y la respuesta de Pedro a V1-R-23 mandan partirla en esta ronda.
+  **Cambio:** Separar la congelación y reapertura de piezas del control de vueltas y hacer que este último dependa de la primera tarea. **Estado:** abierto
+- **R-42** · `docs/diseno.md` § Riesgos — [V1-R-42] La fila de plugins permite en manual código de terceros sin revisar que corre fuera del sandbox. `docs/producto.md` exige revisión previa para ese código sin distinguir modos. La solución de V1-R-06 y T-13 solo impiden la carga en automático.
+  **Cambio:** Mantener la restricción de producto en todos los modos y exigir la revisión del commit antes de cargar código que se ejecuta fuera del sandbox también en manual y didáctico. **Estado:** abierto
+- **R-43** · `docs/specs/hito-2.md` § El bucle — [V1-R-43] Si en la vuelta 2 se repiten dos bloqueantes de una misma pieza y el total sigue en dos, la tabla manda parar e ir a Informe. La regla de `no-converge` manda proponer una simplificación que, según `diseno.md`, puede decidir el solucionador. No se establece si debe aplicarla antes de parar.
+  **Cambio:** Dar prioridad a la parada y llevar la propuesta de simplificación al informe sin aplicarla cuando el número de bloqueantes no baja. **Estado:** abierto
 
 ## Predicción de paradas
 
@@ -73,3 +99,7 @@
   **Cambio:** ¿Debe sembrarse también una decisión revocable? Recomiendo añadir un segundo hallazgo inequívocamente delegable cuyo arreglo pueda revocar Pedro en el mismo bloque. **Estado:** resuelto
 - **R-30** · `docs/abiertas.md` § ¿Debe el tope diario contar también las sesiones locales? — [V1-R-30] La pregunta se reserva expresamente para el H2 por su construcción mixta. Ninguna de las 21 tareas recoge la decisión ni la comprobación, y el diseño sigue contando las sesiones de Actions. La cuestión puede llegar al cierre sin datos para resolverla.
   **Cambio:** ¿Se mantiene durante el H2 el tope limitado a Actions? Recomiendo mantenerlo y encargar a T-21 que recoja si las sesiones manuales simultáneas afectaron a la cuota para decidirlo al cierre. **Estado:** resuelto
+- **R-44** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V1-R-44] La demo exige probar el cierre real con la versión en desarrollo. `docs/diseno.md` admite cualquier SHA para los workflows con `-dev`, pero en local describe la instalación de la CLI desde una etiqueta y el plugin fijado a la versión del proyecto. `hito-2.md` solo fija la referencia de los workflows. Es probable que el agente pare antes de probar `/crear-spec` y `/validar-spec` para saber qué versión local debe usar.
+  **Cambio:** ¿Debe la demo usar en local la CLI y el plugin del mismo commit de desarrollo que sus workflows? Recomiendo que sí y que el anexo identifique ese commit para las tres piezas. **Estado:** abierto
+- **R-45** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V1-R-45] Si Docker entra, `docs/diseno.md` reserva a Pedro el arranque local de los servicios y T-20 obliga a que la N3 se detenga si no responden. La demo exige que Pedro abra la web funcionando, pero su último paso 👁 no recoge el arranque de la base de datos. El agente tiene prohibido hacerlo.
+  **Cambio:** ¿Debe Pedro arrancar los servicios locales antes de comprobar la web de la demo? Recomiendo incluirlo en el último paso 👁 cuando Docker entre. **Estado:** abierto
