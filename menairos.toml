@@ -14,8 +14,9 @@ idioma_codigo = "en"
 [stack]
 plantillas = ["base", "python-uv"]
 
+# Automático desde el hito 2, con construcción mixta: las tareas a mano lo dicen en su YAML.
 [modo]
-defecto = "manual"
+defecto = "automatico"
 
 # Entornos por defecto de cada modo: son valores por defecto, no una restricción.
 # Solo una tarea con `donde: local` obliga a trabajar en local.
@@ -23,6 +24,12 @@ defecto = "manual"
 manual = "nube"
 didactico = "nube"
 automatico = "actions"
+
+# Topes del hito 2, con los datos del hito 1 del piloto (hasta 229 turnos por sesión). Serán los
+# valores por defecto de la v3.2.0: entonces sobran aquí.
+[guardarrailes.max_turnos]
+implementacion = 250
+revision = 25
 
 [modulos]
 revisor_plan = "activo"

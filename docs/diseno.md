@@ -597,6 +597,27 @@ Son entornos por defecto (`[entornos]` de `menairos.toml`), no una restricción;
 obliga a trabajar en local. Las tareas programadas de Claude Code son la alternativa configurable al
 modo automático, mientras estén en vista previa.
 
+### Proyectos web (H2)
+
+| Entorno | Dependencias de Node | Navegadores para `test:e2e` | Base de datos |
+| --- | --- | --- | --- |
+| Local | Las instala `/preparar-entorno`, que comprueba Node | Los instala `/preparar-entorno` | SQLite. Si Docker entra, los servicios los arranca Pedro |
+| CI | Las instala el job `ci` | Los instala el job `ci` | SQLite. Si Docker entra, los arranca el propio job |
+| Sesión automática | Un paso sin modelo, antes de la sesión | El mismo paso | SQLite. Si Docker entra, los arranca ese paso y la sesión llega por `localhost` |
+| Nube de Claude Code | El script de entorno | Sin verificar | SQLite. Docker, sin verificar (`abiertas.md`) |
+
+Las tres incógnitas de la sesión automática (`localhost` desde el *sandbox*, navegadores sin red y
+registro de npm) las verifica la primera tarea web antes de que se construya nada encima.
+
+### El propio repo de Menairos en el H2
+
+- **Construcción mixta** (decisión de Pedro, 2026-12-19): `modo.defecto = "automatico"`. A mano van las
+  tareas que tocan los workflows (la App no tiene ese permiso), el *sandbox* o `politica`, y la
+  plantilla `typescript-node`, porque la sesión no llega al registro de npm.
+- **Las sesiones automáticas usan la v3.1.1 publicada**, no el código que están cambiando.
+- **Nada arranca al fusionar la especificación:** hacen falta antes la App, sus secretos y los workflows
+  finos, que pone Pedro.
+
 ### Local y nube
 
 **Disponibilidad del plugin (verificada en T-04 del H0; decisión de Pedro, 2026-11-26):**
