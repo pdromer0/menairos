@@ -731,6 +731,9 @@ sesiones a la vez, que el bucle no hace.
 - **D5:** Pedro eligió la opción A (D9): `hito-2.md` dice ya las dos condiciones y el código no cambia.
 - Un id con un cero de más (`V1-R-001`) es un error, y no se lee como `V1-R-01`; E17 de una tabla antes del
   primer encabezado sale sin ancla (no `#`); sobra un argumento sin usar en un test.
+- `/code-review medium` de los ajustes: 4 menores. Corregidos 3: un aviso con punto final no es un aviso, uno
+  que nombra lo que no existe, a sí mismo o repetido es un error, y los avisos van antes de los hallazgos. Sin
+  cambio: E17 con `path` vacío, que es la convención de «todo el fichero» de E10 y E14.
 - **Sin cambio:** el motivo `capa-1` de `spec aprobar` con un informe de formato 2. `spec aprobar` no muestra el
   texto de «La capa 1 tiene errores» (dice «todavía no se puede aprobar»), y con el formato anterior ya da
   `capa-1` para E15; cambiarlo solo en el formato 2 los haría distintos.
