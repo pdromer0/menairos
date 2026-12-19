@@ -354,6 +354,34 @@ def test_un_hallazgo_de_pedro_sin_opciones_ni_recomendacion_es_un_error() -> Non
     assert "de Pedro (duda) lleva «**Opciones:**» y «**Recomendación:**»" in problema
 
 
+@pytest.mark.parametrize("clase", ["refuerza", "no-converge"])
+def test_lo_que_espera_a_pedro_lleva_opciones_aunque_su_clase_no_sea_de_pedro(
+    clase: str,
+) -> None:
+    quitado = "\n".join(
+        linea
+        for linea in hallazgo(1, 1, "de-pedro", clase=clase).splitlines()
+        if not any(
+            parte in linea for parte in ("Opciones", "**a)**", "**b)**", "Recomend")
+        )
+    )
+    (problema,) = _problemas(informe2(quitado))
+    assert (
+        f"de Pedro ({clase}) lleva «**Opciones:**» y «**Recomendación:**»" in problema
+    )
+
+
+def test_un_aparcado_de_clase_del_solucionador_no_necesita_opciones() -> None:
+    quitado = "\n".join(
+        linea
+        for linea in hallazgo(1, 1, "aparcado", clase="refuerza").splitlines()
+        if not any(
+            parte in linea for parte in ("Opciones", "**a)**", "**b)**", "Recomend")
+        )
+    )
+    assert _problemas(informe2(quitado)) == []
+
+
 @pytest.mark.parametrize(
     ("cambio", "fragmento"),
     [

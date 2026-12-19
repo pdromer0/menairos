@@ -128,7 +128,15 @@ def _pedro_decides(finding: Finding, given: _Input) -> Change:
 
 
 def _to_pedro(finding: Finding, given: _Input) -> Change:
-    return Change(replace(finding, state=spec_report.WITH_PEDRO, raw=None))
+    """To Pedro, with the options and the recommendation he chooses from.
+
+    The caller adds them before: a question without them is not one he can answer.
+    """
+    moved = replace(finding, state=spec_report.WITH_PEDRO, raw=None)
+    problem = spec_report.options_problem(moved)
+    if problem:
+        raise TransitionRefused(f"{problem}: añádelas antes de pasarlo a Pedro")
+    return Change(moved)
 
 
 def _depends(finding: Finding, given: _Input) -> Change:

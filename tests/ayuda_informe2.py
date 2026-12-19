@@ -56,7 +56,7 @@ def hallazgo(
         "  **Qué pasa:** Algo no cuadra.",
         "  **Cambio:** Decirlo igual en los dos sitios.",
     ]
-    if clase in CLASES_DE_PEDRO:
+    if clase in CLASES_DE_PEDRO or estado == "de-pedro":
         lineas += [
             "  **Opciones:**",
             "  - **a)** Dejarlo así. **Consecuencia:** sigue como está",

@@ -605,7 +605,10 @@ def _coherence(
         )
     if kind in PEDRO_CLASSES and decided == SOLVER:
         return f"{where}: es de Pedro ({kind}) y no lo decide el {SOLVER}"
-    if kind in PEDRO_CLASSES and not (options and has_recommendation):
+    if (kind in PEDRO_CLASSES or state == WITH_PEDRO) and not (
+        options and has_recommendation
+    ):
+        # What waits for Pedro is his, whatever its class: he gets options to choose.
         return (
             f"{where}: un hallazgo de Pedro ({kind}) lleva «**{L_OPTIONS}:**» y "
             f"«**{L_RECOMMENDATION}:**»"
@@ -620,6 +623,19 @@ def _coherence(
                 f"empieza por la letra de una de ellas ({', '.join(letters)})"
             )
     return ""
+
+
+def options_problem(finding: Finding) -> str:
+    """What is wrong with the options of ``finding`` for its state, or ``""``."""
+    return _coherence(
+        finding.id,
+        finding.kind,
+        finding.state,
+        finding.decided_by,
+        finding.options,
+        finding.recommendation,
+        bool(finding.recommendation),
+    )
 
 
 def notice_text(finding: str, revoked: str) -> str:

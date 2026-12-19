@@ -8,7 +8,7 @@ da el mismo hallazgo, sin tocar. Datos sintéticos.
 
 import itertools
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -39,13 +39,19 @@ def _h(
     decidido: str | None = None,
     numero: int = 1,
     validacion: int = 1,
+    opciones: bool = False,
 ) -> Finding:
     cerrado = estado in ("resuelto", "descartado")
     decidido = decidido or ("solucionador" if cerrado else "sin-decidir")
-    opciones = ()
+    elegir: tuple[spec_report.Option, ...] = ()
     recomendacion = ""
-    if clase in ("contradice-pedro", "alcance-coste-autonomia", "riesgo", "duda"):
-        opciones = (
+    if opciones or clase in (
+        "contradice-pedro",
+        "alcance-coste-autonomia",
+        "riesgo",
+        "duda",
+    ):
+        elegir = (
             spec_report.Option("a", "Una.", "pasa esto"),
             spec_report.Option("b", "Otra.", "pasa aquello"),
         )
@@ -65,7 +71,7 @@ def _h(
         state=estado,
         reason="ya está" if estado == "descartado" else "",
         seen=False if decidido == "solucionador" else None,
-        options=opciones,
+        options=elegir,
         recommendation=recomendacion,
         raw=("- una línea tal como se leyó",),
     )
@@ -147,7 +153,11 @@ CASOS = [
     _caso(_h("abierto", clase="riesgo"), E.DECIDES, NO_OCURRE, to="resuelto"),
     _caso(_h("abierto"), E.DECIDES, NO_OCURRE),
     _caso(_h("abierto"), E.DECIDES, NO_OCURRE, to="descartado"),
-    _caso(_h("abierto"), E.IS_PEDRO, ("de-pedro", "sin-decidir", None, "")),
+    _caso(
+        _h("abierto", opciones=True),
+        E.IS_PEDRO,
+        ("de-pedro", "sin-decidir", None, ""),
+    ),
     _caso(_h("abierto"), E.DEPENDS, ("aparcado", "sin-decidir", None, "")),
     _caso(
         _h("abierto", clase="duda"), E.DEPENDS, ("de-pedro", "sin-decidir", None, "")
@@ -173,7 +183,11 @@ CASOS = [
     _caso(_h("de-pedro", clase="duda"), E.ENDS, IGUAL),
     # ── aparcado ──
     _caso(_h("aparcado"), E.DECIDES, NO_OCURRE, to="resuelto"),
-    _caso(_h("aparcado"), E.IS_PEDRO, ("de-pedro", "sin-decidir", None, "")),
+    _caso(
+        _h("aparcado", opciones=True),
+        E.IS_PEDRO,
+        ("de-pedro", "sin-decidir", None, ""),
+    ),
     _caso(_h("aparcado"), E.DEPENDS, IGUAL),
     _caso(_h("aparcado"), E.ANSWERS, ABIERTO, still_depends=False),
     _caso(_h("aparcado"), E.ANSWERS, IGUAL, still_depends=True),
@@ -233,6 +247,25 @@ def test_cada_celda_de_la_tabla_hace_lo_que_dice(caso: Caso) -> None:
         caso.hallazgo.problem,
         caso.hallazgo.support,
     )
+
+
+@pytest.mark.parametrize("estado", ["abierto", "aparcado"])
+def test_pasar_a_pedro_sin_opciones_ni_recomendacion_se_rechaza(estado: str) -> None:
+    sin_opciones = _h(estado)
+    with pytest.raises(TransitionRefused) as error:
+        apply(sin_opciones, E.IS_PEDRO)
+    mensaje = str(error.value)
+    assert sin_opciones.id in mensaje
+    assert "«**Opciones:**» y «**Recomendación:**»" in mensaje
+
+
+def test_pasar_a_pedro_con_una_sola_opcion_se_rechaza() -> None:
+    una = replace(
+        _h("abierto", opciones=True),
+        options=(spec_report.Option("a", "Una.", "pasa esto"),),
+    )
+    with pytest.raises(TransitionRefused, match="dos opciones o más"):
+        apply(una, E.IS_PEDRO)
 
 
 def test_estan_las_42_celdas() -> None:

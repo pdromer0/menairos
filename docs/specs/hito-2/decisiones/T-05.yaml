@@ -67,10 +67,12 @@ decisiones:
     por_que_no_escalo: Sigue la tabla del bucle de la especificación
 
   - id: T-05-D7
-    decision: 'Un hallazgo de una clase de Pedro lleva opciones con consecuencia y recomendación y no puede estar decidido por el solucionador; los de las demás clases pueden llevarlas; no-converge puede ir de cualquiera de los dos'
-    motivo: 'Lo dicen diseno.md («En los de Pedro, además, las opciones con su consecuencia y una recomendación») y sus invariantes («lo de Pedro nunca lo decide el solucionador»); no-converge es de Pedro solo si la simplificación toca una clase suya, y eso lo sabe T-06 y no la capa 1'
+    decision: 'Un hallazgo de una clase de Pedro, o que está en de-pedro sea cual sea su clase, lleva opciones con consecuencia y recomendación; uno de una clase de Pedro no puede estar decidido por el solucionador; los de las demás clases pueden llevarlas mientras no esperen a Pedro; no-converge puede ir de cualquiera de los dos; pasar a de-pedro (es de Pedro) se rechaza si el hallazgo aún no las lleva'
+    motivo: 'Lo dicen diseno.md («En los de Pedro, además, las opciones con su consecuencia y una recomendación») y sus invariantes («lo de Pedro nunca lo decide el solucionador»); lo que espera a Pedro es suyo aunque su clase sea del solucionador o no-converge, y sin opciones no puede responder (revisión de la ronda 2); no-converge es de Pedro solo si la simplificación toca una clase suya, y eso lo sabe T-06 y no la capa 1, que mira el estado'
     alternativas:
       - Dejar que la CLI solo mire que los campos existan (T-06 rechazaría lo que el lector deja pasar)
+      - Exigirlas solo por la clase, como estaba (un de-pedro de otra clase llegaba a Pedro sin opciones ni recomendación)
+      - Que pasar a de-pedro las invente (la capa 1 no sabe qué opciones hay; las pone quien lo marca como de Pedro)
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
