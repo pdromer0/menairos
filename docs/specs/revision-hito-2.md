@@ -1,6 +1,6 @@
 # Revisión del hito 2 — Especificación dinámica y web
 
-> **Estado:** 2026-12-19, ronda 1. La escribe el revisor de `/validar-spec`.
+> **Estado:** 2026-12-19, ronda 2. La escribe el revisor de `/validar-spec`.
 
 ## Bloqueantes
 
@@ -22,6 +22,12 @@
   **Cambio:** Exigir que el CI tampoco arranque servicios desde una configuración del PR sin validar y que las restricciones de T-20 se cumplan antes de arrancar cualquier contenedor. **Estado:** resuelto
 - **R-09** · `docs/specs/hito-2.tareas.yaml` § T-19 — [V2-R-09] (B3) Se prohíbe ejecutar scripts de los paquetes al instalar en local, pero el criterio del script de la nube solo exige instalar desde el fichero de bloqueo. Fijar las versiones no impide que se ejecuten scripts de terceros durante la preparación, antes de que arranque la sesión.
   **Cambio:** Extender a la instalación en la nube la prohibición de ejecutar scripts de los paquetes y la excepción por decisión expresa de Pedro de T-12. **Estado:** resuelto
+- **R-28** · `docs/diseno.md` § Informe de revisión de la especificación, formato 2 (H2) — [V2-R-28] (B1) V2-R-01 sigue abierto por la vía de la revocación. La celda `sin-resolver` × «Pedro revoca otro del que depende» devuelve cualquier hallazgo a `abierto`. Si era un B3 delegable, la Pasada de T-08 permite entonces que lo cierre el solucionador, aunque Pedro reservó para sí el cierre de los B3 que quedaron `sin-resolver`.
+  **Cambio:** Mantener el B3 `sin-resolver` pendiente de Pedro cuando se revoque una decisión de la que depende y comprobar ese recorrido en T-08. **Estado:** abierto
+- **R-29** · `docs/specs/hito-2.md` § El bucle — [V2-R-29] (B1) V2-R-03 queda incompleto. La celda «Informe» × «Pedro responde o revoca» solo activa la Pasada si cambia la especificación o se reabre algo. Si Pedro descarta una pregunta sin cambiar la especificación y desbloquea un hallazgo `aparcado`, este pasa a `abierto` por primera vez. Si no se considera una reapertura, queda en Informe impidiendo aprobar y sin que el solucionador llegue a decidirlo.
+  **Cambio:** Activar expresamente la Pasada también cuando una respuesta desbloquee un hallazgo aparcado, aunque no cambie la especificación. **Estado:** abierto
+- **R-30** · `docs/specs/hito-2.tareas.yaml` § T-07 — [V2-R-30] (B4) El arreglo de V2-R-05 exige parar y preguntar a Pedro si hay cambios ajenos sin commit al reanudar. El último criterio exige llevar el bucle hasta el informe sin preguntarle y admite como única excepción que Codex no esté disponible. Una reanudación con cambios ajenos y Codex disponible no puede cumplir ambas reglas.
+  **Cambio:** Añadir al último criterio la excepción de los cambios ajenos sin commit al empezar o reanudar. **Estado:** abierto
 
 ## Mejoras
 
@@ -43,6 +49,10 @@
   **Cambio:** Aplicar al revisor la misma condición de páginas con formulario o carga de datos. **Estado:** resuelto
 - **R-18** · `docs/specs/hito-2.tareas.yaml` § T-21 — [V2-R-18] La comprobación de los arreglos heredados puede pasar sin que haya una sola denegación en la demo. No se exige provocar ninguna, aunque la validación funcional pide comprobar que se recoge su orden.
   **Cambio:** Sembrar una denegación inocua en la demo y exigir que su orden aparezca filtrada en las métricas. **Estado:** resuelto
+- **R-31** · `docs/specs/hito-2.tareas.yaml` § T-02 — [V2-R-31] La tarea marcada grande por primera vez en V2-R-14 sigue siendo grande en la segunda ronda. Conserva las dos piezas con estados independientes, la pausa al publicar y la preparación de la App y el ruleset. La nueva tabla confirma la segunda. Se cumple ahora la condición de dos vueltas seguidas de «Reglas de la especificación».
+  **Cambio:** Separar la pausa al publicar en una tarea que dependa de T-01 y dejar la preparación de GitHub en T-02. **Estado:** abierto
+- **R-32** · `docs/specs/hito-2.tareas.yaml` § T-13 — [V2-R-32] La tabla añadida por V2-R-11 permite continuar en manual y didáctico sin habilitar un plugin cuyo commit no se puede obtener. El criterio de la sesión real sigue diciendo sin precisar el modo que, con un commit inexistente, la sesión no arranca.
+  **Cambio:** Precisar que la prueba real de rechazo se hace en una sesión automática incluida en los modos del plugin. **Estado:** abierto
 
 ## Preguntas para Pedro
 
