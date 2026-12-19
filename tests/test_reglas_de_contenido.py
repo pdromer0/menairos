@@ -1,7 +1,8 @@
 """Tests de las reglas de contenido de la especificación (T-04, hito 2).
 
-Las cinco reglas tienen que decir lo mismo para quien redacta (`/crear-spec`) y
-para quien revisa (el agente `revisor-spec` de Claude y el prompt que lleva Codex);
+Las cinco reglas tienen que decir lo mismo para quien redacta (`/crear-spec`), para
+quien revisa (el agente `revisor-spec` de Claude y el prompt que lleva Codex) y,
+desde T-06, para quien arregla (el agente `solucionador-spec`);
 el encargo del revisor pide el caso de cada bloqueante; y las plantillas de un
 proyecto nuevo explican dónde va cada cosa y cómo es una tabla de estados.
 """
@@ -21,6 +22,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 REGLAS_CREAR_SPEC = RAIZ / "plugin" / "skills" / "crear-spec" / "reglas.md"
 SKILL_CREAR_SPEC = REGLAS_CREAR_SPEC.with_name("SKILL.md")
 AGENTE = RAIZ / "plugin" / "agents" / "revisor-spec.md"
+SOLUCIONADOR = RAIZ / "plugin" / "agents" / "solucionador-spec.md"
 PROMPT_CLI = RAIZ / "src" / "menairos" / "plantillas" / "revisor" / "revisor-spec.md"
 PLANTILLAS = RAIZ / "src" / "menairos" / "plantillas" / "docs"
 
@@ -35,6 +37,7 @@ SITIOS = {
     "reglas de /crear-spec": REGLAS_CREAR_SPEC,
     "agente revisor-spec (Claude)": AGENTE,
     "prompt de la CLI (Codex)": PROMPT_CLI,
+    "agente solucionador-spec (quien arregla, T-06)": SOLUCIONADOR,
 }
 
 
