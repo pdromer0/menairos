@@ -90,7 +90,10 @@ def test_si_uv_sync_funciona_el_test_corre_aunque_no_haya_red(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sondas = _prepara(tmp_path, monkeypatch, codigo=0, red="403", trabajo=None)
-    uv_sync(tmp_path, timeout=30)
+    try:
+        uv_sync(tmp_path, timeout=30)
+    except pytest.skip.Exception:  # sin esto, el salto indebido saltaría este test
+        pytest.fail("se salta aunque uv sync funciona")
     assert sondas == []
 
 
