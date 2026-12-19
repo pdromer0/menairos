@@ -37,7 +37,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from menairos import markdown
+from menairos import markdown, redaction
 
 COMMENT_MAX = 65535
 """Bytes of a comment or a body: the ``summary`` of a check (T-04-D12)."""
@@ -427,17 +427,42 @@ class Observed:
     """What the metrics comment records besides the figures (T-15).
 
     ``trips`` ``None``: they could not be evaluated. ``denials`` ``None``: no
-    data (a session the workflow left no ``metricas.json`` of).
+    data (a session the workflow left no ``metricas.json`` of). ``warnings`` are
+    codes of :data:`WARNINGS`; ``None``, not looked at (milestone 2, T-01).
+    ``programs`` counts the denied orders of ``Bash`` by their first word, and
+    nothing else of them: the comment is permanent and anyone can read it
+    (:func:`menairos.redaction.program`). ``None``: no data.
     """
 
     trips: tuple[Trip, ...] | None
     denials: Mapping[str, int] | None
+    warnings: tuple[str, ...] | None = None
+    programs: Mapping[str, int] | None = None
+
+
+CAP_WARNING, FAILURE_WARNING = "tope-con-entrega", "fallo-con-entrega"
+PLAN_WARNING, N3_WARNING = "plan-sin-dato", "n3-sin-dato"
+WARNINGS: Mapping[str, str] = {
+    CAP_WARNING: "la tarea está entregada, pero la sesión llegó al tope de turnos",
+    FAILURE_WARNING: (
+        "la tarea está entregada, pero la sesión no acabó bien: el tope de tiempo u "
+        "otro fallo"
+    ),
+    PLAN_WARNING: (
+        "el PR no tiene una hora de «Plan aprobado» válida: queda como «sin dato»"
+    ),
+    N3_WARNING: "el PR no tiene una duración de la N3 válida: queda como «sin dato»",
+}
+"""What a green run with the task delivered warns of: a closed list of fixed
+texts. The milestone report counts them."""
 
 
 _GUARDRAILS = "#### Guardarraíles (observación)"
 _TRIPS_NONE = "- Disparos: ninguno"
 _TRIPS_UNKNOWN = "- Disparos: sin evaluar (no se pudo leer `menairos.toml`)"
 _DENIALS = "- Denegaciones:"
+_PROGRAMS = "- Denegaciones por programa:"
+_WARNINGS = "- Avisos:"
 
 
 def metrics_comment(
@@ -494,7 +519,20 @@ def _observed_lines(observed: Observed) -> list[str]:
             f"`{tool}` {times}" for tool, times in sorted(observed.denials.items())
         )
         lines.append(f"{_DENIALS} {listed}")
+    if observed.programs is None:
+        lines.append(f"{_PROGRAMS} {NO_DATA}")
+    else:
+        lines.append(f"{_PROGRAMS} {programs_text(observed.programs) or 'ninguna'}")
+    if observed.warnings is not None:
+        listed = ", ".join(f"`{code}`" for code in observed.warnings)
+        lines.append(f"{_WARNINGS} {listed or 'ninguno'}")
     return lines
+
+
+def programs_text(programs: Mapping[str, int]) -> str:
+    """``npm (3) · curl (2)``, the most denied first, with each name in code."""
+    ordered = sorted(programs.items(), key=lambda item: (-item[1], item[0]))
+    return " · ".join(f"`{name}` ({times})" for name, times in ordered)
 
 
 @dataclass(frozen=True)
@@ -510,6 +548,8 @@ class SessionMetrics:
     models: tuple[tuple[str, int, int, int, int], ...]
     trips: tuple[Trip, ...] | None
     denials: Mapping[str, int] | None
+    warnings: tuple[str, ...] | None = None
+    programs: Mapping[str, int] | None = None
 
 
 _TURNS = re.compile(r"- Turnos: ([0-9]+)")
@@ -518,6 +558,8 @@ _MODEL_ROW = re.compile(
 )
 _TRIP = re.compile(r"- Disparo: `([a-z-]+)` · ([0-9]+) de ([0-9]+)")
 _DENIAL = re.compile(r"`([A-Za-z0-9_.:-]+)` ([0-9]+)")
+_PROGRAM = re.compile(r"`([^`]+)` \(([0-9]+)\)")
+_WARNING = re.compile(r"`([a-z0-9-]+)`")
 
 
 def read_metrics(body: str) -> SessionMetrics:
@@ -538,6 +580,8 @@ def read_metrics(body: str) -> SessionMetrics:
     )
     trips: tuple[Trip, ...] | None = None
     denials: dict[str, int] | None = None
+    warnings: tuple[str, ...] | None = None
+    programs: dict[str, int] | None = None
     if _GUARDRAILS in lines:
         if _TRIPS_UNKNOWN not in lines:
             trips = tuple(
@@ -548,12 +592,23 @@ def read_metrics(body: str) -> SessionMetrics:
         for line in lines:
             if line.startswith(_DENIALS) and not line.endswith("sin dato"):
                 denials = {m[1]: int(m[2]) for m in _DENIAL.finditer(line)}
+            if line.startswith(_PROGRAMS) and not line.endswith(NO_DATA):
+                programs = {
+                    m[1]: int(m[2])
+                    for m in _PROGRAM.finditer(line)
+                    if redaction.is_program(m[1])
+                }
+            if line.startswith(_WARNINGS):
+                codes = _WARNING.findall(line)
+                warnings = tuple(code for code in codes if code in WARNINGS)
     return SessionMetrics(
         metrics_duration(body),
         _first(body, _TURNS, int),
         models,
         trips,
         denials,
+        warnings,
+        programs,
     )
 
 
@@ -712,7 +767,9 @@ _CLOSING = re.compile(
 )
 _CLOSES_HEADING = re.compile(r" {0,3}#{1,6}[ \t]+closes\b.*", re.IGNORECASE)
 METRICS_SECTION = "Métricas"
-OPENED = "- PR abierto:"
+APPROVED, N3, OPENED = "- Plan aprobado:", "- N3:", "- PR abierto:"
+"""The lines of ``## Métricas`` of a pull request."""
+NO_DATA = "sin dato"
 _OPENED = re.compile(r"- PR abierto:.*")
 _UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
@@ -735,14 +792,35 @@ def neutralize(text: str) -> str:
     )
 
 
-def pull_body(body: str, issue: int, opened: str) -> str:
+@dataclass(frozen=True)
+class Figures:
+    """What only the session knows of its task, for ``## Métricas``: when the
+    plan was approved and how long the N3 took. ``None`` is no data."""
+
+    plan_approved: str | None = None
+    n3: str | None = None
+
+
+def pull_body(
+    body: str, issue: int, opened: str, figures: Figures | None = None
+) -> str:
     """The body the publisher writes: the model's, made safe, with its lines.
 
     The template's ``## Closes …`` line becomes ``## Closes #issue`` (or the
     heading goes first if there is none), and ``- PR abierto: opened`` goes in
-    ``## Métricas``, which is added if missing. Over :data:`COMMENT_MAX` bytes,
-    the model's text gives way to :data:`BODY_NOTICE`.
+    ``## Métricas``, which is added if missing. With ``figures`` (a task, not the
+    closing of a milestone) the lines ``- Plan aprobado:`` and ``- N3:`` are
+    written too, with :data:`NO_DATA` if there is none (milestone 2, T-01). Over
+    :data:`COMMENT_MAX` bytes, the model's text gives way to :data:`BODY_NOTICE`
+    and the lines stay.
     """
+    values = {OPENED: opened}
+    if figures is not None:
+        values = {
+            APPROVED: figures.plan_approved or NO_DATA,
+            N3: figures.n3 or NO_DATA,
+            OPENED: opened,
+        }
     text = body.replace("\r\n", "\n").replace("\r", "\n")
     closes = f"## Closes #{issue}"
     lines = text.split("\n")
@@ -761,9 +839,9 @@ def pull_body(body: str, issue: int, opened: str) -> str:
         before = neutralize("\n".join(lines[:heading]))
         after = neutralize("\n".join(lines[heading + 1 :]))
         result = "\n".join([before, closes, after])
-    result = _with_opened(_closed(result), opened)
+    result = _with_lines(_closed(result), values)
     if _size(result) > COMMENT_MAX:
-        result = _with_opened(f"{closes}\n\n{BODY_NOTICE}\n", opened)
+        result = _with_lines(f"{closes}\n\n{BODY_NOTICE}\n", values)
     return result
 
 
@@ -802,9 +880,11 @@ def opened_value(body: str | None) -> str | None:
     return None
 
 
-def _with_opened(text: str, opened: str) -> str:
-    """``text`` with ``- PR abierto: opened`` in its ``## Métricas``."""
-    line = f"{OPENED} {opened}"
+def _with_lines(text: str, values: Mapping[str, str]) -> str:
+    """``text`` with the lines ``label value`` of ``values``, together, in its
+    ``## Métricas``: where the first of them was, or at the end. The section
+    keeps no other line with those labels, so a reader finds only these."""
+    new = [f"{label} {value}" for label, value in values.items()]
     lines = text.split("\n")
     document = markdown.parse(text)
     section = next(
@@ -812,13 +892,20 @@ def _with_opened(text: str, opened: str) -> str:
         None,
     )
     if section is None:
-        return text.rstrip("\n") + f"\n\n## {METRICS_SECTION}\n\n{line}\n"
+        listed = "\n".join(new)
+        return text.rstrip("\n") + f"\n\n## {METRICS_SECTION}\n\n{listed}\n"
     own = document.section(section)
-    for found in own:
-        if not found.in_code and _OPENED.fullmatch(found.text.rstrip()):
-            lines[found.number - 1] = line
-            return "\n".join(lines)
-    filled = [found.number for found in own if found.text.strip()]
-    at = filled[-1] if filled else section.line
-    lines.insert(at, line)
+    old = [
+        found.number - 1
+        for found in own
+        if not found.in_code and found.text.startswith(tuple(values))
+    ]
+    if old:
+        at = old[0]
+    else:
+        filled = [found.number for found in own if found.text.strip()]
+        at = filled[-1] if filled else section.line
+    for index in reversed(old):
+        del lines[index]
+    lines[at:at] = new
     return "\n".join(lines)

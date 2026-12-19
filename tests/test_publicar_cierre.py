@@ -161,6 +161,21 @@ def test_cerrar_sube_la_rama_de_cierre_y_abre_el_pr_de_cierre(
     assert len(esc.sistema.pushes()) == 1
 
 
+def test_el_pr_de_cierre_no_lleva_plan_ni_n3_ni_avisa_de_ellos(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No tiene plan aprobado: sigue como estaba (T-01 del hito 2, P5)."""
+    _rama_de_cierre(esc)
+    esc.escribe(salida_cierre())
+    codigo, informe, err = _publica(esc, capsys)
+    assert codigo == 0 and informe is not None
+    assert informe["entregada"] is True and informe["avisos"] == []
+    assert "::warning" not in err
+    [pr] = esc.doble.pulls.values()
+    assert "sin dato" not in pr["body"]
+    assert "- PR abierto: " in pr["body"]
+
+
 def test_cerrar_sin_artefacto_deja_el_fallo_en_el_seguimiento(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -176,7 +191,7 @@ def test_cerrar_con_fallo_deja_la_sesion_y_las_metricas_en_el_seguimiento(
 ) -> None:
     _rama_de_cierre(esc)
     esc.escribe(salida_cierre(resultado="fallo"))
-    assert _publica(esc, capsys)[0] == 0
+    assert _publica(esc, capsys)[0] == 1
     assert esc.punta(CIERRE) is None and esc.doble.pulls == {}
     cuerpos = _de(esc, SEGUIMIENTO)
     assert _tipos(cuerpos) == ["sesion", "metricas"]
@@ -370,7 +385,7 @@ def test_una_correccion_del_cierre_con_fallo_avisa_en_el_pr(
 ) -> None:
     cabeza, numero = _pr_de_cierre(esc)
     esc.escribe(salida_cierre("corregir", "fallo"))
-    assert _publica(esc, capsys, "corregir", cabeza=cabeza)[0] == 0
+    assert _publica(esc, capsys, "corregir", cabeza=cabeza)[0] == 1
     assert _tipos(_de(esc, SEGUIMIENTO)) == ["sesion", "metricas"]
     assert _de(esc, numero) == [_aviso(esc, None)]
     assert "la sesión acabó en `fallo`" in _de(esc, numero)[0]
@@ -394,7 +409,7 @@ def test_una_correccion_de_una_tarea_que_falla_no_avisa_en_su_pr(
             "metricas": METRICAS,
         }
     )
-    assert esc.publica(capsys, "corregir", cabeza=cabeza)[0] == 0
+    assert esc.publica(capsys, "corregir", cabeza=cabeza)[0] == 1
     assert _de(esc, pr["number"]) == []
 
 

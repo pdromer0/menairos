@@ -111,7 +111,7 @@ def test_con_un_fallo_de_la_sesion_y_la_bandera_deja_el_fallo_de_cuota_ademas(
     esc.escribe(salida("fallo"))
     _bandera(esc)
     codigo, informe, _ = esc.publica(capsys)
-    assert codigo == 0 and informe is not None and informe["motivo"] is None
+    assert codigo == 1 and informe is not None and informe["motivo"] is None
     marcas = [m.kind if m else None for m in map(ac.read_mark, esc.comentarios())]
     assert marcas == ["sesion", "metricas", "fallo"]
     assert _motivos(esc)[-1] == ac.QUOTA_REASON

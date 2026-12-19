@@ -52,6 +52,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "autonomia.rutas_protegidas",
         "guardarrailes.aviso_presupuesto_pct",
         "guardarrailes.ventana_horaria",
+        "sesion.dominios_documentacion",
         "modulos.*",
     },
     "tareas": {

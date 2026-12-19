@@ -222,7 +222,7 @@ def _proyecto(raiz: Path) -> Path:
         yaml.safe_dump({"tarea": "T-04", "decisiones": [decision]}), encoding="utf-8"
     )
     datos = {
-        "version": 2,
+        "version": 3,
         "hito": 1,
         "metricas": {"tareas": [], "descartados": 0},
         "revisor": {},

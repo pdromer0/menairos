@@ -18,9 +18,10 @@ from typing import Any
 import pytest
 import yaml
 
-from menairos import cli, session_settings
+from menairos import cli, publisher, session_settings
 
 WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "sesion.yml"
+WORKFLOWS = sorted(WORKFLOW.parent.glob("*.yml"))
 ACCIONES = {
     "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
@@ -270,7 +271,7 @@ def test_los_topes_y_el_modelo_salen_de_las_entradas() -> None:
     assert _sesion()["timeout-minutes"] == "${{ inputs.timeout_sesion_min }}"
     entradas = _workflow()[True]["workflow_call"]["inputs"]
     assert entradas["timeout_min"]["default"] == 20 + 90
-    assert entradas["max_turnos"]["default"] == 25 + 100
+    assert entradas["max_turnos"]["default"] == 25 + 250
     assert entradas["timeout_sesion_min"]["default"] == 110 - 15
 
 
@@ -351,13 +352,121 @@ def test_lo_de_despues_no_ejecuta_nada_que_la_sesion_haya_podido_escribir() -> N
             assert re.findall(r"\S*menairos(?= )", orden) == [CLI], paso["name"]
 
 
+ULTIMO = "Sin el plugin, la skill o metricas.json, el job falla"
+
+
 def test_sin_el_plugin_o_la_skill_el_job_falla() -> None:
     init = _paso("Con qué arrancó la sesión")
     assert init["continue-on-error"] is True
     assert f'{CLI} sesion init "$fichero" --skill "$ENTRADA_SKILL"' in init["run"]
     ultimo = _pasos()[-1]
-    assert ultimo["if"] == "always() && steps.init.outcome != 'success'"
-    assert ultimo["run"].strip().endswith("exit 1")
+    assert ultimo["name"] == ULTIMO
+    assert ultimo["if"] == (
+        "always() && (steps.init.outcome != 'success' "
+        "|| steps.claude.outcome != 'success')"
+    )
+    assert "continue-on-error" not in ultimo
+
+
+def test_solo_un_papel_que_entrega_deja_el_color_al_publicador() -> None:
+    """Con revisar o sin papel, una sesión que falla es un job en rojo (T-01, H2)."""
+    assert _sesion()["continue-on-error"] is True
+    [casos] = re.findall(
+        r'case "\$ENTRADA_PAPEL" in (.+)\) entrega=si', _paso(ULTIMO)["run"]
+    )
+    assert casos.split(" | ") == list(publisher.DELIVERS)
+
+
+@pytest.mark.parametrize("ruta", WORKFLOWS, ids=lambda ruta: ruta.name)
+def test_continue_on_error_nunca_es_una_expresion(ruta: Path) -> None:
+    """El runner la evalúa al acabar el paso, con los ``inputs`` ya cambiados por la
+    acción compuesta (visto con el 2.338.2): las pruebas reales R3 y R4 de T-01 del
+    H2 quedaron en rojo. Ejecutar los pasos con programas falsos no lo ve."""
+    trabajos = yaml.safe_load(ruta.read_text(encoding="utf-8"))["jobs"]
+    for trabajo in trabajos.values():
+        for paso in [trabajo, *trabajo.get("steps", [])]:
+            assert paso.get("continue-on-error", True) is True, paso.get("name")
+
+
+def test_tras_la_sesion_todos_los_pasos_corren_aunque_falle() -> None:
+    pasos = _pasos()
+    for paso in pasos[pasos.index(_sesion()) + 1 :]:
+        assert paso["if"].startswith("always()"), paso["name"]
+
+
+def _ultimo(tmp_path: Path, papel: str, **casos: Any) -> tuple[int, str]:
+    """El último paso, ejecutado: ``init`` y ``sesion`` son sus outcome; con
+    ``ejecucion`` o ``metricas``, existe ese fichero."""
+    carpeta = tmp_path / "artefacto"
+    carpeta.mkdir()
+    ejecucion = tmp_path / "claude-execution-output.json"
+    if casos.get("ejecucion", True):
+        ejecucion.write_text("[]", encoding="utf-8")
+    if casos.get("metricas", True):
+        (carpeta / "metricas.json").write_text("{}", encoding="utf-8")
+    paso = _paso(ULTIMO)
+    hecho = subprocess.run(
+        [
+            "/usr/bin/bash",
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            paso["run"],
+        ],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "RUNNER_TEMP": str(tmp_path),
+            "EJECUCION": "",
+            "CARPETA": str(carpeta) if papel else "",
+            "ENTRADA_PAPEL": papel,
+            "FIN_INIT": casos.get("init", "success"),
+            "FIN_SESION": casos.get("sesion", "success"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return hecho.returncode, hecho.stdout
+
+
+@pytest.mark.parametrize("papel", publisher.DELIVERS)
+@pytest.mark.parametrize(
+    ("casos", "codigo"),
+    [
+        ({"sesion": "failure"}, 0),  # cortada: lo dice el publicador
+        ({"sesion": "failure", "init": "failure", "ejecucion": False}, 0),  # tiempo
+        ({"sesion": "failure", "metricas": False}, 1),
+        ({"sesion": "failure", "init": "failure"}, 1),  # sin el plugin
+        ({"init": "failure"}, 1),
+        ({"init": "failure", "ejecucion": False}, 1),
+    ],
+)
+def test_cuando_falla_el_job_de_una_sesion_que_entrega(
+    tmp_path: Path, papel: str, casos: dict[str, Any], codigo: int
+) -> None:
+    assert _ultimo(tmp_path, papel, **casos)[0] == codigo
+
+
+@pytest.mark.parametrize("papel", ["revisar", ""])
+@pytest.mark.parametrize("ejecucion", [True, False])
+@pytest.mark.parametrize(
+    "casos",
+    [{"sesion": "failure"}, {"init": "failure"}]
+    + [{"sesion": "failure", "init": "failure"}],
+)
+def test_con_revisar_o_sin_papel_todo_fallo_es_rojo(
+    tmp_path: Path, papel: str, ejecucion: bool, casos: dict[str, Any]
+) -> None:
+    assert _ultimo(tmp_path, papel, ejecucion=ejecucion, **casos)[0] == 1
+
+
+def test_completar_recibe_como_acabo_la_sesion_y_su_tope() -> None:
+    paso = _paso("salida.json final, con las métricas")
+    assert paso["env"]["FIN_SESION"] == "${{ steps.claude.outcome }}"
+    assert paso["env"]["ENTRADA_TOPE"] == "${{ inputs.max_turnos }}"
+    assert '--fin-sesion "$FIN_SESION" --max-turnos "$ENTRADA_TOPE"' in paso["run"]
 
 
 # ── El texto ────────────────────────────────────────────────────────────────
@@ -650,7 +759,7 @@ def test_completar_escribe_el_sha_solo_con_revisar() -> None:
     assert completar["env"]["ENTRADA_SHA"] == "${{ inputs.sha }}"
     orden = completar["run"]
     assert (
-        'if [ "$ENTRADA_PAPEL" = revisar ]; then opciones=(--sha "$ENTRADA_SHA"); fi'
+        'if [ "$ENTRADA_PAPEL" = revisar ]; then opciones+=(--sha "$ENTRADA_SHA"); fi'
         in orden
     )
     assert orden.rstrip().endswith('"${opciones[@]}"')

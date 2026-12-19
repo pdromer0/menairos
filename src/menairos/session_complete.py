@@ -130,18 +130,24 @@ def record_quota(execution: Path, destination: Path) -> str | None:
     return window
 
 
-def record_facts(execution: Path, destination: Path) -> session_facts.Facts:
+def record_facts(
+    execution: Path,
+    destination: Path,
+    outcome: str | None = None,
+    max_turns: int | None = None,
+) -> session_facts.Facts:
     """Leave ``metricas.json`` in ``destination``, whatever the session left.
 
-    It looks only at the execution file (:mod:`menairos.session_facts`); with
-    none to read, there is no data. Raises :class:`CompletionError` if the file
+    It looks only at the execution file (:mod:`menairos.session_facts`) and, for
+    ``corte``, at how the step ended (``outcome``) and its cap; with no file to
+    read, there is no other data. Raises :class:`CompletionError` if the file
     cannot be written.
     """
     try:
         messages = read_messages(execution)
     except UnreadableExecution:
         messages = []
-    facts = session_facts.observe(messages, _metrics(execution, []))
+    facts = session_facts.observe(messages, _metrics(execution, []), outcome, max_turns)
     _write_new(destination / session_facts.FACTS_FILE, facts.as_json())
     return facts
 
@@ -190,7 +196,10 @@ def _cut(name: str) -> str:
 
 def _write_new(path: Path, document: dict[str, Any]) -> Path:
     """Write a new file: never over one that is there, nor through a link."""
-    text = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    try:
+        data = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode()
+    except ValueError:  # a lone surrogate: UTF-8 has no bytes for it
+        raise CompletionError(f"«{path.name}» no se puede escribir en UTF-8") from None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         file = os.open(
@@ -200,6 +209,6 @@ def _write_new(path: Path, document: dict[str, Any]) -> Path:
         raise CompletionError(
             f"no se puede escribir «{path}»: {error.strerror}"
         ) from None
-    with os.fdopen(file, "w", encoding="utf-8") as writer:
-        writer.write(text)
+    with os.fdopen(file, "wb") as writer:
+        writer.write(data)
     return path

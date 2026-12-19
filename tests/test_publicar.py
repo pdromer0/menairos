@@ -432,13 +432,13 @@ def test_escalado_comenta_pone_necesita_pedro_y_quita_en_curso_sin_subir(
     assert esc.sistema.git == []
 
 
-@pytest.mark.parametrize("resultado", ["fallo", "plan-rechazado"])
+@pytest.mark.parametrize(("resultado", "sale"), [("fallo", 1), ("plan-rechazado", 0)])
 def test_fallo_y_plan_rechazado_dejan_el_plan_y_en_curso_sin_subir(
-    esc: Escenario, capsys: pytest.CaptureFixture[str], resultado: str
+    esc: Escenario, capsys: pytest.CaptureFixture[str], resultado: str, sale: int
 ) -> None:
     _lista(esc, salida(resultado))
     codigo, informe, _ = esc.publica(capsys)
-    assert codigo == 0 and informe is not None and informe["motivo"] is None
+    assert codigo == sale and informe is not None and informe["motivo"] is None
     assert esc.punta() is None and esc.doble.pulls == {}
     assert esc.etiquetas() == ["tipo:tarea", "en-curso"]
     textos = ac.texts(esc.comentarios()[0])
@@ -451,7 +451,7 @@ def test_las_metricas_sin_dato(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _lista(esc, salida("fallo", metricas=None))
-    assert esc.publica(capsys)[0] == 0
+    assert esc.publica(capsys)[0] == 1
     assert (
         "Sin dato: la sesión no dejó un `result` con sus métricas.\n"
         in esc.comentarios()[1]
@@ -701,6 +701,8 @@ def test_no_fusiona(esc: Escenario, capsys: pytest.CaptureFixture[str]) -> None:
 # ── Lo que imprime ──────────────────────────────────────────────────────────
 
 ORDEN = "\n::error::inyectada\n"
+AVISOS_FIJOS = {f"::warning title=Menairos::{texto}" for texto in ac.WARNINGS.values()}
+"""Las únicas órdenes al runner que escribe: las suyas, de una lista cerrada."""
 
 
 @pytest.mark.parametrize("valida", [True, False])
@@ -722,7 +724,9 @@ def test_no_imprime_nada_del_modelo(
         salida_cli = capsys.readouterr()
         for texto in (salida_cli.out, salida_cli.err):
             assert "inyectada" not in texto
-            assert not any(line.startswith("::") for line in texto.split("\n"))
+            ordenes = {x for x in texto.split("\n") if x.startswith("::")}
+            assert ordenes <= AVISOS_FIJOS
+        assert "\n::" not in f"\n{salida_cli.out}"
 
 
 def test_la_salida_de_texto_dice_los_pasos_y_el_fallo(
@@ -770,7 +774,7 @@ def test_la_marca_de_otra_sesion_no_tapa_la_nueva(
         valores["huella"],
     )
     esc.doble.add_comment(ISSUE, marca.text, author=APP_BOT)
-    assert esc.publica(capsys)[0] == 0
+    assert esc.publica(capsys)[0] == 1
     assert [m.kind if m else None for m in _marcas(esc)] == [
         "sesion",
         "sesion",
@@ -792,7 +796,7 @@ def test_la_misma_marca_de_otro_autor_no_cuenta_como_publicada(
     for tipo in ("sesion", "metricas"):
         marca = ac.Mark(tipo, 1, "T-05", "implementar", 1, EJECUCION, huella)
         esc.doble.add_comment(ISSUE, marca.text, author=autor)
-    assert esc.publica(capsys)[0] == 0
+    assert esc.publica(capsys)[0] == 1
     de_la_app = [
         ac.read_mark(c["body"])
         for c in esc.doble.comments[ISSUE]
@@ -805,11 +809,11 @@ def test_repetir_el_workflow_entero_publica_la_sesion_nueva(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _lista(esc, salida("fallo"))
-    assert esc.publica(capsys)[0] == 0
+    assert esc.publica(capsys)[0] == 1
     esc.escribe(salida("fallo", motivo="Otra vez."))
-    assert esc.publica(capsys)[0] == 0
+    assert esc.publica(capsys)[0] == 1
     assert [m.kind if m else None for m in _marcas(esc)] == ["sesion", "metricas"] * 2
-    assert json.loads(esc.salidas[-1])["ok"]
+    assert json.loads(esc.salidas[-1])["motivo"] is None
 
 
 def test_corregir_no_abre_otro_pr_si_el_suyo_se_cierra_a_medias(
