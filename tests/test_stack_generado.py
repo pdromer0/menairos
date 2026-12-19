@@ -1,7 +1,8 @@
 """Tests lentos de las plantillas de stack (T-10, hito-0.md 3.8).
 
 - Un proyecto generado con base + python-uv en una carpeta temporal pasa su
-  propia N3, con un ``uv sync`` de verdad (necesita red la primera vez).
+  propia N3, con un ``uv sync`` de verdad (necesita red la primera vez: sin ella
+  se salta, salvo en el CI).
 - Las comprobaciones deliberadas de 3.6 que ve la N3 (formato, tipos y un test
   que falla) hacen fallar su paso, y cada paso nombra el fichero de su falta.
   Provocarlas a través de los hooks de pre-commit y la clave falsa con gitleaks
@@ -14,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from ayuda_stacks import RAIZ, configuracion, entorno_git, escribir, git
+from ayuda_stacks import RAIZ, configuracion, entorno_git, escribir, git, uv_sync
 
 from menairos import stacks
 
@@ -61,15 +62,7 @@ def test_un_proyecto_generado_pasa_su_n3_y_salta_con_sus_fallos(
     raiz.mkdir()
     escribir(stacks.compose(configuracion("base", "python-uv")), raiz)
     git(raiz, "init", "-q", "-b", "main")
-    subprocess.run(
-        ["uv", "sync"],
-        cwd=raiz,
-        env=entorno_git(),
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=600,
-    )
+    uv_sync(raiz, timeout=600)
 
     verde = _n3(raiz)
     assert verde.returncode == 0, verde.stdout + verde.stderr

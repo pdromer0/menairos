@@ -4,7 +4,7 @@ Un proyecto generado con base + python-uv en una carpeta temporal, con su commit
 Se provocan las cuatro comprobaciones locales con git, uv, pre-commit, ruff,
 pyright, gitleaks y pytest reales: es lo único que demuestra que de verdad saltan
 con el mensaje del manifiesto. Las remotas se leen de GitHub y no entran aquí
-(``gh`` está bloqueado en los tests).
+(``gh`` está bloqueado en los tests). Sin red se salta, salvo en el CI.
 """
 
 import subprocess
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from ayuda_entorno import foto_git
-from ayuda_stacks import configuracion, entorno_git, escribir
+from ayuda_stacks import configuracion, entorno_git, escribir, uv_sync
 
 from menairos import stacks
 from menairos.environment import core, deliberate
@@ -43,7 +43,7 @@ def test_las_cuatro_locales_saltan_con_las_herramientas_de_verdad(
     raiz.mkdir()
     escribir(stacks.compose(config), raiz)
     _ejecutar(raiz, "git", "init", "-q", "-b", "main")
-    _ejecutar(raiz, "uv", "sync")
+    uv_sync(raiz, timeout=1800)
     _ejecutar(raiz, "git", "add", "-A")
     _ejecutar(raiz, "git", "commit", "-q", "-m", "base")
     antes = foto_git(raiz)

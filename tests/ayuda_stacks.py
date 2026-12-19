@@ -6,19 +6,29 @@
   ejecución de los ``.sh``. Escribir en un repo de verdad es de T-11.
 - ``entorno_git``: un entorno sin la configuración de git de la máquina ni las
   variables ``GIT_*`` heredadas, con un autor sintético.
+- ``uv_sync``: el ``uv sync`` de un proyecto generado, que salta el test sin red.
 - ``plantilla``: crea una plantilla de prueba en una carpeta.
 """
 
 import os
 import subprocess
+import urllib.error
+import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
+
+import pytest
 
 from menairos import stacks
 
 RAIZ = Path(__file__).resolve().parents[1]
 JUGUETES = RAIZ / "tests" / "data" / "stacks"
 RAICES = (stacks.PACKAGE_ROOT, JUGUETES)
+FICHEROS_PYPI = "https://files.pythonhosted.org/"
+"""De donde baja uv los paquetes: el *sandbox* de la sesión automática lo niega."""
+TRABAJO_CI = "ci"
+"""El job de ``ci.yml`` (``GITHUB_JOB``): ahí ningún test se salta por la red.
+``GITHUB_ACTIONS`` no vale: la sesión automática también corre en Actions."""
 
 
 def configuracion(
@@ -59,6 +69,40 @@ def entorno_git() -> dict[str, str]:
         "GIT_COMMITTER_EMAIL": "prueba@example.invalid",
     }
     return entorno
+
+
+def sin_pypi() -> str | None:
+    """Por qué no se llega a los ficheros de PyPI, o ``None`` si contestan."""
+    peticion = urllib.request.Request(FICHEROS_PYPI, method="HEAD")
+    try:
+        urllib.request.urlopen(peticion, timeout=10).close()
+    except urllib.error.HTTPError:
+        return None  # contesta el servidor: hay red
+    except OSError as error:
+        return str(error)
+    return None
+
+
+def uv_sync(raiz: Path, timeout: float) -> None:
+    """``uv sync`` en un proyecto generado, que baja sus paquetes de PyPI.
+
+    Si falla porque no hay red, salta el test y dice por qué; en el CI, nunca: ahí,
+    como con cualquier otro fallo, el test falla con el error de uv.
+    """
+    hecho = subprocess.run(
+        ["uv", "sync"],
+        cwd=raiz,
+        env=entorno_git(),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    if hecho.returncode == 0:
+        return
+    if os.environ.get("GITHUB_JOB") != TRABAJO_CI and (motivo := sin_pypi()):
+        pytest.skip(f"sin red: uv sync no llega a {FICHEROS_PYPI} ({motivo})")
+    raise AssertionError(f"uv sync salió con {hecho.returncode}:\n{hecho.stderr}")
 
 
 def git(raiz: Path, *argumentos: str) -> str:
