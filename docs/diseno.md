@@ -132,7 +132,7 @@ fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le 
 | Pieza | Recibe | Entrega | No puede |
 | --- | --- | --- | --- |
 | Revisor (Codex, o `revisor-spec`) | La especificación entera o, en una vuelta de cambios, el diff y las secciones que toca; las reglas de contenido | Hallazgos con su id | Escribir nada |
-| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos, con la capa 1 en verde | Tocar otra cosa que los documentos de la especificación; usar git, GitHub o la red |
+| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos, con la capa 1 en verde (sin contar lo pendiente del informe en curso) | Tocar otra cosa que los documentos de la especificación; usar git, GitHub o la red |
 | La sesión de `/validar-spec` | Lo de los dos | El informe, los commits y las preguntas a Pedro | Decidir un hallazgo |
 
 - **Qué decide el solucionador y qué llega a Pedro** es una lista cerrada de doce clases:
@@ -402,7 +402,7 @@ cambie el esquema (un test los compara).
 | Clave | Qué es | Por defecto |
 | --- | --- | --- |
 | `sesion.dominios_documentacion` | Dominios de documentación del proyecto. En Actions se suman a los de las plantillas | Ninguno |
-| `plugins_terceros` | Lista de plugins ajenos: `nombre`, `repo`, `commit` (el SHA entero, nunca una rama ni una etiqueta) y `modos` en los que carga | Ninguno |
+| `plugins_terceros` | Lista de plugins ajenos: `nombre`, `repo`, `commit` (el SHA entero, nunca una rama ni una etiqueta), `modos` en los que carga y, si trae código que corre fuera del *sandbox*, `codigo_revisado`: el commit que Pedro autorizó | Ninguno |
 | `modelos.solucionador_spec` | Modelo de `solucionador-spec` | Opus `high` |
 | `guardarrailes.max_turnos.implementacion` | Tope de turnos | 250 (antes, 100) |
 | `guardarrailes.max_turnos.revision` | Tope de turnos | 25 (antes, 20) |
@@ -411,7 +411,8 @@ cambie el esquema (un test los compara).
   pasa por Pedro, porque `menairos.toml` es una ruta protegida.
 - **Un plugin ajeno se admite según lo que trae:** el conocimiento entra; lo que corre fuera del
   *sandbox* (hooks, MCP) entra en automático solo con su código revisado; un proceso de trabajo
-  completo no entra.
+  completo no entra. La autorización es de un commit concreto: si `codigo_revisado` falta o no es igual a
+  `commit`, el plugin no carga en automático.
 - **`modulos.orquestador` y `modulos.auto_merge` no tienen efecto:** siguen en el esquema hasta la
   próxima versión mayor, la CLI lo avisa y el informe no los da por inactivos.
 - **Ajustes del cierre:** subir un tope se propone siempre. Bajarlo, solo con 10 sesiones o más de ese
@@ -485,13 +486,15 @@ informe` (un commit en la rama relanzaría la revisión).
 
 `docs/specs/revision-hito-N.md` sigue siendo el contrato entre `/validar-spec`, `menairos spec validar`
 (E15), `menairos spec aprobar` y el informe del hito. **La CLI lee los dos formatos**: el de antes del
-H2 no se convierte y vale como estaba.
+H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conserva aparte, en
+`docs/specs/revision-hito-N-anterior.md`, y el nuevo empieza con el prefijo `V2`.
 
 - **Cuatro secciones:** Resumen (vueltas, hallazgos por clase, cuántos de Pedro, tiempo y paradas que
   saltaron), De Pedro, Resuelto y Sin resolver.
 - **Cada hallazgo lleva:** id, clase, si es bloqueante, dónde está, qué pasa, el cambio, en qué se
-  apoya, de qué hallazgos depende, quién lo decidió (`solucionador` o `pedro`) y su estado. En los de
-  Pedro, además, las opciones con su consecuencia y una recomendación.
+  apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro, además, las opciones con
+  su consecuencia y una recomendación. Quién lo decidió es `solucionador` o `pedro` si está `resuelto` o
+  `descartado`, y `sin-decidir` en los demás estados.
 - **El id es `V4-R-13`:** la cuarta validación de ese hito, hallazgo 13. Una validación nueva sigue en el
   mismo fichero con el prefijo siguiente; nada se borra, porque sus decisiones son jurisprudencia.
 - **Pedro responde en bloque y en texto:** `V4-R-13: b`, `revoco V4-R-12: …`.
@@ -500,16 +503,17 @@ H2 no se convierte y vale como estaba.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `abierto` | `resuelto` o `descartado` | `de-pedro` | `aparcado` | no ocurre | no ocurre | igual | `sin-resolver` |
 | `de-pedro` | no ocurre | igual | igual | `resuelto` o `descartado` | no ocurre | igual | igual |
-| `aparcado` | no ocurre | igual | igual | `abierto` | no ocurre | igual | igual |
-| `resuelto` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto` | igual |
-| `descartado` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto` | igual |
+| `aparcado` | no ocurre | igual | igual | `abierto`, si era la última pregunta que congelaba su pieza; si no, igual | no ocurre | igual | igual |
+| `resuelto` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
+| `descartado` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
 | `sin-resolver` | no ocurre | no ocurre | no ocurre | `resuelto` o `descartado` | no ocurre | `abierto` | igual |
 
 - **Revocar trae la decisión de Pedro:** el hallazgo queda cerrado con ella y el solucionador no vuelve
-  a decidirlo. Lo que dependía de él vuelve a `abierto` y lo mira la pasada corta. Lo que ya decidió
-  Pedro no se reabre, pero el informe lo lista en De Pedro como «dependía de <id>, revocado», para que
-  lo vea (decisión suya, 2026-12-19).
-- **En `aparcado`, la respuesta es la del hallazgo que congeló la pieza**, no una propia.
+  a decidirlo. Lo que dependía de él y decidió el solucionador vuelve a `abierto` y lo mira la pasada
+  corta. Lo que ya decidió Pedro no se reabre, pero el informe lo lista en De Pedro como «dependía de
+  <id>, revocado», para que lo vea (decisión suya, 2026-12-19).
+- **En `aparcado`, la respuesta es la del hallazgo que congeló la pieza**, no una propia. Si la congelaron
+  varios, cuenta la última.
 - **No se aprueba ni se publica** con un hallazgo `abierto`, `de-pedro` o `aparcado`, ni con un
   bloqueante `sin-resolver`.
 

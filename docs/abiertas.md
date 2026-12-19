@@ -61,8 +61,9 @@ Pedro (una cuenta fijada en `menairos.toml`, por id) y cómo se comprueba.
 `… / sesion` de los workflows finos (T-11, `menairos consumo dia`). Las sesiones locales de Claude
 Code gastan la misma suscripción y no dejan rastro en Actions, así que no cuentan: el tope limita lo
 que gasta el modo automático, no el total (decisión de Pedro en el plan de T-11). El piloto no lo probó:
-hubo 18 sesiones de 20 en un día, pero ninguna local a la vez. Se decide con el H2, que mezcla tareas
-a mano y automáticas.
+hubo 18 sesiones de 20 en un día, pero ninguna local a la vez. En el H2, que mezcla tareas a mano y
+automáticas, sigue contando solo Actions (decisión de Pedro, 2026-12-19); T-21 recoge si las sesiones a mano
+afectaron a la cuota, y se decide al cierre con ese dato.
 
 ## Repo de Menairos
 

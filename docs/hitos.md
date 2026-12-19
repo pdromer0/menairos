@@ -216,21 +216,27 @@ variable, los workflows finos, la política de Actions y el ruleset con los chec
 En un repo público nuevo, `menairos-demo-h2`, con una mini-web sintética de 3 o 4 tareas, front en
 TypeScript y back en Python:
 
-1. ✅ `/preparar-entorno` en automático con `base`, `python-uv` y `typescript-node`: la App antes del
-   ruleset, los secretos pedidos, la pausa puesta y `--comprobar` en verde.
-2. 👁 `/crear-spec` propone las respuestas en bloque; se mide el tiempo de Pedro.
-3. ✅ `/validar-spec` con el bucle termina solo, con un informe único e ids con prefijo. Un hallazgo de
+1. 👁 `/preparar-entorno` para y dice a Pedro lo que le toca: él instala la App y pone los dos secretos y la
+   variable.
+2. ✅ `/preparar-entorno` en automático con `base`, `python-uv` y `typescript-node`: la App antes del
+   ruleset, los secretos pedidos y `--comprobar` en verde.
+3. 👁 `/crear-spec` propone las respuestas en bloque; se mide el tiempo de Pedro.
+4. ✅ `/validar-spec` con el bucle termina solo, con un informe único e ids con prefijo. Un hallazgo de
    Pedro sembrado a propósito le llega, y el solucionador no lo resuelve.
-4. 👁 Pedro responde en bloque y revoca una decisión; la pasada corta revisa solo lo cambiado.
-5. ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en
+5. 👁 Pedro responde en bloque y revoca una decisión, también sembrada; la pasada corta revisa solo lo
+   cambiado.
+6. ✅ La primera publicación deja la pausa puesta, y ninguna tarea arranca hasta que Pedro lanza el
+   orquestador.
+7. 👁 Pedro quita la pausa y lanza el orquestador.
+8. ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en
    la sesión.
-6. ✅ Solo si la verificación de Docker salió bien: el back usa una base de datos con Docker en el CI y
+9. ✅ Solo si la verificación de Docker salió bien: el back usa una base de datos con Docker en el CI y
    en la sesión.
-7. ✅ Ningún run en rojo por turnos con la tarea entregada, las denegaciones con su orden y las métricas
-   completas.
-8. ✅ `frontend-design` llega a la sesión, fijado a su commit.
-9. ✅ El informe de cierre trae las métricas de la especificación y capturas de la web.
-10. 👁 Pedro abre la web en su máquina y funciona como dicen las capturas.
+10. ✅ Ningún run en rojo por turnos con la tarea entregada, las denegaciones con su orden y las métricas
+    completas.
+11. ✅ `frontend-design` llega a la sesión, fijado a su commit.
+12. ✅ El informe de cierre trae las métricas de la especificación y capturas de la web.
+13. 👁 Pedro abre la web en su máquina y funciona como dicen las capturas.
 
 ✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
 
