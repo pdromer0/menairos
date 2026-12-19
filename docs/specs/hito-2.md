@@ -146,7 +146,8 @@ especificación, formato 2»).
   validación nueva empieza en un hito que ya tiene uno, la CLI lo aparta tal cual en
   `docs/specs/revision-hito-N-anterior.md` y la nueva empieza en el fichero de siempre, en formato 2 y con el
   prefijo `V2`.
-- **`spec aprobar`, `spec publicar` y E15** siguen la misma regla de qué hallazgos impiden aprobar.
+- **`spec aprobar`, `spec publicar` y E15** siguen la misma regla de qué hallazgos impiden aprobar, también con
+  los de una validación anterior.
 
 ### Solucionador
 
@@ -166,7 +167,9 @@ cambie qué tareas son críticas.
 ### El bucle
 
 T-07. Una **pieza** es un componente, pantalla o flujo con su propia sección en la especificación. Los
-**bloqueantes que cuentan** para las paradas son los que no son de Pedro ni están aparcados.
+**bloqueantes que cuentan** para las paradas son los que no son de Pedro ni están aparcados. Si no queda ninguno,
+vale la primera columna y no se mira si bajan. Que «no cambió nada» se mira después de aplicar las mejoras
+aceptadas.
 
 | Estado del bucle | Revisión sin bloqueantes que cuenten | Con bloqueantes que cuentan (en las vueltas 2 y 3, si bajan) | Esos bloqueantes no bajan respecto a la vuelta anterior | El informe no tiene nada pendiente de Pedro | Pedro responde o revoca |
 | --- | --- | --- | --- | --- | --- |
@@ -175,24 +178,18 @@ T-07. Una **pieza** es un componente, pantalla o flujo con su propia sección en
 | Vuelta 3, de cambios | Final | Los arregla y va a Final | Para y va a Informe | No se mira | No ocurre |
 | Final, completa | Informe | Los arregla y va a Corta | No se mira: es una revisión completa | No se mira | No ocurre |
 | Corta | Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre |
-| Informe | No ocurre | No ocurre | No ocurre | Cerrado, si ningún hallazgo impide aprobar; si no, sigue en Informe | Pasada, si su respuesta cambia la especificación o reabre algo; si no, Cerrado cuando no quede nada suyo |
-| Pasada, solo de lo cambiado | Cerrado; si queda algo de Pedro, Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre |
+| Informe | No ocurre | No ocurre | No ocurre | Cerrado, si ningún hallazgo impide aprobar; si no, sigue en Informe | Pasada, si su respuesta cambia la especificación o reabre algo; si no, Cerrado cuando no quede nada suyo y ningún hallazgo impida aprobar. Mientras tanto, sigue en Informe |
+| Pasada, solo de lo cambiado | Cerrado, si ningún hallazgo impide aprobar; si no, Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre |
 | Cerrado | No ocurre | No ocurre | No ocurre | Igual | Pasada, si revoca antes de publicar |
-
-Una pieza se congela aparte, sin parar el bucle:
-
-| Estado de la pieza | Un hallazgo de Pedro toca su diseño | Pedro responde a uno y queda otro que la congela | Pedro responde al último que la congela |
-| --- | --- | --- | --- |
-| Libre | Congelada, con sus demás hallazgos aparcados | No ocurre | No ocurre |
-| Congelada | Igual, con una pregunta más | Igual: sus hallazgos siguen aparcados | Libre, y sus hallazgos aparcados vuelven a `abierto` |
 
 - **Un arreglo que deja la capa 1 en rojo, o que toca algo que no es la especificación, se deshace** y el
   bucle para con el motivo. Al reanudar, se repite. Los hallazgos pendientes del informe en curso (E15) no
   cuentan aquí: solo impiden aprobar y publicar.
-- **Piezas congeladas:** si un hallazgo de Pedro toca el diseño de una pieza, esa pieza no se arregla y sus
-  demás hallazgos se aparcan hasta que responda a todo lo que la congeló. El resto sigue.
+- **Una pieza en cuestión no se parchea:** un hallazgo depende de una pregunta de Pedro cuando toca la misma
+  pieza o sección que ella. Mientras dependa de alguna sin responder, queda `aparcado` y nadie lo arregla. El
+  resto del bucle sigue.
 - **`no-converge`:** una pieza con hallazgos en dos vueltas seguidas no se parchea otra vez: se propone
-  simplificarla.
+  simplificarla. Si además los bloqueantes no bajan, manda la parada: la propuesta va al informe sin aplicarse.
 - **Si se corta la sesión,** se retoma en la misma vuelta desde el último commit. Hay un commit por arreglo
   y otro por informe.
 - **Si Codex no está disponible,** para y ofrece a Pedro seguir con `revisor-spec`, como hoy.
@@ -223,6 +220,8 @@ T-10. El formato y sus estados, en `diseno.md` («Cambios como diff»).
 
 - `menairos spec siguiente` y `menairos spec fase reabrir` empiezan a usar el diff; un hito ya empezado sin él
   sigue como estaba.
+- **La capa 1 mira los documentos como quedarían con el diff fusionado**, también sus tablas de estados, y con
+  errores no se aprueba.
 - **Al aprobar se fusiona todo o nada.** Con un conflicto no se aprueba, y el documento queda como estaba.
 - Una fase que el diff no toca no vuelve a «a revisar».
 
@@ -251,10 +250,11 @@ T-12. Lo que cada plantilla declara en su manifiesto, y el paso sin modelo que l
 T-13. La clave `plugins_terceros` y la regla de admisión, en `diseno.md` («`menairos.toml` en el H2»).
 
 - Un plugin carga solo en los modos de su lista, desde el commit fijado. Si no se puede obtener ese commit,
-  la sesión no arranca: nunca usa otro.
-- **Un plugin con código que corre fuera del *sandbox* (hooks, MCP) solo carga en automático si Pedro autorizó
-  ese commit** (`codigo_revisado`). Si falta la autorización, o es de otro commit, la sesión no arranca y lo
-  dice.
+  la sesión no arranca: nunca usa otro. Uno que no es del modo actual se omite y no impide arrancar, aunque le
+  falte el commit o la autorización.
+- **Un plugin con código que corre fuera del *sandbox* (hooks, MCP) solo carga, en cualquier modo, si Pedro
+  autorizó ese commit** (`codigo_revisado`). Si falta la autorización, o es de otro commit, en automático la
+  sesión no arranca y lo dice; en manual y didáctico, Menairos no lo habilita y lo dice.
 - `frontend-design` y `webapp-testing` llevan licencia Apache 2.0 (`anthropics/claude-plugins-official` y
   `anthropics/skills`, 2026-12-19). La segunda es una skill suelta, no un plugin: cómo se empaqueta lo decide
   la tarea.
@@ -336,7 +336,8 @@ T-20, **solo si T-03 sale bien**; si no, Pedro la cierra como no planificada, y 
 
 T-21, en un repo público nuevo, `menairos-demo-h2`, con una mini-web sintética de 3 o 4 tareas. Como la
 v3.2.0 aún no existe, su `menairos.toml` lleva una versión `-dev`, y sus workflows finos, el commit de una
-referencia explícita.
+referencia explícita. La CLI y el plugin que se usan en local son los de ese mismo commit, y el anexo dice cuál
+es.
 
 **Las actas.** El cierre de este hito corre en Actions y ejecuta las ✅ dentro de la sesión, que no llega al
 repo de la demo. Las pruebas externas del H1 se saltan sin credenciales y salen con 0: darían por bueno algo
@@ -346,16 +347,22 @@ para la primera: el cierre en Actions, que tiene uno de lectura, hace siempre la
 
 | Estado del acta de un paso | Se lanza contra la demo | Se lanza en local |
 | --- | --- | --- |
-| No existe | Comprueba la demo de verdad y la escribe | Falla |
+| No existe | Comprueba la demo de verdad y la escribe; en el paso de servicios, si Docker no entró, la escribe como «no aplica» | Falla |
 | Escrita con sus enlaces, todo pasó | Comprueba otra vez y la reescribe | Pasa |
 | Escrita, pero sin enlaces | Comprueba otra vez y la reescribe | Falla |
 | Escrita, algo falló | Comprueba otra vez y la reescribe | Falla |
-| Escrita, no aplica (solo Docker, con T-20 cerrada como no planificada por el resultado de T-03) | La deja como está | Pasa, y dice que no aplica |
+| Escrita, no aplica (solo en el paso de servicios, si Docker no entró) | La deja como está | Pasa, y dice que no aplica |
+
+«Docker no entró» es que T-20 se cerró como no planificada por el resultado de T-03. Entonces, un acta de
+servicios que dijera otra cosa también pasa a «no aplica» al lanzarla contra la demo.
 
 El acta lleva el paso, la fecha, el commit de la demo, el de Menairos, el resultado y los enlaces que lo
 respaldan (runs, PR, commits o issues de `menairos-demo-h2`), y nada personal. La ✅ comprueba que los enlaces
 están, no solo que el acta existe: en local, que hay al menos uno y que es de ese repo; contra la demo, además,
 que existe. La de «no aplica» no lleva enlaces.
+
+**La preparación deja evidencia enlazable** en un issue, un PR o un commit de la demo: la primera parada, lo que
+pidió a Pedro, la preparación posterior y `--comprobar` en verde. Sin el valor de ningún secreto.
 
 **Los hallazgos sembrados** son dos: uno de Pedro, que el solucionador no puede decidir, y otro claramente
 delegable, que decide el solucionador y Pedro revoca. Es también la prueba real del subagente de T-06.
@@ -400,8 +407,8 @@ estas.
   publicación del hito. Una republicación a mitad de hito no la toca, y la orden avisa cuando la pone.
 - **Revocar** trae la decisión de Pedro y cierra el hallazgo. Lo que dependía de él vuelve a `abierto`,
   salvo lo que ya decidió Pedro, que el informe lista como «dependía de <id>, revocado».
-- **Un bloqueante sin resolver impide publicar**, y una validación nueva sigue en el mismo informe con el
-  prefijo siguiente, sin borrar nada.
+- **Un bloqueante sin resolver impide publicar** (con la salida de V1-R-33), y una validación nueva sigue en el
+  mismo informe con el prefijo siguiente, sin borrar nada.
 - **En local, los servicios con Docker los arranca Pedro:** el agente nunca lanza Docker.
 - **P6. Tareas a mano:** `modo: manual` en todas, salvo T-03, en didáctico. `donde: local` en todas menos
   T-02, que hace Codex en la nube, y T-17, que va en la nube de Claude Code.
@@ -452,7 +459,8 @@ Respuestas de Pedro a la ronda 1 (2026-12-19):
   a usar Opus y chocaría con hacerla con Codex.
 - **V1-R-21 y V1-R-22.** T-15 es crítica, porque combina los permisos de dos plantillas. T-16 también, porque
   cambia lo que acepta el publicador y publica imágenes en un repo público.
-- **V1-R-23.** T-07 queda marcada como grande en la ronda 1. Solo se parte si vuelve a serlo.
+- **V1-R-23.** T-07 queda marcada como grande en la ronda 1. Solo se parte si vuelve a serlo. Volvió a serlo en
+  la ronda 2: V1-R-41.
 - **V1-R-24.** Las fases de un bloque se redactan como borrador y se cierran una a una tras sus respuestas.
 - **V1-R-25.** `/preparar-entorno` instala también los navegadores, si no hacen falta permisos de administrador.
 - **V1-R-26.** T-06 sigue en automático, con tests deterministas. La prueba real del subagente es el paso del
@@ -463,6 +471,22 @@ Respuestas de Pedro a la ronda 1 (2026-12-19):
 - **V1-R-29.** La demo siembra también un hallazgo delegable, para que Pedro lo revoque.
 - **V1-R-30.** El tope diario sigue contando solo las sesiones de Actions. T-21 recoge si las sesiones a mano
   afectaron a la cuota.
+
+Respuestas de Pedro a la ronda 2 (2026-12-19), que usó el mismo encargo y el mismo bloque:
+
+- **Excepción a la regla de la v3.1.1.** La ronda 2 dejó 7 bloqueantes, y con más de 3 la regla manda volver a
+  `/crear-spec`. Pedro decide arreglarlos sin reabrir ninguna fase, porque cada arreglo es una frase o una celda
+  y no rehace el diseño, y pasar después una validación completa, la V2, con Codex y el mismo bloque de reglas.
+  La V2 hace de vuelta final completa (tema 2.2 de la preparación). Reabrir fases obligaría a reconfirmar lo que
+  no cambia (tema 2.6), y eso es lo que encareció el piloto (P-06 y P-10).
+- **V1-R-33.** Un bloqueante sin resolver de una validación anterior deja de impedir aprobar si la siguiente acaba
+  sin bloqueantes. Los B3, de datos o seguridad, los cierra siempre Pedro.
+- **V1-R-41.** T-07 no se parte: se simplifica. La pieza pierde su estado propio, y un hallazgo queda `aparcado`
+  mientras dependa de una pregunta de Pedro sin responder. Depende de ella cuando toca la misma pieza o sección.
+- **V1-R-42.** El código de terceros que corre fuera del *sandbox* se revisa antes en todos los modos.
+- **V1-R-43.** Si los bloqueantes no bajan, manda la parada, y la simplificación solo se propone en el informe.
+- **V1-R-44.** En local, la demo usa la CLI y el plugin del mismo commit que sus workflows.
+- **V1-R-45.** Si Docker entra, Pedro arranca los servicios antes de abrir la web de la demo.
 
 ## Preguntas cerradas con el primer piloto
 
@@ -488,7 +512,8 @@ comprueba el agente de T-21 contra la demo y dejan su acta, con sus enlaces; el 
 - 👁 `/crear-spec` propone las respuestas en bloque. Entre esto y el informe, Pedro dedica 45 minutos
   como mucho.
 - ✅ `/validar-spec` termina solo, con un informe único e ids con prefijo; el hallazgo de Pedro sembrado le llega sin que lo resuelva el solucionador — `uv run pytest tests/demo/test_h2_bucle.py`
-- 👁 Pedro responde en bloque y revoca una decisión; la pasada revisa solo lo cambiado.
+- 👁 Pedro responde en bloque y revoca una decisión; la pasada revisa solo lo cambiado, y Pedro da su OK para
+  publicar.
 - ✅ La primera publicación deja la pausa puesta y ninguna tarea arranca hasta que Pedro lanza el orquestador; se comprueba con lo que queda en GitHub, también después de quitarla — `uv run pytest tests/demo/test_h2_pausa.py`
 - 👁 Pedro quita la pausa y lanza el orquestador.
 - ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en la sesión — `uv run pytest tests/demo/test_h2_automatico.py`
@@ -496,7 +521,8 @@ comprueba el agente de T-21 contra la demo y dejan su acta, con sus enlaces; el 
 - ✅ Ningún run en rojo por turnos con la tarea entregada, las denegaciones con su orden y las métricas del PR completas — `uv run pytest tests/demo/test_h2_heredados.py`
 - ✅ `frontend-design` llega a la sesión, fijado a su commit — `uv run pytest tests/demo/test_h2_plugins.py`
 - ✅ El informe de cierre de la demo trae las métricas de la especificación y capturas de la web — `uv run pytest tests/demo/test_h2_cierre.py`
-- 👁 Pedro abre la web en su máquina y funciona como dicen las capturas.
+- 👁 Pedro abre la web en su máquina, tras arrancar los servicios si Docker entra, y funciona como dicen las
+  capturas. Después cierra el hito de la demo con `--aprobar`.
 
 ## Anexo
 

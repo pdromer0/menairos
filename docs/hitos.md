@@ -206,8 +206,8 @@ variable, los workflows finos, la política de Actions y el ruleset con los chec
 1. La demo pasa entera en un repo nuevo, y Pedro solo interviene en sus pasos 👁.
 2. Especificar la demo le cuesta a Pedro, como mucho, **45 minutos** entre `/crear-spec` y el informe.
 3. Un proyecto solo Python no cambia: un test comprueba que su sesión hace lo mismo que antes.
-4. Nada de terceros corre fuera del *sandbox* en automático sin revisar y fijar, y la sesión nunca tiene
-   el socket de Docker.
+4. Nada de terceros corre fuera del *sandbox* sin revisar y fijar, y la sesión nunca tiene el socket de
+   Docker.
 5. El informe del cierre recoge los datos de las tareas automáticas del propio H2.
 6. La versión se publica con `/cerrar-hito 2 --aprobar`.
 
@@ -224,7 +224,7 @@ TypeScript y back en Python:
 4. ✅ `/validar-spec` con el bucle termina solo, con un informe único e ids con prefijo. Un hallazgo de
    Pedro sembrado a propósito le llega, y el solucionador no lo resuelve.
 5. 👁 Pedro responde en bloque y revoca una decisión, también sembrada; la pasada corta revisa solo lo
-   cambiado.
+   cambiado, y Pedro da su OK para publicar.
 6. ✅ La primera publicación deja la pausa puesta, y ninguna tarea arranca hasta que Pedro lanza el
    orquestador.
 7. 👁 Pedro quita la pausa y lanza el orquestador.
@@ -236,7 +236,8 @@ TypeScript y back en Python:
     completas.
 11. ✅ `frontend-design` llega a la sesión, fijado a su commit.
 12. ✅ El informe de cierre trae las métricas de la especificación y capturas de la web.
-13. 👁 Pedro abre la web en su máquina y funciona como dicen las capturas.
+13. 👁 Pedro abre la web en su máquina, tras arrancar los servicios si Docker entra, y funciona como dicen
+    las capturas. Después cierra el hito de la demo con `--aprobar`.
 
 ✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
 

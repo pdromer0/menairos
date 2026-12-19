@@ -247,11 +247,10 @@ revisión del PR del fino.
   en Actions, `menairos spec publicar`, que se lanza con la sesión de Pedro y su OK, la pone en la
   primera publicación de un hito, para que nada arranque sin él. **Ningún workflow la escribe nunca.**
 
-  | Al publicar | Sin pausa | Con la pausa puesta |
-  | --- | --- | --- |
-  | Crea el milestone | La pone y lo avisa en su salida | La deja como está |
-  | El milestone existe y ninguna tarea ha arrancado | La pone y lo avisa en su salida | La deja como está |
-  | Alguna tarea ha arrancado (republicación a mitad de hito) | No la toca | No la toca |
+  | Estado de la pausa | Publica y crea el milestone | Publica, el milestone existe y ninguna tarea ha arrancado | Publica y alguna tarea ha arrancado (a mitad de hito) |
+  | --- | --- | --- | --- |
+  | Sin poner | La pone y lo avisa en su salida | La pone y lo avisa en su salida | No la toca |
+  | Puesta | La deja como está | La deja como está | No la toca |
 
   La pone antes de crear la primera tarea; si no puede, para sin publicar. Una tarea ha arrancado si
   su issue tiene `en-curso`, un PR o está cerrado.
@@ -410,9 +409,9 @@ cambie el esquema (un test los compara).
 - **Las dos primeras amplían lo que la sesión puede leer o ejecutar.** Valen las de `main`, y cambiarlas
   pasa por Pedro, porque `menairos.toml` es una ruta protegida.
 - **Un plugin ajeno se admite según lo que trae:** el conocimiento entra; lo que corre fuera del
-  *sandbox* (hooks, MCP) entra en automático solo con su código revisado; un proceso de trabajo
+  *sandbox* (hooks, MCP) entra solo con su código revisado, en todos los modos; un proceso de trabajo
   completo no entra. La autorización es de un commit concreto: si `codigo_revisado` falta o no es igual a
-  `commit`, el plugin no carga en automático.
+  `commit`, el plugin no carga en ningún modo.
 - **`modulos.orquestador` y `modulos.auto_merge` no tienen efecto:** siguen en el esquema hasta la
   próxima versión mayor, la CLI lo avisa y el informe no los da por inactivos.
 - **Ajustes del cierre:** subir un tope se propone siempre. Bajarlo, solo con 10 sesiones o más de ese
@@ -491,19 +490,19 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
 
 - **Cuatro secciones:** Resumen (vueltas, hallazgos por clase, cuántos de Pedro, tiempo y paradas que
   saltaron), De Pedro, Resuelto y Sin resolver.
-- **Cada hallazgo lleva:** id, clase, si es bloqueante, dónde está, qué pasa, el cambio, en qué se
-  apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro, además, las opciones con
-  su consecuencia y una recomendación. Quién lo decidió es `solucionador` o `pedro` si está `resuelto` o
-  `descartado`, y `sin-decidir` en los demás estados.
+- **Cada hallazgo lleva:** id, clase, si es bloqueante y su caso (B1 a B4), dónde está, qué pasa, el
+  cambio, en qué se apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro,
+  además, las opciones con su consecuencia y una recomendación. Quién lo decidió es `solucionador` o
+  `pedro` si está `resuelto` o `descartado`, y `sin-decidir` en los demás estados.
 - **El id es `V4-R-13`:** la cuarta validación de ese hito, hallazgo 13. Una validación nueva sigue en el
   mismo fichero con el prefijo siguiente; nada se borra, porque sus decisiones son jurisprudencia.
 - **Pedro responde en bloque y en texto:** `V4-R-13: b`, `revoco V4-R-12: …`.
 
-| Estado | El solucionador decide | Es de Pedro | Se congela su pieza | Pedro responde | Pedro lo revoca | Pedro revoca otro del que depende | Acaba el bucle o la pasada corta |
+| Estado | El solucionador decide | Es de Pedro | Pasa a depender de una pregunta de Pedro sin responder | Pedro responde | Pedro lo revoca | Pedro revoca otro del que depende | Acaba el bucle o la pasada corta |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `abierto` | `resuelto` o `descartado` | `de-pedro` | `aparcado` | no ocurre | no ocurre | igual | `sin-resolver` |
 | `de-pedro` | no ocurre | igual | igual | `resuelto` o `descartado` | no ocurre | igual | igual |
-| `aparcado` | no ocurre | igual | igual | `abierto`, si era la última pregunta que congelaba su pieza; si no, igual | no ocurre | igual | igual |
+| `aparcado` | no ocurre | igual | igual | `abierto`, si ya no depende de ninguna sin responder; si no, igual | no ocurre | igual | igual |
 | `resuelto` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
 | `descartado` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
 | `sin-resolver` | no ocurre | no ocurre | no ocurre | `resuelto` o `descartado` | no ocurre | `abierto` | igual |
@@ -512,10 +511,12 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
   a decidirlo. Lo que dependía de él y decidió el solucionador vuelve a `abierto` y lo mira la pasada
   corta. Lo que ya decidió Pedro no se reabre, pero el informe lo lista en De Pedro como «dependía de
   <id>, revocado», para que lo vea (decisión suya, 2026-12-19).
-- **En `aparcado`, la respuesta es la del hallazgo que congeló la pieza**, no una propia. Si la congelaron
-  varios, cuenta la última.
+- **En `aparcado`, la respuesta es la de la pregunta de la que depende**, no una propia. Un hallazgo depende
+  de una pregunta de Pedro cuando toca la misma pieza o sección que ella.
 - **No se aprueba ni se publica** con un hallazgo `abierto`, `de-pedro` o `aparcado`, ni con un
-  bloqueante `sin-resolver`.
+  bloqueante `sin-resolver`, sean de la validación que sean. La excepción: un bloqueante `sin-resolver` de
+  una validación anterior deja de impedirlo cuando la última ha acabado sin bloqueantes `sin-resolver`.
+  Sigue en el historial tal cual. Los B3 no tienen excepción: los cierra siempre Pedro.
 
 ### Cambios como diff (H2)
 
@@ -741,6 +742,6 @@ el anexo de `hito-0.md` y en `specs/hito-1-notas.md`):
 | Las funciones en vista previa cambian (tareas programadas, Agent Teams) | No son la opción por defecto; quedan como alternativas configurables |
 | El método crece demasiado antes de tiempo | El sistema de módulos: cada pieza entra con su disparador |
 | El solucionador decide algo que era de Pedro (H2) | Lista cerrada de clases y la duda es de Pedro; el revisor mira todo otra vez en la vuelta final; el informe lista cada decisión, Pedro puede revocarla y el porcentaje revocado se mide |
-| Un plugin de terceros ejecuta código fuera del *sandbox* (H2) | Fijado al SHA de un commit y revisado antes de admitirlo en automático; sin eso, solo en manual |
+| Un plugin de terceros ejecuta código fuera del *sandbox* (H2) | Fijado al SHA de un commit y revisado antes de admitirlo; sin eso, no carga en ningún modo |
 | La web no cabe en la sesión automática: registro, navegadores o servicios (H2) | La primera tarea web lo verifica antes de construir nada; sin Docker, los datos van en SQLite |
 | La N3 del propio Menairos no pasa en una sesión automática, donde no se ha probado nunca (H2) | La primera tarea automática del H2 es pequeña y sirve de prueba; si falla, esas tareas se hacen a mano |

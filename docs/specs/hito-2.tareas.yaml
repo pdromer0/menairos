@@ -89,7 +89,7 @@ tareas:
       - "La CLI lee y escribe el informe en el formato 2 de diseno.md, con todos los campos de cada hallazgo; uno al que le falte un campo, con un estado o una clase que no existen, un id repetido o un «depende de» que no existe es un error que dice cuál (tests)"
       - "Un informe del formato anterior se lee igual que en la v3.1.1, y una validación nueva lo aparta sin cambiarlo y empieza en formato 2 (tests, con los de docs/specs de este repo)"
       - "La CLI aplica la tabla de estados del formato 2 y rechaza un cambio que la tabla no permite: un test por celda"
-      - "E15, `spec aprobar` y `spec publicar` bloquean con un hallazgo abierto, de-pedro o aparcado y con un bloqueante sin-resolver, y dejan pasar una mejora sin-resolver (tests)"
+      - "E15, `spec aprobar` y `spec publicar` bloquean con un hallazgo abierto, de-pedro o aparcado y con un bloqueante sin-resolver, y dejan pasar una mejora sin-resolver; uno sin-resolver de una validación anterior deja de bloquear si la última acabó sin bloqueantes, salvo que sea B3 (tests)"
       - "Una validación nueva en el mismo fichero sigue con el prefijo siguiente y no cambia lo anterior (test)"
 
   - id: T-06
@@ -117,11 +117,11 @@ tareas:
     complejidad: delicada
     especificacion: ["hito-2.md#el-bucle", "hito-2.md#solucionador", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "La CLI decide la vuelta siguiente y congela cada pieza con las dos tablas de «El bucle»: un test por celda, con informes sintéticos"
+      - "La CLI decide la vuelta siguiente con la tabla «El bucle»: un test por celda, con informes sintéticos"
       - "Un test recorre el caso peor y comprueba que el bucle acaba tras cuatro vueltas y una revisión corta"
       - "En una vuelta de cambios el encargo lleva solo el diff de la vuelta anterior y las secciones que toca; en la primera y en la final, toda la especificación (tests)"
-      - "Un hallazgo de Pedro que toca el diseño de una pieza la congela: los demás de esa pieza quedan aparcados, no cuentan para las paradas y el resto del bucle sigue (tests)"
-      - "Una pieza con hallazgos en dos vueltas seguidas pasa a no-converge, y una tarea marcada grande dos vueltas seguidas se parte, salvo que cambie qué tareas son críticas (tests)"
+      - "Un hallazgo que toca la misma pieza o sección que una pregunta de Pedro queda aparcado hasta que no dependa de ninguna sin responder, no cuenta para las paradas y el resto del bucle sigue (tests, también con dos preguntas sobre la misma pieza)"
+      - "Una pieza con hallazgos en dos vueltas seguidas pasa a no-converge, sin aplicar la simplificación si los bloqueantes no bajan, y una tarea marcada grande dos vueltas seguidas se parte, salvo que cambie qué tareas son críticas (tests)"
       - "Un arreglo que deja la capa 1 en rojo o toca otro fichero se deshace y el bucle para con el motivo; los hallazgos pendientes del informe en curso no cuentan como rojo (tests)"
       - "Tras un corte en cualquier estado, /validar-spec retoma en la misma vuelta sin repetir una revisión ya guardada (test de la CLI)"
       - "/validar-spec lleva el bucle entero sin preguntar a Pedro hasta el informe, salvo que Codex no esté disponible, y sus instrucciones de las dos rondas y de cierre.md desaparecen"
@@ -162,7 +162,7 @@ tareas:
     especificacion: ["hito-2.md#cambios-como-diff", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "`menairos spec siguiente` y `spec fase reabrir` crean docs/specs/cambios-hito-N.md, y ninguna orden lo toma por la preparación del hito (tests)"
-      - "`menairos spec validar` comprueba su formato y que cada sección de destino existe, o no existe todavía si es un añadido (tests)"
+      - "`menairos spec validar` comprueba su formato, que cada sección de destino existe, o no existe todavía si es un añadido, y los documentos como quedarían con el diff fusionado, también sus tablas de estados (tests)"
       - "Los cambios siguen la tabla de estados de diseno.md: un test por celda"
       - "`menairos spec aprobar` fusiona todos los cambios o ninguno: con un conflicto, o si falla a medias, los documentos quedan como estaban (tests)"
       - "Una fase que el diff no toca no pasa a «a revisar» (test)"
@@ -214,9 +214,9 @@ tareas:
     criterios_aceptacion:
       - "plugins_terceros acepta solo un commit de 40 cifras hexadecimales, y la CLI rechaza una rama, una etiqueta o un SHA corto (tests)"
       - "En una sesión real de menairos-prueba, un plugin de la lista carga desde su commit y el run dice cuál; con un commit que no existe, la sesión no arranca"
-      - "Un plugin carga solo en los modos de su lista (test)"
+      - "Un plugin carga solo en los modos de su lista; en los demás se omite y no impide arrancar, aunque le falte el commit o la autorización (tests)"
       - "--comprobar dice si un plugin de la lista trae hooks o servidores MCP (test)"
-      - "Un plugin con hooks o servidores MCP sin codigo_revisado, o con el de otro commit, no carga en automático: la sesión no arranca y dice cuál (tests)"
+      - "Un plugin con hooks o servidores MCP sin codigo_revisado, o con el de otro commit, no carga en ningún modo: en automático la sesión no arranca, y en manual y didáctico Menairos no lo habilita; en los dos casos dice cuál (tests)"
       - "La plantilla web recomienda frontend-design y webapp-testing con su commit, y el anexo recoge qué se leyó de cada uno y su licencia"
       - "El anexo evalúa security-guidance y typescript-lsp: qué aportan frente a lo que ya hay, qué ejecutan y una recomendación para Pedro"
 
@@ -345,11 +345,11 @@ tareas:
     donde: local
     especificacion: ["hito-2.md#la-demo", "hito-2.md#versión-y-cierre", "hito-2.md#validación-funcional", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "menairos-demo-h2 se prepara, se especifica, se construye en automático y se cierra con el código de este hito, con 3 o 4 tareas, front en TypeScript y back en Python"
+      - "menairos-demo-h2 se prepara, se especifica, se construye en automático y se cierra con el código de este hito, con 3 o 4 tareas, front en TypeScript y back en Python; la CLI y el plugin en local son del mismo commit que los workflows, que dice el anexo, y la preparación deja su evidencia enlazable, sin valores de secretos"
       - "La especificación de la demo lleva sembrados un hallazgo de Pedro y otro claramente delegable, y el anexo dice cuáles y qué hizo con ellos el solucionador; Pedro responde en bloque, revoca el delegable y su tiempo medido queda en el anexo, con el umbral de 45 minutos"
       - "Cada ✅ de la validación funcional tiene su test en tests/demo/ y su acta en el repo, con los enlaces de menairos-demo-h2 que la respaldan, salvo la de «no aplica»; un test comprueba la tabla de las actas, que en local falla, en vez de saltarse, si falta el acta o faltan sus enlaces, y que tener un token no lanza la comprobación contra la demo"
       - "Las ✅ pasan lanzadas contra la demo, y Pedro da por buenas las 👁 de la demo"
       - "El paquete, el plugin, los esquemas, uv.lock, docs/versiones.md y el manual dicen 3.2.0; menairos.toml sigue en 3.1.1, y el test de la versión admite la última publicada"
       - "La CLI 3.2.0 lee con `menairos cierre N --seco` un informe preparado con la v3.1.1 (prueba real en un repo de prueba), y el anexo deja la orden que se repite sobre el informe real del H2 antes de --aprobar"
       - "El manual explica cómo pasar un proyecto a la v3.2.0, y el anexo da las órdenes del PR de Pedro de después de publicar"
-      - "El anexo dice si las sesiones a mano del H2 afectaron a la cuota del modo automático, y la pregunta del tope diario de abiertas.md queda al día con ese dato"
+      - "El anexo recoge las mejoras aceptadas por vuelta, las tareas marcadas grandes y las revisiones de Codex en la demo, y si las sesiones a mano del H2 afectaron a la cuota del modo automático; las dos preguntas de abiertas.md que dependen de esos datos quedan al día"
