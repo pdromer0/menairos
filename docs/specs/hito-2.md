@@ -478,7 +478,7 @@ Respuestas de Pedro a la ronda 2 (2026-12-19), que usó el mismo encargo y el mi
   `/crear-spec`. Pedro decide arreglarlos sin reabrir ninguna fase, porque cada arreglo es una frase o una celda
   y no rehace el diseño, y pasar después una validación completa, la V2, con Codex y el mismo bloque de reglas.
   La V2 hace de vuelta final completa (tema 2.2 de la preparación). Reabrir fases obligaría a reconfirmar lo que
-  no cambia (tema 2.6), y eso es lo que encareció el piloto (P-06 y P-10).
+  no cambia (tema 2.6), y eso es lo que encareció el piloto (P-10).
 - **V1-R-33.** Un bloqueante sin resolver de una validación anterior deja de impedir aprobar si la siguiente acaba
   sin bloqueantes. Los B3, de datos o seguridad, los cierra siempre Pedro.
 - **V1-R-41.** T-07 no se parte: se simplifica. La pieza pierde su estado propio, y un hallazgo queda `aparcado`
