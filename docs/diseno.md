@@ -326,6 +326,7 @@ automatico = "actions"           # actions | tareas-programadas
 crear_spec = "opus"              # esfuerzo máximo high: la CLI rebaja xhigh y max y avisa (T-16)
 revisor_plan = "opus"
 revisor_pr = "opus"
+solucionador_spec = "opus"       # el de solucionador-spec en /validar-spec (H2)
 informe = "sonnet"
 
 [modelos.plan]                   # critica: también para las tareas delicadas

@@ -1,0 +1,14 @@
+# Válido: el modelo de solucionador-spec (H2, T-06), con su esfuerzo.
+# regla: modelos.*
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+solucionador_spec = { modelo = "sonnet", esfuerzo = "medium" }
