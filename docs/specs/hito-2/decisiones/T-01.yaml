@@ -1,0 +1,126 @@
+# Registro de decisiones de T-01 del hito 2 (arreglos heredados de la sesión y del publicador).
+# Formato: decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo
+# que el agente decidió al implementarlo sin estar en el plan, con decidido_por: agente.
+tarea: T-01
+decisiones:
+- id: T-01-D1
+  decision: El color del run lo decide el publicador. Con implementar, corregir y cerrar, que la sesión falle no pone su job en rojo, metricas.json guarda cómo acabó y menairos publicar sale con 1 si no hay un PR abierto o actualizado. Revisar sigue como estaba y los workflows finos no cambian
+  motivo: Es el único que sabe si la tarea quedó entregada; la acción de Claude da por fallida una sesión buena si sus turnos pasan del tope
+  alternativas:
+  - Subir el tope hasta que no salte
+  - Un paso nuevo en los workflows finos que mire el PR
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro
+- id: T-01-D2
+  decision: 'Falla cerrado: si la sesión falló y no hay metricas.json, o falta el plugin o la skill, el job de la sesión queda en rojo'
+  motivo: Con continue-on-error, un fallo del que nadie dejara constancia acabaría en verde
+  alternativas:
+  - Fiarse de que el publicador lo note por salida.json
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro
+- id: T-01-D3
+  decision: Un fallo declarado por la sesión pone el run en rojo, también por cuota, que sigue sin gastar intento. Un escalado o un plan rechazado siguen en verde si la sesión acaba sola (P1)
+  motivo: La especificación dice que sin entregar el run acaba en rojo, y hasta ahora salía en verde
+  alternativas:
+  - Dejarlo en verde, como en la v3.1.1
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-01-D4
+  decision: Un éxito con num_turns por encima del tope cuenta como corte por el tope y dispara tope-turnos
+  motivo: Es el caso del piloto (229 turnos con un tope de 125), y metricas.json solo miraba error_max_turns
+  alternativas:
+  - Registrarlo con un código aparte
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-01-D5
+  decision: De cada denegación se guarda la orden filtrada y recortada a 200 caracteres, 50 como mucho, solo en metricas.json. El artefacto sigue caducando a los 7 días (P2)
+  motivo: En un repo público lo descarga cualquiera con sesión en GitHub, y un filtro por patrones no es perfecto
+  alternativas:
+  - Guardarla también en el comentario
+  - Alargar la vida del artefacto
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro
+- id: T-01-D6
+  decision: El comentario de métricas y el informe del cierre cuentan las órdenes denegadas por programa, con la primera palabra de cada una y sin argumentos. Cuenta como otro si lleva un signo igual, si no es un nombre simple o si parece una clave (P2)
+  motivo: El comentario es permanente y no puede llevar secretos, y así el dato llega al cierre aunque caduque el artefacto
+  alternativas:
+  - 'Saltar las asignaciones del principio: podría publicar un trozo de su valor'
+  - Dejar el dato solo en el artefacto
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro
+- id: T-01-D7
+  decision: El publicador escribe las tres líneas de Métricas del PR. Plan aprobado y N3 los toma del cuerpo que deja la sesión, si son válidos; si no, escribe sin dato y avisa. En una corrección manda el Plan aprobado del PR; la N3, solo la nueva, y sin ella sin dato y aviso (P6)
+  motivo: 'Solo la sesión conoce esos dos datos. En el piloto, una corrección borró el Plan aprobado. La N3 del PR es la de un commit anterior: darla por buena diría que se comprobó un código que no'
+  alternativas:
+  - Claves nuevas en salida.json, que obligan a cambiar su esquema
+  - Conservar la N3 del PR si la corrección no trae una, como decía el plan
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-01-D8
+  decision: El PR de cierre no lleva Plan aprobado ni N3, ni avisa de ellos (P5)
+  motivo: No tiene plan
+  alternativas:
+  - Escribirlos con sin dato
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-01-D9
+  decision: 'sesion.dominios_documentacion se suma a los dominios de las plantillas. Su patrón es más estricto: el último tramo lleva letras o empieza por xn--, y no puede ser localhost'
+  motivo: El patrón de las plantillas admite 127.0.0.1 y app.localhost, y cada dominio abre también la red de Bash
+  alternativas:
+  - Usar el mismo patrón
+  - Cambiar también el de las plantillas
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro
+- id: T-01-D10
+  decision: 'Los avisos de una tarea entregada son cuatro códigos cerrados, con texto fijo: en el run como warning, en el comentario de métricas y contados en el informe. Los datos del cierre pasan a la versión 3'
+  motivo: La especificación pide que cuenten en las métricas del informe, y el informe lee los comentarios de la App
+  alternativas:
+  - Contarlos como disparos, que tienen valor y límite
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-01-D11
+  decision: El filtro tapa además las credenciales de -u usuario:clave y lo que sigue a nombres como key, signature, clave o contrase
+  motivo: 'Salió al probar órdenes reales con claves falsas: son formas corrientes de pasarlas'
+  alternativas:
+  - Quedarse con la lista del plan
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: agente
+  por_que_no_escalo: Solo tapa más, se quita con una línea y no cambia ningún contrato
+- id: T-01-D12
+  decision: El filtro lee como mucho los primeros 4000 caracteres de una orden
+  motivo: Acota lo que tarda con una orden enorme; después se recorta a 200
+  alternativas:
+  - Filtrarla entera
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: agente
+  por_que_no_escalo: Es un límite interno de rendimiento, muy por encima de los 200 caracteres que se guardan
+- id: T-01-D13
+  decision: Las líneas de Métricas que trae la sesión se quitan y las del publicador van juntas, donde estaba la primera
+  motivo: Con dos líneas de la misma etiqueta, el informe y una persona podían leer datos distintos
+  alternativas:
+  - Cambiar cada línea en su sitio y dejar las repetidas
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: agente
+  por_que_no_escalo: Es cómo se escriben las tres líneas que pedía el plan; no cambia qué dato se publica
+- id: T-01-D14
+  decision: El continue-on-error del paso de la sesión va fijo a true, y un test prohíbe expresiones en esa clave. Que una revisión o una sesión sin papel que falla deje el job en rojo lo hace el último paso
+  motivo: 'El runner la evalúa al acabar el paso, con los inputs ya cambiados por la acción (visto con el 2.338.2): inputs.papel salía vacío, y R3 y R4 quedaron en rojo con la tarea entregada'
+  alternativas:
+  - Leer el papel de una variable de entorno del job
+  - Dos pasos de sesión, uno por clase de papel
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro

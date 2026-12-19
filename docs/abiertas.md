@@ -124,14 +124,6 @@ ajeno al sembrado**. En la demo, la revisión del PR de cierre marcó el hueco (
 criterio editando `aceptacion/test_agrupar.py`»), pero la sesión de T-08 implementó `agrupar` y dejó
 la comprobación intacta; con una comprobación concreta, el hueco no se materializó.
 
-### ¿Debe el publicador escribir las líneas de Métricas del PR, en vez de la sesión?
-
-**Justificación:** en la demo, el informe de cierre salió con «sin dato» o «ilegible» en el plan
-aprobado de T-02 y T-04 y en la N3 de T-03: la sesión escribe esas tres líneas a mano y a veces las
-omite, las dice con otro texto o las aproxima. Lo que el publicador ya conoce (la hora de arranque de
-la sesión y de apertura del PR) lo podría escribir él. En el piloto volvió a pasar (un «Plan aprobado»
-sin dato), y está decidido que las escriba el publicador. **La cierra la tarea del H2** que lo construye.
-
 ## Producto
 
 ### ¿Cuántos elementos debe tener el inventario de un MVP?

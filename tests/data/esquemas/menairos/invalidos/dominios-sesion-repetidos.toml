@@ -1,0 +1,18 @@
+# Inválido: un dominio de documentación repetido.
+# regla: sesion.dominios_documentacion
+# error: sesion.dominios_documentacion uniqueItems
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[sesion]
+dominios_documentacion = [
+    "docs.astro.build",
+    "docs.astro.build",
+]

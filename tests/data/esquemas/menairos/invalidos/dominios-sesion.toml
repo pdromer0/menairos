@@ -1,0 +1,55 @@
+# Inválido: IP, localhost, comodines y lo que no es solo un dominio.
+# regla: sesion.dominios_documentacion
+# error: sesion.dominios_documentacion[0] pattern
+# error: sesion.dominios_documentacion[1] pattern
+# error: sesion.dominios_documentacion[2] pattern
+# error: sesion.dominios_documentacion[3] pattern
+# error: sesion.dominios_documentacion[4] pattern
+# error: sesion.dominios_documentacion[5] pattern
+# error: sesion.dominios_documentacion[6] pattern
+# error: sesion.dominios_documentacion[7] pattern
+# error: sesion.dominios_documentacion[8] pattern
+# error: sesion.dominios_documentacion[9] pattern
+# error: sesion.dominios_documentacion[10] pattern
+# error: sesion.dominios_documentacion[11] pattern
+# error: sesion.dominios_documentacion[12] pattern
+# error: sesion.dominios_documentacion[13] pattern
+# error: sesion.dominios_documentacion[14] pattern
+# error: sesion.dominios_documentacion[15] pattern
+# error: sesion.dominios_documentacion[16] pattern
+# error: sesion.dominios_documentacion[17] pattern
+# error: sesion.dominios_documentacion[18] pattern
+# error: sesion.dominios_documentacion[19] pattern
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[sesion]
+dominios_documentacion = [
+    "127.0.0.1",
+    "127.1",
+    "0x7f.0.0.1",
+    "1.2.3.0x4",
+    "2130706433",
+    "::1",
+    "[::1]",
+    "localhost",
+    "app.localhost",
+    "localhost.",
+    "*.python.org",
+    "*",
+    "docs.*.org",
+    "Docs.Python.org",
+    "https://docs.python.org",
+    "docs.python.org/3",
+    "docs.python.org:443",
+    "-a.org",
+    "a..org",
+    "docs.python.org ",
+]

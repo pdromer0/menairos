@@ -146,7 +146,7 @@ def test_un_pr_nuevo_de_la_app_se_revisa(proyecto: Proyecto) -> None:
         "aviso": None,
         "timeout_min": 35,
         "timeout_sesion_min": 20,
-        "max_turnos": 20,
+        "max_turnos": 25,
     }
 
 

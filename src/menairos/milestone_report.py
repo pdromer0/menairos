@@ -35,7 +35,7 @@ from typing import Any
 from menairos import closing_adjustments as ca
 from menairos import closing_checks as cc
 from menairos import closing_n1, closing_proposals, guardrails, markdown
-from menairos.app_comments import Trip
+from menairos.app_comments import Trip, programs_text
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
 from menairos.closing_data import NO_CONSUMPTION, Collected, Consumption, collect
@@ -696,6 +696,7 @@ def _consumption_section(usage: Consumption, trips: Sequence[Trip]) -> list[str]
                 f"{'sin dato' if turn is None else turn} |"
             )
         out += ["", *_tokens(usage), *_session_trips(usage), *_denials(usage)]
+        out += _warnings(usage)
     out += ["**Presupuesto del día**", ""]
     if not usage.notices:
         out += ["Ningún aviso.", ""]
@@ -763,6 +764,50 @@ def _denials(usage: Consumption) -> list[str]:
     shown = ", ".join(f"`{tool}` {totals[tool]}" for tool in sorted(totals))
     out = ["**Denegaciones**", "", shown or "Ninguna."]
     if unknown:
+        out.append(f"Sin dato en {unknown} sesiones.")
+    return [*out, "", *_denied_programs(usage)]
+
+
+def _denied_programs(usage: Consumption) -> list[str]:
+    """The denied orders of ``Bash``, by program and without arguments."""
+    totals: dict[str, int] = {}
+    unknown = 0
+    for row in usage.sessions:
+        if row.metrics.programs is None:
+            unknown += 1
+            continue
+        for name, count in row.metrics.programs.items():
+            totals[name] = totals.get(name, 0) + count
+    out = [
+        "**Órdenes denegadas, por programa**",
+        "",
+        programs_text(totals) or "Ninguna.",
+    ]
+    if unknown:
+        out.append(f"Sin dato en {unknown} sesiones.")
+    return [*out, ""]
+
+
+def _warnings(usage: Consumption) -> list[str]:
+    """The warnings of the green runs with their task delivered (H2, T-01)."""
+    totals: dict[str, int] = {}
+    found: list[str] = []
+    unknown = 0
+    for row in usage.sessions:
+        if row.metrics.warnings is None:
+            unknown += 1
+            continue
+        for code in row.metrics.warnings:
+            totals[code] = totals.get(code, 0) + 1
+            found.append(f"- {row.task} · {row.role} · intento {row.attempt}: `{code}`")
+    out = ["**Avisos de las sesiones**", ""]
+    if found:
+        shown = ", ".join(f"`{code}` {totals[code]}" for code in sorted(totals))
+        out += [f"{len(found)} en total: {shown}.", "", *found]
+    else:
+        out.append("Ninguno.")
+    if unknown:
+        out += [""] if found else []
         out.append(f"Sin dato en {unknown} sesiones.")
     return [*out, ""]
 

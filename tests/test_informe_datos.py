@@ -93,7 +93,14 @@ def _proyecto(raiz: Path, toml: str = TOML) -> Path:
     return raiz
 
 
-def _metricas(tarea: str, papel: str, ejecucion: int, turnos: int) -> str:
+def _metricas(
+    tarea: str,
+    papel: str,
+    ejecucion: int,
+    turnos: int,
+    avisos: tuple[str, ...] | None = (),
+    programas: dict[str, int] | None = None,
+) -> str:
     marca = ac.Mark("metricas", 1, tarea, papel, 1, ejecucion, f"{ejecucion:016x}")
     datos = {
         "duracion_ms": 60_000,
@@ -109,7 +116,9 @@ def _metricas(tarea: str, papel: str, ejecucion: int, turnos: int) -> str:
         ],
     }
     return ac.metrics_comment(
-        marca, datos, Observed((Trip("sesion-turnos", turnos, 100),), {"Bash": 1})
+        marca,
+        datos,
+        Observed((Trip("sesion-turnos", turnos, 100),), {"Bash": 1}, avisos, programas),
     )
 
 
@@ -219,13 +228,21 @@ def _datos_json(tmp_path: Path) -> dict[str, Any]:
     "cambio",
     [
         lambda d: d.update(hito=2),
-        lambda d: d.update(version=1),
+        lambda d: d.update(version=2),
         lambda d: d.update(extra=1),
         lambda d: d["consumo"].update(cierre_previo=1),
         lambda d: d["consumo"].pop("cierre_previo"),
         lambda d: d["consumo"]["sesiones"][0].update(tarea="T-01; rm"),
         lambda d: d["consumo"]["sesiones"][0].update(turnos=-1),
         lambda d: d["consumo"]["sesiones"][0].update(turnos=True),
+        lambda d: d["consumo"]["sesiones"][0].update(avisos=["otro"]),
+        lambda d: d["consumo"]["sesiones"][0].update(avisos=[["n3-sin-dato"]]),
+        lambda d: d["consumo"]["sesiones"][0].update(avisos="n3-sin-dato"),
+        lambda d: d["consumo"]["sesiones"][0].pop("avisos"),
+        lambda d: d["consumo"]["sesiones"][0].update(programas={"npm ci": 1}),
+        lambda d: d["consumo"]["sesiones"][0].update(programas={"npm": -1}),
+        lambda d: d["consumo"]["sesiones"][0].update(programas=["npm"]),
+        lambda d: d["consumo"]["sesiones"][0].pop("programas"),
         lambda d: d["consumo"]["avisos"][0].update(dia="2026-13-01"),
         lambda d: d["consumo"]["avisos"][0].update(codigo="parado"),
         lambda d: d["revisor"].update({"T-01": ["no es una decisión"]}),
@@ -298,6 +315,55 @@ def test_la_seccion_de_consumo(tmp_path: Path) -> None:
     assert "`Bash` 4" in seccion
     assert "- 2026-12-09: cerca del tope\n- 2026-12-10: agotado" in seccion
     assert "Sin disparo: 3 sesiones de las tareas." in seccion
+
+
+def _seccion(tmp_path: Path, doble: FakeGitHub) -> str:
+    raiz = _proyecto(tmp_path)
+    datos = _recoge(raiz, doble)
+    datos = closing_data.from_json(closing_data.to_json(datos), REPO, 1)
+    texto = render_report(build_report(raiz, 1, runner=_Maquina(), data=datos))
+    return texto.split("## Consumo y guardarraíles\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_los_avisos_de_las_sesiones_cuentan_en_el_informe(tmp_path: Path) -> None:
+    """Los de un run en verde con la tarea entregada (T-01 del hito 2). Un
+    comentario de la v3.1.1 no los lleva: sin dato, que no es ninguno."""
+    doble = _github()
+    tope = ("tope-con-entrega", "n3-sin-dato")
+    doble.add_comment(2, _metricas("T-02", "corregir", 22, 9, tope), APP_BOT)
+    doble.add_comment(
+        2, _metricas("T-02", "corregir", 23, 9, ("n3-sin-dato",)), APP_BOT
+    )
+    doble.add_comment(2, _metricas("T-02", "corregir", 24, 9, None), APP_BOT)
+    assert (
+        "**Avisos de las sesiones**\n\n"
+        "3 en total: `n3-sin-dato` 2, `tope-con-entrega` 1.\n\n"
+        "- T-02 · corregir · intento 1: `tope-con-entrega`\n"
+        "- T-02 · corregir · intento 1: `n3-sin-dato`\n"
+        "- T-02 · corregir · intento 1: `n3-sin-dato`\n\n"
+        "Sin dato en 1 sesiones.\n"
+    ) in _seccion(tmp_path, doble)
+
+
+def test_los_programas_denegados_llegan_al_informe(tmp_path: Path) -> None:
+    """El dato de #133, sin el artefacto, que caduca a los 7 días."""
+    doble = _github()
+    for ejecucion, programas in (
+        (22, {"npm": 3, "otro": 1}),
+        (23, {"npm": 1}),
+        (24, {}),
+    ):
+        cuerpo = _metricas("T-02", "corregir", ejecucion, 9, (), programas)
+        doble.add_comment(2, cuerpo, APP_BOT)
+    assert (
+        "**Órdenes denegadas, por programa**\n\n"
+        "`npm` (4) · `otro` (1)\n"
+        "Sin dato en 4 sesiones.\n"
+    ) in _seccion(tmp_path, doble)
+
+
+def test_sin_avisos_el_informe_lo_dice(tmp_path: Path) -> None:
+    assert "**Avisos de las sesiones**\n\nNinguno.\n" in _seccion(tmp_path, _github())
 
 
 def test_el_disparo_del_hito_sale_con_sesiones_por_tarea(tmp_path: Path) -> None:

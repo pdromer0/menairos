@@ -603,6 +603,89 @@ comprueba el agente de T-21 contra la demo y dejan su acta, con sus enlaces; el 
 
 <!-- Una entrada por tarea, con la plantilla anexo-tarea.md, en el PR de la tarea. -->
 
+### T-01 — Arreglos heredados de la sesión y del publicador
+
+*Hecha el 2026-12-19.* En local, con Claude Code (Opus 5.5 `high`), en modo manual; plan revisado por
+`revisor-plan` (ningún bloqueante) y aprobado por Pedro, con P1 a P5 y, al revisar, P6.
+
+**Qué se hizo**
+
+- **Topes por defecto:** 250 turnos al implementar y 25 al revisar; `sesion.yml`, 275 (la suma).
+- **El color del run** lo decide `menairos publicar`: la tabla de la especificación, con un test por
+  celda. Los workflows finos, los permisos y el token de la App no cambian.
+- **`continue-on-error` va fijo a `true` en el paso de la sesión.** Primero dependía de `inputs.papel`,
+  y R3 y R4 quedaron en rojo con la tarea entregada: el runner (2.338.2) evalúa esa clave al acabar el
+  paso, con los `inputs` ya cambiados por los de la acción compuesta. Un test prohíbe expresiones en
+  ella; los que ejecutan los pasos con programas falsos no imitan al runner y no lo cubren.
+- **`metricas.json`** lleva qué cortó la sesión, las órdenes denegadas (filtro nuevo, `redaction.py`) y
+  su recuento por programa; el de la v3.1.1 se sigue leyendo. Al comentario y al informe solo llega el
+  programa.
+- **Las tres líneas de Métricas del PR** las escribe el publicador, con «sin dato» y aviso si faltan.
+- **Cuatro avisos** de un run en verde, también en el informe del cierre (sus datos, versión 3).
+- **`sesion.dominios_documentacion`.** Cada dominio abre también la red de Bash: lo dice el manual.
+
+**Los 229 turnos con un tope de 125: son dos contadores**
+
+- **El tope (`--max-turns`) cuenta respuestas del modelo; `num_turns`, mensajes de usuario del hilo
+  principal más uno.** Cada resultado de una herramienta es un mensaje: diez lecturas en paralelo son
+  una respuesta y diez mensajes. Cuadra en las 21 sesiones de `menairos-prueba` que se contaron.
+- La sesión del piloto acabó **bien** (`success`, `num_turns` 229). El rojo lo puso `claude-code-action`
+  (v1.0.296), que da por fallida una sesión con éxito si `num_turns` pasa del tope. Igual en otras tres
+  del piloto (208, 128 y 173). Ninguna llegaba a 275.
+- **Sesiones reales que lo enseñan**, con un tope de 6 y los mismos diez ficheros:
+
+  | Prueba | Respuestas | `num_turns` | Cómo acaba |
+  | --- | --- | --- | --- |
+  | R1, lecturas en paralelo | 2 | 11 | `success`; la acción la da por fallida |
+  | R2, de una en una | 6 | 7 | `error_max_turns` |
+
+- **Sin confirmar:** la documentación no explica ninguno de los dos, y un comentario de los tipos del
+  SDK (`sdk.d.ts`) dice que `num_turns` son idas y vueltas al modelo, lo que estas sesiones contradicen.
+  Otra versión de Claude Code podría contar distinto.
+
+**Medidas**
+
+- **Sesiones reales en `menairos-prueba`, que entregan y siguen leyendo hasta que las cortan:**
+  - R3, con un tope de 25: corte por el tope (`error_max_turns`), PR abierto, run **en verde** y aviso
+    `tope-con-entrega` en el run y en el comentario;
+  - R4, con 4 minutos: corte por el tiempo, sin `execution_file`; PR abierto, run **en verde** y aviso
+    `fallo-con-entrega`.
+- El filtro, en su peor caso (4000 caracteres hechos a propósito): 6 ms por orden.
+- 13 commits; unas 700 líneas nuevas en `src/` y 1 400 en tests. La duración de la N3, en el PR.
+
+**Decisiones del diff**
+
+T-01-D1 a T-01-D10 y T-01-D14, de Pedro (marcadas por impacto alto: D1, D2, D5, D6, D9 y D14);
+T-01-D11 a T-01-D13, del agente. En D7, Pedro cambió el plan al revisar: una corrección ya no conserva la N3 del PR (P6).
+
+**Versiones incorrectas**
+
+Las 18 del plan y 8 más, en copias aparte: todas hacen fallar su test. La 20 (tapar solo una palabra
+tras `Authorization`) sobrevivió a la primera y pidió un test más.
+
+**Revisión**
+
+`/code-review high`: 5 hallazgos. Corregidos: dos formas de escapar del filtro (un esquema que no es
+Bearer, y `-sSu`, `DB_PASS` o un valor con espacios), una orden que tardaba 32 s en filtrarse, una N3
+(`152 s fixes GH-12`) que podía cerrar otro issue y, con P6, la N3 de un commit anterior.
+
+**Límites conocidos**
+
+- El filtro no ve una contraseña corta sin nombre delante (`-p hunter2`) ni una clave troceada.
+- Si se relanza el publicador, el comentario de métricas ya escrito no cambia; el aviso del run sí sale.
+- `sesion.dominios_documentacion` admite un nombre que resuelva a una IP local (`127.0.0.1.nip.io`).
+
+**Para T-02**
+
+Leer una variable de Actions que no existe da **404**, con `{"message": "Not Found",
+"documentation_url": "…", "status": "404"}`; si existe, 200 con `name` y `value`. Se leyó en
+`menairos-prueba` con el `gh` de Pedro, no con el token de la App: sin permiso podría responder otra cosa.
+
+**Pendiente**
+
+Nada de la tarea. La v3.1.1 rechaza `sesion.dominios_documentacion`: `menairos.toml` de este repo no la
+lleva hasta la versión siguiente.
+
 ### T-04 — Reglas de contenido de la especificación
 
 *Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*

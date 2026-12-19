@@ -52,7 +52,7 @@ from menairos import (
     sweep,
     tracking_sync,
 )
-from menairos.app_comments import REASONS
+from menairos.app_comments import REASONS, WARNINGS
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
@@ -590,7 +590,8 @@ def build_parser() -> argparse.ArgumentParser:
             "señales a la vez, menairos.quota), deja también cuota.json en esa "
             "carpeta, aunque la sesión no dejara salida.json: el publicador no "
             "gasta el intento. Deja siempre metricas.json (métricas, denegaciones de "
-            "dontAsk y si la sesión murió al arrancar), aunque no haya salida.json. "
+            "dontAsk con sus órdenes filtradas, qué cortó la sesión y si murió al "
+            "arrancar), aunque no haya salida.json. "
             "Sale con 0 si lo escribe, 1 con los motivos si no es "
             "válido (y no escribe nada) y 2 si no se puede leer o escribir."
         ),
@@ -620,6 +621,20 @@ def build_parser() -> argparse.ArgumentParser:
             "revision.sha (nunca la escribe el modelo)"
         ),
     )
+    completar.options.add_argument(
+        "--fin-sesion",
+        choices=("success", "failure", "cancelled", "skipped"),
+        help=(
+            "cómo acabó el paso de la sesión (steps.*.outcome): sin success, "
+            "metricas.json dice si la cortó el tope de turnos u otro fallo"
+        ),
+    )
+    completar.options.add_argument(
+        "--max-turnos",
+        type=int,
+        metavar="N",
+        help="el tope de turnos de la sesión, para saber si fue él quien la cortó",
+    )
     _root_option(completar)
     completar.set_defaults(run=_salida_completar)
     sesion = commands.add_parser(
@@ -638,9 +653,9 @@ def build_parser() -> argparse.ArgumentParser:
             "sandbox obligatorio, la red de Bash sin dominios, el borrado de "
             "credenciales, el modo dontAsk con las órdenes del contrato del stack, "
             "git local y menairos, y WebFetch a los dominios de documentación de las "
-            "plantillas y pypi.org. Solo lee menairos.toml y las plantillas de "
-            "Menairos; el fichero tiene que ir fuera del proyecto. Sale con 0 si lo "
-            "escribe y 2 si no puede."
+            "plantillas, los de sesion.dominios_documentacion y pypi.org. Solo lee "
+            "menairos.toml y las plantillas de Menairos; el fichero tiene que ir "
+            "fuera del proyecto. Sale con 0 si lo escribe y 2 si no puede."
         ),
     )
     ajustes.options.add_argument(
@@ -929,11 +944,13 @@ def build_parser() -> argparse.ArgumentParser:
             "la rama sin forzar, abre o actualiza el PR y publica los comentarios con "
             "su marca y las etiquetas. Nunca fusiona. Con una salida que falta, no es "
             "válida o no encaja, solo publica un comentario de fallo con texto fijo. "
-            "Sale con 0 si ha publicado, 1 si el intento ha fallado y 2 si no ha "
-            "podido (entradas, git o GitHub). Lo lanza el workflow, con el token de "
-            "la App. Con revisar, comenta la revisión en el PR y crea el check "
-            "revision en la cabeza revisada, si sigue siendo la del PR. Con --tarea "
-            "cierre, el issue es el de seguimiento y la rama, la de cierre del hito."
+            "Sale con 0 si ha publicado, 1 si el intento ha fallado o la tarea no se "
+            "entregó (la sesión acabó en fallo, o la cortaron antes de dejar el PR) y "
+            "2 si no ha podido (entradas, git o GitHub). Lo lanza el workflow, con el "
+            "token de la App. Con revisar, comenta la revisión en el PR y crea el "
+            "check revision en la cabeza revisada, si sigue siendo la del PR. Con "
+            "--tarea cierre, el issue es el de seguimiento y la rama, la de cierre del "
+            "hito."
         ),
     )
     inputs_group = publish_parser.add_argument_group("entradas del workflow")
@@ -1916,7 +1933,9 @@ def _salida_completar(args: argparse.Namespace) -> int:
     if window is not None:
         print(f"  cuota de Max agotada (ventana {window}): no gasta intento")
     try:
-        facts = session_complete.record_facts(args.ejecucion, destination)
+        facts = session_complete.record_facts(
+            args.ejecucion, destination, args.fin_sesion, args.max_turnos
+        )
     except session_complete.CompletionError as error:
         print(f"menairos salida completar: aviso: {error}", file=sys.stderr)
     else:
@@ -1981,7 +2000,9 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
                 f"«{target}» está dentro del proyecto: los ajustes van fuera, donde "
                 "la sesión no los puede cambiar"
             )
-        settings = session_settings.build(stack, root, args.papel)
+        settings = session_settings.build(
+            stack, root, args.papel, config["sesion"]["dominios_documentacion"]
+        )
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
     except (UsageError, stacks.StackError, OSError) as error:
@@ -2361,11 +2382,16 @@ def _publish(args: argparse.Namespace) -> int:
     except (GitHubError, ForbiddenRequest, GitFailure, Stopped) as error:
         print(f"menairos publicar: error: {error}", file=sys.stderr)
         return 2
+    for code in result.warnings:
+        # An annotation of the run. On stderr, so that --json stays JSON.
+        print(f"::warning title=Menairos::{WARNINGS[code]}", file=sys.stderr)
     if args.json:
         report = {
             "ok": result.code == 0,
             "codigo": result.code,
             "motivo": result.reason,
+            "entregada": result.delivered,
+            "avisos": result.warnings,
             "rama": result.branch,
             "pasos": result.steps,
         }
@@ -2377,6 +2403,8 @@ def _publish(args: argparse.Namespace) -> int:
             print(f"  {step['paso']:<22}{step['estado']:<12}{step['mensaje']}")
         if result.reason is not None:
             print(f"\nIntento fallido: {result.reason} ({REASONS[result.reason]}).")
+        elif result.code == 1:
+            print("\nTarea sin entregar: la sesión acabó en fallo o la cortaron.")
     return result.code
 
 

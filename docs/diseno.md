@@ -364,13 +364,16 @@ repaso_horas = 3
 
 [guardarrailes.max_turnos]
 plan = 25
-implementacion = 100
-revision = 20
+implementacion = 250
+revision = 25
 
 [guardarrailes.timeout_min]
 plan = 20
 implementacion = 90
 revision = 20
+
+[sesion]
+dominios_documentacion = []      # en Actions, se suman a los de las plantillas
 
 [modulos]                        # inactivo | piloto | activo | retirado
 revisor_plan = "activo"
@@ -473,9 +476,17 @@ informe` (un commit en la rama relanzaría la revisión).
 - **Métricas y guardarraíles suaves** (T-15): el publicador escribe «Métricas de la sesión» en todos
   los caminos, también en los de fallo. `salida completar` deja además `metricas.json` (consumo,
   denegaciones de `dontAsk` por herramienta y si la sesión murió al arrancar), que no depende de
-  `salida.json`. En el H2, de cada denegación se guarda también la orden, recortada y sin secretos,
-  y las tres líneas de Métricas del PR las escribe el publicador, no la sesión. Los suaves solo registran: por sesión y tarea en ese comentario, el del día como
-  aviso en el seguimiento y el del hito en su informe. Los topes duros actúan siempre.
+  `salida.json`. Desde el H2 (T-01) lleva también qué cortó la sesión (`tope` o `fallo`) y, de cada
+  denegación, su orden recortada y sin secretos (`redaction`). Al comentario, que es permanente, solo
+  llega el programa de cada orden. Los suaves solo registran: por sesión y tarea en ese comentario, el
+  del día como aviso en el seguimiento y el del hito en su informe. Los topes duros actúan siempre.
+- **El color del run lo decide el publicador** (H2, T-01), que es quien sabe si hay entrega: un PR
+  abierto o actualizado. Con `implementar`, `corregir` y `cerrar`, que la sesión falle no pone
+  su job en rojo; sin el plugin, la skill o `metricas.json`, el job falla igual. La tabla está en
+  `manual.md`.
+- **Las tres líneas de Métricas del PR las escribe el publicador** (H2, T-01). «Plan aprobado» y «N3»
+  solo los conoce la sesión: los toma de su cuerpo si son válidos y, si no, escribe «sin dato» y avisa.
+  Una corrección conserva el «Plan aprobado» del PR, pero no su N3, que es de otro commit. El PR de cierre no lleva esas dos.
 - **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro. Se reconoce por la
   marca `tipo=seguimiento` en la primera línea de su cuerpo, nunca por el título, y con la tarea
   `cierre` el publicador, `revisar`, `politica` y la fusión la exigen. El cuerpo entero es del
@@ -671,7 +682,7 @@ reutilizable es `sesion.yml`:
   `autoAllowBashIfSandboxed: false`; en ubuntu-24.04, un perfil de AppArmor solo para
   `/usr/bin/bwrap`, nunca el `sysctl` (T-06-D12);
 - la red de Bash llega solo a los dominios de las reglas `WebFetch` (`pypi.org` y los de
-  documentación de las plantillas), porque el *sandbox* combina con su red los dominios de las
+  documentación de las plantillas y de `sesion.dominios_documentacion`), porque el *sandbox* combina con su red los dominios de las
   reglas de permisos (T-06-D19); las dependencias se instalan antes, en un paso previo;
 - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` y `sandbox.credentials` negando `GITHUB_TOKEN` y `GH_TOKEN`;
 - modo `dontAsk` con `allow` para las órdenes del contrato de la plantilla, `git` local, `menairos`

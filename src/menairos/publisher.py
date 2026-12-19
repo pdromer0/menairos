@@ -43,6 +43,14 @@ refused (:mod:`menairos.session_facts`, :mod:`menairos.guardrails`): they
 record and change nothing else. A session that died on arrival also gets a
 notice in the milestone's tracking issue.
 
+**The result of the run** (milestone 2, T-01). A role that has to deliver a pull
+request (:data:`DELIVERS`) leaves the job of the session green even if its step
+failed: ``corte`` of ``metricas.json`` says what cut it, and this order, which is
+the one that knows whether the task was delivered, gives the exit code. It is
+delivered when the pull request was opened or updated: 0, with a warning if the
+session was cut. If not, 1 with ``fallo`` or with a session that was cut;
+``escalado`` and ``plan-rechazado`` of a session that ended on its own are 0.
+
 It never merges: its client has no ``allow_merge``. What it prints holds no free
 text of the model (only ``resultado``, an enum of the schema): a line that starts
 with ``::`` is an order to the runner. A ``corregir`` never opens a pull
@@ -72,6 +80,7 @@ from menairos import (
 from menairos.closing_names import closing_branch
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
+from menairos.milestone_metrics import read_figures
 from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import apply_defaults, load_text, validate
@@ -93,6 +102,8 @@ OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
 ROLES = ("implementar", "corregir", "revisar", "cerrar")
 """The roles of a session."""
+DELIVERS = ("implementar", "corregir", "cerrar")
+"""The roles whose session has to leave a pull request (``sesion.yml`` too)."""
 NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
@@ -206,6 +217,11 @@ class Publication:
     code: int = 0
     reason: str | None = None
     branch: str | None = None
+    delivered: bool | None = None
+    """Whether the task's pull request was opened or updated; ``None`` in a
+    review, which delivers none."""
+    warnings: list[str] = field(default_factory=list[str])
+    """Codes of :data:`menairos.app_comments.WARNINGS` of a delivered task."""
     steps: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
 
     def step(self, name: str, state: str, message: str) -> None:
@@ -280,6 +296,7 @@ class _Publisher:
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._push(output, Path(tmp))
                 self._pull(output["pr"])
+                self._delivered()
             elif output["resultado"] == "revisado":
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._review(output["revision"], Path(tmp))
@@ -310,6 +327,33 @@ class _Publisher:
                 self._quota_comment()
             self._closing_notice(ac.QUOTA_REASON if quota_window else None)
         self._labels(output["resultado"])
+        self._result(output["resultado"])
+
+    def _result(self, result: str) -> None:
+        """The exit code of an artifact that was published: see the module."""
+        if self.inputs.role not in DELIVERS:
+            return
+        self.out.delivered = bool(self.out.delivered)
+        if not self.out.delivered and (result == "fallo" or self._cut() is not None):
+            self.out.code = 1
+
+    def _delivered(self) -> None:
+        """The pull request is there: what has to be warned of, if the session
+        was cut or a figure is missing (:meth:`_figures`)."""
+        self.out.delivered = True
+        cut = self._cut()
+        if cut is not None:
+            capped = cut == session_facts.CUT_CAP
+            self.out.warnings.insert(
+                0, ac.CAP_WARNING if capped else ac.FAILURE_WARNING
+            )
+
+    def _cut(self) -> str | None:
+        """What cut the session, or ``None``: :data:`session_facts.CUT_CAP` or
+        :data:`session_facts.CUT_FAILURE`."""
+        if self.facts is None:
+            return None
+        return session_facts.CUT_CAP if self.facts.hit_cap else self.facts.cut
 
     # ── 1: the inputs ───────────────────────────────────────────────────
 
@@ -554,7 +598,8 @@ class _Publisher:
             )
         if not found:
             opened = self.now().strftime("%Y-%m-%dT%H:%M:%SZ")
-            body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
+            figures = self._figures(pr["cuerpo"], None)
+            body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened, figures)
             payload = {"title": title, "head": branch, "base": "main", "body": body}
             try:
                 created = self.client.post(f"repos/{self.inputs.repo}/pulls", payload)
@@ -572,7 +617,8 @@ class _Publisher:
                 return
         [pull] = found[:1]
         opened = ac.opened_value(pull.get("body")) or str(pull.get("created_at"))
-        body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
+        figures = self._figures(pr["cuerpo"], pull.get("body"))
+        body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened, figures)
         number = pull["number"]
         if pull.get("title") == title and pull.get("body") == body:
             self.out.step("pr", UNCHANGED, f"PR #{number} ya estaba al día")
@@ -581,6 +627,33 @@ class _Publisher:
             f"repos/{self.inputs.repo}/pulls/{number}", {"title": title, "body": body}
         )
         self.out.step("pr", DONE, f"PR #{number} actualizado")
+
+    def _figures(self, body: str, before: Any) -> ac.Figures | None:
+        """``Plan aprobado`` and ``N3``, which only the session knows: from the
+        body it left and the one the pull request had (``before``).
+
+        The plan is approved once, so the pull request's stands; the N3 is the
+        one of the newest commit: without the session's there is none, as the
+        pull request's is of a commit before it (P6). ``None`` in the closing of
+        a milestone, which has no plan (milestone 2, T-01, P5).
+        """
+        if self.inputs.closing:
+            return None
+        new = read_figures(body)
+        old = read_figures(before if isinstance(before, str) else None)
+        figures = ac.Figures(
+            old.plan_approved or new.plan_approved,
+            new.n3,
+        )
+        self.out.warnings = [
+            code
+            for code, value in (
+                (ac.PLAN_WARNING, figures.plan_approved),
+                (ac.N3_WARNING, figures.n3),
+            )
+            if value is None
+        ]
+        return figures
 
     # ── 4.3: the comments ───────────────────────────────────────────────
 
@@ -644,6 +717,8 @@ class _Publisher:
         observed = ac.Observed(
             self._trips(metrics, facts),
             facts.denials if facts is not None else None,
+            tuple(self.out.warnings),
+            facts.programs if facts is not None else None,
         )
         self._post(mark, ac.metrics_comment(mark, metrics, observed))
 
@@ -656,7 +731,7 @@ class _Publisher:
         config = self._config()
         if config is None:
             return None
-        end = facts.end if facts is not None else None
+        end = session_facts.MAX_TURNS if facts is not None and facts.hit_cap else None
         found = guardrails.session(self.inputs.role, metrics, end, config)
         if not self.inputs.closing:
             found += guardrails.task(self._task_sessions(), config)
@@ -717,6 +792,8 @@ class _Publisher:
 
     def _failure(self, reason: str) -> None:
         self.out.code, self.out.reason = 1, reason
+        if self.inputs.role in DELIVERS:
+            self.out.delivered = False
         mark = self._mark("fallo")
         body = ac.failure_comment(
             mark, self.inputs.issue, self.inputs.run_url, reason, pushed=self._pushed
@@ -726,7 +803,7 @@ class _Publisher:
     def _quota_comment(self) -> None:
         """The failure comment with the reason of the quota, as a note: the
         session's own ``fallo`` was published as usual (and the exit code is
-        still the one of a ``fallo``)."""
+        still the one of a ``fallo``: 1)."""
         mark = self._mark("fallo")
         body = ac.failure_comment(
             mark, self.inputs.issue, self.inputs.run_url, ac.QUOTA_REASON
