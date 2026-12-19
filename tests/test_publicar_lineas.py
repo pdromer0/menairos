@@ -176,7 +176,9 @@ def test_no_quedan_lineas_repetidas_y_lo_demas_se_conserva(
             [f"- Plan aprobado: {OTRA}", "- N3: 5 min"],
             (HORA, "5 min"),
         ),
-        (_tres(HORA, "4 min"), ["- N3: no ejecutada"], (HORA, "4 min")),
+        # La N3 del PR es la de otro commit: sin una nueva, no hay dato (P6).
+        (_tres(HORA, "4 min"), ["- N3: no ejecutada"], (HORA, NO_DATA)),
+        (_tres(HORA, "4 min"), [], (HORA, NO_DATA)),
         (
             _tres(NO_DATA, NO_DATA),
             [f"- Plan aprobado: {OTRA}", "- N3: 5 min"],

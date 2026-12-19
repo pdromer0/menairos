@@ -141,7 +141,7 @@ Escríbelo con `Write` en `.cache/menairos/sesion/salida.json` y valídalo con
   `.github/pull_request_template.md` del proyecto, con `Closes #N`; en Métricas,
   `- Plan aprobado:` (la hora del paso 2.4) y `- N3:` (la duración, como `152 s`). El publicador
   solo acepta esa hora y una duración con cifras: con otro texto, o sin ella, escribe «sin dato» y
-  avisa. Al corregir, pon la N3 nueva; el «Plan aprobado» del PR lo conserva él. La línea
+  avisa. Al corregir, pon la N3 nueva (la de antes no se conserva); el «Plan aprobado» del PR lo conserva él. La línea
   `- PR abierto:` la completa el publicador.
 - `escalado`: `contexto`, `pregunta`, de 2 a 6 `opciones` (`texto` y `consecuencia`),
   `recomendacion` y `bloquea` (las tareas que bloquea, o vacía).

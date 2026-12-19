@@ -633,8 +633,9 @@ class _Publisher:
         body it left and the one the pull request had (``before``).
 
         The plan is approved once, so the pull request's stands; the N3 is the
-        one of the newest commit, so the session's does. ``None`` in the closing
-        of a milestone, which has no plan (milestone 2, T-01, P5).
+        one of the newest commit: without the session's there is none, as the
+        pull request's is of a commit before it (P6). ``None`` in the closing of
+        a milestone, which has no plan (milestone 2, T-01, P5).
         """
         if self.inputs.closing:
             return None
@@ -642,7 +643,7 @@ class _Publisher:
         old = read_figures(before if isinstance(before, str) else None)
         figures = ac.Figures(
             old.plan_approved or new.plan_approved,
-            new.n3 or old.n3,
+            new.n3,
         )
         self.out.warnings = [
             code

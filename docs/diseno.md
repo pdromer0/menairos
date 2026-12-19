@@ -486,7 +486,7 @@ informe` (un commit en la rama relanzaría la revisión).
   `manual.md`.
 - **Las tres líneas de Métricas del PR las escribe el publicador** (H2, T-01). «Plan aprobado» y «N3»
   solo los conoce la sesión: los toma de su cuerpo si son válidos y, si no, escribe «sin dato» y avisa.
-  Una corrección conserva el «Plan aprobado» del PR. El PR de cierre no lleva esas dos.
+  Una corrección conserva el «Plan aprobado» del PR, pero no su N3, que es de otro commit. El PR de cierre no lleva esas dos.
 - **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro. Se reconoce por la
   marca `tipo=seguimiento` en la primera línea de su cuerpo, nunca por el título, y con la tarea
   `cierre` el publicador, `revisar`, `politica` y la fusión la exigen. El cuerpo entero es del

@@ -55,10 +55,11 @@ decisiones:
   impacto: alto
   decidido_por: pedro
 - id: T-01-D7
-  decision: El publicador escribe las tres líneas de Métricas del PR. Plan aprobado y N3 los toma del cuerpo que deja la sesión, si son válidos; si no, escribe sin dato y avisa. En una corrección manda el Plan aprobado del PR, y la N3 nueva
-  motivo: Solo la sesión conoce esos dos datos. En el piloto, una corrección borró el Plan aprobado
+  decision: El publicador escribe las tres líneas de Métricas del PR. Plan aprobado y N3 los toma del cuerpo que deja la sesión, si son válidos; si no, escribe sin dato y avisa. En una corrección manda el Plan aprobado del PR; la N3, solo la nueva, y sin ella sin dato y aviso (P6)
+  motivo: 'Solo la sesión conoce esos dos datos. En el piloto, una corrección borró el Plan aprobado. La N3 del PR es la de un commit anterior: darla por buena diría que se comprobó un código que no'
   alternativas:
   - Claves nuevas en salida.json, que obligan a cambiar su esquema
+  - Conservar la N3 del PR si la corrección no trae una, como decía el plan
   reversibilidad: reversible
   impacto: bajo
   decidido_por: pedro

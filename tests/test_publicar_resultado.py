@@ -234,5 +234,6 @@ def test_una_correccion_que_actualiza_su_pr_es_verde(
     _hechos(esc, facts)
     codigo, informe, _ = esc.publica(capsys, "corregir", cabeza=cabeza)
     assert codigo == 0 and informe is not None and informe["entregada"] is True
-    # Conserva el plan del PR: ningún aviso de más, aunque ella no lo traiga.
-    assert len(informe["avisos"]) == (0 if facts is SOLA else 1)
+    # Conserva el plan del PR, pero no su N3, que es la de otro commit (P6).
+    assert informe["avisos"][-1] == "n3-sin-dato"
+    assert len(informe["avisos"]) == (1 if facts is SOLA else 2)
