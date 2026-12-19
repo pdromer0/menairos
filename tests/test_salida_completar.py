@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from menairos import cli
+from menairos import cli, redaction
 
 SESION: dict[str, Any] = {
     "version": 1,
@@ -460,4 +460,60 @@ def test_sin_execution_file_metricas_json_no_tiene_dato(
         "denegaciones": {},
         "fin": None,
         "sin_arrancar": False,
+        "corte": None,
+        "ordenes": [],
+        "ordenes_omitidas": 0,
+        "programas": {},
     }
+
+
+# ── Cómo acabó el paso de la sesión (T-01 del hito 2) ───────────────────────
+
+
+def test_un_exito_por_encima_del_tope_es_un_corte_por_el_tope(caso: Caso) -> None:
+    """Los 229 turnos del piloto: hay salida.json y la acción falla igual."""
+    caso.mensajes([_result(num_turns=229)])
+    assert caso.lanza("--fin-sesion", "failure", "--max-turnos", "125") == 0
+    assert (_hechos(caso)["corte"], _hechos(caso)["fin"]) == ("tope", None)
+    assert caso.final()["metricas"]["turnos"] == 229
+
+
+def test_sin_execution_file_un_paso_que_falla_es_otro_fallo(caso: Caso) -> None:
+    caso.ejecucion.unlink()
+    assert caso.lanza("--fin-sesion", "failure", "--max-turnos", "275") == 0
+    assert _hechos(caso)["corte"] == "fallo"
+
+
+def test_un_paso_que_acaba_bien_no_es_un_corte(caso: Caso) -> None:
+    assert caso.lanza("--fin-sesion", "success", "--max-turnos", "275") == 0
+    assert _hechos(caso)["corte"] is None
+
+
+@pytest.mark.parametrize(
+    "mala",
+    [
+        {"tool_name": "Bash", "tool_input": {"command": "ls \ud83d"}},
+        {"tool_name": "\ud83d", "tool_input": {"command": "\ud83d"}},
+        {"tool_name": "Bash", "tool_input": ["ls"]},
+        {"tool_name": "Bash"},
+        "Bash",
+    ],
+)
+def test_ninguna_denegacion_rara_cuesta_la_entrega(caso: Caso, mala: Any) -> None:
+    caso.mensajes([_result(permission_denials=[mala])])
+    assert caso.lanza() == 0
+    assert caso.final()["resultado"] == "pr-listo"
+    assert len(_hechos(caso)["ordenes"]) == (0 if mala == "Bash" else 1)
+
+
+def test_un_fallo_al_filtrar_no_cuesta_la_entrega(
+    caso: Caso, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def falla(_texto: str) -> str:
+        raise RuntimeError("el filtro falla")
+
+    monkeypatch.setattr(redaction, "clean", falla)
+    caso.mensajes([_result(permission_denials=[{"tool_name": "Bash"}])])
+    assert caso.lanza() == 0
+    assert caso.final()["resultado"] == "pr-listo"
+    assert _hechos(caso)["denegaciones"] == {"Bash": 1}

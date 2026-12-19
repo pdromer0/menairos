@@ -590,7 +590,8 @@ def build_parser() -> argparse.ArgumentParser:
             "señales a la vez, menairos.quota), deja también cuota.json en esa "
             "carpeta, aunque la sesión no dejara salida.json: el publicador no "
             "gasta el intento. Deja siempre metricas.json (métricas, denegaciones de "
-            "dontAsk y si la sesión murió al arrancar), aunque no haya salida.json. "
+            "dontAsk con sus órdenes filtradas, qué cortó la sesión y si murió al "
+            "arrancar), aunque no haya salida.json. "
             "Sale con 0 si lo escribe, 1 con los motivos si no es "
             "válido (y no escribe nada) y 2 si no se puede leer o escribir."
         ),
@@ -619,6 +620,20 @@ def build_parser() -> argparse.ArgumentParser:
             "en una revisión, la cabeza que el workflow sacó para la sesión: va en "
             "revision.sha (nunca la escribe el modelo)"
         ),
+    )
+    completar.options.add_argument(
+        "--fin-sesion",
+        choices=("success", "failure", "cancelled", "skipped"),
+        help=(
+            "cómo acabó el paso de la sesión (steps.*.outcome): sin success, "
+            "metricas.json dice si la cortó el tope de turnos u otro fallo"
+        ),
+    )
+    completar.options.add_argument(
+        "--max-turnos",
+        type=int,
+        metavar="N",
+        help="el tope de turnos de la sesión, para saber si fue él quien la cortó",
     )
     _root_option(completar)
     completar.set_defaults(run=_salida_completar)
@@ -1916,7 +1931,9 @@ def _salida_completar(args: argparse.Namespace) -> int:
     if window is not None:
         print(f"  cuota de Max agotada (ventana {window}): no gasta intento")
     try:
-        facts = session_complete.record_facts(args.ejecucion, destination)
+        facts = session_complete.record_facts(
+            args.ejecucion, destination, args.fin_sesion, args.max_turnos
+        )
     except session_complete.CompletionError as error:
         print(f"menairos salida completar: aviso: {error}", file=sys.stderr)
     else:

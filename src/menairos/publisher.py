@@ -656,7 +656,7 @@ class _Publisher:
         config = self._config()
         if config is None:
             return None
-        end = facts.end if facts is not None else None
+        end = session_facts.MAX_TURNS if facts is not None and facts.hit_cap else None
         found = guardrails.session(self.inputs.role, metrics, end, config)
         if not self.inputs.closing:
             found += guardrails.task(self._task_sessions(), config)

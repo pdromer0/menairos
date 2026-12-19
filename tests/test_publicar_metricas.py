@@ -172,6 +172,16 @@ def test_el_tope_de_turnos_que_salta_se_registra(
     assert _leidas(esc).trips == (Trip("tope-turnos", 275, 275),)
 
 
+def test_un_exito_por_encima_del_tope_tambien_es_el_tope(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """El corte que ve la acción y no Claude Code (T-01 del hito 2)."""
+    _lista(esc)
+    _hechos(esc, Facts({**METRICAS, "turnos": 276}, {}, cut="tope"))
+    esc.publica(capsys)
+    assert Trip("tope-turnos", 276, 275) in (_leidas(esc).trips or ())
+
+
 def test_los_umbrales_son_los_del_menairos_toml_de_main(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
