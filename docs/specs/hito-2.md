@@ -821,6 +821,17 @@ sesiones a la vez, que el bucle no hace.
   texto de «La capa 1 tiene errores» (dice «todavía no se puede aprobar»), y con el formato anterior ya da
   `capa-1` para E15; cambiarlo solo en el formato 2 los haría distintos.
 
+**Ajustes de la revisión (ronda 2)**
+
+- **D7 (revisión, importante):** lo que espera a Pedro lleva opciones y recomendación por su estado, no solo por
+  su clase. El lector da error con un `de-pedro` de una clase del solucionador o `no-converge` sin ellas, y
+  `abierto` o `aparcado` × «es de Pedro» se rechaza si el hallazgo aún no las lleva (quien lo marca como de
+  Pedro las pone antes). `diseno.md` y D7 lo dicen. Un `aparcado` de una clase del solucionador sigue sin
+  necesitarlas.
+- Sin cambio: la aprobación se retira antes de escribir el informe (menor 2, como `spec revision guardar`), y
+  que este repo ya tenga `revision-hito-2-anterior.md` (menor 3, T-05-D9) ya está en «Pendiente» para T-07 y T-08.
+- Versión incorrecta: pedir las opciones solo por la clase, como antes, hace fallar 4 tests.
+
 **Pendiente**
 
 - T-07 y T-08 conectan `start_validation`, `apply` y `finish_validation` a órdenes de la CLI; hasta

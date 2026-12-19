@@ -503,8 +503,9 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
 - **Cuatro secciones:** Resumen (vueltas, hallazgos por clase, cuántos de Pedro, tiempo y paradas que
   saltaron), De Pedro, Resuelto y Sin resolver.
 - **Cada hallazgo lleva:** id, clase, si es bloqueante y su caso (B1 a B4), dónde está, qué pasa, el
-  cambio, en qué se apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro,
-  además, las opciones con su consecuencia y una recomendación. Quién lo decidió es `solucionador` o
+  cambio, en qué se apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro
+  (los de una clase suya y los que están en `de-pedro`, sea cual sea su clase), además, las opciones con su
+  consecuencia y una recomendación. Quién lo decidió es `solucionador` o
   `pedro` si está `resuelto` o `descartado`, y `sin-decidir` en los demás estados. Los que decidió el
   solucionador dicen también si alguna revisión completa los ha visto después.
 - **El id es `V4-R-13`:** la cuarta validación de ese hito, hallazgo 13. Una validación nueva sigue en el
