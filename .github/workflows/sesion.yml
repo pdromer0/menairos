@@ -101,7 +101,7 @@ on:
         description: Los turnos de la sesión (plan + implementacion)
         required: false
         type: number
-        default: 125
+        default: 275
       ver_todo:
         description: Escribe en el log todos los mensajes de la sesión (pruebas)
         required: false

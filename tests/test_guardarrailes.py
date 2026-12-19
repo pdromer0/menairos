@@ -1,7 +1,7 @@
 """Tests de los guardarraíles suaves y del comentario de métricas (T-15, hito-1.md 4.2).
 
-Los umbrales salen de los valores por defecto de ``menairos.toml``: 80 % de 125
-turnos de implementar son 100, de 95 min de paso son 4 560 000 ms.
+Los umbrales salen de los valores por defecto de ``menairos.toml``: 80 % de 275
+turnos de implementar son 220, de 95 min de paso son 4 560 000 ms.
 """
 
 from typing import Any
@@ -40,9 +40,9 @@ def _codigos(trips: list[Trip]) -> list[str]:
 @pytest.mark.parametrize(
     ("papel", "turnos", "ms"),
     [
-        ("implementar", 100, 4_560_000),
-        ("revisar", 16, 960_000),
-        ("corregir", 80, 4_320_000),
+        ("implementar", 220, 4_560_000),
+        ("revisar", 20, 960_000),
+        ("corregir", 200, 4_320_000),
     ],
 )
 def test_los_umbrales_de_la_sesion_por_papel(papel: str, turnos: int, ms: int) -> None:
@@ -53,28 +53,30 @@ def test_los_umbrales_de_la_sesion_por_papel(papel: str, turnos: int, ms: int) -
 
 
 def test_el_disparo_lleva_el_valor_y_el_tope() -> None:
-    found = guardrails.session("implementar", _metricas(turnos=101), None, _config())
-    assert found == [Trip("sesion-turnos", 101, 125)]
+    found = guardrails.session("implementar", _metricas(turnos=221), None, _config())
+    assert found == [Trip("sesion-turnos", 221, 275)]
 
 
 def test_el_porcentaje_es_el_de_aviso_presupuesto_pct() -> None:
     config = _config(aviso_presupuesto_pct=100)
-    assert guardrails.session("revisar", _metricas(19), None, config) == []
-    assert guardrails.session("revisar", _metricas(20), None, config)
+    assert guardrails.session("revisar", _metricas(24), None, config) == []
+    assert guardrails.session("revisar", _metricas(25), None, config)
 
 
 def test_el_tope_de_turnos_que_salta_se_registra_aunque_no_haya_metricas() -> None:
     assert guardrails.session("revisar", None, "max_turnos", _config()) == [
-        Trip("tope-turnos", 20, 20)
+        Trip("tope-turnos", 25, 25)
     ]
     assert guardrails.session("revisar", None, None, _config()) == []
 
 
 def test_cerrar_registra_turnos_y_tiempo_con_los_topes_de_corregir() -> None:
-    """Al 80 %: 80 turnos y 72 min (4 320 000 ms); con los de implementar, 100 y 76."""
-    assert guardrails.session("cerrar", _metricas(79, 4_319_999), None, _config()) == []
+    """Al 80 %: 200 turnos y 72 min (4 320 000 ms); con los de implementar, 220 y 76."""
+    assert (
+        guardrails.session("cerrar", _metricas(199, 4_319_999), None, _config()) == []
+    )
     assert _codigos(
-        guardrails.session("cerrar", _metricas(80, 4_320_000), None, _config())
+        guardrails.session("cerrar", _metricas(200, 4_320_000), None, _config())
     ) == ["sesion-turnos", "sesion-tiempo"]
 
 
@@ -85,7 +87,7 @@ def test_un_papel_sin_topes_no_registra_nada() -> None:
 def test_modo_observacion_no_cambia_lo_que_se_registra() -> None:
     for valor in (True, False):
         found = guardrails.session(
-            "revisar", _metricas(16), None, _config(modo_observacion=valor)
+            "revisar", _metricas(20), None, _config(modo_observacion=valor)
         )
         assert _codigos(found) == ["sesion-turnos"]
 
@@ -113,7 +115,7 @@ def test_el_hito_son_sus_tareas_por_las_sesiones_de_una() -> None:
     assert guardrails.milestone(0, 0, _config()) == []
 
 
-@pytest.mark.parametrize(("n", "esperado"), [(15, 12), (125, 100), (7, 6), (1, 1)])
+@pytest.mark.parametrize(("n", "esperado"), [(15, 12), (275, 220), (7, 6), (1, 1)])
 def test_el_primero_que_llega(n: int, esperado: int) -> None:
     assert guardrails.warning_at(n, 80) == esperado
     assert guardrails.reached(esperado, n, 80)

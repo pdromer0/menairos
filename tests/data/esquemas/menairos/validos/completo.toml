@@ -60,8 +60,8 @@ repaso_horas = 3
 
 [guardarrailes.max_turnos]
 plan = 25
-implementacion = 100
-revision = 20
+implementacion = 250
+revision = 25
 
 [guardarrailes.timeout_min]
 plan = 20

@@ -297,12 +297,12 @@ def _topes(raiz: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, int]:
 def test_los_topes_por_defecto(
     proyecto: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Plan e implementación en una sesión: 20 + 90 min, 25 + 100 turnos, y el
+    """Plan e implementación en una sesión: 20 + 90 min, 25 + 250 turnos, y el
     paso de la sesión 15 min menos."""
     assert _topes(proyecto, capsys) == {
         "timeout_min": 110,
         "timeout_sesion_min": 95,
-        "max_turnos": 125,
+        "max_turnos": 275,
     }
 
 
@@ -445,7 +445,7 @@ def test_los_topes_de_revisar_por_defecto(
     assert _topes_de(proyecto, capsys, "revisar") == {
         "timeout_min": 35,
         "timeout_sesion_min": 20,
-        "max_turnos": 20,
+        "max_turnos": 25,
     }
 
 
@@ -473,11 +473,11 @@ def test_los_topes_de_revisar_salen_de_revision(
 def test_los_topes_de_corregir_por_defecto(
     proyecto: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Los de implementacion, sin plan: sesión 90 y job 105, 100 turnos (P9)."""
+    """Los de implementacion, sin plan: sesión 90 y job 105, 250 turnos (P9)."""
     assert _topes_de(proyecto, capsys, "corregir") == {
         "timeout_min": 105,
         "timeout_sesion_min": 90,
-        "max_turnos": 100,
+        "max_turnos": 250,
     }
 
 
@@ -502,11 +502,11 @@ def test_los_topes_de_corregir_salen_de_implementacion(
 def test_los_topes_de_cerrar_son_los_de_corregir(
     proyecto: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Sin plan ni claves propias (P7): 105, 90 y 100, no 110, 95 y 125."""
+    """Sin plan ni claves propias (P7): 105, 90 y 250, no 110, 95 y 275."""
     assert _topes_de(proyecto, capsys, "cerrar") == {
         "timeout_min": 105,
         "timeout_sesion_min": 90,
-        "max_turnos": 100,
+        "max_turnos": 250,
     }
 
 

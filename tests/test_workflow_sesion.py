@@ -270,7 +270,7 @@ def test_los_topes_y_el_modelo_salen_de_las_entradas() -> None:
     assert _sesion()["timeout-minutes"] == "${{ inputs.timeout_sesion_min }}"
     entradas = _workflow()[True]["workflow_call"]["inputs"]
     assert entradas["timeout_min"]["default"] == 20 + 90
-    assert entradas["max_turnos"]["default"] == 25 + 100
+    assert entradas["max_turnos"]["default"] == 25 + 250
     assert entradas["timeout_sesion_min"]["default"] == 110 - 15
 
 

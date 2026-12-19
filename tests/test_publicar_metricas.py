@@ -153,7 +153,7 @@ def test_un_disparo_se_registra_y_no_cambia_nada_mas(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _lista(esc)
-    _hechos(esc, Facts({**METRICAS, "turnos": 120, "duracion_ms": 5_000_000}))
+    _hechos(esc, Facts({**METRICAS, "turnos": 220, "duracion_ms": 5_000_000}))
     codigo, informe, _ = esc.publica(capsys)
     assert codigo == 0 and informe is not None and informe["ok"]
     assert [t.code for t in _leidas(esc).trips or ()] == [
@@ -169,7 +169,7 @@ def test_el_tope_de_turnos_que_salta_se_registra(
 ) -> None:
     _hechos(esc, Facts(None, {}, "max_turnos"))
     esc.publica(capsys)
-    assert _leidas(esc).trips == (Trip("tope-turnos", 125, 125),)
+    assert _leidas(esc).trips == (Trip("tope-turnos", 275, 275),)
 
 
 def test_los_umbrales_son_los_del_menairos_toml_de_main(

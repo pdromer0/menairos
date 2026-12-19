@@ -279,8 +279,8 @@
           "default": {},
           "properties": {
             "plan": {"description": "Sesión de plan.", "$ref": "#/$defs/entero_positivo", "default": 25},
-            "implementacion": {"description": "Sesión de implementación.", "$ref": "#/$defs/entero_positivo", "default": 100},
-            "revision": {"description": "Sesión de revisión.", "$ref": "#/$defs/entero_positivo", "default": 20}
+            "implementacion": {"description": "Sesión de implementación.", "$ref": "#/$defs/entero_positivo", "default": 250},
+            "revision": {"description": "Sesión de revisión.", "$ref": "#/$defs/entero_positivo", "default": 25}
           }
         },
         "timeout_min": {

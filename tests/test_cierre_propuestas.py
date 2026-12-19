@@ -157,8 +157,8 @@ def test_en_el_primer_hito_del_piloto_la_politica_va_marcada(raiz: Path) -> None
 
 
 def test_subir_basta_con_una_sesion(raiz: Path) -> None:
-    filas = [_fila("T-01", "revisar", turnos=20)]  # 24 > 20
-    assert _propone(raiz, *filas) == [("guardarrailes.max_turnos.revision", 24, False)]
+    filas = [_fila("T-01", "revisar", turnos=25)]  # 30 > 25
+    assert _propone(raiz, *filas) == [("guardarrailes.max_turnos.revision", 30, False)]
 
 
 @pytest.mark.parametrize(("sesiones", "baja"), [(4, False), (5, True)])
@@ -182,13 +182,13 @@ def test_bajar_las_sesiones_por_tarea_necesita_5_tareas(
 
 
 def test_los_turnos_de_implementar_descuentan_los_del_plan(raiz: Path) -> None:
-    """La sesión de implementar tiene plan + implementación (25 + 100)."""
+    """La sesión de implementar tiene plan + implementación (25 + 250)."""
     filas = [
-        _fila("T-01", turnos=125),  # up(125) − 25 = 125
-        _fila("T-02", "corregir", turnos=100),  # 120
+        _fila("T-01", turnos=275),  # up(275) − 25 = 305
+        _fila("T-02", "corregir", turnos=250),  # 300
     ]
     assert _propone(raiz, *filas) == [
-        ("guardarrailes.max_turnos.implementacion", 125, False)
+        ("guardarrailes.max_turnos.implementacion", 305, False)
     ]
 
 
