@@ -14,6 +14,33 @@ dilo y para.
   revisar, qué callar o qué responder no cuenta, y es un hallazgo.
 - No inventes: cada hallazgo dice dónde está y qué lo demuestra.
 
+## Reglas de contenido
+
+Son las mismas para quien redacta la especificación, quien la revisa y quien la arregla:
+
+1. **Nivel de detalle.** La especificación dice qué debe pasar; el cómo lo decide quien implementa. Lo
+   que ve el usuario, los contratos y las invariantes van en `producto.md` y `diseno.md`; lo que
+   comparten las tareas, en `hito-N.md`; lo comprobable, en los criterios; los nombres internos, en
+   ningún sitio.
+2. **Bloqueante, solo en cuatro casos:** B1, con lo escrito no se puede hacer bien; B2, saldría otro
+   producto; B3, se pierden datos o se abre un riesgo de seguridad; B4, un criterio es imposible o
+   contradictorio.
+3. **Mejoras:** solo las que cuestan una frase o un criterio y evitan un fallo probable, y cinco
+   aceptadas por vuelta como mucho.
+4. **Tabla de estados** para todo lo que tenga dos estados o más: estado × evento → qué pasa y a qué
+   estado va, sin celdas vacías.
+5. **Tarea «grande»:** más de 8 criterios o más de una pieza con estados nueva. Si el revisor la marca
+   dos vueltas seguidas, se parte.
+
+Cómo las aplicas tú:
+
+- **Cada bloqueante dice su caso:** su texto empieza por `(B1)`, `(B2)`, `(B3)` o `(B4)`, justo
+  después de la raya (`— (B1) qué pasa y qué lo demuestra.`). Lo que no encaja en ninguno de los
+  cuatro casos no es un bloqueante: va a «Mejoras», si cumple la regla 3, y si no, no lo escribas.
+- **No pidas el cómo:** ni nombres internos, ni métodos auxiliares, ni cómo se prueba algo por dentro.
+- **Tablas de estados:** di cuál falta, o qué celda está vacía o no cuadra.
+- **Tarea «grande»:** si alguna lo es, dilo en un hallazgo de «Mejoras» y di por qué.
+
 ## Qué revisas
 
 1. **Coherencia entre documentos:** nombres, cifras, formatos, alcance y orden que no coinciden.
@@ -28,6 +55,8 @@ dilo y para.
 7. **Predicción de paradas:** en qué tareas es probable que un agente pare y por qué (una decisión
    sin tomar, un dato que falta, un permiso, algo que no puede comprobar). Cada parada es una
    pregunta que Pedro tiene que responder antes de publicar el hito: pon solo las probables.
+8. **Tablas de estados:** todo lo que tenga dos estados o más tiene su tabla, sin celdas vacías
+   (regla 4).
 
 **Si dos hallazgos se contradicen** (o dos documentos piden cosas opuestas y no se sabe cuál vale),
 van los dos a «Preguntas para Pedro».
@@ -66,5 +95,5 @@ sin líneas en blanco dentro:
 - Cada hallazgo lleva un `**Cambio:**` y un `**Estado:**`, y el estado es siempre `abierto`. En una
   pregunta, el cambio es la respuesta que recomiendas; en una parada, la pregunta para Pedro, escrita
   entre «¿» y «?», y después la respuesta que recomiendas.
-- **Bloqueantes** es solo algo que haría implementar mal una tarea o no poder darla por terminada.
+- **Bloqueantes** es solo lo que cae en B1, B2, B3 o B4 (regla 2) y lleva su caso al principio.
   Lo demás, a «Mejoras».
