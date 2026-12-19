@@ -253,7 +253,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   argumentos («otro» si la primera palabra no es un nombre simple o parece una clave). La orden,
   recortada a 200 caracteres y con las claves tapadas, está en `metricas.json`, dentro del artefacto
   de la sesión: 7 días, y en un repo público lo descarga cualquiera con sesión en GitHub. El filtro
-  no ve una contraseña corta sin nombre delante (`-phunter2`) ni una clave troceada.
+  no ve una contraseña corta sin nombre delante (`-p hunter2`) ni una clave troceada.
 - **Hay dos contadores de turnos, y no coinciden:**
   - **el tope** (`--max-turns`, que sale de `guardarrailes.max_turnos`) cuenta **respuestas del
     modelo**: diez lecturas pedidas a la vez son una;

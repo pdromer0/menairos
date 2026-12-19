@@ -235,6 +235,8 @@ def read_figures(body: str | None) -> ac.Figures:
     approved, n3 = _metric_line(document, _APPROVED), _metric_line(document, _N3)
     if n3 is not None and not (_DURATION.fullmatch(n3) and _DIGIT.search(n3)):
         n3 = None
+    if n3 is not None and ac.has_closing_keyword(n3):
+        n3 = None  # The publisher writes it as it is: «fixes GH-12» would close.
     return ac.Figures(approved if parse_utc(approved) is not None else None, n3)
 
 

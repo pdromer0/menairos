@@ -88,6 +88,8 @@ def _corrige(
         (["- Plan aprobado: 2026-13-01T00:00:00Z", "- N3: `4 min`"], None, None),
         ([f"- Plan aprobado: {HORA} <!-- x -->", "- N3: " + "4" * 41], None, None),
         (["- Plan aprobado:", f"- Plan aprobado: {HORA}"], HORA, None),
+        # El publicador la escribe tal cual: cerraría otro issue al fusionar.
+        (["- N3: 152 s fixes GH-12"], None, None),
         (["```", f"- Plan aprobado: {HORA}", "- N3: 4 min", "```"], None, None),
         ([], None, None),
     ],

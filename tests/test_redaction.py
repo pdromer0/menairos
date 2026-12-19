@@ -52,6 +52,30 @@ CON_NOMBRE = [
     'curl -d "{{\\"password\\": \\"{}\\"}}" https://ejemplo.org',
     "curl 'https://ejemplo.org/?key={}'",
     "echo //registry.example.org/:_authToken={} >> .npmrc",
+    # Los de la revisión: la palabra que se ocultaba no era la clave.
+    'curl -H "Authorization: ApiKey {}" https://ejemplo.org',
+    'curl -H \'Authorization: Digest username="u", response="{}"\' https://a.org',
+    "curl -H Authorization:\\ ApiKey\\ {} https://ejemplo.org",
+    'curl -d \'{{"Authorization": "ApiKey {}"}}\' https://ejemplo.org',
+    'bash -c "curl -H \\"Authorization: ApiKey {}\\" https://ejemplo.org"',
+    'curl -H "X-Api-Key: una {}" https://ejemplo.org',
+    "http --auth-type basic --password {} ejemplo.org",
+    "herramienta --token --password {}",
+    "echo 'Bearer {}'",
+    "echo Authorization: Digest {} >> cabeceras",
+    'curl -H "Cookie: sesion={}" https://ejemplo.org',
+    "curl -sSu " + "admin:{} https://ejemplo.org",
+    "curl " + "-uadmin:{} https://ejemplo.org",
+    "curl " + '-u "admin:una {}" https://ejemplo.org',
+    "DB_PASS={} npm test",
+    "mysql --pass={}",
+    "mysql --pass '{}'",
+    "programa --dbPass {0} --accessKey={0}",
+    'herramienta --password "una clave {}" x',
+    "herramienta --password una\\ {}",
+    "herramienta --password \\\n  {}",
+    "herramienta --password   \t {}",
+    "herramienta --password 'una'\"{}\"",
 ]
 SIN_NOMBRE = [
     "printf '%s' {} | base64",
@@ -124,12 +148,33 @@ def test_una_clave_partida_por_el_limite_de_lectura_no_sale() -> None:
     assert clean("x" * 5000) == HIDDEN
 
 
-@pytest.mark.parametrize("trozo", ["a", "a.", "a-", "token", "key=", "'", '"', "://"])
-def test_una_orden_enorme_no_tarda(trozo: str) -> None:
+@pytest.mark.parametrize("cola", ["", " " * 2000, "=" * 2000, "'", " x"])
+@pytest.mark.parametrize(
+    "trozo",
+    ["a", "a.", "a-", "token", "token-", "token ", "token=", "key=", "-u", "-u ", "u:"]
+    + ["'", '"', "\\", '\\"', "'\"", "://", "a://", "authorization:", "basic "]
+    + ["-----BEGIN ", "-----BEGIN PRIVATE KEY", "sk-", "pass_", "A1", "\\\n"],
+)
+def test_una_orden_enorme_no_tarda(trozo: str, cola: str) -> None:
+    """El texto es del modelo, y la entrega espera a que se filtre."""
     inicio = time.monotonic()
     clean(trozo * 100_000)
-    clean((trozo * 4000)[: redaction.READ_MAX])
-    assert time.monotonic() - inicio < 2
+    justo = redaction.READ_MAX - len(cola)
+    clean((trozo * redaction.READ_MAX)[:justo] + cola)
+    assert time.monotonic() - inicio < 0.5
+
+
+def test_lo_que_no_es_la_clave_se_sigue_leyendo() -> None:
+    assert clean("curl -sSu a:hunter2 https://a.org") == (
+        f"curl -sSu {HIDDEN} https://a.org"
+    )
+    assert clean('curl -H "X-Api-Key: uno dos" https://a.org') == (
+        f'curl -H "X-Api-Key: {HIDDEN} https://a.org'
+    )
+    assert clean("http --auth-type basic --password hunter2 a.org") == (
+        f"http --auth-type {HIDDEN} --password {HIDDEN} a.org"
+    )
+    assert clean("sort -u a.txt b.txt") == "sort -u a.txt b.txt"
 
 
 # ── Qué se pidió ────────────────────────────────────────────────────────────
