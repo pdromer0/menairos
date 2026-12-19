@@ -24,7 +24,7 @@ from menairos import markdown
 from menairos.github import GitHub
 from menairos.task_context import is_app, is_trusted
 
-NO_DATA = "sin dato"
+NO_DATA = ac.NO_DATA
 UNREADABLE = "ilegible"
 NOT_MERGED = "sin fusionar"
 
@@ -34,6 +34,7 @@ CHANGES_REQUESTED = "CHANGES_REQUESTED"
 
 _UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _DURATION = re.compile(r"[\w .,:~()+-]{1,40}")
+_DIGIT = re.compile(r"[0-9]")
 _APPROVED = re.compile(r"- Plan aprobado:(.*)")
 _N3 = re.compile(r"- N3:(.*)")
 
@@ -222,9 +223,24 @@ def parse_utc(text: Any) -> datetime | None:
         return None
 
 
+def read_figures(body: str | None) -> ac.Figures:
+    """The figures of ``Métricas`` in the body of a pull request, only if they
+    are valid: the publisher writes no other (milestone 2, T-01).
+
+    Stricter than the report with the N3: it needs a digit, so ``sin dato`` or
+    ``no ejecutada`` is no data.
+    """
+    text = (body or "").replace("\r\n", "\n").replace("\r", "\n")
+    document = markdown.parse(text)
+    approved, n3 = _metric_line(document, _APPROVED), _metric_line(document, _N3)
+    if n3 is not None and not (_DURATION.fullmatch(n3) and _DIGIT.search(n3)):
+        n3 = None
+    return ac.Figures(approved if parse_utc(approved) is not None else None, n3)
+
+
 def _plan_approved(body: markdown.Document) -> str:
     value = _metric_line(body, _APPROVED)
-    if value is None:
+    if value is None or value == NO_DATA:
         return NO_DATA
     return value if parse_utc(value) is not None else UNREADABLE
 

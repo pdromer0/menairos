@@ -712,7 +712,9 @@ _CLOSING = re.compile(
 )
 _CLOSES_HEADING = re.compile(r" {0,3}#{1,6}[ \t]+closes\b.*", re.IGNORECASE)
 METRICS_SECTION = "Métricas"
-OPENED = "- PR abierto:"
+APPROVED, N3, OPENED = "- Plan aprobado:", "- N3:", "- PR abierto:"
+"""The lines of ``## Métricas`` of a pull request."""
+NO_DATA = "sin dato"
 _OPENED = re.compile(r"- PR abierto:.*")
 _UTC_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
@@ -735,14 +737,35 @@ def neutralize(text: str) -> str:
     )
 
 
-def pull_body(body: str, issue: int, opened: str) -> str:
+@dataclass(frozen=True)
+class Figures:
+    """What only the session knows of its task, for ``## Métricas``: when the
+    plan was approved and how long the N3 took. ``None`` is no data."""
+
+    plan_approved: str | None = None
+    n3: str | None = None
+
+
+def pull_body(
+    body: str, issue: int, opened: str, figures: Figures | None = None
+) -> str:
     """The body the publisher writes: the model's, made safe, with its lines.
 
     The template's ``## Closes …`` line becomes ``## Closes #issue`` (or the
     heading goes first if there is none), and ``- PR abierto: opened`` goes in
-    ``## Métricas``, which is added if missing. Over :data:`COMMENT_MAX` bytes,
-    the model's text gives way to :data:`BODY_NOTICE`.
+    ``## Métricas``, which is added if missing. With ``figures`` (a task, not the
+    closing of a milestone) the lines ``- Plan aprobado:`` and ``- N3:`` are
+    written too, with :data:`NO_DATA` if there is none (milestone 2, T-01). Over
+    :data:`COMMENT_MAX` bytes, the model's text gives way to :data:`BODY_NOTICE`
+    and the lines stay.
     """
+    values = {OPENED: opened}
+    if figures is not None:
+        values = {
+            APPROVED: figures.plan_approved or NO_DATA,
+            N3: figures.n3 or NO_DATA,
+            OPENED: opened,
+        }
     text = body.replace("\r\n", "\n").replace("\r", "\n")
     closes = f"## Closes #{issue}"
     lines = text.split("\n")
@@ -761,9 +784,9 @@ def pull_body(body: str, issue: int, opened: str) -> str:
         before = neutralize("\n".join(lines[:heading]))
         after = neutralize("\n".join(lines[heading + 1 :]))
         result = "\n".join([before, closes, after])
-    result = _with_opened(_closed(result), opened)
+    result = _with_lines(_closed(result), values)
     if _size(result) > COMMENT_MAX:
-        result = _with_opened(f"{closes}\n\n{BODY_NOTICE}\n", opened)
+        result = _with_lines(f"{closes}\n\n{BODY_NOTICE}\n", values)
     return result
 
 
@@ -802,9 +825,11 @@ def opened_value(body: str | None) -> str | None:
     return None
 
 
-def _with_opened(text: str, opened: str) -> str:
-    """``text`` with ``- PR abierto: opened`` in its ``## Métricas``."""
-    line = f"{OPENED} {opened}"
+def _with_lines(text: str, values: Mapping[str, str]) -> str:
+    """``text`` with the lines ``label value`` of ``values``, together, in its
+    ``## Métricas``: where the first of them was, or at the end. The section
+    keeps no other line with those labels, so a reader finds only these."""
+    new = [f"{label} {value}" for label, value in values.items()]
     lines = text.split("\n")
     document = markdown.parse(text)
     section = next(
@@ -812,13 +837,20 @@ def _with_opened(text: str, opened: str) -> str:
         None,
     )
     if section is None:
-        return text.rstrip("\n") + f"\n\n## {METRICS_SECTION}\n\n{line}\n"
+        listed = "\n".join(new)
+        return text.rstrip("\n") + f"\n\n## {METRICS_SECTION}\n\n{listed}\n"
     own = document.section(section)
-    for found in own:
-        if not found.in_code and _OPENED.fullmatch(found.text.rstrip()):
-            lines[found.number - 1] = line
-            return "\n".join(lines)
-    filled = [found.number for found in own if found.text.strip()]
-    at = filled[-1] if filled else section.line
-    lines.insert(at, line)
+    old = [
+        found.number - 1
+        for found in own
+        if not found.in_code and found.text.startswith(tuple(values))
+    ]
+    if old:
+        at = old[0]
+    else:
+        filled = [found.number for found in own if found.text.strip()]
+        at = filled[-1] if filled else section.line
+    for index in reversed(old):
+        del lines[index]
+    lines[at:at] = new
     return "\n".join(lines)

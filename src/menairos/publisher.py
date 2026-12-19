@@ -80,6 +80,7 @@ from menairos import (
 from menairos.closing_names import closing_branch
 from menairos.environment import core
 from menairos.github import GitHub, GitHubError
+from menairos.milestone_metrics import read_figures
 from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
 from menairos.schemas import apply_defaults, load_text, validate
@@ -583,7 +584,8 @@ class _Publisher:
             )
         if not found:
             opened = self.now().strftime("%Y-%m-%dT%H:%M:%SZ")
-            body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
+            figures = self._figures(pr["cuerpo"], None)
+            body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened, figures)
             payload = {"title": title, "head": branch, "base": "main", "body": body}
             try:
                 created = self.client.post(f"repos/{self.inputs.repo}/pulls", payload)
@@ -601,7 +603,8 @@ class _Publisher:
                 return
         [pull] = found[:1]
         opened = ac.opened_value(pull.get("body")) or str(pull.get("created_at"))
-        body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened)
+        figures = self._figures(pr["cuerpo"], pull.get("body"))
+        body = ac.pull_body(pr["cuerpo"], self.inputs.issue, opened, figures)
         number = pull["number"]
         if pull.get("title") == title and pull.get("body") == body:
             self.out.step("pr", UNCHANGED, f"PR #{number} ya estaba al día")
@@ -610,6 +613,23 @@ class _Publisher:
             f"repos/{self.inputs.repo}/pulls/{number}", {"title": title, "body": body}
         )
         self.out.step("pr", DONE, f"PR #{number} actualizado")
+
+    def _figures(self, body: str, before: Any) -> ac.Figures | None:
+        """``Plan aprobado`` and ``N3``, which only the session knows: from the
+        body it left and the one the pull request had (``before``).
+
+        The plan is approved once, so the pull request's stands; the N3 is the
+        one of the newest commit, so the session's does. ``None`` in the closing
+        of a milestone, which has no plan (milestone 2, T-01, P5).
+        """
+        if self.inputs.closing:
+            return None
+        new = read_figures(body)
+        old = read_figures(before if isinstance(before, str) else None)
+        return ac.Figures(
+            old.plan_approved or new.plan_approved,
+            new.n3 or old.n3,
+        )
 
     # ── 4.3: the comments ───────────────────────────────────────────────
 
