@@ -1,0 +1,59 @@
+# Registro de decisiones de T-04 (reglas de contenido de la especificación). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-04
+decisiones:
+  - id: T-04-D1
+    decision: 'Las reglas van en el prompt del revisor (plantillas/revisor/revisor-spec.md y su copia, el agente revisor-spec), que reciben Claude y Codex, y no en el texto del encargo que da spec revision preparar'
+    motivo: Un test existente fija el texto del encargo al carácter y el criterio 4 exige que los tests de hoy pasen; el prompt ya va en la entrada de Codex y es el cuerpo del agente de Claude, y un test los mantiene idénticos
+    alternativas:
+      - Añadir un bloque de reglas al texto del encargo (obligaría a cambiar el test que lo fija)
+      - Un tercer fichero que las dos copias incluyan (el agente del plugin no puede incluir ficheros de la CLI)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo, y no contradice la especificación, que habla de «el encargo del revisor» sin fijar en qué texto va
+
+  - id: T-04-D2
+    decision: 'En /crear-spec las reglas van en un fichero nuevo, plugin/skills/crear-spec/reglas.md, y SKILL.md lleva un punto en «Siempre» que manda leerlo antes de redactar'
+    motivo: 'SKILL.md tiene tope de 11 000 caracteres (el test de «cabe tras compactar»), solo cuatro secciones de segundo nivel fijas y ya ocupa 10 348; las reglas ocupan cerca de 2 000. Es el mismo patrón que siguiente.md y volver-atras.md'
+    alternativas:
+      - Meter las reglas en SKILL.md y subir el tope (pierde la garantía de que cabe tras compactar)
+      - Una sección de segundo nivel nueva (rompe el test de secciones)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, de impacto bajo y la especificación no dice dónde van dentro de /crear-spec
+
+  - id: T-04-D3
+    decision: 'El caso del bloqueante (B1 a B4) se pide en el prompt, justo después de la raya, y la CLI no lo exige: el formato del informe no cambia'
+    motivo: El formato nuevo del informe y sus estados son de T-05; los informes y los tests de hoy no llevan el caso y tienen que seguir guardándose. El parser ya acepta el paréntesis, porque el problema es texto libre
+    alternativas:
+      - Exigirlo ya en spec revision guardar (rompe los tests y los informes de hoy)
+      - Un campo propio en el hallazgo (es el formato 2 de T-05)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Respeta el criterio 4 y deja el formato a T-05, que es quien lo define
+
+  - id: T-04-D4
+    decision: 'El mismo texto de las reglas se comprueba comparando, sin saltos de línea, las cinco reglas de reglas.md, del agente y del prompt de la CLI, y que la entrada que recibe Codex lleva las mismas; no se compara con hito-2.md'
+    motivo: hito-2.md es una especificación que se edita y se cierra; atar un test del repo a su redacción lo haría romper al revisarla. Los tres sitios que usan los agentes sí tienen que decir lo mismo
+    alternativas:
+      - Comparar también con hito-2.md#reglas-de-contenido
+      - Un texto único generado a los tres sitios (el plugin se instala sin la CLI)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, de impacto bajo y solo afecta a cómo se prueba
+
+  - id: T-04-D5
+    decision: 'Las plantillas de producto.md, diseno.md y hito-N.md llevan la explicación como comentario HTML bajo un encabezado que ya existía, y el ejemplo de tabla de estados va en un bloque de código dentro del comentario'
+    motivo: 'Los tests de las plantillas exigen los mismos encabezados y el parser de markdown del repo lee los comentarios como texto, así que un ejemplo suelto sería una tabla de estados real para la comprobación de T-05; una sección con solo comentarios sigue contando como vacía (spec validar)'
+    alternativas:
+      - Un encabezado nuevo con las explicaciones (rompe los tests de secciones)
+      - Un documento aparte (no llega a quien abre la plantilla)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo; el criterio pide que las plantillas lo expliquen, no cómo
