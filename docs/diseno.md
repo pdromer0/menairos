@@ -481,8 +481,8 @@ informe` (un commit en la rama relanzaría la revisión).
   llega el programa de cada orden. Los suaves solo registran: por sesión y tarea en ese comentario, el
   del día como aviso en el seguimiento y el del hito en su informe. Los topes duros actúan siempre.
 - **El color del run lo decide el publicador** (H2, T-01), que es quien sabe si hay entrega: un PR
-  abierto o actualizado. El paso de la sesión no corta el job con `implementar`, `corregir` y
-  `cerrar`; sin el plugin, la skill o `metricas.json`, el job falla igual. La tabla está en
+  abierto o actualizado. Con `implementar`, `corregir` y `cerrar`, que la sesión falle no pone
+  su job en rojo; sin el plugin, la skill o `metricas.json`, el job falla igual. La tabla está en
   `manual.md`.
 - **Las tres líneas de Métricas del PR las escribe el publicador** (H2, T-01). «Plan aprobado» y «N3»
   solo los conoce la sesión: los toma de su cuerpo si son válidos y, si no, escribe «sin dato» y avisa.

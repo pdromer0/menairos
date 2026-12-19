@@ -21,6 +21,7 @@ import yaml
 from menairos import cli, publisher, session_settings
 
 WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "sesion.yml"
+WORKFLOWS = sorted(WORKFLOW.parent.glob("*.yml"))
 ACCIONES = {
     "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
@@ -369,16 +370,28 @@ def test_sin_el_plugin_o_la_skill_el_job_falla() -> None:
 
 def test_solo_un_papel_que_entrega_deja_el_color_al_publicador() -> None:
     """Con revisar o sin papel, una sesión que falla es un job en rojo (T-01, H2)."""
-    valor = _sesion()["continue-on-error"]
-    encontrado = re.fullmatch(
-        r"\$\{\{ contains\(fromJSON\('(\[.+\])'\), inputs\.papel\) \}\}", valor
-    )
-    assert encontrado is not None
-    assert json.loads(encontrado.group(1)) == list(publisher.DELIVERS)
+    assert _sesion()["continue-on-error"] is True
     [casos] = re.findall(
         r'case "\$ENTRADA_PAPEL" in (.+)\) entrega=si', _paso(ULTIMO)["run"]
     )
     assert casos.split(" | ") == list(publisher.DELIVERS)
+
+
+@pytest.mark.parametrize("ruta", WORKFLOWS, ids=lambda ruta: ruta.name)
+def test_continue_on_error_nunca_es_una_expresion(ruta: Path) -> None:
+    """El runner la evalúa al acabar el paso, con los ``inputs`` ya cambiados por la
+    acción compuesta (visto con el 2.338.2): las pruebas reales R3 y R4 de T-01 del
+    H2 quedaron en rojo. Ejecutar los pasos con programas falsos no lo ve."""
+    trabajos = yaml.safe_load(ruta.read_text(encoding="utf-8"))["jobs"]
+    for trabajo in trabajos.values():
+        for paso in [trabajo, *trabajo.get("steps", [])]:
+            assert paso.get("continue-on-error", True) is True, paso.get("name")
+
+
+def test_tras_la_sesion_todos_los_pasos_corren_aunque_falle() -> None:
+    pasos = _pasos()
+    for paso in pasos[pasos.index(_sesion()) + 1 :]:
+        assert paso["if"].startswith("always()"), paso["name"]
 
 
 def _ultimo(tmp_path: Path, papel: str, **casos: Any) -> tuple[int, str]:

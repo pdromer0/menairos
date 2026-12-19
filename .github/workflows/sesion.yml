@@ -639,9 +639,13 @@ jobs:
 
       # La acción fija Claude Code (2.1.337 en v1.0.296, src/entrypoints/run.ts): si
       # cambia su SHA, repite V4, V11 y V12 (anexo de T-06).
+      # continue-on-error va fijo: el runner lo evalúa al acabar el paso, y para
+      # entonces una acción compuesta ya ha puesto sus inputs en lugar de los del
+      # workflow (visto con el 2.338.2: inputs.papel salía vacío). Que una revisión
+      # o una sesión sin papel que falla sea un job en rojo lo hace el último paso.
       - name: Sesión
         id: claude
-        continue-on-error: ${{ contains(fromJSON('["implementar", "corregir", "cerrar"]'), inputs.papel) }}
+        continue-on-error: true
         timeout-minutes: ${{ inputs.timeout_sesion_min }}
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:

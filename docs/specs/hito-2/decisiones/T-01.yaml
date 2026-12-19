@@ -4,7 +4,7 @@
 tarea: T-01
 decisiones:
 - id: T-01-D1
-  decision: El color del run lo decide el publicador. Con implementar, corregir y cerrar, el paso de la sesión lleva continue-on-error, metricas.json guarda cómo acabó y menairos publicar sale con 1 si no hay un PR abierto o actualizado. Revisar sigue como estaba y los workflows finos no cambian
+  decision: El color del run lo decide el publicador. Con implementar, corregir y cerrar, que la sesión falle no pone su job en rojo, metricas.json guarda cómo acabó y menairos publicar sale con 1 si no hay un PR abierto o actualizado. Revisar sigue como estaba y los workflows finos no cambian
   motivo: Es el único que sabe si la tarea quedó entregada; la acción de Claude da por fallida una sesión buena si sus turnos pasan del tope
   alternativas:
   - Subir el tope hasta que no salte
@@ -115,3 +115,12 @@ decisiones:
   impacto: bajo
   decidido_por: agente
   por_que_no_escalo: Es cómo se escriben las tres líneas que pedía el plan; no cambia qué dato se publica
+- id: T-01-D14
+  decision: El continue-on-error del paso de la sesión va fijo a true, y un test prohíbe expresiones en esa clave. Que una revisión o una sesión sin papel que falla deje el job en rojo lo hace el último paso
+  motivo: 'El runner la evalúa al acabar el paso, con los inputs ya cambiados por la acción (visto con el 2.338.2): inputs.papel salía vacío, y R3 y R4 quedaron en rojo con la tarea entregada'
+  alternativas:
+  - Leer el papel de una variable de entorno del job
+  - Dos pasos de sesión, uno por clase de papel
+  reversibilidad: reversible
+  impacto: alto
+  decidido_por: pedro
