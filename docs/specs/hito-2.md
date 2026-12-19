@@ -52,13 +52,16 @@ cambiar nada se averigua qué cuenta cada uno de los dos: la documentación de C
 (`cli-reference` y `agent-sdk/agent-loop`, consultadas el 2026-12-19). El tope de implementar sigue siendo
 la suma de `max_turnos.implementacion` (250) y `max_turnos.plan` (25).
 
-**El resultado del run.** «Entregada» es que la sesión dejó una salida válida y su rama, y el publicador la
-aceptó.
+**El resultado del run.** «Entregada» es que el publicador validó `salida.json` y abrió el PR de la tarea; en
+una corrección, que lo actualizó. La tabla es de las sesiones que tenían que entregar un PR: un escalado, un
+plan rechazado o una revisión acaban como hoy.
 
 | Estado de la tarea al acabar la sesión | Acaba sola | La corta el tope de turnos | La corta otro fallo |
 | --- | --- | --- | --- |
 | Entregada | Run en verde | Run en verde, con un aviso del tope | Run en verde, con un aviso del fallo |
 | Sin entregar | Run en rojo, como hoy | Run en rojo, como hoy | Run en rojo, como hoy |
+
+Cada aviso cuenta en las métricas del informe del hito.
 
 **Denegaciones.** Además del recuento por herramienta, se guarda la orden de cada una, recortada y sin
 secretos. Es texto que escribe la sesión: se trata como dato y nunca llega sin filtrar a un comentario
@@ -316,11 +319,15 @@ sin comprobar. Por eso cada `tests/demo/test_h2_*.py` tiene dos partes:
 | Estado del acta de un paso | Se lanza con las credenciales | Se lanza sin ellas |
 | --- | --- | --- |
 | No existe | Comprueba la demo de verdad y la escribe | Falla |
-| Escrita, todo pasó | Comprueba otra vez y la reescribe | Pasa |
+| Escrita con sus enlaces, todo pasó | Comprueba otra vez y la reescribe | Pasa |
+| Escrita, pero sin enlaces | Comprueba otra vez y la reescribe | Falla |
 | Escrita, algo falló | Comprueba otra vez y la reescribe | Falla |
 | Escrita, no aplica (solo Docker, con T-20 cerrada) | La deja como está | Pasa, y dice que no aplica |
 
-El acta lleva el paso, la fecha, el commit de la demo, el de Menairos y el resultado, y nada personal.
+El acta lleva el paso, la fecha, el commit de la demo, el de Menairos, el resultado y los enlaces del run o
+del PR de `menairos-demo-h2` que lo respaldan, y nada personal. La ✅ comprueba que los enlaces están, no
+solo que el acta existe: sin credenciales, que hay al menos uno y que es de un run o un PR de ese repo; con
+ellas, además, que existe. La de «no aplica» no lleva enlaces.
 
 ### Versión y cierre
 
@@ -390,8 +397,8 @@ Salen de `abiertas.md` con lo que se vio en el piloto (anexo B.3 de `hito-2-prep
 ## Validación funcional
 
 La demo funcional de `../hitos.md` (hito 2), en `menairos-demo-h2`. Las 👁 las juzga Pedro. Las ✅ las
-comprueba el agente de T-21 contra la demo con las credenciales y dejan su acta; el cierre del H2 ejecuta
-las mismas órdenes sin ellas («La demo»).
+comprueba el agente de T-21 contra la demo con las credenciales y dejan su acta, con sus enlaces; el cierre
+del H2 ejecuta las mismas órdenes sin ellas («La demo»).
 
 - ✅ `/preparar-entorno` en automático con las tres plantillas: la App antes del ruleset, los secretos pedidos, la pausa puesta y `--comprobar` en verde — `uv run pytest tests/demo/test_h2_entorno.py`
 - 👁 `/crear-spec` propone las respuestas en bloque. Entre esto y el informe, Pedro dedica 45 minutos

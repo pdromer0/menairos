@@ -26,6 +26,7 @@ tareas:
       - "metricas.json guarda la orden de cada denegación, recortada, además del recuento; un test con claves falsas de varios formatos comprueba que no sale ninguna, y la CLI sigue leyendo un metricas.json de la v3.1.1"
       - "El publicador escribe las líneas Plan aprobado, N3 y PR abierto del PR, también si la sesión no las deja; un dato que falta sale como «sin dato», con un aviso (tests)"
       - "sesion.dominios_documentacion se suma a los dominios de las plantillas en la sesión, se lee de main y rechaza direcciones IP, localhost y comodines (tests)"
+      - "Los avisos de un run en verde con la tarea entregada cuentan en las métricas del informe del hito (test con datos sintéticos)"
       - "El PR cierra también los issues #131 y #133"
 
   - id: T-02
@@ -339,7 +340,7 @@ tareas:
     criterios_aceptacion:
       - "menairos-demo-h2 se prepara, se especifica, se construye en automático y se cierra con el código de este hito, con 3 o 4 tareas, front en TypeScript y back en Python"
       - "La especificación de la demo lleva sembrado un hallazgo de Pedro, y el anexo dice cuál; Pedro responde en bloque, revoca una decisión y su tiempo medido queda en el anexo, con el umbral de 45 minutos"
-      - "Cada ✅ de la validación funcional tiene su test en tests/demo/ y su acta en el repo; un test comprueba la tabla de las actas, y que sin acta y sin credenciales falla en vez de saltarse"
+      - "Cada ✅ de la validación funcional tiene su test en tests/demo/ y su acta en el repo, con los enlaces del run o del PR de menairos-demo-h2 que la respaldan; un test comprueba la tabla de las actas, y que sin credenciales falla, en vez de saltarse, si falta el acta o faltan sus enlaces"
       - "Las ✅ pasan contra la demo con las credenciales, y Pedro da por buenas las 👁 de la demo"
       - "El paquete, el plugin, los esquemas, uv.lock, docs/versiones.md y el manual dicen 3.2.0; menairos.toml sigue en 3.1.1, y el test de la versión admite la última publicada"
       - "La CLI 3.2.0 lee con `menairos cierre N --seco` un informe preparado con la v3.1.1 (prueba real en un repo de prueba), y el anexo deja la orden que se repite sobre el informe real del H2 antes de --aprobar"
