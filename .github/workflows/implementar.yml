@@ -1,0 +1,100 @@
+# Lo genera «menairos entorno» para Menairos 3.1.1, fijado al commit
+# ccd5e4d514ca3528c341bdbde8529b3ec689278e.
+# No se edita: cambiar de versión es regenerarlo (menairos entorno actions).
+
+# La sesión de implementar de una tarea (hito-1.md 1.6 y 1.7): tres jobs que
+# llaman, fijados por el mismo commit de Menairos, a sus tres workflows
+# reutilizables (un ./ anidado buscaría el workflow en el proyecto, T-06-D34).
+# preparar fija el main del que parte la sesión, la tarea y los topes; sesion
+# es la del modelo, sin token de escritura; publicar sube lo que dejó, aunque la
+# sesión falle. Cada reutilizable comprueba que ese commit es el de la versión
+# de menairos.toml. Los números van con fromJSON: workflow_dispatch los pasa
+# como texto y los reutilizables los declaran number. Solo lo lanza el dueño.
+# sesion.yml comprueba antes el tope diario (T-11): en el límite no hay sesión
+# ni publicar, solo su error en el log.
+
+name: implementar
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: El issue de la tarea
+        required: true
+        type: number
+      intento:
+        description: El intento, desde 1
+        required: true
+        type: number
+      tope_sesion_min:
+        description: Para pruebas, un tope menor para el paso de la sesión; 0, el de guardarrailes
+        required: false
+        type: number
+        default: 0
+
+permissions: {}
+
+jobs:
+  preparar:
+    if: github.actor == github.repository_owner
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/preparar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    with:
+      issue: ${{ fromJSON(inputs.issue) }}
+      intento: ${{ fromJSON(inputs.intento) }}
+      tope_sesion_min: ${{ fromJSON(inputs.tope_sesion_min) }}
+
+  sesion:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    with:
+      prompt: /menairos:implementar ${{ inputs.issue }}
+      skill: implementar
+      issue: ${{ fromJSON(inputs.issue) }}
+      ref: ${{ needs.preparar.outputs.main }}
+      modelo: ${{ needs.preparar.outputs.modelo }}
+      esfuerzo: ${{ needs.preparar.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.preparar.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.preparar.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.preparar.outputs.max_turnos) }}
+      papel: implementar
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      intento: ${{ fromJSON(inputs.intento) }}
+      rama: ${{ needs.preparar.outputs.rama }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [preparar, sesion]
+    # Sin publicar si el tope diario no dejó arrancar la sesión (o no se pudo
+    # contar): no hay intento que dar por fallido (T-11).
+    if: >-
+      always() && needs.preparar.result == 'success'
+      && needs.sesion.outputs.tope != 'agotado'
+      && needs.sesion.outputs.tope != 'ilegible'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    with:
+      issue: ${{ fromJSON(inputs.issue) }}
+      tarea: ${{ needs.preparar.outputs.tarea }}
+      papel: implementar
+      intento: ${{ fromJSON(inputs.intento) }}
+      hito: ${{ fromJSON(needs.preparar.outputs.hito) }}
+      main: ${{ needs.preparar.outputs.main }}
+      artefacto: ${{ needs.preparar.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
