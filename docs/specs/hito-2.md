@@ -5,14 +5,336 @@
 
 ## Objetivo
 
-<!-- Qué se construye en el hito y por qué, en pocas líneas. -->
+Que especificar un hito le cueste a Pedro menos de una hora, porque los agentes revisan y arreglan la
+especificación en un bucle y a él le llega un único informe; que Menairos construya aplicaciones web con
+front y back como hoy construye proyectos Python; y que los fallos que dejó el piloto en los
+guardarraíles, las métricas y el arranque queden arreglados. Sale como v3.2.0.
 
-## Bloque de trabajo
+Los contratos entre piezas están en `../diseno.md` (lo que lleva «(H2)»); lo de aquí es lo que comparten
+las tareas. Lo que no dice ninguno de los dos lo decide quien implementa. La preparación, con el porqué
+de cada pieza, en `hito-2-preparacion.md`.
 
-<!--
-Una sección por bloque de trabajo, con su nombre como título: qué se construye, cómo se comporta
-y sus casos límite. Las tareas enlazan estas secciones por su ancla.
--->
+## Cómo se trabaja en este hito
+
+- **Construcción mixta.** Las tareas automáticas las lanza el orquestador. Las de a mano llevan
+  `modo: manual` (T-03, `didactico`), y el orquestador no las lanza. Van en local, salvo T-02, que hace
+  Codex en la nube, y T-17, en la nube de Claude Code (P6).
+- **La sesión automática usa la v3.1.1**, no el código que cambia. Por eso `menairos.toml` de este repo no
+  lleva ninguna clave nueva hasta publicar la v3.2.0: la v3.1.1 rechaza las que no conoce y fallarían
+  todas las sesiones.
+- **La App no puede tocar `.github/workflows/`.** Una tarea automática que lo necesite para y escala.
+- **Los tests ordinarios (N1 a N3) no usan red, Node ni Docker.** Lo que los necesite es una prueba aparte,
+  con su orden. Las sesiones automáticas y Codex pasan la misma N3.
+- **T-04 es la prueba de que la N3 de este repo pasa en una sesión automática.** Si no pasa, no se
+  lanza ninguna otra automática hasta que Pedro decida.
+- **Las pruebas reales de GitHub** de las tareas a mano se hacen en `menairos-prueba`.
+
+### Antes de la primera tarea automática
+
+Lo hace Pedro, por este orden. Las órdenes exactas se las da la sesión que publique el hito:
+
+1. Poner la pausa, antes de publicar las tareas: la v3.1.1 todavía no la pone sola.
+2. Instalar la App `menairos-agente` en el repo, y poner los secretos `MENAIROS_APP_PRIVATE_KEY` y
+   `CLAUDE_CODE_OAUTH_TOKEN` y la variable `MENAIROS_APP_CLIENT_ID`.
+3. Fusionar el PR con los workflows finos, fijados a la v3.1.1.
+4. Crear la política de Actions que deja lanzar `revisar` y `politica`.
+5. Pasar el ruleset de `main` a exigir también `revision` y `politica`.
+6. Con `menairos entorno --comprobar` en verde, quitar la pausa y lanzar el orquestador.
+
+## Base
+
+### Sesión y publicador
+
+T-01. Arreglos que tocan los workflows de la sesión. Cierra #131 y #133.
+
+**Turnos.** En el piloto, una sesión con `--max-turns 125` acabó con 229 turnos en sus métricas. Antes de
+cambiar nada se averigua qué cuenta cada uno de los dos: la documentación de Claude Code no lo dice
+(`cli-reference` y `agent-sdk/agent-loop`, consultadas el 2026-12-19). El tope de implementar sigue siendo
+la suma de `max_turnos.implementacion` (250) y `max_turnos.plan` (25).
+
+**El resultado del run.** «Entregada» es que la sesión dejó una salida válida y su rama, y el publicador la
+aceptó.
+
+| Estado de la tarea al acabar la sesión | Acaba sola | La corta el tope de turnos | La corta otro fallo |
+| --- | --- | --- | --- |
+| Entregada | Run en verde | Run en verde, con un aviso del tope | Run en verde, con un aviso del fallo |
+| Sin entregar | Run en rojo, como hoy | Run en rojo, como hoy | Run en rojo, como hoy |
+
+**Denegaciones.** Además del recuento por herramienta, se guarda la orden de cada una, recortada y sin
+secretos. Es texto que escribe la sesión: se trata como dato y nunca llega sin filtrar a un comentario
+ni al informe.
+
+**Métricas del PR.** Las tres líneas las escribe el publicador. Si un dato no está, escribe `sin dato` y
+deja un aviso.
+
+**Dominios de documentación.** `sesion.dominios_documentacion` se suma a los de las plantillas, se lee de
+`main` y solo admite nombres de dominio: ni direcciones IP, ni `localhost`, ni comodines.
+
+### CLI y entorno
+
+T-02. Arreglos que solo tocan la CLI y las skills. Cierra #132. La hace Codex en la nube, y con ella se
+cierra la pregunta de `abiertas.md` sobre si la N3 cabe en su tiempo máximo.
+
+- **Ajustes del cierre:** la regla de `diseno.md` («`menairos.toml` en el H2»).
+- **La pausa al publicar:** la tabla de `diseno.md` («Workflows reutilizables»). La variable se lee con
+  `GET /repos/{owner}/{repo}/actions/variables/{name}`, se crea con `POST …/variables` (201) y se cambia con
+  `PATCH …/variables/{name}` (204) (documentación de la API REST de GitHub, 2026-12-19). No documenta qué
+  responde si no existe: se comprueba en la tarea.
+- **La App antes del ruleset:** con la App sin instalar, `menairos entorno github` para antes de crear el
+  ruleset y dice qué le toca a Pedro. Repetida después, lo crea.
+- **Secretos y variable del automático:** `/preparar-entorno` los pide y `--comprobar` mira que existan por
+  su nombre (`GET /repos/{owner}/{repo}/actions/secrets`, que no da los valores). Nunca se leen ni se
+  muestran.
+- **Módulos sin efecto y hook de formato:** lo que dice `diseno.md`; el hook no hace nada, ni da error,
+  mientras no exista `scripts/stack/plantillas.txt`.
+- **Un hito a medio especificar no pone en rojo los tests del repo (P10):** los que comprueban la
+  especificación de Menairos admiten un hito solo mientras su fase 8 no se haya cerrado nunca.
+  `menairos spec validar` no cambia.
+
+### Verificación web
+
+T-03, en didáctico. No construye nada: responde con pruebas reales en un runner, con el *sandbox* de la
+sesión, y deja la respuesta y la evidencia en el anexo.
+
+| Pregunta | Si sale bien | Si sale mal |
+| --- | --- | --- |
+| ¿Llega la sesión por `localhost` a un servicio que arrancó antes un paso sin modelo? | Docker entra, si también sale bien la siguiente | Pedro cierra T-20 como no planificada; los datos van en SQLite |
+| ¿Queda fuera del alcance de la sesión el socket de Docker, con los servicios en marcha? | Docker entra | Docker no entra, aunque la primera salga bien |
+| ¿Llega la sesión a un servidor que arranca ella misma, y lo abre un navegador ya instalado, sin red? | `test:e2e` corre en la sesión | Se para antes de T-12, y Pedro elige entre las alternativas que proponga la tarea |
+| ¿Qué parte del registro de npm puede leer la sesión, y hace falta? | T-12 la abre, en solo lectura | La sesión no lo usa: todo se instala antes |
+
+La documentación del *sandbox* de Claude Code no dice qué pasa con `localhost` en Linux (consultada el
+2026-12-19).
+
+### Reglas de contenido
+
+T-04. Las cinco reglas, con el mismo texto para quien redacta, quien revisa y quien arregla:
+
+1. **Nivel de detalle.** La especificación dice qué debe pasar; el cómo lo decide quien implementa. Lo que
+   ve el usuario, los contratos y las invariantes van en `producto.md` y `diseno.md`; lo que comparten las
+   tareas, en `hito-N.md`; lo comprobable, en los criterios; los nombres internos, en ningún sitio.
+2. **Bloqueante, solo en cuatro casos:** B1, con lo escrito no se puede hacer bien; B2, saldría otro
+   producto; B3, se pierden datos o se abre un riesgo de seguridad; B4, un criterio es imposible o
+   contradictorio.
+3. **Mejoras:** solo las que cuestan una frase o un criterio y evitan un fallo probable, y cinco aceptadas
+   por vuelta como mucho.
+4. **Tabla de estados** para todo lo que tenga dos estados o más: estado × evento → qué pasa y a qué estado
+   va, sin celdas vacías.
+5. **Tarea «grande»:** más de 8 criterios o más de una pieza con estados nueva. Si el revisor la marca dos
+   vueltas seguidas, se parte.
+
+Hasta T-07, `/validar-spec` sigue con sus dos rondas, ya con estas reglas.
+
+## Especificación
+
+### Capa 1 e informe de revisión
+
+T-05. Lo que la CLI comprueba y guarda; el formato y sus estados, en `diseno.md` («Informe de revisión de la
+especificación, formato 2»).
+
+- **Tablas de estados:** en `producto.md`, `diseno.md` y `hito-N.md`, es una tabla de estados la que tiene una
+  primera cabecera que empieza por «Estado». Una celda vacía, o con solo un guion, es un error. La CLI no
+  puede saber si falta una tabla: eso lo mira el revisor.
+- **Los dos formatos:** un informe de antes del H2 vale como estaba y no se convierte. Si una validación
+  nueva empieza en un hito que ya tiene uno, Pedro lo borra antes, como hoy.
+- **`spec aprobar`, `spec publicar` y E15** siguen la misma regla de qué hallazgos impiden aprobar.
+
+### Solucionador
+
+T-06. El subagente `solucionador-spec`, con las doce clases de `diseno.md` y los ejemplos del tema 2.1 de la
+preparación. Para cada hallazgo:
+
+- primero mira si ya lo respondió una decisión de Pedro, de este hito o de los anteriores;
+- si es de Pedro, escribe el contexto en dos líneas, las opciones con su consecuencia y una recomendación, y
+  no toca nada;
+- si lo decide él, aplica el arreglo, relee lo que ha escrito y pasa la capa 1;
+- ante la duda, es de Pedro.
+
+**Reforzar una regla de Pedro lo decide él; cambiarla, Pedro.** Partir una tarea grande es suyo, salvo que
+cambie qué tareas son críticas.
+
+### El bucle
+
+T-07. Una **pieza** es un componente, pantalla o flujo con su propia sección en la especificación. Los
+**bloqueantes que cuentan** para las paradas son los que no son de Pedro ni están aparcados.
+
+| Estado del bucle | Revisión sin bloqueantes que cuenten | Con bloqueantes que cuentan | Esos bloqueantes no bajan respecto a la vuelta anterior | Pedro responde o revoca |
+| --- | --- | --- | --- | --- |
+| Vuelta 1, completa | Final; si además no cambió nada, Informe | Los arregla y va a la vuelta 2 | No ocurre: es la primera | No ocurre |
+| Vuelta 2, de cambios | Final | Los arregla y va a la vuelta 3 | Para y va a Informe | No ocurre |
+| Vuelta 3, de cambios | Final | Los arregla y va a Final | Para y va a Informe | No ocurre |
+| Final, completa | Informe | Los arregla y va a Corta | No se mira: es una revisión completa | No ocurre |
+| Corta | Informe | Informe, con ellos sin resolver | No se mira | No ocurre |
+| Informe | No ocurre | No ocurre | No ocurre | Pasada, si su respuesta cambia la especificación o reabre algo; si no, Cerrado cuando no quede nada suyo |
+| Pasada, solo de lo cambiado | Cerrado; si queda algo de Pedro, Informe | Informe, con ellos sin resolver | No se mira | No ocurre |
+| Cerrado | No ocurre | No ocurre | No ocurre | Pasada, si revoca antes de publicar |
+
+- **Un arreglo que deja la capa 1 en rojo, o que toca algo que no es la especificación, se deshace** y el
+  bucle para con el motivo. Al reanudar, se repite.
+- **Piezas congeladas:** si un hallazgo de Pedro toca el diseño de una pieza, esa pieza no se arregla y sus
+  demás hallazgos se aparcan hasta su respuesta. El resto sigue.
+- **`no-converge`:** una pieza con hallazgos en dos vueltas seguidas no se parchea otra vez: se propone
+  simplificarla.
+- **Si se corta la sesión,** se retoma en la misma vuelta desde el último commit. Hay un commit por arreglo
+  y otro por informe.
+- **Si Codex no está disponible,** para y ofrece a Pedro seguir con `revisor-spec`, como hoy.
+
+### Informe y respuestas
+
+T-08. Pedro recibe un único informe y responde en bloque y en texto.
+
+- Admite `V4-R-13: b`, texto libre (`V4-R-13: otra cosa: …`) y `revoco V4-R-12: …`, varias por mensaje.
+- **Una respuesta que no se entiende, o con un id que no existe, no se aplica a medias:** se dice cuál es y
+  las demás sí se aplican. Lo que no conteste sigue siendo suyo.
+- Cada respuesta queda en «Decisiones de Pedro» de `hito-N.md`, enlazada en las tareas a las que afecta.
+- Revocar sigue la tabla de `diseno.md`, incluido el «dependía de <id>, revocado».
+
+### Propuestas en bloque
+
+T-09. En las fases de producto, `/crear-spec` propone las respuestas en bloque y Pedro corrige; sus
+preguntas van juntas al final de esas fases. En las técnicas redacta el agente, con la lista de clases de
+`diseno.md`, y lo de Pedro llega en una sola lista. Cada pregunta lleva sus opciones, la consecuencia de cada
+una y una recomendación. **Nada que sea de Pedro se da por decidido porque no conteste.**
+
+### Cambios como diff
+
+T-10. El formato y sus estados, en `diseno.md` («Cambios como diff»).
+
+- `menairos spec siguiente` y `menairos spec fase reabrir` empiezan a usar el diff; un hito ya empezado sin él
+  sigue como estaba.
+- **Al aprobar se fusiona todo o nada.** Con un conflicto no se aprueba, y el documento queda como estaba.
+- Una fase que el diff no toca no vuelve a «a revisar».
+
+### Métricas de la especificación
+
+T-11. Lo que dice `diseno.md` («Métricas de la especificación»). El porcentaje revocado es lo que Pedro
+revocó entre lo que decidió el solucionador. Un hito sin informe de formato 2 sale como `sin dato`, sin
+error.
+
+## Web
+
+### Sesión para cualquier stack
+
+T-12. Lo que cada plantilla declara en su manifiesto, y el paso sin modelo que lo ejecuta antes de la sesión.
+
+- **La instalación no ejecuta código de los paquetes** (los scripts de instalación de npm quedan
+  desactivados) y su paso no tiene ningún secreto. Lo que no se pueda instalar así no entra sin que Pedro lo
+  decida.
+- Se instala lo que dice el fichero de bloqueo de `main`. Una tarea que necesite una dependencia nueva sigue
+  pasando por Pedro.
+- Los navegadores son los de la versión que fija el fichero de bloqueo del proyecto.
+- **Un proyecto solo Python no cambia:** los mismos pasos, dominios y permisos que antes.
+
+### Plugins de terceros
+
+T-13. La clave `plugins_terceros` y la regla de admisión, en `diseno.md` («`menairos.toml` en el H2»).
+
+- Un plugin carga solo en los modos de su lista, desde el commit fijado. Si no se puede obtener ese commit,
+  la sesión no arranca: nunca usa otro.
+- `frontend-design` y `webapp-testing` llevan licencia Apache 2.0 (`anthropics/claude-plugins-official` y
+  `anthropics/skills`, 2026-12-19). La segunda es una skill suelta, no un plugin: cómo se empaqueta lo decide
+  la tarea.
+- `security-guidance` y `typescript-lsp` se evalúan leyendo su código: qué aportan y qué ejecutan. Ninguno
+  entra en automático en este hito sin el OK de Pedro.
+- `playwright` (MCP) queda fuera: en automático correría fuera del *sandbox*.
+
+### Plantilla typescript-node
+
+T-14. El contrato son los cinco scripts de `diseno.md` («Plantillas»).
+
+- **El gestor de paquetes, las herramientas, la versión de Node y el framework recomendado** se eligen con
+  fuentes y fecha, en un ADR. De partida (2026-12-19): las versiones 22, 24 y 26 de Node son LTS
+  (`nodejs.org`), y la imagen `ubuntu-24.04` de los runners trae la 22.23.5 por defecto y guarda la 24.22.3 y
+  la 26.13.1.
+- El CI sale ya preparado para uno o dos lenguajes: así T-15 no toca workflows.
+- Los permisos de la plantilla siguen la regla de las otras: lo que publica, borra o ejecuta paquetes sin
+  fijar está denegado.
+
+### Dos lenguajes
+
+T-15. Un repo con `python-uv` y `typescript-node`.
+
+- Cada fichero tiene una sola dueña. Uno que reclamen las dos plantillas, o ninguna, es un error que se dice,
+  no un reparto a ciegas.
+- La N1 ejecuta la parte de los ficheros que le pasan; la N3, las dos enteras. Si falla una, la otra se
+  ejecuta igual y el resultado es rojo.
+
+### Comprobación con navegador
+
+T-16. `test:e2e` es una comprobación más de la N3, en local, en el CI y en la sesión.
+
+- Las capturas las hacen los propios tests. El informe de cierre las enlaza, y quedan en el repo, junto al
+  informe.
+- **Una captura es lo que se ve en la aplicación con datos de prueba:** nunca datos reales ni secretos.
+- Sin navegador instalado, la N3 sale en rojo y dice cómo instalarlo; no se salta la comprobación.
+
+### Seguridad web
+
+T-17. Lo que protege un proyecto web, en `politica`, en la plantilla y en `revisor-pr`.
+
+- **Dependencias nuevas de npm:** pasan por Pedro igual que las de Python, también si solo cambia el fichero
+  de bloqueo. Un fichero que no se sabe leer retiene el PR.
+- **Rutas protegidas:** las que cambian qué se instala o se ejecuta fuera del *sandbox*.
+- **Secretos del back:** nunca en el repo ni en lo que se sirve al navegador.
+- `revisor-pr` gana una lista corta para web: entradas sin validar, permisos, secretos en el front y contenido
+  ajeno que se muestra sin escapar.
+
+### Crear-spec para web
+
+T-18. Con una plantilla web en el stack, `/crear-spec` pide además, sobre las propuestas en bloque de T-09:
+las pantallas y los flujos, el contrato de la API entre front y back, el aspecto, y una tabla de estados por
+página con formulario o carga de datos (al menos: vacía, cargando, con datos y con error). Con un stack sin
+web no pregunta nada de esto.
+
+### Preparar el entorno web
+
+T-19. `/preparar-entorno` comprueba en local Node y los navegadores, y dice la orden para instalar lo que
+falte. Lo que pide permisos de administrador lo lanza Pedro. Con un stack sin web no cambia nada.
+
+### Servicios con Docker
+
+T-20, **solo si T-03 sale bien**; si no, Pedro la cierra como no planificada, y eso no bloquea a T-21 (P9).
+
+- Los servicios se declaran en un `compose.yaml` del proyecto, con las imágenes fijadas por su huella, y con
+  datos de prueba.
+- En el CI y en la sesión los arranca un paso sin modelo; en local, Pedro.
+- **La sesión nunca tiene el socket de Docker**, y un test lo comprueba.
+- Si un servicio no está listo a tiempo, el run falla antes de empezar la sesión y lo dice.
+
+## Demo y versión
+
+### La demo
+
+T-21, en un repo público nuevo, `menairos-demo-h2`, con una mini-web sintética de 3 o 4 tareas. Como la
+v3.2.0 aún no existe, su `menairos.toml` lleva una versión `-dev`, y sus workflows finos, el commit de una
+referencia explícita.
+
+**Las actas.** El cierre de este hito corre en Actions y ejecuta las ✅ dentro de la sesión, que no llega al
+repo de la demo. Las pruebas externas del H1 se saltan sin credenciales y salen con 0: darían por bueno algo
+sin comprobar. Por eso cada `tests/demo/test_h2_*.py` tiene dos partes:
+
+| Estado del acta de un paso | Se lanza con las credenciales | Se lanza sin ellas |
+| --- | --- | --- |
+| No existe | Comprueba la demo de verdad y la escribe | Falla |
+| Escrita, todo pasó | Comprueba otra vez y la reescribe | Pasa |
+| Escrita, algo falló | Comprueba otra vez y la reescribe | Falla |
+| Escrita, no aplica (solo Docker, con T-20 cerrada) | La deja como está | Pasa, y dice que no aplica |
+
+El acta lleva el paso, la fecha, el commit de la demo, el de Menairos y el resultado, y nada personal.
+
+### Versión y cierre
+
+- **El paquete sube a 3.2.0 y `menairos.toml` sigue en 3.1.1 hasta publicar (P8).** Si subiera antes de que
+  exista la etiqueta, fallarían todos los workflows del repo, también el cierre. El test que hoy obliga a que
+  coincidan pasa a admitir la última versión publicada.
+- **El informe lo prepara `cerrar` con la v3.1.1 y lo lee la CLI 3.2.0.** Antes de `--aprobar` se comprueba
+  con `menairos cierre 2 --seco`. Como el informe real sale después de fusionar T-21, la tarea lo prueba con
+  uno hecho con la v3.1.1, y la orden se repite sobre el real. Por lo mismo, el informe de este hito no trae
+  las métricas de la especificación ni las capturas: esas se ven en el de la demo.
+- **Después de publicar**, un PR de Pedro sube `menairos.toml` a 3.2.0, quita los topes que ya son los de por
+  defecto y regenera los workflows finos.
+- El manual explica cómo pasar un proyecto a la v3.2.0, incluido quitar los topes que queden por debajo de los
+  nuevos valores por defecto.
 
 ## Decisiones de Pedro
 
@@ -42,6 +364,16 @@ estas.
 - **Un bloqueante sin resolver impide publicar**, y una validación nueva sigue en el mismo informe con el
   prefijo siguiente, sin borrar nada.
 - **En local, los servicios con Docker los arranca Pedro:** el agente nunca lanza Docker.
+- **P6. Tareas a mano:** `modo: manual` en todas, salvo T-03, en didáctico. `donde: local` en todas menos
+  T-02, que hace Codex en la nube, y T-17, que va en la nube de Claude Code.
+- **P7. Críticas:** T-01, T-06, T-12, T-13, T-14, T-17 y T-20. T-06, porque decide qué le llega a Pedro;
+  T-14, porque fija los permisos del stack nuevo. T-07 y T-10 van como delicadas, sin esperar por él.
+- **P8. Cierre:** `menairos.toml` sigue en 3.1.1 hasta publicar la v3.2.0. Antes de `--aprobar` se comprueba
+  con `--seco` que la CLI de `main` (3.2.0) lee el informe que prepara `cerrar` con la 3.1.1.
+- **P9. Docker:** T-20 se publica desde el principio y, si T-03 sale mal, Pedro la cierra como no
+  planificada. T-21 depende también de T-15, para que no arranque con ella abierta.
+- **P10. Hito a medio especificar:** T-02 hace que los tests del repo lo admitan mientras su fase 8 no se haya
+  cerrado nunca.
 
 ## Preguntas cerradas con el primer piloto
 
@@ -57,11 +389,21 @@ Salen de `abiertas.md` con lo que se vio en el piloto (anexo B.3 de `hito-2-prep
 
 ## Validación funcional
 
-<!--
-Las comprobaciones del hito, una por elemento de lista. Una automática empieza por ✅ y termina con
-un guion largo y su orden entre comillas invertidas; una que juzga una persona empieza por 👁.
-`menairos spec validar` exige al menos una (E10).
--->
+La demo funcional de `../hitos.md` (hito 2), en `menairos-demo-h2`. Las 👁 las juzga Pedro. Las ✅ las
+comprueba el agente de T-21 contra la demo con las credenciales y dejan su acta; el cierre del H2 ejecuta
+las mismas órdenes sin ellas («La demo»).
+
+- ✅ `/preparar-entorno` en automático con las tres plantillas: la App antes del ruleset, los secretos pedidos, la pausa puesta y `--comprobar` en verde — `uv run pytest tests/demo/test_h2_entorno.py`
+- 👁 `/crear-spec` propone las respuestas en bloque. Entre esto y el informe, Pedro dedica 45 minutos
+  como mucho.
+- ✅ `/validar-spec` termina solo, con un informe único e ids con prefijo; el hallazgo de Pedro sembrado le llega sin que lo resuelva el solucionador — `uv run pytest tests/demo/test_h2_bucle.py`
+- 👁 Pedro responde en bloque y revoca una decisión; la pasada revisa solo lo cambiado.
+- ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en la sesión — `uv run pytest tests/demo/test_h2_automatico.py`
+- ✅ Si Docker entra, el back usa una base de datos con Docker en el CI y en la sesión; si no, el acta dice que no aplica — `uv run pytest tests/demo/test_h2_servicios.py`
+- ✅ Ningún run en rojo por turnos con la tarea entregada, las denegaciones con su orden y las métricas del PR completas — `uv run pytest tests/demo/test_h2_heredados.py`
+- ✅ `frontend-design` llega a la sesión, fijado a su commit — `uv run pytest tests/demo/test_h2_plugins.py`
+- ✅ El informe de cierre de la demo trae las métricas de la especificación y capturas de la web — `uv run pytest tests/demo/test_h2_cierre.py`
+- 👁 Pedro abre la web en su máquina y funciona como dicen las capturas.
 
 ## Anexo
 

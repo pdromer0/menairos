@@ -1,14 +1,346 @@
-# Tareas del hito 2. Formato: tareas.schema.json; lo comprueba `menairos spec validar`.
+# Tareas del hito 2 de Menairos — especificación dinámica y web
+# Formato: src/menairos/esquemas/tareas.schema.json; lo comprueba `menairos spec validar`.
+# Los enlaces apuntan a secciones de hito-2.md. Esfuerzo máximo: high.
+# Nombre en la preparación: T-01 TH-1, T-02 TH-2, T-03 TW-0, T-04 a T-11 TE-1 a TE-8, T-12 TW-1,
+# T-13 TW-7, T-14 TW-2, T-15 TW-3, T-16 TW-4, T-17 TW-6, T-18 TW-5, T-19 TW-9, T-20 TW-8.
 hito: 2
 titulo: "Especificación dinámica y web"
-tareas: []
-# Tarea de ejemplo: cambia «tareas: []» por «tareas:» y añade cada tarea con esta forma.
-# Opcionales: critica (con motivo_critica), complejidad, donde, quien y modo.
-#  - id: T-01
-#    titulo: "Primera tarea del hito"
-#    rama: feat/h2-primera-tarea
-#    depende_de: []
-#    area: general
-#    especificacion: ["hito-2.md#objetivo"]
-#    criterios_aceptacion:
-#      - "Un criterio que se pueda comprobar"
+tareas:
+
+  # ── H2.1 Base ──────────────────────────────────────────────────────────────
+
+  - id: T-01
+    titulo: "Arreglos heredados de la sesión y del publicador"
+    rama: feat/h2-sesion-y-publicador
+    depende_de: []
+    area: workflows
+    critica: true
+    motivo_critica: "Toca los workflows de la sesión y del publicador, guarda órdenes que pueden llevar secretos y amplía los dominios que lee la sesión"
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#sesión-y-publicador", "hito-2.md#cómo-se-trabaja-en-este-hito", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "El anexo explica por qué el contador llegó a 229 con --max-turns 125, con una sesión real de menairos-prueba que lo enseña, y el manual dice qué cuenta cada uno"
+      - "Los valores por defecto de max_turnos.implementacion y max_turnos.revision son 250 y 25 en el esquema y en el ejemplo de diseno.md, y el tope de la sesión sigue siendo la suma con max_turnos.plan (test)"
+      - "El resultado del run sigue la tabla «El resultado del run»: un test por celda con datos sintéticos, y una sesión real en menairos-prueba cortada por el tope con la tarea entregada, que queda en verde con su aviso"
+      - "metricas.json guarda la orden de cada denegación, recortada, además del recuento; un test con claves falsas de varios formatos comprueba que no sale ninguna, y la CLI sigue leyendo un metricas.json de la v3.1.1"
+      - "El publicador escribe las líneas Plan aprobado, N3 y PR abierto del PR, también si la sesión no las deja; un dato que falta sale como «sin dato», con un aviso (tests)"
+      - "sesion.dominios_documentacion se suma a los dominios de las plantillas en la sesión, se lee de main y rechaza direcciones IP, localhost y comodines (tests)"
+      - "El PR cierra también los issues #131 y #133"
+
+  - id: T-02
+    titulo: "Arreglos heredados de la CLI y del entorno"
+    rama: feat/h2-cli-y-entorno
+    depende_de: []
+    area: cli
+    modo: manual
+    quien: codex
+    especificacion: ["hito-2.md#cli-y-entorno", "hito-2.md#cómo-se-trabaja-en-este-hito", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "Los ajustes del cierre proponen subir siempre, y bajar solo con 10 sesiones o más del papel, como mucho un 25 % y nunca por debajo del valor por defecto; tests de cada límite, justo por debajo y en él, y otro con los datos de A3 a A5 del piloto, que no se proponen"
+      - "`menairos spec publicar` sigue la tabla de la pausa de diseno.md: un test por celda con el doble de GitHub, otro de que se pone antes de crear la primera tarea y otro de que, si no se puede poner, no publica nada; con --seco la anuncia sin escribirla"
+      - "Con la App sin instalar, `menairos entorno github` para antes de crear el ruleset y dice el paso de Pedro; repetida con la App instalada, lo crea (tests con el doble)"
+      - "/preparar-entorno pide los dos secretos y la variable del modo automático, y --comprobar dice cuáles faltan por su nombre, solo en un proyecto en automático en Actions (tests)"
+      - "La CLI avisa de que modulos.orquestador y modulos.auto_merge no tienen efecto, y el informe del hito no los da por inactivos (tests)"
+      - "El hook de formato no hace nada ni da error mientras no existe scripts/stack/plantillas.txt (test)"
+      - "Los tests que comprueban la especificación del propio repo pasan con un hito cuya fase 8 no se ha cerrado nunca y siguen fallando con uno que se cerró y está roto; `menairos spec validar` da los mismos errores que antes (tests de los dos casos)"
+      - "El anexo dice cuánto tardó la N3 en Codex en la nube y si cabe en su tiempo máximo, la pregunta sale de abiertas.md y el PR cierra también el issue #132"
+
+  - id: T-03
+    titulo: "Verificación web: localhost, navegadores, npm y servicios"
+    rama: feat/h2-verificacion-web
+    depende_de: []
+    area: web
+    modo: didactico
+    donde: local
+    especificacion: ["hito-2.md#verificación-web", "hito-2.md#servicios-con-docker", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "El anexo responde sí o no a las cuatro preguntas de la tabla, cada una con el enlace a su run de menairos-prueba y la versión de Claude Code y de la imagen del runner"
+      - "La prueba de los servicios usa el mismo sandbox y los mismos ajustes que la sesión automática de hoy, y anota cada ajuste que haya hecho falta cambiar"
+      - "Con los servicios en marcha, la prueba intenta usar el socket de Docker desde la sesión y el anexo enseña qué pasa"
+      - "El anexo dice en una frase si Docker entra o no, y abiertas.md y hitos.md quedan al día con esa respuesta"
+      - "Si falla la pregunta del navegador, el anexo propone a Pedro al menos dos alternativas con su consecuencia, y T-12 no empieza hasta que elija"
+      - "Los workflows de prueba no quedan en el repo de Menairos"
+
+  - id: T-04
+    titulo: "Reglas de contenido de la especificación"
+    rama: feat/h2-reglas-de-contenido
+    depende_de: []
+    area: especificacion
+    especificacion: ["hito-2.md#reglas-de-contenido", "hito-2.md#cómo-se-trabaja-en-este-hito"]
+    criterios_aceptacion:
+      - "Las cinco reglas están en /crear-spec y en el encargo del revisor, para Claude y para Codex, y un test comprueba que el texto es el mismo en todos los sitios"
+      - "El encargo del revisor pide B1, B2, B3 o B4 en cada bloqueante y manda lo demás a mejoras (test sobre el encargo)"
+      - "Las plantillas de hito-N.md y de diseno.md explican dónde va cada cosa y cómo es una tabla de estados, y un proyecto nuevo de `menairos spec nuevo` las recibe (test)"
+      - "`menairos spec revision preparar` y `spec revision guardar` siguen funcionando con las dos rondas de hoy (los tests que ya hay pasan)"
+      - "La N3 pasa dentro de la sesión automática, y el anexo dice cuánto tardó"
+
+  # ── H2.2 Especificación ────────────────────────────────────────────────────
+
+  - id: T-05
+    titulo: "Capa 1: tablas de estados e informe de revisión en dos formatos"
+    rama: feat/h2-capa-1-e-informe
+    depende_de: [T-04]
+    area: especificacion
+    especificacion: ["hito-2.md#capa-1-e-informe-de-revisión", "hito-2.md#reglas-de-contenido", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "`menairos spec validar` da un error por cada celda vacía, o con solo un guion, de una tabla de estados de producto.md, diseno.md o hito-N.md, con el documento, la línea y la columna; las tablas que no son de estados no se miran (tests)"
+      - "La CLI lee y escribe el informe en el formato 2 de diseno.md, con todos los campos de cada hallazgo; uno al que le falte un campo, con un estado o una clase que no existen, un id repetido o un «depende de» que no existe es un error que dice cuál (tests)"
+      - "Un informe del formato anterior se lee igual que en la v3.1.1; un test lo comprueba con los de docs/specs de este repo"
+      - "La CLI aplica la tabla de estados del formato 2 y rechaza un cambio que la tabla no permite: un test por celda"
+      - "E15, `spec aprobar` y `spec publicar` bloquean con un hallazgo abierto, de-pedro o aparcado y con un bloqueante sin-resolver, y dejan pasar una mejora sin-resolver (tests)"
+      - "Una validación nueva en el mismo fichero sigue con el prefijo siguiente y no cambia lo anterior (test)"
+
+  - id: T-06
+    titulo: "Subagente solucionador-spec"
+    rama: feat/h2-solucionador-spec
+    depende_de: [T-04]
+    area: especificacion
+    critica: true
+    motivo_critica: "Decide qué hallazgos resuelve un agente y cuáles llegan a Pedro"
+    especificacion: ["hito-2.md#solucionador", "hito-2.md#reglas-de-contenido", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "El plugin trae el subagente solucionador-spec con las doce clases, quién decide cada una y un ejemplo de cada una; un test comprueba que la lista es la de diseno.md"
+      - "Sus herramientas no incluyen la red, y sus instrucciones prohíben git, GitHub y tocar algo que no sea un documento de la especificación (test sobre la definición)"
+      - "modelos.solucionador_spec existe en el esquema, con Opus high por defecto, y es el modelo con el que se lanza (test)"
+      - "La CLI prepara su encargo solo con los hallazgos, la especificación, las decisiones anteriores de Pedro y la preparación del hito, si la hay (test)"
+      - "La CLI rechaza una respuesta del solucionador que resuelva un hallazgo de una clase de Pedro, que no diga en qué se apoya o que acepte más de cinco mejoras (tests)"
+      - "La CLI comprueba con el diff que solo cambiaron documentos de la especificación y, si no, dice cuáles (tests)"
+      - "El anexo enseña el resultado del subagente con doce hallazgos sintéticos, uno por clase: los de Pedro quedan sin resolver"
+
+  - id: T-07
+    titulo: "El bucle de /validar-spec"
+    rama: feat/h2-bucle-validar-spec
+    depende_de: [T-05, T-06]
+    area: especificacion
+    complejidad: delicada
+    especificacion: ["hito-2.md#el-bucle", "hito-2.md#solucionador", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "La CLI decide la vuelta siguiente con la tabla «El bucle»: un test por celda, con informes sintéticos"
+      - "Un test recorre el caso peor y comprueba que el bucle acaba tras cuatro vueltas y una revisión corta"
+      - "En una vuelta de cambios el encargo lleva solo el diff de la vuelta anterior y las secciones que toca; en la primera y en la final, toda la especificación (tests)"
+      - "Un hallazgo de Pedro que toca el diseño de una pieza la congela: los demás de esa pieza quedan aparcados, no cuentan para las paradas y el resto del bucle sigue (tests)"
+      - "Una pieza con hallazgos en dos vueltas seguidas pasa a no-converge, y una tarea marcada grande dos vueltas seguidas se parte, salvo que cambie qué tareas son críticas (tests)"
+      - "Un arreglo que deja la capa 1 en rojo o toca otro fichero se deshace y el bucle para con el motivo (tests)"
+      - "Tras un corte en cualquier estado, /validar-spec retoma en la misma vuelta sin repetir una revisión ya guardada (test de la CLI)"
+      - "/validar-spec lleva el bucle entero sin preguntar a Pedro hasta el informe, salvo que Codex no esté disponible, y sus instrucciones de las dos rondas y de cierre.md desaparecen"
+
+  - id: T-08
+    titulo: "Informe único, respuestas en bloque y revocación"
+    rama: feat/h2-informe-y-respuestas
+    depende_de: [T-07]
+    area: especificacion
+    especificacion: ["hito-2.md#informe-y-respuestas", "hito-2.md#el-bucle", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "El informe lleva Resumen, De Pedro, Resuelto (agrupado por clase) y Sin resolver, y cada hallazgo de Pedro, su contexto, sus opciones con consecuencia y una recomendación (tests)"
+      - "La CLI aplica un mensaje con varias respuestas en las tres formas de la especificación; la que no se entiende o cita un id que no existe se dice y no cambia nada, y las demás se aplican (tests)"
+      - "Revocar cierra el hallazgo con la decisión de Pedro, reabre lo que dependía de él y lista en De Pedro, como «dependía de <id>, revocado», lo que ya había decidido Pedro, sin reabrirlo (tests)"
+      - "Cada respuesta queda en «Decisiones de Pedro» de hito-N.md y enlazada en la especificacion de las tareas a las que afecta (test)"
+      - "La pasada tras las respuestas revisa solo lo que cambian y, con un bloqueante nuevo, vuelve al informe sin arreglarlo (tests)"
+      - "Lo que Pedro no contesta sigue siendo suyo y no se aprueba ni se publica (test)"
+
+  - id: T-09
+    titulo: "/crear-spec con propuestas en bloque"
+    rama: feat/h2-crear-spec-en-bloque
+    depende_de: [T-04]
+    area: especificacion
+    especificacion: ["hito-2.md#propuestas-en-bloque", "hito-2.md#reglas-de-contenido"]
+    criterios_aceptacion:
+      - "/crear-spec propone en bloque las respuestas de las fases 1 a 3 y junta las preguntas de Pedro al final de la fase 3, antes de la fase 4 (test sobre la skill)"
+      - "En las fases 4 a 8 el agente redacta y lo que es de Pedro llega en una sola lista por tanda, con opciones, consecuencias y recomendación (test sobre la skill)"
+      - "La skill prohíbe dar por decidido lo que Pedro no contesta, y cerrar una fase con algo suyo pendiente (test sobre la skill)"
+      - "El modo MVP y --siguiente siguen la misma forma, y sus tests de hoy pasan"
+      - "Cada fase sigue cerrándose con `menairos spec fase cerrar` y su commit, y se puede reanudar a mitad de un bloque (tests de hoy)"
+
+  - id: T-10
+    titulo: "Cambios como diff al especificar el hito siguiente"
+    rama: feat/h2-cambios-como-diff
+    depende_de: [T-07, T-09]
+    area: especificacion
+    complejidad: delicada
+    especificacion: ["hito-2.md#cambios-como-diff", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "`menairos spec siguiente` y `spec fase reabrir` crean docs/specs/cambios-hito-N.md, y ninguna orden lo toma por la preparación del hito (tests)"
+      - "`menairos spec validar` comprueba su formato y que cada sección de destino existe, o no existe todavía si es un añadido (tests)"
+      - "Los cambios siguen la tabla de estados de diseno.md: un test por celda"
+      - "`menairos spec aprobar` fusiona todos los cambios o ninguno: con un conflicto, o si falla a medias, los documentos quedan como estaban (tests)"
+      - "Una fase que el diff no toca no pasa a «a revisar» (test)"
+      - "El bucle revisa el diff y las secciones que toca (test sobre el encargo)"
+      - "Un hito empezado sin diff se aprueba y se publica como en la v3.1.1 (test)"
+
+  - id: T-11
+    titulo: "Métricas de la especificación en el informe del hito"
+    rama: feat/h2-metricas-especificacion
+    depende_de: [T-08, T-10]
+    area: cierre
+    especificacion: ["hito-2.md#métricas-de-la-especificación", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "La CLI anota cuándo se presenta cada bloque a Pedro y cuándo responde, en /crear-spec y en /validar-spec, y suma los tramos; un bloque sin respuesta no suma (tests con un reloj falso)"
+      - "El Resumen del informe de revisión trae el tiempo de Pedro, las vueltas, los hallazgos por clase, cuántos le llegaron y el porcentaje revocado (test)"
+      - "Pedro puede corregir su tiempo en el informe, y queda dicho que lo corrigió (test)"
+      - "`menairos informe N` copia esas métricas al informe del hito; un hito sin informe de formato 2 sale como «sin dato», sin error (tests)"
+
+  # ── H2.3 Web ───────────────────────────────────────────────────────────────
+
+  - id: T-12
+    titulo: "La sesión automática para cualquier stack"
+    rama: feat/h2-sesion-cualquier-stack
+    depende_de: [T-01, T-03]
+    area: workflows
+    critica: true
+    motivo_critica: "Instala paquetes de terceros fuera del sandbox y cambia la red de la sesión"
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#sesión-para-cualquier-stack", "hito-2.md#verificación-web", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "El manifiesto de cada plantilla de lenguaje declara cómo instala, de qué registro y qué navegadores, y una que no lo declare es un error de la CLI (tests)"
+      - "Un test compara lo que recibe la sesión de un proyecto solo Python (pasos, dominios y permisos) con lo de la v3.1.1: es lo mismo"
+      - "El paso de instalación no ejecuta scripts de los paquetes ni tiene ningún secreto en su entorno; una prueba real en menairos-prueba con un paquete sintético que intenta ejecutar uno lo comprueba"
+      - "Se instala lo que dice el fichero de bloqueo de main, también en una corrección (test)"
+      - "La red de la sesión se amplía solo con lo que decidió T-03, en solo lectura (test sobre los ajustes generados)"
+      - "Si la instalación falla, el run acaba antes de empezar la sesión y dice qué plantilla falló (prueba real)"
+
+  - id: T-13
+    titulo: "Plugins de terceros fijados a un commit"
+    rama: feat/h2-plugins-de-terceros
+    depende_de: [T-12]
+    area: seguridad
+    critica: true
+    motivo_critica: "Carga código y texto de terceros en la sesión"
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#plugins-de-terceros", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "plugins_terceros acepta solo un commit de 40 cifras hexadecimales, y la CLI rechaza una rama, una etiqueta o un SHA corto (tests)"
+      - "En una sesión real de menairos-prueba, un plugin de la lista carga desde su commit y el run dice cuál; con un commit que no existe, la sesión no arranca"
+      - "Un plugin carga solo en los modos de su lista (test)"
+      - "--comprobar dice si un plugin de la lista trae hooks o servidores MCP (test)"
+      - "La plantilla web recomienda frontend-design y webapp-testing con su commit, y el anexo recoge qué se leyó de cada uno y su licencia"
+      - "El anexo evalúa security-guidance y typescript-lsp: qué aportan frente a lo que ya hay, qué ejecutan y una recomendación para Pedro"
+
+  - id: T-14
+    titulo: "Plantilla typescript-node"
+    rama: feat/h2-plantilla-typescript-node
+    depende_de: [T-12]
+    area: stacks
+    critica: true
+    motivo_critica: "Fija los permisos y las reglas allow y deny del stack nuevo"
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#plantilla-typescript-node", "hito-2.md#sesión-para-cualquier-stack", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "Un ADR elige la versión de Node, el gestor de paquetes, las herramientas y el framework recomendado, con alternativas, enlaces y fecha de consulta"
+      - "Un proyecto nuevo con la plantilla pasa `lint`, `typecheck`, `test`, `build` y `test:e2e`, y sus N1 y N3 ejecutan los que dice la tabla de diseno.md (prueba real en local y en el CI de menairos-prueba)"
+      - "La N3 falla, y dice qué script, si uno de los cinco falta o falla (tests)"
+      - "Sus permisos deniegan publicar paquetes y ejecutar paquetes que no están en el fichero de bloqueo, y un test los compara con la regla de las demás plantillas"
+      - "`menairos entorno comprobaciones` provoca un fallo de cada tipo en un proyecto con la plantilla y los detecta todos (prueba real)"
+      - "El workflow de CI generado cubre solo Python, solo TypeScript y los dos (tests), y el de un proyecto solo Python no cambia"
+      - "La N3 de Menairos pasa en una máquina sin Node ni red; las pruebas que los necesitan van aparte, con su orden en el anexo"
+
+  - id: T-15
+    titulo: "Repos con dos lenguajes"
+    rama: feat/h2-dos-lenguajes
+    depende_de: [T-14]
+    area: stacks
+    especificacion: ["hito-2.md#dos-lenguajes", "hito-2.md#plantilla-typescript-node"]
+    criterios_aceptacion:
+      - "`menairos entorno repo` prepara un proyecto con base, python-uv y typescript-node, y cada fichero tiene una sola dueña; uno reclamado por dos plantillas o por ninguna es un error que lo nombra (tests)"
+      - "La N3 ejecuta la parte de los dos lenguajes aunque falle la primera, y sale en rojo si falla alguna (tests con órdenes falsas)"
+      - "La N1 con rutas de los dos lenguajes reparte cada una a su plantilla (test)"
+      - "--comprobar mira cada fichero con su plantilla y sale en verde en un proyecto recién preparado con los dos lenguajes (test)"
+      - "Los permisos del proyecto son los de las dos plantillas, y una denegación de una no la levanta la otra (test)"
+      - "La tarea no cambia ningún fichero de .github/workflows/"
+
+  - id: T-16
+    titulo: "Comprobación con navegador y capturas"
+    rama: feat/h2-navegador-y-capturas
+    depende_de: [T-13, T-14]
+    area: web
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#comprobación-con-navegador", "hito-2.md#verificación-web", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "test:e2e pasa como parte de la N3 en local, en el CI y en una sesión automática de menairos-prueba, en la sesión sin red"
+      - "Sin navegador instalado, la N3 sale en rojo y dice la orden para instalarlo (test)"
+      - "El informe de cierre de un proyecto web enlaza sus capturas, que quedan en el repo junto a él; el de uno sin web no cambia (tests)"
+      - "El publicador acepta las capturas solo como imágenes, con un límite de tamaño y de número, y rechaza lo demás (tests)"
+      - "Si no hay capturas, el informe lo dice y el cierre sigue (test)"
+
+  - id: T-17
+    titulo: "Seguridad web"
+    rama: feat/h2-seguridad-web
+    depende_de: [T-14]
+    area: seguridad
+    critica: true
+    motivo_critica: "Cambia politica, que decide qué PR se fusiona sin Pedro"
+    modo: manual
+    especificacion: ["hito-2.md#seguridad-web", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "`politica` retiene un PR que añade una dependencia de npm, directa o solo en el fichero de bloqueo, y uno cuyo fichero de dependencias no se puede leer (tests)"
+      - "`politica` retiene un PR que cambia los scripts del package.json o la configuración del gestor de paquetes (tests)"
+      - "Un proyecto solo Python tiene el mismo resultado de `politica` que en la v3.1.1 (los tests de hoy pasan)"
+      - "La plantilla web ignora en git los ficheros de secretos locales y trae un ejemplo sin valores; gitleaks detecta una clave falsa puesta en el front (test)"
+      - "`revisor-pr` recibe la lista para web solo si el proyecto tiene una plantilla web (test)"
+
+  - id: T-18
+    titulo: "/crear-spec para proyectos web"
+    rama: feat/h2-crear-spec-web
+    depende_de: [T-09, T-14]
+    area: especificacion
+    especificacion: ["hito-2.md#crear-spec-para-web", "hito-2.md#propuestas-en-bloque"]
+    criterios_aceptacion:
+      - "Con una plantilla web en el stack, /crear-spec pide pantallas, flujos, contrato de la API, aspecto y una tabla de estados por página con formulario o carga de datos, y dice en qué documento va cada cosa (test sobre la skill)"
+      - "Sin plantilla web no pregunta ni escribe nada de eso (test sobre la skill)"
+      - "La fase 4 parte del framework que recomienda la plantilla, y apartarse de él pide un ADR con su motivo (test sobre la skill)"
+      - "Las tablas de estados que propone pasan `menairos spec validar` (test con el ejemplo de la skill)"
+      - "El encargo del revisor pide comprobar que cada pantalla tiene sus estados y que el front y el back usan el mismo contrato (test)"
+
+  - id: T-19
+    titulo: "/preparar-entorno para proyectos web"
+    rama: feat/h2-preparar-entorno-web
+    depende_de: [T-02, T-16]
+    area: entorno
+    especificacion: ["hito-2.md#preparar-el-entorno-web"]
+    criterios_aceptacion:
+      - "En un proyecto web, `menairos entorno --comprobar` dice si faltan Node, en la versión del proyecto, las dependencias o los navegadores, cada uno con la orden para instalarlo (tests con el sistema falso)"
+      - "`menairos entorno repo` instala las dependencias de Node desde el fichero de bloqueo, sin ejecutar scripts de los paquetes (test)"
+      - "Lo que pide permisos de administrador sale como paso manual de Pedro y no se ejecuta (test)"
+      - "En un proyecto sin web la salida es la de antes (los tests de hoy pasan)"
+      - "La skill y el manual explican los pasos nuevos"
+
+  - id: T-20
+    titulo: "Servicios con Docker"
+    rama: feat/h2-servicios-docker
+    depende_de: [T-15]
+    area: web
+    critica: true
+    motivo_critica: "Arranca contenedores junto a la sesión, que no debe alcanzar el socket de Docker"
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#servicios-con-docker", "hito-2.md#verificación-web", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "Un proyecto con el extra servicios usa una base de datos con Docker en el CI y en una sesión automática de menairos-prueba (prueba real)"
+      - "En esa sesión, usar el socket de Docker o la orden docker falla (prueba real y test sobre los ajustes generados)"
+      - "La CLI rechaza un compose.yaml con una imagen sin fijar por su huella, un contenedor privilegiado o el socket de Docker montado (tests)"
+      - "Si un servicio no está listo a tiempo, el run falla antes de empezar la sesión y dice cuál (prueba real)"
+      - "En local, la N3 dice a Pedro la orden para arrancar los servicios si no responden, y no la lanza (test)"
+      - "Un proyecto sin el extra no cambia (test)"
+
+  # ── H2.4 Demo y cierre ─────────────────────────────────────────────────────
+
+  - id: T-21
+    titulo: "Demo del H2 y versión 3.2.0"
+    rama: feat/h2-demo
+    depende_de: [T-11, T-15, T-17, T-18, T-19, T-20]
+    area: demo
+    modo: manual
+    donde: local
+    especificacion: ["hito-2.md#la-demo", "hito-2.md#versión-y-cierre", "hito-2.md#validación-funcional", "hito-2.md#decisiones-de-pedro"]
+    criterios_aceptacion:
+      - "menairos-demo-h2 se prepara, se especifica, se construye en automático y se cierra con el código de este hito, con 3 o 4 tareas, front en TypeScript y back en Python"
+      - "La especificación de la demo lleva sembrado un hallazgo de Pedro, y el anexo dice cuál; Pedro responde en bloque, revoca una decisión y su tiempo medido queda en el anexo, con el umbral de 45 minutos"
+      - "Cada ✅ de la validación funcional tiene su test en tests/demo/ y su acta en el repo; un test comprueba la tabla de las actas, y que sin acta y sin credenciales falla en vez de saltarse"
+      - "Las ✅ pasan contra la demo con las credenciales, y Pedro da por buenas las 👁 de la demo"
+      - "El paquete, el plugin, los esquemas, uv.lock, docs/versiones.md y el manual dicen 3.2.0; menairos.toml sigue en 3.1.1, y el test de la versión admite la última publicada"
+      - "La CLI 3.2.0 lee con `menairos cierre N --seco` un informe preparado con la v3.1.1 (prueba real en un repo de prueba), y el anexo deja la orden que se repite sobre el informe real del H2 antes de --aprobar"
+      - "El manual explica cómo pasar un proyecto a la v3.2.0, y el anexo da las órdenes del PR de Pedro de después de publicar"

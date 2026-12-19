@@ -1,6 +1,6 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
-fase_actual = 8
+fase_actual = 9
 hito_actual = 2
 
 [fase.1]
@@ -32,9 +32,8 @@ estado = "cerrada"
 resumen = "H2 Especificación dinámica y web: 4 tramos (base, especificación, web, demo), unas 21 tareas en construcción mixta, 10 pasos de demo en repo nuevo, v3.2.0; primer piloto evaluado y piloto web en borrador"
 
 [fase.8]
-estado = "a_revisar"
-resumen = "Hito 1 en 20 tareas (T-01 a T-20), 13 críticas; 3.ª validación en dos rondas (R-01 a R-27) y revisión independiente del diff de la ronda 2 (R-28 a R-39)"
-por = [2, 7]
+estado = "cerrada"
+resumen = "21 tareas en 4 tramos: 11 en automático y 10 a mano (T-02 con Codex, T-03 en didáctico); 7 críticas; bucle con su tabla de estados; actas para las ✅ de la demo; menairos.toml en 3.1.1 hasta publicar la v3.2.0"
 
 [hito.1]
 aprobado = "2026-12-05"
