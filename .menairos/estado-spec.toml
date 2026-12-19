@@ -1,6 +1,6 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
-fase_actual = 4
+fase_actual = 5
 hito_actual = 2
 
 [fase.1]
@@ -16,9 +16,8 @@ estado = "cerrada"
 resumen = "entran typescript-node, dos lenguajes y plugins fijados, y Docker según TW-0; fuera producción, adoptar proyectos y otras plantillas; qué llega siempre a Pedro; éxito del H2, su demo y sus criterios de salida"
 
 [fase.4]
-estado = "a_revisar"
-resumen = "anteriores al estado"
-por = [2]
+estado = "cerrada"
+resumen = "sin cambios: el stack de Menairos y el coste (0 €) siguen igual; typescript-node es una plantilla (fase 5)"
 
 [fase.5]
 estado = "a_revisar"
