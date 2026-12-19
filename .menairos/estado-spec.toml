@@ -1,6 +1,6 @@
 # Lo escribe «menairos spec»: no se edita a mano.
 version = 1
-fase_actual = 2
+fase_actual = 3
 hito_actual = 2
 
 [fase.1]
@@ -8,9 +8,8 @@ estado = "cerrada"
 resumen = "anteriores al estado"
 
 [fase.2]
-estado = "pendiente"
-resumen_previo = "anteriores al estado"
-motivo = "el H2 cambia el producto y los contratos: validación en bucle, proyectos web y plugins de terceros (decisión de Pedro, 2026-12-19)"
+estado = "cerrada"
+resumen = "casos de uso al día con el H2: propuestas en bloque (CU-01), bucle con informe único (CU-03), web (CU-04), pausa en la primera publicación (CU-07) y diffs (CU-13); CU-11 y CU-12, posteriores"
 
 [fase.3]
 estado = "a_revisar"

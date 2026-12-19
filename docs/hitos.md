@@ -69,7 +69,7 @@ construir todavía el modo automático.
 
 ### Criterios de salida
 
-Los de `producto.md` §8 para el hito 0:
+Los de `producto.md`, «Criterios de éxito», para el hito 0:
 
 - de una idea a los issues publicados solo con conversación y el OK de Pedro;
 - `/preparar-entorno` con, como mucho, 15 minutos de pasos manuales y `--comprobar` en verde;
