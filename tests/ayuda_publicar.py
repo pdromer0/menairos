@@ -321,11 +321,23 @@ class Escenario:
         return codigo, informe, salida_cli.err
 
     def punta(self, rama: str = RAMA) -> str | None:
-        """La punta de ``rama`` en el ``origin``."""
+        """La punta de ``rama`` en el ``origin``, o ``None`` si no existe.
+
+        Con ``--git-dir``: ``claude-code-action`` pone ``safe.bareRepository=explicit``
+        en la configuración global de la sesión, y git no entra sin él en un repo
+        ``--bare``. Un error de git no es «la rama no existe» (que sale con 1).
+        """
         hecho = self.sistema._real.run(  # pyright: ignore[reportPrivateUsage]
-            ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{rama}"],
-            self.origen,
+            [
+                "git",
+                f"--git-dir={self.origen}",
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                f"refs/heads/{rama}",
+            ]
         )
+        assert hecho.code in (0, 1), hecho.err
         return hecho.out.strip() or None
 
     def comentarios(self) -> list[str]:
