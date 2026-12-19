@@ -19,6 +19,7 @@ from menairos.spec_report import Finding
 from menairos.spec_report_states import (
     Event,
     TransitionRefused,
+    add_notices,
     apply,
     begin_validation,
     finish_validation,
@@ -108,7 +109,7 @@ RAMAS_DE_CERRADO = [
 ]
 
 
-def _cerrado(estado: str, **resto: object) -> list[Caso]:
+def _cerrado(estado: str) -> list[Caso]:
     """Las celdas de `resuelto` y `descartado`, que son iguales."""
     ya = _h(estado)
     de_pedro = _h(estado, decidido="pedro")
@@ -380,3 +381,15 @@ def test_acabar_una_validacion_deja_sin_resolver_lo_que_seguia_abierto() -> None
 def test_no_se_acaba_una_validacion_que_no_esta_en_curso() -> None:
     with pytest.raises(TransitionRefused, match="no está en curso"):
         finish_validation(_informe(), HOY)
+
+
+def test_los_avisos_de_un_cambio_se_anaden_a_de_pedro_una_sola_vez() -> None:
+    cambio = apply(
+        _h("resuelto", decidido="pedro"), Event.DEPENDENCY_REVOKED, revoked="V1-R-09"
+    )
+    antes = _informe(cambio.finding)
+    una = add_notices(antes, cambio.notices)
+    dos = add_notices(una, cambio.notices)
+    assert una.notices == ("V1-R-01 dependía de V1-R-09, revocado",)
+    assert dos == una
+    assert una.findings == antes.findings

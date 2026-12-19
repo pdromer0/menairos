@@ -11,7 +11,7 @@ it goes through; this module is how it is written::
    > **Formato:** 2. **Validaciones:** 2. **En curso:** no. **Actualizado:** 2026-12-19.
 
    ## Resumen            free text, kept as it is (the metrics of T-11 read it)
-   ## De Pedro           de-pedro and aparcado
+   ## De Pedro           de-pedro and aparcado, and the notices (see below)
    ## Resuelto           resuelto and descartado
    ## Sin resolver       abierto and sin-resolver
 
@@ -31,6 +31,11 @@ text of a finding as it was read until a change touches it::
       **Decidido por:** solucionador    pedro, or sin-decidir while it is open
       **Revisión completa:** no         only if the solucionador decided it
       **Estado:** resuelto              descartado: motivo
+
+A notice is a plain list item, not bold, only in De Pedro: «- V2-R-05 dependía de
+V2-R-03, revocado» (``diseno.md``: what Pedro decided and depended on a revoked finding
+stays as it is, and he is told). It goes before the findings and is read back as it was
+written.
 
 The id ``V4-R-13`` is the fourth validation of that milestone, finding 13. A new
 validation goes in the same file with the next prefix, and nothing is deleted: its
@@ -115,8 +120,16 @@ NONE_YET = "ninguno"
 YES, NO = "sí", "no"
 NONE = "Ninguno."
 
-_ID = r"V(?P<v>[1-9][0-9]*)-R-(?P<n>[0-9]{2,})"
+_NUMBER = r"(?:0[1-9]|[1-9][0-9]+)"
+"""``01``…``99``, ``100``…: the number is written as :func:`finding_id` writes it."""
+_BARE_ID = rf"V[1-9][0-9]*-R-{_NUMBER}"
+_ID = rf"V(?P<v>[1-9][0-9]*)-R-(?P<n>{_NUMBER})"
 _ID_ONLY = re.compile(_ID)
+ANOTHER = "otro hallazgo"
+_NOTICE = re.compile(
+    rf"[-*+][ \t]+(?P<id>{_BARE_ID})[ \t]+dependía de[ \t]+"
+    rf"(?P<other>{_BARE_ID}|{ANOTHER}),[ \t]+revocado\.?[ \t]*"
+)
 _ITEM = re.compile(r"[-*+][ \t]+(.*)")
 _HEAD = re.compile(
     rf"\*\*{_ID}\*\*[ \t]*·[ \t]*`(?P<document>[^`]+)`[ \t]*§[ \t]*(?P<section>.+)"
@@ -215,7 +228,8 @@ class Finding:
 
 @dataclass(frozen=True)
 class Report:
-    """A report: its title and header, its summary and its findings in order."""
+    """A report: its title and header, its summary, its findings in order and the
+    notices of De Pedro."""
 
     title: str
     validations: int
@@ -224,6 +238,9 @@ class Report:
     updated: str
     summary: tuple[str, ...]
     findings: tuple[Finding, ...]
+    notices: tuple[str, ...] = ()
+    """«V2-R-05 dependía de V2-R-03, revocado»: Pedro decided it and what it rested
+    on was revoked; written in De Pedro, without changing the finding."""
 
     def of(self, section: str) -> tuple[Finding, ...]:
         return tuple(f for f in self.findings if f.section == section)
@@ -282,14 +299,17 @@ def parse(text: str, allowed: Sequence[str]) -> tuple[Report, list[str]]:
     title, validations, in_progress, day = _header(document.lines[: ends[0]], problems)
     summary: tuple[str, ...] = ()
     findings: list[Finding] = []
+    notices: list[str] = []
     for heading, end in zip(sections, ends[1:], strict=True):
         body = document.lines[heading.line : end]
         if heading.text == SUMMARY:
             summary = _summary(body, problems)
         elif heading.text in SECTIONS:
-            findings += _section(heading.text, body, problems)
-    _check_findings(findings, validations, allowed, problems)
-    report = Report(title, validations, in_progress, day, summary, tuple(findings))
+            findings += _section(heading.text, body, problems, notices)
+    _check_findings(findings, notices, validations, allowed, problems)
+    report = Report(
+        title, validations, in_progress, day, summary, tuple(findings), tuple(notices)
+    )
     return report, problems
 
 
@@ -330,17 +350,27 @@ def _summary(lines: Sequence[markdown.Line], problems: list[str]) -> tuple[str, 
 
 
 def _section(
-    section: str, lines: Sequence[markdown.Line], problems: list[str]
+    section: str,
+    lines: Sequence[markdown.Line],
+    problems: list[str],
+    notices: list[str],
 ) -> list[Finding]:
-    """The findings of one section."""
+    """The findings of one section; its notices go to ``notices`` (only De Pedro has
+    them)."""
     blocks: list[tuple[int, list[markdown.Line]]] = []
     loose: list[tuple[int, str]] = []
     none = 0
+    noticed = 0
     current: list[markdown.Line] | None = None
     for line in lines:
+        notice = _NOTICE.fullmatch(line.text) if section == FOR_PEDRO else None
         if line.in_code:
             current = None
             loose.append((line.number, line.text))
+        elif notice:
+            current = None
+            noticed += 1
+            notices.append(notice_text(notice["id"], notice["other"]))
         elif _ITEM.fullmatch(line.text):
             current = [line]
             blocks.append((line.number, current))
@@ -359,11 +389,9 @@ def _section(
             f"«{section}», línea {number}: sobra «{_shown(text)}»; solo hallazgos o "
             f"«{NONE}» (las líneas de un hallazgo van sangradas)"
         )
-    if none > 1 or (none and blocks):
-        problems.append(
-            f"«{section}»: «{NONE}» solo va una vez y sin ningún hallazgo al lado"
-        )
-    if not none and not blocks:
+    if none > 1 or (none and (blocks or noticed)):
+        problems.append(f"«{section}»: «{NONE}» solo va una vez y sin nada más al lado")
+    if not none and not blocks and not noticed:
         problems.append(f"«{section}» está vacía: pon sus hallazgos o «{NONE}»")
     found: list[Finding] = []
     for number, block in blocks:
@@ -589,8 +617,14 @@ def _coherence(
     return ""
 
 
+def notice_text(finding: str, revoked: str) -> str:
+    """The notice that ``finding`` depended on ``revoked`` (an id or ``ANOTHER``)."""
+    return f"{finding} dependía de {revoked}, revocado"
+
+
 def _check_findings(
     findings: Sequence[Finding],
+    notices: Sequence[str],
     validations: int,
     allowed: Sequence[str],
     problems: list[str],
@@ -617,6 +651,14 @@ def _check_findings(
                 problems.append(f"{finding.id} depende de sí mismo")
             elif name not in ids:
                 problems.append(f"{finding.id} depende de {name}, que no existe")
+    decided = {f.id for f in findings if f.state in CLOSED and f.decided_by == PEDRO}
+    for notice in notices:
+        name = notice.split()[0]
+        if name not in decided:
+            problems.append(
+                f"el aviso «{notice}» nombra {name}, que no es un hallazgo que Pedro "
+                "haya decidido: solo se avisa de lo suyo"
+            )
 
 
 # ── Writing ─────────────────────────────────────────────────────────────────
@@ -638,8 +680,10 @@ def render(report: Report) -> str:
             lines += report.summary or ("Sin datos todavía.",)
             continue
         found = report.of(section)
-        if not found:
+        notices = report.notices if section == FOR_PEDRO else ()
+        if not found and not notices:
             lines.append(NONE)
+        lines += (f"- {notice}" for notice in notices)
         for finding in found:
             lines += finding.raw if finding.raw is not None else _lines(finding)
     return "\n".join(lines) + "\n"

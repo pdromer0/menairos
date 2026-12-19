@@ -9,12 +9,12 @@ the caller knows it, and the table does not guess.
 
 :func:`begin_validation` and :func:`finish_validation` change the report as a whole: a
 new validation takes the next prefix, and when it ends what was still ``abierto`` is
-``sin-resolver``.
+``sin-resolver``. :func:`add_notices` writes what a change tells Pedro.
 
 Messages are in Spanish, because they are shown to the user.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
@@ -158,8 +158,8 @@ def _closed_dependency_revoked(finding: Finding, given: _Input) -> Change:
     """What the solver decided is open again; what Pedro decided he is told about."""
     if finding.decided_by == spec_report.SOLVER:
         return Change(_reopen(finding))
-    revoked = given.revoked or "otro hallazgo"
-    return Change(finding, (f"{finding.id} dependía de {revoked}, revocado",))
+    revoked = given.revoked or spec_report.ANOTHER
+    return Change(finding, (spec_report.notice_text(finding.id, revoked),))
 
 
 def _unsolved_dependency_revoked(finding: Finding, given: _Input) -> Change:
@@ -243,6 +243,12 @@ def begin_validation(report: Report, today: date) -> Report:
         in_progress=True,
         updated=today.isoformat(),
     )
+
+
+def add_notices(report: Report, notices: Sequence[str]) -> Report:
+    """The report with the notices of :class:`Change` written in De Pedro, each once."""
+    wanted = tuple(n for n in dict.fromkeys(notices) if n not in report.notices)
+    return replace(report, notices=report.notices + wanted)
 
 
 def finish_validation(report: Report, today: date) -> Report:

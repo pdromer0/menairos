@@ -483,3 +483,93 @@ def test_las_secciones_tienen_que_ser_las_cuatro_en_orden() -> None:
 def test_un_resumen_vacio_es_un_error() -> None:
     (problema,) = _problemas(informe2(hallazgo(1, 1, "resuelto"), resumen=""))
     assert problema == "«Resumen» está vacía: pon su texto"
+
+
+# ── Los avisos «dependía de …, revocado» de De Pedro ────────────────────────
+
+AVISO = "- V1-R-02 dependía de V1-R-01, revocado"
+
+
+def _con_aviso(*avisos: str) -> str:
+    """Un informe con lo que Pedro decidió y su aviso en De Pedro."""
+    return informe2(
+        hallazgo(1, 1, "resuelto", decidido="pedro"),
+        hallazgo(1, 2, "resuelto", decidido="pedro"),
+        *(("De Pedro", aviso) for aviso in avisos),
+    )
+
+
+def test_un_aviso_de_algo_revocado_se_lee_y_se_escribe_como_estaba() -> None:
+    texto = _con_aviso(AVISO)
+    leido, problemas = _leer(texto)
+    assert problemas == []
+    assert leido.notices == ("V1-R-02 dependía de V1-R-01, revocado",)
+    assert [f.id for f in leido.findings] == ["V1-R-01", "V1-R-02"]
+    assert spec_report.render(leido) == texto
+
+
+def test_un_aviso_puede_nombrar_otro_hallazgo_y_va_antes_de_los_de_pedro() -> None:
+    texto = informe2(
+        hallazgo(1, 1, "resuelto", decidido="pedro"),
+        hallazgo(1, 2, "de-pedro", clase="duda"),
+        ("De Pedro", "- V1-R-01 dependía de otro hallazgo, revocado"),
+    )
+    leido, problemas = _leer(texto)
+    assert problemas == []
+    assert leido.notices == ("V1-R-01 dependía de otro hallazgo, revocado",)
+    assert [f.id for f in leido.of("De Pedro")] == ["V1-R-02"]
+    escrito = spec_report.render(leido)
+    assert escrito.index("dependía de otro hallazgo") < escrito.index("**V1-R-02**")
+    assert _leer(escrito) == (leido, [])
+
+
+def test_los_avisos_sin_hallazgos_en_de_pedro_no_dejan_la_seccion_vacia() -> None:
+    leido, problemas = _leer(_con_aviso(AVISO))
+    assert problemas == []
+    assert leido.of("De Pedro") == ()
+
+
+def test_un_aviso_fuera_de_de_pedro_es_un_error() -> None:
+    texto = informe2(
+        hallazgo(1, 1, "resuelto", decidido="pedro"),
+        hallazgo(1, 2, "resuelto", decidido="pedro"),
+        ("Resuelto", AVISO),
+    )
+    (problema,) = _problemas(texto)
+    assert "dependía de" in problema and "no empieza como un hallazgo" in problema
+
+
+def test_un_aviso_de_algo_que_no_decidio_pedro_es_un_error() -> None:
+    texto = informe2(
+        hallazgo(1, 1, "resuelto", decidido="pedro"),
+        hallazgo(1, 2, "resuelto", decidido="solucionador"),
+        ("De Pedro", AVISO),
+    )
+    (problema,) = _problemas(texto)
+    assert problema.startswith("el aviso «V1-R-02 dependía de V1-R-01, revocado»")
+
+
+def test_un_aviso_de_un_hallazgo_que_no_existe_es_un_error() -> None:
+    (problema,) = _problemas(_con_aviso("- V1-R-07 dependía de V1-R-01, revocado"))
+    assert "V1-R-07" in problema and "que no es un hallazgo que Pedro" in problema
+
+
+def test_ninguno_y_un_aviso_no_van_juntos() -> None:
+    texto = _con_aviso(AVISO).replace(AVISO, f"Ninguno.\n{AVISO}")
+    (problema,) = _problemas(texto)
+    assert "solo va una vez y sin nada más al lado" in problema
+
+
+# ── Un id se escribe como lo escribe la CLI ─────────────────────────────────
+
+
+def test_un_id_con_un_cero_de_mas_no_se_lee_como_otro() -> None:
+    texto = informe2(hallazgo(1, 1, "resuelto")).replace("V1-R-01", "V1-R-001")
+    (problema,) = _problemas(texto)
+    assert "no empieza como un hallazgo" in problema
+
+
+def test_un_depende_de_con_un_cero_de_mas_es_un_error_que_dice_cual() -> None:
+    texto = informe2(hallazgo(1, 1, "resuelto"), hallazgo(1, 2, depende=("V1-R-001",)))
+    (problema,) = _problemas(texto)
+    assert "«V1-R-001» no es un id" in problema

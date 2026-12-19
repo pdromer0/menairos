@@ -503,7 +503,10 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
   **En curso:** sí|no. **Actualizado:** fecha.`: `Validaciones` cuenta también las que no hallaron nada, y `En curso`
   dice si la última sigue corriendo. Un hallazgo es un elemento de lista con un campo por línea, y va a la sección de
   su estado: De Pedro (`de-pedro`, `aparcado`), Resuelto (`resuelto`, `descartado: motivo`) o Sin resolver (`abierto`,
-  `sin-resolver`).
+  `sin-resolver`). En De Pedro van también los avisos de lo que ya decidió Pedro y dependía de un
+  hallazgo revocado, antes de los hallazgos: un elemento de lista sin negrita, `- V2-R-05 dependía de
+  V2-R-03, revocado` (o «de otro hallazgo», si no se sabe de cuál). Solo se avisa de lo que decidió
+  Pedro; el aviso no cambia el hallazgo.
 
   ```markdown
   - **V2-R-13** · `docs/diseno.md` § Sección
