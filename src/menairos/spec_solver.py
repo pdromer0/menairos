@@ -1,0 +1,729 @@
+"""The solver of ``/validar-spec`` (hito-2.md, «Solucionador»; diseno.md,
+«Validación de la especificación en bucle»).
+
+The subagent ``solucionador-spec`` decides the minor findings of a review and
+fixes them in the documents of the specification; what is Pedro's it only
+explains. This module is what the CLI does around it, without a model:
+
+- :data:`CLASSES`: the closed list of twelve classes and who decides each one;
+- :func:`read_findings`: the findings it gets, as JSON (the contract T-07 fills
+  from the report);
+- :func:`prepare`: its *encargo*, with only the findings, the specification,
+  Pedro's previous decisions and the preparation of the milestone;
+- :func:`check_answer`: what it returned, refused if it decides something that is
+  Pedro's, does not say what it rests on or accepts more than five improvements;
+- :func:`changes`: with git, the files changed since a commit that are not
+  documents of the specification.
+
+The ``estado`` of an answer is a verdict (``resuelto``, ``descartado`` or
+``de-pedro``), not the state of the report: the loop (T-07) writes the report.
+
+Messages are in Spanish, because they are shown to the user.
+"""
+
+import json
+import re
+import shlex
+import subprocess
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from menairos import markdown, spec_next, spec_review
+from menairos.models import cap_effort, model_choice
+from menairos.schemas import apply_defaults, load_document
+from menairos.session_bundle import git_environment
+from menairos.spec_review_rounds import ReviewRefused
+from menairos.spec_validation import (
+    CONFIG_FILE,
+    UsageError,
+    latest_milestone,
+    validate_spec,
+)
+
+SOLVER = "solucionador"
+PEDRO = "pedro"
+CONDITIONAL = "condicional"
+"""``no-converge``: Pedro's if the simplification it proposes touches one of his
+classes; the solver's if not."""
+
+SOLVER_CLASSES = (
+    "ya-cubierto",
+    "detalle",
+    "refuerza",
+    "contradiccion-interna",
+    "jurisprudencia",
+    "mejora",
+)
+PEDRO_CLASSES = (
+    "contradice-pedro",
+    "alcance-coste-autonomia",
+    "riesgo",
+    "opciones",
+    "duda",
+)
+NO_CONVERGE = "no-converge"
+CLASSES: dict[str, str] = {
+    **dict.fromkeys(SOLVER_CLASSES, SOLVER),
+    **dict.fromkeys(PEDRO_CLASSES, PEDRO),
+    NO_CONVERGE: CONDITIONAL,
+}
+"""The twelve classes of diseno.md and who decides each one."""
+
+IMPROVEMENT = "mejora"
+MAX_IMPROVEMENTS = 5
+"""Accepted improvements per round, at most (rule 3 of the content rules)."""
+
+OPEN = "abierto"
+UNRESOLVED = "sin-resolver"
+INPUT_STATES = (OPEN, UNRESOLVED)
+"""The states a finding can have when it reaches the solver."""
+BLOCKER_CASES = ("B1", "B2", "B3", "B4")
+DATA_OR_SECURITY = "B3"
+
+RESOLVED = "resuelto"
+DISCARDED = "descartado"
+FOR_PEDRO = "de-pedro"
+VERDICTS = (RESOLVED, DISCARDED, FOR_PEDRO)
+
+OPTIONS_MIN = 2
+OPTIONS_MAX = 6
+"""As in an escalation of ``salida.json``."""
+CONTEXT_LINES = 2
+
+MODEL_KEY = "solucionador_spec"
+DECISIONS_ANCHOR = "decisiones-de-pedro"
+
+_ID = re.compile(r"(?:V[1-9][0-9]*-)?R-[0-9]{2,}")
+_FINDING_KEYS = (
+    "id",
+    "bloqueante",
+    "documento",
+    "seccion",
+    "problema",
+    "cambio",
+    "estado",
+)
+_BASE_KEYS = ("id", "clase", "estado", "decision", "apoyo")
+_SUPPORT = "apoyo"
+_NO_SUPPORT = "no dice en qué se apoya («apoyo»)"
+_PEDRO_KEYS = ("contexto", "opciones", "recomendacion")
+_TOUCHES = "toca"
+_OPTION_KEYS = ("texto", "consecuencia")
+_FENCE = re.compile(r"```(?:json)?\n(?P<body>.*)\n```", re.DOTALL)
+_SHOWN = 60
+TIMEOUT = 120
+
+
+class FindingsInvalid(Exception):
+    """The findings file is not valid (exit code 2); one problem per line."""
+
+    def __init__(self, problems: Sequence[str]) -> None:
+        self.problems = tuple(problems)
+        super().__init__("\n".join(self.problems))
+
+
+class ChangesError(Exception):
+    """git failed, or the commit to compare with does not exist (exit code 2)."""
+
+
+# ── The findings it gets ────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Finding:
+    """A finding of the review, as the solver gets it."""
+
+    id: str
+    blocker: str | None
+    """``B1`` to ``B4``, or ``None`` if it is not a blocker."""
+    document: str
+    section: str
+    problem: str
+    change: str
+    state: str
+    """``abierto`` or ``sin-resolver``."""
+
+    def as_json(self) -> dict[str, str | None]:
+        return {
+            "id": self.id,
+            "bloqueante": self.blocker,
+            "documento": self.document,
+            "seccion": self.section,
+            "problema": self.problem,
+            "cambio": self.change,
+            "estado": self.state,
+        }
+
+
+def read_findings(text: str) -> tuple[Finding, ...]:
+    """The findings of ``text``: ``{"hallazgos": [...]}``, every field required.
+
+    Raises :class:`FindingsInvalid` with every problem it finds.
+    """
+    problems: list[str] = []
+    items = _items(text, "los hallazgos", problems)
+    found: list[Finding] = []
+    seen: set[str] = set()
+    for index, item in enumerate(items, 1):
+        where = f"hallazgo {index}"
+        if not isinstance(item, dict):
+            problems.append(f"{where}: no es un objeto")
+            continue
+        fields: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
+        number = fields.get("id")
+        if not isinstance(number, str) or not _ID.fullmatch(number):
+            problems.append(
+                f"{where}: «id» tiene que ser como «R-07» o «V2-R-07»"
+                f" (es {_shown(number)})"
+            )
+            continue
+        where = number
+        _check_keys(fields, _FINDING_KEYS, (), where, problems)
+        if number in seen:
+            problems.append(f"{number}: el id está repetido")
+        seen.add(number)
+        blocker = fields.get("bloqueante")
+        if blocker is not None and blocker not in BLOCKER_CASES:
+            problems.append(
+                f"{where}: «bloqueante» es null o uno de "
+                f"{', '.join(BLOCKER_CASES)} (es {_shown(blocker)})"
+            )
+        state = fields.get("estado")
+        if state not in INPUT_STATES:
+            problems.append(
+                f"{where}: «estado» es «{OPEN}» o «{UNRESOLVED}» (es {_shown(state)})"
+            )
+        texts = [
+            _text(fields, key, where, problems)
+            for key in ("documento", "seccion", "problema", "cambio")
+        ]
+        if set(fields) == set(_FINDING_KEYS) and all(t is not None for t in texts):
+            document, section, problem, change = (t or "" for t in texts)
+            found.append(
+                Finding(number, blocker, document, section, problem, change, str(state))
+            )
+    if not items and not problems:
+        problems.append("no hay ningún hallazgo: no hay nada que decidir")
+    if problems:
+        raise FindingsInvalid(problems)
+    return tuple(found)
+
+
+# ── Its encargo ─────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Brief:
+    """What the solver gets; ``text`` is the encargo, as it is passed."""
+
+    milestone: int
+    model: dict[str, str]
+    """``modelos.solucionador_spec``: the one it is launched with."""
+    warnings: tuple[str, ...]
+    documents: tuple[str, ...]
+    """The documents of the specification: the only ones it may change."""
+    decisions: tuple[str, ...]
+    """Where Pedro's previous decisions come from: «file § heading»."""
+    preparation: tuple[str, ...]
+    text: str
+
+
+def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
+    """The encargo of the solver for ``findings`` (the text of the JSON file).
+
+    Layer 1 has to pass, without counting E15 (the findings of the report in
+    course). Raises :class:`~menairos.spec_validation.UsageError` if
+    ``spec validar`` cannot run, :class:`FindingsInvalid` and
+    :class:`~menairos.spec_review_rounds.ReviewRefused` (``capa-1``).
+    """
+    items = read_findings(findings)
+    report = validate_spec(root, milestone)
+    root = root.resolve()
+    milestone = report.milestone
+    errors = [e for e in report.errors if e.code != "E15"]
+    if errors:
+        found = [
+            f"{e.code} {e.file} {e.path}".rstrip() + f": {e.message}" for e in errors
+        ]
+        raise ReviewRefused("capa-1", found)
+    config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
+    choice, warning = cap_effort(model_choice(config["modelos"][MODEL_KEY]), MODEL_KEY)
+    documents = spec_review.documents(milestone)
+    decisions = previous_decisions(root, milestone)
+    preparation = spec_next.preparation_files(root, milestone)
+    layer_1 = shlex.join(
+        ["menairos", "spec", "validar", "--hito", str(milestone), "--json"]
+        + ["--raiz", str(root)]
+    )
+    lines = [
+        f"Decide los hallazgos de la especificación del hito {milestone}.",
+        f"Raíz del proyecto: {root}",
+        "",
+        "Documentos de la especificación (los únicos que puedes cambiar):",
+        *(f"- {name}" for name in documents),
+        "",
+    ]
+    if preparation:
+        lines += [
+            "Preparación del hito (léela; no la cambies):",
+            *(f"- {name}" for name in preparation),
+        ]
+    else:
+        lines.append("Preparación del hito: no hay.")
+    lines += ["", f"Capa 1 (sin contar E15): `{layer_1}`", ""]
+    if decisions:
+        lines.append(
+            "Decisiones anteriores de Pedro, de este hito y de los anteriores:"
+        )
+        for source, text in decisions:
+            lines += ["", f"<<<<<< {source}", text, f">>>>>> {source}"]
+    else:
+        lines.append("Decisiones anteriores de Pedro: no hay.")
+    payload = {"hallazgos": [item.as_json() for item in items]}
+    lines += [
+        "",
+        f"Hallazgos ({len(items)}), en JSON:",
+        "",
+        json.dumps(payload, ensure_ascii=False, indent=2),
+    ]
+    return Brief(
+        milestone,
+        choice,
+        () if warning is None else (warning,),
+        documents,
+        tuple(source for source, _ in decisions),
+        preparation,
+        "\n".join(lines) + "\n",
+    )
+
+
+def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...]:
+    """The «Decisiones de Pedro» of every ``hito-K.md`` up to ``milestone``.
+
+    Each one is ``(source, text)``: the section found by its anchor, at any level,
+    with its subsections. Links are not followed: they could lead out of the
+    repository.
+    """
+    found: list[tuple[str, str]] = []
+    for number in range(milestone + 1):
+        name = f"{spec_review.SPECS_DIR}/hito-{number}.md"
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            document = markdown.read(path)
+        except (OSError, UnicodeDecodeError) as error:
+            raise UsageError(f"no se puede leer «{name}»: {error}") from None
+        heading = document.find(DECISIONS_ANCHOR)
+        if heading is None:
+            continue
+        lines = [document.lines[heading.line - 1], *document.section(heading)]
+        text = "\n".join(line.text for line in lines).strip("\n")
+        found.append((f"{name} § {heading.text}", text))
+    return tuple(found)
+
+
+# ── What it returns ─────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Option:
+    text: str
+    consequence: str
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """What the solver decided about one finding."""
+
+    id: str
+    cls: str
+    state: str
+    decision: str
+    support: str
+    context: str | None = None
+    options: tuple[Option, ...] = ()
+    recommendation: str | None = None
+    touches: tuple[str, ...] | None = None
+    """With ``no-converge``: the classes of Pedro its simplification touches."""
+
+
+@dataclass(frozen=True)
+class Answer:
+    """An answer of the solver that passed every check, in the order it came."""
+
+    verdicts: tuple[Verdict, ...]
+
+    @property
+    def decided(self) -> tuple[Verdict, ...]:
+        return tuple(v for v in self.verdicts if v.state != FOR_PEDRO)
+
+    @property
+    def for_pedro(self) -> tuple[Verdict, ...]:
+        return tuple(v for v in self.verdicts if v.state == FOR_PEDRO)
+
+    @property
+    def accepted_improvements(self) -> int:
+        return sum(v.cls == IMPROVEMENT and v.state == RESOLVED for v in self.verdicts)
+
+
+def check_answer(text: str, findings: Sequence[Finding]) -> Answer:
+    """What the solver returned for ``findings``, checked.
+
+    Raises :class:`~menairos.spec_review_rounds.ReviewRefused` (``respuesta``)
+    with every problem: a finding of Pedro's (by its class, by the simplification
+    of a ``no-converge`` or because it is ``sin-resolver``) that it decides, one
+    without what it rests on, more than five accepted improvements, and anything
+    out of the format.
+    """
+    problems: list[str] = []
+    items = _items(_unfenced(text), "la respuesta", problems)
+    by_id = {finding.id: finding for finding in findings}
+    verdicts: list[Verdict] = []
+    seen: set[str] = set()
+    for index, item in enumerate(items, 1):
+        number, verdict = _verdict(item, index, problems)
+        if number is None:
+            continue
+        if number in seen:
+            problems.append(f"{number}: está repetido")
+            continue
+        seen.add(number)
+        finding = by_id.get(number)
+        if finding is None:
+            problems.append(f"{number}: no es uno de los hallazgos del encargo")
+            continue
+        if verdict is None:  # its problems are already said
+            continue
+        problems += _who_decides(verdict, finding)
+        verdicts.append(verdict)
+    missing = [finding.id for finding in findings if finding.id not in seen]
+    if missing:
+        problems.append(f"faltan hallazgos del encargo: {', '.join(missing)}")
+    answer = Answer(tuple(verdicts))
+    if answer.accepted_improvements > MAX_IMPROVEMENTS:
+        problems.append(
+            f"acepta {answer.accepted_improvements} mejoras («{IMPROVEMENT}» y "
+            f"«{RESOLVED}»): como mucho {MAX_IMPROVEMENTS} por vuelta; las demás, "
+            f"«{DISCARDED}» con su motivo"
+        )
+    if problems:
+        raise ReviewRefused("respuesta", problems)
+    return answer
+
+
+def _verdict(
+    item: object, index: int, problems: list[str]
+) -> tuple[str | None, Verdict | None]:
+    """The id of one element of the answer and its verdict, ``None`` if they are
+    not valid (with their problems said)."""
+    where = f"elemento {index}"
+    if not isinstance(item, dict):
+        problems.append(f"{where}: no es un objeto")
+        return None, None
+    fields: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
+    number = fields.get("id")
+    if not isinstance(number, str) or not _ID.fullmatch(number):
+        problems.append(f"{where}: «id» no es el de un hallazgo ({_shown(number)})")
+        return None, None
+    where = number
+    cls, state = fields.get("clase"), fields.get("estado")
+    count = len(problems)
+    if not isinstance(cls, str) or cls not in CLASSES:
+        problems.append(f"{where}: {_shown(cls)} no es una de las doce clases")
+    if state not in VERDICTS:
+        listed = ", ".join(f"«{v}»" for v in VERDICTS)
+        problems.append(f"{where}: «estado» es {listed} (es {_shown(state)})")
+    required = (
+        *(key for key in _BASE_KEYS if key != _SUPPORT),
+        *(_PEDRO_KEYS if state == FOR_PEDRO else ()),
+        *((_TOUCHES,) if cls == NO_CONVERGE else ()),
+    )
+    _check_keys(fields, required, (_SUPPORT,), where, problems)
+    decision = _text(fields, "decision", where, problems)
+    support = _text(fields, _SUPPORT, where, problems, _NO_SUPPORT)
+    if _SUPPORT not in fields:
+        problems.append(f"{where}: {_NO_SUPPORT}")
+    context = options = recommendation = touches = None
+    if state == FOR_PEDRO:
+        context = _text(fields, "contexto", where, problems)
+        if context is not None and len(context.strip().splitlines()) > CONTEXT_LINES:
+            problems.append(
+                f"{where}: el «contexto» va en {CONTEXT_LINES} líneas como mucho"
+            )
+        if "opciones" in fields:
+            options = _options(fields["opciones"], where, problems)
+        recommendation = _text(fields, "recomendacion", where, problems)
+    if cls == NO_CONVERGE and _TOUCHES in fields:
+        touches = _touches(fields[_TOUCHES], where, problems)
+    if len(problems) > count:
+        return number, None
+    return number, Verdict(
+        number,
+        str(cls),
+        str(state),
+        decision or "",
+        support or "",
+        context,
+        options or (),
+        recommendation,
+        touches,
+    )
+
+
+def _who_decides(verdict: Verdict, finding: Finding) -> list[str]:
+    """Whether the verdict respects who decides the finding (hito-2.md)."""
+    where, cls, state = verdict.id, verdict.cls, verdict.state
+    if finding.state == UNRESOLVED:
+        if state == FOR_PEDRO:
+            return []
+        what = (
+            "un B3 «sin-resolver»"
+            if finding.blocker == DATA_OR_SECURITY
+            else ("«sin-resolver»")
+        )
+        return [
+            f"{where}: es {what}: el solucionador no lo decide, lo cierra Pedro "
+            f"(«{FOR_PEDRO}», no «{state}»)"
+        ]
+    if CLASSES[cls] == PEDRO and state != FOR_PEDRO:
+        return [f"{where}: «{cls}» es de Pedro: «{FOR_PEDRO}», no «{state}»"]
+    if cls == NO_CONVERGE:
+        touched = ", ".join(f"«{c}»" for c in verdict.touches or ())
+        if touched and state != FOR_PEDRO:
+            return [
+                f"{where}: su simplificación toca clases de Pedro ({touched}): "
+                f"«{FOR_PEDRO}», no «{state}»"
+            ]
+        if not touched and state == FOR_PEDRO:
+            return [
+                f"{where}: «{NO_CONVERGE}» sin clases de Pedro en «{_TOUCHES}» lo "
+                f"decide el solucionador; si hay duda, pon «duda» en «{_TOUCHES}»"
+            ]
+        return []
+    if CLASSES[cls] == SOLVER and state == FOR_PEDRO:
+        return [
+            f"{where}: «{cls}» lo decide el solucionador; si es de Pedro, usa su "
+            "clase (ante la duda, «duda»)"
+        ]
+    if cls == "ya-cubierto" and state != DISCARDED:
+        return [f"{where}: «ya-cubierto» se descarta citando dónde está cubierto"]
+    if cls in ("refuerza", "contradiccion-interna") and state != RESOLVED:
+        return [f"{where}: «{cls}» se resuelve: escribe el arreglo"]
+    return []
+
+
+def _options(value: object, where: str, problems: list[str]) -> tuple[Option, ...]:
+    if not isinstance(value, list):
+        problems.append(f"{where}: «opciones» es una lista")
+        return ()
+    listed: list[Any] = value  # pyright: ignore[reportUnknownVariableType]
+    if not OPTIONS_MIN <= len(listed) <= OPTIONS_MAX:
+        problems.append(
+            f"{where}: van de {OPTIONS_MIN} a {OPTIONS_MAX} opciones "
+            f"(hay {len(listed)})"
+        )
+    found: list[Option] = []
+    for number, option in enumerate(listed, 1):
+        here = f"{where}, opción {number}"
+        if not isinstance(option, dict):
+            problems.append(f"{here}: no es un objeto")
+            continue
+        fields: dict[str, Any] = option  # pyright: ignore[reportUnknownVariableType]
+        _check_keys(fields, _OPTION_KEYS, (), here, problems)
+        text = _text(fields, "texto", here, problems)
+        consequence = _text(fields, "consecuencia", here, problems)
+        if text is not None and consequence is not None:
+            found.append(Option(text, consequence))
+    return tuple(found)
+
+
+def _touches(value: object, where: str, problems: list[str]) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        problems.append(f"{where}: «{_TOUCHES}» es una lista (puede ir vacía)")
+        return ()
+    listed: list[Any] = value  # pyright: ignore[reportUnknownVariableType]
+    found: list[str] = []
+    for cls in listed:
+        if cls not in PEDRO_CLASSES:
+            problems.append(
+                f"{where}: en «{_TOUCHES}» van clases de Pedro, no {_shown(cls)}"
+            )
+        elif cls in found:
+            problems.append(f"{where}: «{cls}» está repetida en «{_TOUCHES}»")
+        else:
+            found.append(cls)
+    return tuple(found)
+
+
+# ── What it changed ─────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Changes:
+    """The files changed since ``since``; ``outside`` are not of the specification.
+
+    Paths are relative to the top of the repository, as git gives them.
+    """
+
+    milestone: int
+    since: str
+    """The full SHA of the commit compared with."""
+    changed: tuple[str, ...]
+    outside: tuple[str, ...]
+
+
+_GIT_DIFF = (
+    "diff",
+    "--name-only",
+    "-z",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-relative",
+    "--ignore-submodules=none",
+)
+
+
+def changes(root: Path, milestone: int | None = None, since: str = "HEAD") -> Changes:
+    """What changed since commit ``since``: in the index, in the working tree and
+    the untracked files that are not ignored.
+
+    A rename counts as both names. A change anywhere in the repository counts,
+    also outside ``root``. Raises :class:`ChangesError` if git fails or
+    ``since`` is not a commit, and :class:`UsageError` without a milestone.
+    """
+    if not root.is_dir():
+        raise UsageError(f"la raíz «{root}» no existe o no es una carpeta")
+    if milestone is None:
+        milestone = latest_milestone(root)
+    if not since or since.startswith("-"):
+        raise ChangesError(f"«{since}» no es un commit")
+    top = Path(_git(root, "rev-parse", "--show-toplevel").decode().rstrip("\n"))
+    prefix = _git(root, "rev-parse", "--show-prefix").decode().rstrip("\n")
+    done = _run(root, "rev-parse", "--verify", "--quiet", f"{since}^{{commit}}")
+    if done.returncode != 0:
+        raise ChangesError(f"«{since}» no es un commit de este repositorio")
+    sha = done.stdout.decode().strip()
+    names = (
+        _git(top, *_GIT_DIFF, sha, "--")
+        + b"\0"
+        + _git(top, *_GIT_DIFF, "--cached", sha, "--")
+        + b"\0"
+        + _git(top, "ls-files", "-z", "--others", "--exclude-standard", "--full-name")
+    )
+    changed = sorted(
+        {name.decode("utf-8", "replace") for name in names.split(b"\0") if name}
+    )
+    allowed = {prefix + name for name in spec_review.documents(milestone)}
+    outside = [name for name in changed if name not in allowed]
+    return Changes(milestone, sha, tuple(changed), tuple(outside))
+
+
+def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    try:
+        return subprocess.run(
+            ["git", "--no-optional-locks", *args],
+            cwd=cwd,
+            env=git_environment(),
+            capture_output=True,
+            timeout=TIMEOUT,
+            check=False,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ChangesError(f"git {args[0]} no se pudo ejecutar: {error}") from None
+
+
+def _git(cwd: Path, *args: str) -> bytes:
+    done = _run(cwd, *args)
+    if done.returncode != 0:
+        lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ChangesError(f"git {args[0]} falló: {(lines or ['—'])[-1]}")
+    return done.stdout
+
+
+# ── Common ──────────────────────────────────────────────────────────────────
+
+
+def _items(text: str, what: str, problems: list[str]) -> list[Any]:
+    """The list under ``hallazgos`` of a JSON object that has nothing else."""
+    try:
+        data = json.loads(
+            text,
+            object_pairs_hook=_no_repeated_keys,
+            parse_constant=_no_constant,
+        )
+    except (ValueError, RecursionError) as error:
+        problems.append(f"{what} no es JSON válido: {error}")
+        return []
+    if not isinstance(data, dict) or set(data) != {"hallazgos"}:  # pyright: ignore[reportUnknownArgumentType]
+        problems.append(f"{what}: tiene que ser un objeto con solo «hallazgos»")
+        return []
+    items = data["hallazgos"]  # pyright: ignore[reportUnknownVariableType]
+    if not isinstance(items, list):
+        problems.append(f"{what}: «hallazgos» tiene que ser una lista")
+        return []
+    return items  # pyright: ignore[reportUnknownVariableType]
+
+
+def _no_repeated_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [key for key, _ in pairs]
+    repeated = sorted({key for key in keys if keys.count(key) > 1})
+    if repeated:
+        raise ValueError(f"clave repetida: {', '.join(repeated)}")
+    return dict(pairs)
+
+
+def _no_constant(name: str) -> None:
+    raise ValueError(f"«{name}» no es un valor JSON")
+
+
+def _unfenced(text: str) -> str:
+    """The JSON of an answer, also inside one ```json block and nothing else."""
+    stripped = text.strip()
+    found = _FENCE.fullmatch(stripped)
+    return found["body"] if found else stripped
+
+
+def _check_keys(
+    fields: Mapping[str, Any],
+    required: Sequence[str],
+    optional: Sequence[str],
+    where: str,
+    problems: list[str],
+) -> None:
+    missing = [key for key in required if key not in fields]
+    extra = sorted(set(fields) - {*required, *optional})
+    if missing:
+        problems.append(f"{where}: faltan {', '.join(f'«{k}»' for k in missing)}")
+    if extra:
+        problems.append(f"{where}: sobran {', '.join(f'«{k}»' for k in extra)}")
+
+
+def _text(
+    fields: Mapping[str, Any],
+    key: str,
+    where: str,
+    problems: list[str],
+    empty: str | None = None,
+) -> str | None:
+    """The text of ``key``; one that is missing is already said by the keys."""
+    if key not in fields:
+        return None
+    value = fields[key]
+    if not isinstance(value, str) or not value.strip():
+        problems.append(f"{where}: {empty or f'«{key}» está vacío o no es un texto'}")
+        return None
+    return value
+
+
+def _shown(value: object) -> str:
+    """A value of the JSON as it is shown in a message: a text between «»."""
+    if not isinstance(value, str):
+        text = json.dumps(value, ensure_ascii=False)
+        return text if len(text) <= _SHOWN else text[: _SHOWN - 1] + "…"
+    text = " ".join(value.split())
+    return f"«{text if len(text) <= _SHOWN else text[: _SHOWN - 1] + '…'}»"
