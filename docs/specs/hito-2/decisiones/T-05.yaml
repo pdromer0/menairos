@@ -3,15 +3,15 @@
 tarea: T-05
 decisiones:
   - id: T-05-D1
-    decision: 'El formato 2 se escribe con una cabecera «> **Formato:** 2. **Validaciones:** N. **En curso:** sí|no. **Actualizado:** fecha.» y, por hallazgo, un campo «**Etiqueta:** valor» por línea; diseno.md recoge la sintaxis'
+    decision: 'El formato 2 se escribe con una cabecera «> **Formato:** 2. **Validaciones:** N. **En curso:** sí|no. **Actualizado:** fecha.» y, por hallazgo, un campo «**Etiqueta:** valor» por línea; en De Pedro caben además los avisos «- V2-R-05 dependía de V2-R-03, revocado» de lo que decidió Pedro; diseno.md recoge la sintaxis'
     motivo: 'diseno.md fija los campos y la tabla de estados pero no cómo se escriben; sin una sintaxis cerrada la CLI no puede leer ni escribir el informe, y T-06, T-07 y T-08 la necesitan. Sigue el estilo del formato anterior (elementos de lista con «**Campo:**»)'
     alternativas:
       - Un bloque YAML por hallazgo (más fácil de leer por máquina, pero Pedro lo lee y lo responde en el informe)
       - Una tabla markdown por hallazgo (E17 miraría sus celdas como si fuera de estados)
     reversibilidad: reversible
-    impacto: bajo
+    impacto: alto
     decidido_por: agente
-    por_que_no_escalo: Es reversible mientras ningún informe real esté en formato 2, y la especificación pide los campos pero deja la sintaxis a quien implementa
+    por_que_no_escalo: Es reversible mientras ningún informe real esté en formato 2, y la especificación pide los campos pero deja la sintaxis a quien implementa; el impacto es alto porque T-06, T-07 y T-08 la leen, y por eso va marcada para que Pedro la mire en el PR
 
   - id: T-05-D2
     decision: 'La cabecera lleva «En curso: sí|no» y «Validaciones: N»; la excepción de «la última acabó sin bloqueantes sin resolver» solo vale con En curso: no, y una validación sin hallazgos cuenta como limpia'
@@ -47,7 +47,7 @@ decisiones:
 
   - id: T-05-D5
     decision: 'Una validación nueva solo aparta un informe del formato anterior si se lee entero, no tiene bloqueantes ni paradas abiertos y no existe ya revision-hito-N-anterior.md; el aparte es un renombrado (mismos bytes) que se deshace si no se puede escribir el informe nuevo'
-    motivo: 'Apartar es lo único que hace la CLI con un informe que «vale como estaba»: con algo abierto en él, E15 dejaría de verlo y se perdería un bloqueante; pisar un anterior ya existente perdería lo que contiene (en este repo, revision-hito-2-anterior.md ya existe)'
+    motivo: 'Apartar es lo único que hace la CLI con un informe que «vale como estaba»: con algo abierto en él, E15 dejaría de verlo y se perdería un bloqueante; pisar un anterior ya existente perdería lo que contiene (en este repo, revision-hito-2-anterior.md ya existe). Pedro la ratificó en T-05-D9'
     alternativas:
       - Apartar siempre y avisar (E15 deja de ver lo abierto)
       - 'Numerar los apartados (revision-hito-N-anterior-2.md), pero la especificación fija un solo nombre'
@@ -86,3 +86,14 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Es reversible y de impacto bajo, y las tablas de este repo no dan ningún falso positivo con ella
+
+  - id: T-05-D9
+    decision: 'A: se mantienen las dos condiciones de rechazo al apartar el informe antiguo (sin bloqueantes ni paradas abiertos, y sin un revision-hito-N-anterior.md que ya exista) y hito-2.md pasa a decirlas'
+    motivo: Respuesta de Pedro al escalado
+    alternativas:
+      - 'B: apartar siempre, tal cual, y hacer que E15, spec aprobar y spec publicar lean también el -anterior mientras exista'
+      - 'C: apartar siempre y, si ya existe un -anterior.md, usar otro nombre numerado (revision-hito-N-anterior-2.md)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+    respuesta: https://github.com/pdromer0/menairos/issues/139#issuecomment-7875796563

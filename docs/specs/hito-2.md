@@ -158,7 +158,9 @@ especificación, formato 2»).
 - **Los dos formatos:** un informe de antes del H2 vale como estaba y no se convierte ni se borra. Si una
   validación nueva empieza en un hito que ya tiene uno, la CLI lo aparta tal cual en
   `docs/specs/revision-hito-N-anterior.md` y la nueva empieza en el fichero de siempre, en formato 2 y con el
-  prefijo `V2`.
+  prefijo `V2`. No lo aparta, y la validación nueva no empieza, si el informe antiguo tiene bloqueantes o
+  paradas abiertos (E15 dejaría de verlos) o si ya existe un `-anterior.md` (se perdería): la CLI dice cuál
+  es el caso, y quien lo resuelve mueve a mano el fichero (decisión de Pedro, 2026-12-19).
 - **`spec aprobar`, `spec publicar` y E15** siguen la misma regla de qué hallazgos impiden aprobar, también con
   los de una validación anterior.
 
@@ -691,7 +693,8 @@ T-05-D1 (sintaxis del formato 2), D2 (`En curso` y `Validaciones` en la cabecera
 saber si sigue corriendo), D3 (módulos nuevos, `spec_review.py` intacto), D4 (sin órdenes nuevas: las lanzan
 T-07 y T-08), D5 (cuándo se aparta un informe antiguo: sin nada abierto y sin pisar un `-anterior`), D6 (no
 se empieza otra validación con algo en curso o pendiente), D7 (clases de Pedro: opciones, y no las decide
-el solucionador) y D8 (el guion, las filas cortas y dónde acaba una tabla).
+el solucionador), D8 (el guion, las filas cortas y dónde acaba una tabla) y D9 (la respuesta de Pedro sobre
+D5: se mantienen sus dos condiciones y `hito-2.md` las dice).
 
 **Medidas**
 
@@ -720,11 +723,23 @@ mal escrita); la aprobación se retira antes de escribir, como en `spec revision
 vieja sobre un informe nuevo sería peor); y la carrera entre comprobar y mover `-anterior.md` pide dos
 sesiones a la vez, que el bucle no hace.
 
+**Ajustes de la revisión (ronda 1)**
+
+- **D1:** el formato 2 admite en De Pedro los avisos «- V2-R-05 dependía de V2-R-03, revocado» que pide la
+  tabla de estados (`Report.notices`, `spec_report_states.add_notices`); `diseno.md` los recoge y D1 pasa a
+  impacto alto, para que Pedro la mire. Un aviso fuera de De Pedro, o de algo que no decidió Pedro, es un error.
+- **D5:** Pedro eligió la opción A (D9): `hito-2.md` dice ya las dos condiciones y el código no cambia.
+- Un id con un cero de más (`V1-R-001`) es un error, y no se lee como `V1-R-01`; E17 de una tabla antes del
+  primer encabezado sale sin ancla (no `#`); sobra un argumento sin usar en un test.
+- **Sin cambio:** el motivo `capa-1` de `spec aprobar` con un informe de formato 2. `spec aprobar` no muestra el
+  texto de «La capa 1 tiene errores» (dice «todavía no se puede aprobar»), y con el formato anterior ya da
+  `capa-1` para E15; cambiarlo solo en el formato 2 los haría distintos.
+
 **Pendiente**
 
 - T-07 y T-08 conectan `start_validation`, `apply` y `finish_validation` a órdenes de la CLI; hasta
   entonces solo se usan desde la biblioteca.
-- Este repo ya tiene `revision-hito-2-anterior.md` (la V1 a mano): una validación nueva del hito 2 no la
-  pisaría, y Pedro tendría que moverla antes.
+- Este repo ya tiene `revision-hito-2-anterior.md` (la V1 a mano): una validación nueva del hito 2 se
+  rechaza hasta que Pedro la mueva a mano (T-05-D9, su respuesta al escalado).
 - Un hallazgo no admite una línea suelta que empiece por `**Etiqueta:**` ni listas dentro de un campo, salvo
   las opciones: el escritor no las genera, pero quien lo edite a mano lo verá en E15.
