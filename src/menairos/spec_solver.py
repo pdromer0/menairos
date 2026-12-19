@@ -21,7 +21,9 @@ The ``estado`` of an answer is a verdict (``resuelto``, ``descartado`` or
 Messages are in Spanish, because they are shown to the user.
 """
 
+import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -33,7 +35,6 @@ from typing import Any
 from menairos import markdown, spec_next, spec_review
 from menairos.models import cap_effort, model_choice
 from menairos.schemas import apply_defaults, load_document
-from menairos.session_bundle import git_environment
 from menairos.spec_review_rounds import ReviewRefused
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -94,6 +95,7 @@ CONTEXT_LINES = 2
 
 MODEL_KEY = "solucionador_spec"
 DECISIONS_ANCHOR = "decisiones-de-pedro"
+_DECISIONS = re.compile(rf"(?:[0-9]+-?)*{DECISIONS_ANCHOR}(?:-.*)?")
 
 _ID = re.compile(r"(?:V[1-9][0-9]*-)?R-[0-9]{2,}")
 _FINDING_KEYS = (
@@ -111,7 +113,9 @@ _NO_SUPPORT = "no dice en qué se apoya («apoyo»)"
 _PEDRO_KEYS = ("contexto", "opciones", "recomendacion")
 _TOUCHES = "toca"
 _OPTION_KEYS = ("texto", "consecuencia")
-_FENCE = re.compile(r"```(?:json)?\n(?P<body>.*)\n```", re.DOTALL)
+_FENCE = re.compile(
+    r"```[ \t]*(?:json)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL | re.IGNORECASE
+)
 _SHOWN = 60
 TIMEOUT = 120
 
@@ -278,7 +282,9 @@ def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
             "Decisiones anteriores de Pedro, de este hito y de los anteriores:"
         )
         for source, text in decisions:
-            lines += ["", f"<<<<<< {source}", text, f">>>>>> {source}"]
+            # The fingerprint of the text: a line of the text cannot close it.
+            mark = f"{source} · {hashlib.sha256(text.encode()).hexdigest()[:16]}"
+            lines += ["", f"<<<<<< {mark}", text, f">>>>>> {mark}"]
     else:
         lines.append("Decisiones anteriores de Pedro: no hay.")
     payload = {"hallazgos": [item.as_json() for item in items]}
@@ -302,9 +308,10 @@ def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
 def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...]:
     """The «Decisiones de Pedro» of every ``hito-K.md`` up to ``milestone``.
 
-    Each one is ``(source, text)``: the section found by its anchor, at any level,
-    with its subsections. Links are not followed: they could lead out of the
-    repository.
+    Each one is ``(source, text)``: the first section whose anchor, without a
+    leading number (``## 5. Decisiones de Pedro``), starts with
+    ``decisiones-de-pedro``, at any level and with its subsections. Links are not
+    followed: they could lead out of the repository.
     """
     found: list[tuple[str, str]] = []
     for number in range(milestone + 1):
@@ -316,7 +323,9 @@ def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...
             document = markdown.read(path)
         except (OSError, UnicodeDecodeError) as error:
             raise UsageError(f"no se puede leer «{name}»: {error}") from None
-        heading = document.find(DECISIONS_ANCHOR)
+        heading = next(
+            (h for h in document.headings if _DECISIONS.fullmatch(h.anchor)), None
+        )
         if heading is None:
             continue
         lines = [document.lines[heading.line - 1], *document.section(heading)]
@@ -563,9 +572,12 @@ def _touches(value: object, where: str, problems: list[str]) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Changes:
-    """The files changed since ``since``; ``outside`` are not of the specification.
+    """The files changed since ``since`` and the ones the solver may not change.
 
-    Paths are relative to the top of the repository, as git gives them.
+    ``outside`` are the files that are not documents of the specification, and the
+    documents that were deleted or created: the solver only edits them.
+    ``problems`` says why, one line each. Paths are relative to the top of the
+    repository, as git gives them.
     """
 
     milestone: int
@@ -573,11 +585,12 @@ class Changes:
     """The full SHA of the commit compared with."""
     changed: tuple[str, ...]
     outside: tuple[str, ...]
+    problems: tuple[str, ...]
 
 
 _GIT_DIFF = (
     "diff",
-    "--name-only",
+    "--name-status",
     "-z",
     "--no-renames",
     "--no-ext-diff",
@@ -585,15 +598,19 @@ _GIT_DIFF = (
     "--no-relative",
     "--ignore-submodules=none",
 )
+_DELETED, _ADDED = "D", "A"
 
 
-def changes(root: Path, milestone: int | None = None, since: str = "HEAD") -> Changes:
+def changes(root: Path, since: str, milestone: int | None = None) -> Changes:
     """What changed since commit ``since``: in the index, in the working tree and
     the untracked files that are not ignored.
 
-    A rename counts as both names. A change anywhere in the repository counts,
-    also outside ``root``. Raises :class:`ChangesError` if git fails or
-    ``since`` is not a commit, and :class:`UsageError` without a milestone.
+    ``since`` is the commit before the solver ran, with nothing uncommitted then:
+    what was already changed would count as the solver's. A commit made after it
+    counts too. A rename counts as both names, and a change anywhere in the
+    repository counts, also outside ``root``. Raises :class:`ChangesError` if git
+    fails or ``since`` is not a commit, and :class:`UsageError` without a
+    milestone.
     """
     if not root.is_dir():
         raise UsageError(f"la raíz «{root}» no existe o no es una carpeta")
@@ -607,27 +624,58 @@ def changes(root: Path, milestone: int | None = None, since: str = "HEAD") -> Ch
     if done.returncode != 0:
         raise ChangesError(f"«{since}» no es un commit de este repositorio")
     sha = done.stdout.decode().strip()
-    names = (
-        _git(top, *_GIT_DIFF, sha, "--")
-        + b"\0"
-        + _git(top, *_GIT_DIFF, "--cached", sha, "--")
-        + b"\0"
-        + _git(top, "ls-files", "-z", "--others", "--exclude-standard", "--full-name")
+    statuses: dict[str, set[str]] = {}
+    for listed in (
+        _git(top, *_GIT_DIFF, sha, "--"),
+        _git(top, *_GIT_DIFF, "--cached", sha, "--"),
+    ):
+        fields = listed.split(b"\0")
+        for status, name in zip(fields[0::2], fields[1::2], strict=False):
+            if name:
+                path = name.decode("utf-8", "replace")
+                statuses.setdefault(path, set()).add(status.decode()[:1])
+    untracked = _git(
+        top, "ls-files", "-z", "--others", "--exclude-standard", "--full-name"
     )
-    changed = sorted(
-        {name.decode("utf-8", "replace") for name in names.split(b"\0") if name}
-    )
+    for name in untracked.split(b"\0"):
+        if name:
+            statuses.setdefault(name.decode("utf-8", "replace"), set()).add(_ADDED)
     allowed = {prefix + name for name in spec_review.documents(milestone)}
-    outside = [name for name in changed if name not in allowed]
-    return Changes(milestone, sha, tuple(changed), tuple(outside))
+    outside: list[str] = []
+    problems: list[str] = []
+    for path in sorted(statuses):
+        if path not in allowed:
+            outside.append(path)
+            problems.append(
+                f"«{path}» no es un documento de la especificación del hito {milestone}"
+            )
+        elif statuses[path] & {_DELETED, _ADDED}:
+            what = "borrado" if _DELETED in statuses[path] else "creado"
+            outside.append(path)
+            problems.append(
+                f"«{path}» es un documento de la especificación, pero se ha {what}: "
+                "solo se edita"
+            )
+    return Changes(
+        milestone, sha, tuple(sorted(statuses)), tuple(outside), tuple(problems)
+    )
+
+
+def _environment() -> dict[str, str]:
+    """The user's environment without the ``GIT_*`` variables, which could point
+    git at another repository: their configuration still counts (global ignores,
+    ``safe.directory``), as in the other local commands."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
 
 
 def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     try:
         return subprocess.run(
-            ["git", "--no-optional-locks", *args],
+            ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", *args],
             cwd=cwd,
-            env=git_environment(),
+            env=_environment(),
             capture_output=True,
             timeout=TIMEOUT,
             check=False,

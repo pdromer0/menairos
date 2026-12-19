@@ -79,11 +79,12 @@ decisiones:
     por_que_no_escalo: 'El bucle es de T-07, y el anexo lo deja dicho en «Para T-07»'
 
   - id: T-06-D8
-    decision: 'spec revision cambios mira con git, en un entorno aislado (sin configuración global, sin hooks ni fsmonitor), lo cambiado desde un commit en el índice, en el árbol y los ficheros sin seguimiento no ignorados, en todo el repositorio y no solo bajo la raíz, con un renombrado como sus dos nombres. Los documentos que valen son los de spec_review.documents(N), los mismos que recibe el revisor'
-    motivo: 'Lo que puede cambiar el solucionador es lo que se revisa. Un cambio fuera de la raíz tiene que salir (revisión del plan)'
+    decision: 'spec revision cambios mira con git lo cambiado desde un commit obligatorio (--desde, el de antes del solucionador): en commits, en el índice, en el árbol y los ficheros sin seguimiento no ignorados, en todo el repositorio y no solo bajo la raíz, con un renombrado como sus dos nombres. Los documentos que valen son los de spec_review.documents(N), los mismos que recibe el revisor, y solo editados: uno borrado o creado tampoco vale. git corre con la configuración del usuario (sin las variables GIT_* y sin fsmonitor)'
+    motivo: 'Lo que puede cambiar el solucionador es lo que se revisa. Un cambio fuera de la raíz tiene que salir (revisión del plan). Con HEAD por defecto, un commit del solucionador escondía sus cambios, y borrar diseno.md pasaba la capa 1 (/code-review). La configuración del usuario evita parar por un .DS_Store que ignora su configuración global, o fallar sin su safe.directory'
     alternativas:
       - 'Comparar una foto del árbol de antes y de después (es del bucle, T-07)'
-      - 'Usar la configuración global de git (vería los ignorados globales, pero dependería del portátil)'
+      - 'HEAD por defecto (un commit del solucionador lo escondería)'
+      - 'git aislado, como en Actions (pararía por los ignorados globales del portátil)'
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente

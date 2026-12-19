@@ -1737,18 +1737,22 @@ def _solver_parsers(actions: argparse._SubParsersAction[_Parser]) -> None:
         "cambios",
         help="comprueba con git que solo cambiaron documentos de la especificación",
         description=(
-            "Lista lo que cambió desde un commit (en el índice, en el árbol y los "
-            "ficheros sin seguimiento que no se ignoran; un renombrado cuenta con "
-            "sus dos nombres) y dice cuáles no son documentos de la especificación "
-            "del hito. No escribe nada. Sale con 0 si no hay ninguno, 1 si los hay y "
-            "2 si git falla o el commit no existe."
+            "Lista lo que cambió desde un commit (en commits, en el índice, en el "
+            "árbol y los ficheros sin seguimiento que no se ignoran; un renombrado "
+            "cuenta con sus dos nombres) y dice cuáles no son documentos de la "
+            "especificación del hito, o son uno que se ha borrado o creado. No "
+            "escribe nada. Sale con 0 si no hay ninguno, 1 si los hay y 2 si git "
+            "falla o el commit no existe."
         ),
     )
     changed.options.add_argument(
         "--desde",
-        default="HEAD",
+        required=True,
         metavar="COMMIT",
-        help="el commit con el que se compara (por defecto, HEAD)",
+        help=(
+            "el commit de antes del solucionador, con todo en commits entonces: lo "
+            "que ya estaba cambiado contaría como suyo"
+        ),
     )
     _spec_options(
         changed, "salida en JSON: ok, hito, desde, cambiados, fuera, motivo y errores"
@@ -2824,7 +2828,7 @@ def _revision_respuesta(args: argparse.Namespace) -> int:
 def _revision_cambios(args: argparse.Namespace) -> int:
     order = "spec revision cambios"
     try:
-        found = spec_solver.changes(args.raiz, args.hito, args.desde)
+        found = spec_solver.changes(args.raiz, args.desde, args.hito)
     except (UsageError, spec_solver.ChangesError) as error:
         print(f"menairos {order}: error: {error}", file=sys.stderr)
         return 2
@@ -2835,12 +2839,8 @@ def _revision_cambios(args: argparse.Namespace) -> int:
         "fuera": list(found.outside),
     }
     if found.outside:
-        problems = [
-            f"«{name}» no es un documento de la especificación del hito "
-            f"{found.milestone}"
-            for name in found.outside
-        ]
-        return _refused(order, ReviewRefused("cambios", problems), args.json, extra)
+        refusal = ReviewRefused("cambios", found.problems)
+        return _refused(order, refusal, args.json, extra)
     if args.json:
         data = {"ok": True, **extra, "motivo": None, "errores": []}
         print(json.dumps(data, ensure_ascii=False, indent=2))
