@@ -1,0 +1,19 @@
+# Válido: dominios de documentación del proyecto, también los que llevan xn--.
+# regla: sesion.dominios_documentacion
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[sesion]
+dominios_documentacion = [
+    "docs.astro.build",
+    "nextjs.org",
+    "xn--espaa-rta.es",
+    "ejemplo.xn--p1ai",
+]

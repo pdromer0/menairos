@@ -68,6 +68,9 @@ plan = 20
 implementacion = 90
 revision = 20
 
+[sesion]
+dominios_documentacion = []      # en Actions, se suman a los de las plantillas
+
 [modulos]                        # inactivo | piloto | activo | retirado
 revisor_plan = "activo"
 mutante = "inactivo"

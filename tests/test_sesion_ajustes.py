@@ -8,6 +8,7 @@ la CLI no lee nada suyo salvo ``menairos.toml``.
 """
 
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,8 @@ from ayuda_stacks import configuracion
 
 from menairos import cli, session_settings, stacks
 from menairos.schemas import apply_defaults
+
+FINOS = Path(cli.__file__).parent / "plantillas" / "workflows"
 
 AFLOJAR = {
     "permissions": {
@@ -212,6 +215,64 @@ def test_sin_dominios_declarados_solo_pypi(proyecto: Path) -> None:
     assert [r for r in permitidas if r.startswith("WebFetch(")] == [
         "WebFetch(domain:pypi.org)"
     ]
+
+
+def _con_dominios(raiz: Path, *dominios: str) -> None:
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(f"\n[sesion]\ndominios_documentacion = {json.dumps(dominios)}\n")
+
+
+def _escritos(raiz: Path, papel: str) -> dict[str, Any]:
+    """Los ajustes que escribe la CLI, como en sesion.yml."""
+    salida = raiz.parent / f"ajustes-{papel}.json"
+    argv = ["sesion", "ajustes", "--raiz", str(raiz), "--papel", papel]
+    assert cli.main([*argv, "--salida", str(salida)]) == 0
+    return json.loads(salida.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("papel", ["implementar", "corregir", "cerrar"])
+def test_los_dominios_del_proyecto_se_suman_a_los_de_las_plantillas(
+    proyecto: Path, papel: str
+) -> None:
+    _con_dominios(proyecto, "docs.astro.build", "docs.python.org")
+    permitidas = _escritos(proyecto, papel)["permissions"]["allow"]
+    assert [r for r in permitidas if r.startswith("WebFetch(")] == [
+        "WebFetch(domain:pypi.org)",
+        "WebFetch(domain:docs.python.org)",
+        "WebFetch(domain:docs.astral.sh)",
+        "WebFetch(domain:docs.astro.build)",
+    ]
+
+
+def test_los_dominios_del_proyecto_no_abren_nada_al_revisar(proyecto: Path) -> None:
+    antes = _escritos(proyecto, "revisar")
+    _con_dominios(proyecto, "docs.astro.build")
+    assert _escritos(proyecto, "revisar") == antes
+    assert "WebFetch" in antes["permissions"]["deny"]
+
+
+@pytest.mark.parametrize("dominio", ["127.0.0.1", "app.localhost", "*.python.org"])
+def test_con_un_dominio_que_no_vale_no_hay_ajustes(
+    proyecto: Path, dominio: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _con_dominios(proyecto, dominio)
+    salida = proyecto.parent / "ajustes.json"
+    argv = ["sesion", "ajustes", "--raiz", str(proyecto), "--salida", str(salida)]
+    assert cli.main(argv) == 2
+    assert f'"{dominio}" no tiene el formato' in capsys.readouterr().err
+    assert not salida.exists()
+
+
+@pytest.mark.parametrize("fino", sorted(FINOS.glob("*.yml.plantilla")))
+def test_los_finos_dan_a_la_sesion_el_main_que_fijo_preparar(fino: Path) -> None:
+    """«Se lee de main»: los ajustes salen del checkout de ``ref``, que en cada
+    llamada a sesion.yml es el mismo ``main`` que va en las entradas."""
+    texto = fino.read_text(encoding="utf-8")
+    for trozo in texto.split("/.github/workflows/sesion.yml@")[1:]:
+        llamada = trozo.split("secrets:", 1)[0]
+        [ref] = re.findall(r"^ +ref: (.+)$", llamada, flags=re.MULTILINE)
+        [main] = re.findall(r"^ +main: (.+)$", llamada, flags=re.MULTILINE)
+        assert ref == main and ref.endswith(".outputs.main }}"), fino.name
 
 
 # ── El proyecto no lo cambia ────────────────────────────────────────────────

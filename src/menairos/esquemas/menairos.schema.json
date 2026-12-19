@@ -296,6 +296,21 @@
         }
       }
     },
+    "sesion": {
+      "description": "Lo que se amplía en las sesiones del modelo en Actions. Vale la de main.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "dominios_documentacion": {
+          "description": "Dominios de documentación del proyecto, que se suman a los de las plantillas y a pypi.org. Cada uno abre WebFetch y también la red de Bash de la sesión hacia ese dominio. Ni IP, ni localhost, ni comodines.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/dominio"},
+          "default": []
+        }
+      }
+    },
     "modulos": {
       "description": "Estado de cada módulo del método (ADR 0019).",
       "type": "object",
@@ -361,6 +376,12 @@
           "default": {"modelo": "opus", "esfuerzo": "high"}
         }
       }
+    },
+    "dominio": {
+      "description": "Un dominio en minúsculas, sin esquema, puerto, ruta ni comodines (docs.python.org). El último tramo es de letras (o xn--), y no localhost: así no vale ninguna IP.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^(?!.*\\.localhost$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$"
     },
     "revisor": {
       "description": "Quién revisa.",

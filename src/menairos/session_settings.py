@@ -15,7 +15,8 @@ The barrier (topic 5 of the preparation, decided by Pedro):
 - ``dontAsk``: only what ``allow`` lists runs; nothing asks and nothing is
   classified. ``allow`` holds the orders of the stack's contract, local ``git``,
   ``menairos``, edits inside the project and ``WebFetch`` to the documentation
-  domains of the templates and ``pypi.org``. ``WebSearch`` is denied, and so are
+  domains of the templates, the project's and ``pypi.org``. Each of those
+  domains also opens the network of Bash (T-06-D19). ``WebSearch`` is denied, and so are
   edits of ``.claude/`` and what the templates deny or ask in the manual mode
   (``--no-verify``, pushes and merges, ``menairos cierre --aprobar``): with
   nobody to answer, an ask is a deny. ``.git/`` is not denied: the sandbox
@@ -119,12 +120,17 @@ _HOLE = re.compile(r"\s*\{[a-z_]+\}")
 
 
 def build(
-    stack: Sequence[Template], root: Path, role: str = "implementar"
+    stack: Sequence[Template],
+    root: Path,
+    role: str = "implementar",
+    project_domains: Iterable[str] = (),
 ) -> dict[str, Any]:
     """The ``--settings`` of a session of ``role`` for the project at ``root``.
 
     ``stack`` is the project's templates in order (:func:`menairos.stacks.resolve`).
-    Nothing of the project is read: the same stack gives the same settings.
+    ``project_domains`` is ``sesion.dominios_documentacion``: they are added to
+    the templates' ones, never to ``revisar`` (T-01 of milestone 2). Nothing else
+    of the project is read: the same stack and domains give the same settings.
     """
     if role not in ROLES:
         raise ValueError(f"papel «{role}» sin ajustes propios")
@@ -137,7 +143,13 @@ def build(
         ]
         extra_deny: list[str] = list(REVIEW_DENY)
     else:
-        domains = _unique([*ALWAYS_DOMAINS, *(d for t in stack for d in t.doc_domains)])
+        domains = _unique(
+            [
+                *ALWAYS_DOMAINS,
+                *(d for t in stack for d in t.doc_domains),
+                *project_domains,
+            ]
+        )
         local = [*LOCAL_GIT, *(CORRECT_GIT if role == "corregir" else ())]
         allow = [
             *_order_rules(stack),

@@ -638,9 +638,9 @@ def build_parser() -> argparse.ArgumentParser:
             "sandbox obligatorio, la red de Bash sin dominios, el borrado de "
             "credenciales, el modo dontAsk con las órdenes del contrato del stack, "
             "git local y menairos, y WebFetch a los dominios de documentación de las "
-            "plantillas y pypi.org. Solo lee menairos.toml y las plantillas de "
-            "Menairos; el fichero tiene que ir fuera del proyecto. Sale con 0 si lo "
-            "escribe y 2 si no puede."
+            "plantillas, los de sesion.dominios_documentacion y pypi.org. Solo lee "
+            "menairos.toml y las plantillas de Menairos; el fichero tiene que ir "
+            "fuera del proyecto. Sale con 0 si lo escribe y 2 si no puede."
         ),
     )
     ajustes.options.add_argument(
@@ -1981,7 +1981,9 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
                 f"«{target}» está dentro del proyecto: los ajustes van fuera, donde "
                 "la sesión no los puede cambiar"
             )
-        settings = session_settings.build(stack, root, args.papel)
+        settings = session_settings.build(
+            stack, root, args.papel, config["sesion"]["dominios_documentacion"]
+        )
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
     except (UsageError, stacks.StackError, OSError) as error:
