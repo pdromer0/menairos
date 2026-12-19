@@ -660,3 +660,71 @@ caracteres de margen y el punto nombra las cinco reglas.
 
 La decisión de Pedro sobre la N3 (criterio 5): pasar el resto del hito a mano, con la N3 en verde en
 local, o arreglar el entorno de la sesión. Hasta entonces no se lanza otra tarea automática.
+
+### T-05 — Capa 1: tablas de estados e informe de revisión en dos formatos
+
+*Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
+
+**Qué se hizo**
+
+- **E17** en `spec validar` (`spec_tables.py`): un error por cada celda vacía, o con solo un guion, de una
+  tabla de estados (la de una primera cabecera que empieza por «Estado») de `producto.md`, `diseno.md` y
+  `hito-N.md`, con el documento, la línea y la columna. Las demás tablas, y lo que está en un bloque de
+  código, no se miran. Las tablas de este repo salen limpias.
+- **Formato 2 del informe** (`spec_report.py`): modelo, lector y escritor, con todos los campos de cada
+  hallazgo. Un campo que falta, una clase o un estado que no existen, un id repetido, un «depende de» que no
+  existe o una sección que no es la del estado es un error que dice cuál. Un hallazgo leído se escribe con
+  las líneas con que se leyó. La sintaxis, que la especificación no fijaba, está en `diseno.md`.
+- **La tabla de estados** (`spec_report_states.py`): las 42 celdas, y empezar y acabar una validación.
+- **Los dos formatos** (`spec_report_files.py`): el formato se distingue por su cabecera; `spec_review.py`
+  no cambia. `start_validation` aparta el informe antiguo, con los mismos bytes, en
+  `revision-hito-N-anterior.md` y empieza en formato 2 con `V2`; con uno de formato 2, sigue con el prefijo
+  siguiente sin tocar lo anterior.
+- **Qué impide aprobar** (`spec_report.blocking`): lo usan E15, `spec aprobar` y `spec publicar`.
+  `spec revision preparar` y `guardar` rechazan un informe de formato 2.
+- Tests nuevos: 258 (`test_spec_tablas`, `test_informe_formato2`, `test_informe_estados`,
+  `test_informe_bloqueo` y `test_informe_dos_formatos`).
+
+**Decisiones del diff**
+
+T-05-D1 (sintaxis del formato 2), D2 (`En curso` y `Validaciones` en la cabecera: «la última acabó» necesita
+saber si sigue corriendo), D3 (módulos nuevos, `spec_review.py` intacto), D4 (sin órdenes nuevas: las lanzan
+T-07 y T-08), D5 (cuándo se aparta un informe antiguo: sin nada abierto y sin pisar un `-anterior`), D6 (no
+se empieza otra validación con algo en curso o pendiente), D7 (clases de Pedro: opciones, y no las decide
+el solucionador) y D8 (el guion, las filas cortas y dónde acaba una tabla).
+
+**Medidas**
+
+- N1 de los tests tocados y de `spec validar`, `spec revision`, `spec aprobar` y `spec publicar`: 780
+  pasan y 3 se saltan (los 3 ya se saltaban).
+- La duración de la N3 está en las Métricas del PR: el anexo va antes que ella.
+- `/code-review medium` sobre el diff: 5 hallazgos menores.
+
+**Versiones incorrectas**
+
+1. Mirar todas las tablas, no solo las de estados: fallan 5 tests de `test_spec_tablas`.
+2. Cambiar la celda `aparcado × Pedro responde` a «igual»: falla su caso de `test_informe_estados`.
+3. Quitar la excepción del B3 de una validación anterior: fallan 2 tests de `test_informe_bloqueo`.
+4. Ignorar `En curso` al decidir la excepción: falla el test de la validación en curso.
+5. Apartar el informe antiguo leyéndolo y volviéndolo a escribir: fallan el test del BOM y los finales de
+   línea y el del fallo al escribir.
+6. Pisar un `-anterior.md` que ya existe: falla su test.
+7. Tras la revisión, sin las dos correcciones: fallan 6 tests.
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos menores. Corregidos 2: una fila con solo barras escapadas daba un E17
+falso, y `spec aprobar` no volvía a mirar el informe de formato 2 como hace con el anterior. Sin cambio 3:
+una línea de campo que empieza por otra etiqueta en negrita es un error a propósito (callaría una etiqueta
+mal escrita); la aprobación se retira antes de escribir, como en `spec revision guardar` (una aprobación
+vieja sobre un informe nuevo sería peor); y la carrera entre comprobar y mover `-anterior.md` pide dos
+sesiones a la vez, que el bucle no hace.
+
+**Pendiente**
+
+- T-07 y T-08 conectan `start_validation`, `apply` y `finish_validation` a órdenes de la CLI; hasta
+  entonces solo se usan desde la biblioteca.
+- Este repo ya tiene `revision-hito-2-anterior.md` (la V1 a mano): una validación nueva del hito 2 no la
+  pisaría, y Pedro tendría que moverla antes.
+- Un hallazgo no admite una línea suelta que empiece por `**Etiqueta:**` ni listas dentro de un campo, salvo
+  las opciones: el escritor no las genera, pero quien lo edite a mano lo verá en E15.
