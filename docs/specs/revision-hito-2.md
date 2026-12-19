@@ -23,11 +23,11 @@
 - **R-09** · `docs/specs/hito-2.tareas.yaml` § T-19 — [V2-R-09] (B3) Se prohíbe ejecutar scripts de los paquetes al instalar en local, pero el criterio del script de la nube solo exige instalar desde el fichero de bloqueo. Fijar las versiones no impide que se ejecuten scripts de terceros durante la preparación, antes de que arranque la sesión.
   **Cambio:** Extender a la instalación en la nube la prohibición de ejecutar scripts de los paquetes y la excepción por decisión expresa de Pedro de T-12. **Estado:** resuelto
 - **R-28** · `docs/diseno.md` § Informe de revisión de la especificación, formato 2 (H2) — [V2-R-28] (B1) V2-R-01 sigue abierto por la vía de la revocación. La celda `sin-resolver` × «Pedro revoca otro del que depende» devuelve cualquier hallazgo a `abierto`. Si era un B3 delegable, la Pasada de T-08 permite entonces que lo cierre el solucionador, aunque Pedro reservó para sí el cierre de los B3 que quedaron `sin-resolver`.
-  **Cambio:** Mantener el B3 `sin-resolver` pendiente de Pedro cuando se revoque una decisión de la que depende y comprobar ese recorrido en T-08. **Estado:** abierto
+  **Cambio:** Mantener el B3 `sin-resolver` pendiente de Pedro cuando se revoque una decisión de la que depende y comprobar ese recorrido en T-08. **Estado:** resuelto
 - **R-29** · `docs/specs/hito-2.md` § El bucle — [V2-R-29] (B1) V2-R-03 queda incompleto. La celda «Informe» × «Pedro responde o revoca» solo activa la Pasada si cambia la especificación o se reabre algo. Si Pedro descarta una pregunta sin cambiar la especificación y desbloquea un hallazgo `aparcado`, este pasa a `abierto` por primera vez. Si no se considera una reapertura, queda en Informe impidiendo aprobar y sin que el solucionador llegue a decidirlo.
-  **Cambio:** Activar expresamente la Pasada también cuando una respuesta desbloquee un hallazgo aparcado, aunque no cambie la especificación. **Estado:** abierto
+  **Cambio:** Activar expresamente la Pasada también cuando una respuesta desbloquee un hallazgo aparcado, aunque no cambie la especificación. **Estado:** resuelto
 - **R-30** · `docs/specs/hito-2.tareas.yaml` § T-07 — [V2-R-30] (B4) El arreglo de V2-R-05 exige parar y preguntar a Pedro si hay cambios ajenos sin commit al reanudar. El último criterio exige llevar el bucle hasta el informe sin preguntarle y admite como única excepción que Codex no esté disponible. Una reanudación con cambios ajenos y Codex disponible no puede cumplir ambas reglas.
-  **Cambio:** Añadir al último criterio la excepción de los cambios ajenos sin commit al empezar o reanudar. **Estado:** abierto
+  **Cambio:** Añadir al último criterio la excepción de los cambios ajenos sin commit al empezar o reanudar. **Estado:** resuelto
 
 ## Mejoras
 

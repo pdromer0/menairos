@@ -192,7 +192,7 @@ aceptadas.
 | Vuelta 3, de cambios | Final | Los arregla y va a Final | Para y va a Informe | No se mira | No ocurre | No ocurre |
 | Final, completa | Informe | Los arregla y va a Corta | No se mira: es una revisión completa | No se mira | No ocurre | No ocurre |
 | Corta | Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre | No ocurre |
-| Informe | No ocurre | No ocurre | No ocurre | Cerrado, si ningún hallazgo impide aprobar; si no, sigue en Informe | Pasada, si su respuesta cambia la especificación o reabre algo; si no, Cerrado cuando no quede nada suyo y ningún hallazgo impida aprobar. Mientras tanto, sigue en Informe | Vuelta 1 de la validación siguiente, si no queda ninguna pregunta de Pedro sin responder; si queda, sigue en Informe |
+| Informe | No ocurre | No ocurre | No ocurre | Cerrado, si ningún hallazgo impide aprobar; si no, sigue en Informe | Pasada, si su respuesta cambia la especificación, reabre algo o desbloquea un hallazgo aparcado; si no, Cerrado cuando no quede nada suyo y ningún hallazgo impida aprobar. Mientras tanto, sigue en Informe | Vuelta 1 de la validación siguiente, si no queda ninguna pregunta de Pedro sin responder; si queda, sigue en Informe |
 | Pasada, solo de lo cambiado | Cerrado, si ningún hallazgo impide aprobar; si no, Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre | No ocurre |
 | Cerrado | No ocurre | No ocurre | No ocurre | Igual | Pasada, si revoca antes de publicar | Vuelta 1 de la validación siguiente |
 
@@ -544,6 +544,12 @@ Respuestas de Pedro a la ronda 1 de la V2 (2026-12-19):
 - **V2-R-26.** Si la sesión necesita npm y no se puede garantizar solo lectura, el registro sigue cerrado.
 - **V2-R-27.** Si la N3 no puede pasar en la sesión automática y Pedro pasa el resto a mano, T-04 se da por terminada
   con la evidencia del fallo y la N3 en verde en local.
+
+Cierre de la V2 (2026-12-19). La ronda 2 la hizo Codex solo sobre el diff de los arreglos de la ronda 1, una vez:
+
+- **Excepción a la regla de la v3.1.1.** Dejó 3 bloqueantes nuevos (V2-R-28, V2-R-29 y V2-R-30). Por decisión de
+  Pedro, los que se arreglan con una frase y no cambian el diseño se arreglan sin otra revisión: el arreglo de estos
+  tres no lo ha visto ningún revisor.
 
 ## Preguntas cerradas con el primer piloto
 

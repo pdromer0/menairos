@@ -145,7 +145,7 @@ fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le 
 
 - **Invariantes:**
   - el bucle siempre llega al informe: cuatro vueltas como mucho y una revisión corta. Después hay una
-    pasada por cada bloque de respuestas de Pedro que cambie algo, y se cuentan aparte;
+    pasada por cada bloque de respuestas de Pedro que cambie o desbloquee algo, y se cuentan aparte;
   - lo de Pedro nunca lo decide el solucionador, y la duda es de Pedro;
   - tras cada arreglo la sesión comprueba, con el diff, que solo cambiaron documentos de la
     especificación; si no, para;
@@ -507,7 +507,7 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
 | `aparcado` | no ocurre | `de-pedro` | igual | `abierto`, si ya no depende de ninguna sin responder; si no, igual | no ocurre | igual | igual |
 | `resuelto` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
 | `descartado` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
-| `sin-resolver` | no ocurre | no ocurre | no ocurre | `resuelto` o `descartado` | no ocurre | `abierto` | igual |
+| `sin-resolver` | no ocurre | no ocurre | no ocurre | `resuelto` o `descartado` | no ocurre | `abierto`; si es un B3, igual: lo cierra Pedro | igual |
 
 - **Revocar trae la decisión de Pedro:** el hallazgo queda cerrado con ella y el solucionador no vuelve
   a decidirlo. Lo que dependía de él y decidió el solucionador vuelve a `abierto` y lo mira la pasada

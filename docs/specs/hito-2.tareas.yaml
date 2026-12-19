@@ -124,7 +124,7 @@ tareas:
       - "Una pieza con hallazgos en dos vueltas seguidas pasa a no-converge, sin aplicar la simplificación si los bloqueantes no bajan, y una tarea marcada grande dos vueltas seguidas se parte, salvo que cambie qué tareas son críticas (tests)"
       - "Un arreglo que deja la capa 1 en rojo o toca otro fichero se deshace y el bucle para con el motivo; los hallazgos pendientes del informe en curso no cuentan como rojo (tests)"
       - "Tras un corte en cualquier estado, /validar-spec retoma en la misma vuelta sin repetir una revisión ya guardada; ni eso ni deshacer un arreglo pierde cambios sin commit ajenos al bucle (tests)"
-      - "/validar-spec lleva el bucle entero sin preguntar a Pedro hasta el informe, salvo que Codex no esté disponible, y sus instrucciones de las dos rondas y de cierre.md desaparecen"
+      - "/validar-spec lleva el bucle entero sin preguntar a Pedro hasta el informe, salvo que Codex no esté disponible o haya cambios ajenos sin commit al empezar o al reanudar, y sus instrucciones de las dos rondas y de cierre.md desaparecen"
 
   - id: T-08
     titulo: "Informe único, respuestas en bloque y revocación"
@@ -135,9 +135,9 @@ tareas:
     criterios_aceptacion:
       - "El informe lleva Resumen, De Pedro, Resuelto (agrupado por clase, con los B3 y lo que ninguna revisión completa ha visto marcados) y Sin resolver, y cada hallazgo de Pedro, su contexto, sus opciones con consecuencia y una recomendación (tests)"
       - "La CLI aplica un mensaje con varias respuestas en las tres formas de la especificación; la que no se entiende o cita un id que no existe se dice y no cambia nada, y las demás se aplican (tests)"
-      - "Revocar cierra el hallazgo con la decisión de Pedro, reabre lo que dependía de él y lista en De Pedro, como «dependía de <id>, revocado», lo que ya había decidido Pedro, sin reabrirlo (tests)"
+      - "Revocar cierra el hallazgo con la decisión de Pedro, reabre lo que dependía de él y lista en De Pedro, como «dependía de <id>, revocado», lo que ya había decidido Pedro, sin reabrirlo; un B3 sin-resolver que dependía de él sigue esperando a Pedro (tests)"
       - "Cada respuesta queda en «Decisiones de Pedro» de hito-N.md y enlazada en la especificacion de las tareas a las que afecta (test)"
-      - "La pasada tras las respuestas decide primero lo desbloqueado o reabierto, revisa solo lo que cambia y, con un bloqueante nuevo, vuelve al informe sin arreglarlo (tests)"
+      - "La pasada tras las respuestas, también si solo desbloquean algo, decide primero lo desbloqueado o reabierto, revisa solo lo que cambia y, con un bloqueante nuevo, vuelve al informe sin arreglarlo (tests)"
       - "Lo que Pedro no contesta sigue siendo suyo y no se aprueba ni se publica (test)"
 
   - id: T-09
