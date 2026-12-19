@@ -52,7 +52,7 @@ from menairos import (
     sweep,
     tracking_sync,
 )
-from menairos.app_comments import REASONS
+from menairos.app_comments import REASONS, WARNINGS
 from menairos.decision_validation import (
     DecisionReport,
     FileSummary,
@@ -2382,12 +2382,16 @@ def _publish(args: argparse.Namespace) -> int:
     except (GitHubError, ForbiddenRequest, GitFailure, Stopped) as error:
         print(f"menairos publicar: error: {error}", file=sys.stderr)
         return 2
+    for code in result.warnings:
+        # An annotation of the run. On stderr, so that --json stays JSON.
+        print(f"::warning title=Menairos::{WARNINGS[code]}", file=sys.stderr)
     if args.json:
         report = {
             "ok": result.code == 0,
             "codigo": result.code,
             "motivo": result.reason,
             "entregada": result.delivered,
+            "avisos": result.warnings,
             "rama": result.branch,
             "pasos": result.steps,
         }

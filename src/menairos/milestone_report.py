@@ -696,6 +696,7 @@ def _consumption_section(usage: Consumption, trips: Sequence[Trip]) -> list[str]
                 f"{'sin dato' if turn is None else turn} |"
             )
         out += ["", *_tokens(usage), *_session_trips(usage), *_denials(usage)]
+        out += _warnings(usage)
     out += ["**Presupuesto del día**", ""]
     if not usage.notices:
         out += ["Ningún aviso.", ""]
@@ -763,6 +764,30 @@ def _denials(usage: Consumption) -> list[str]:
     shown = ", ".join(f"`{tool}` {totals[tool]}" for tool in sorted(totals))
     out = ["**Denegaciones**", "", shown or "Ninguna."]
     if unknown:
+        out.append(f"Sin dato en {unknown} sesiones.")
+    return [*out, ""]
+
+
+def _warnings(usage: Consumption) -> list[str]:
+    """The warnings of the green runs with their task delivered (H2, T-01)."""
+    totals: dict[str, int] = {}
+    found: list[str] = []
+    unknown = 0
+    for row in usage.sessions:
+        if row.metrics.warnings is None:
+            unknown += 1
+            continue
+        for code in row.metrics.warnings:
+            totals[code] = totals.get(code, 0) + 1
+            found.append(f"- {row.task} · {row.role} · intento {row.attempt}: `{code}`")
+    out = ["**Avisos de las sesiones**", ""]
+    if found:
+        shown = ", ".join(f"`{code}` {totals[code]}" for code in sorted(totals))
+        out += [f"{len(found)} en total: {shown}.", "", *found]
+    else:
+        out.append("Ninguno.")
+    if unknown:
+        out += [""] if found else []
         out.append(f"Sin dato en {unknown} sesiones.")
     return [*out, ""]
 

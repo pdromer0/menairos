@@ -27,6 +27,10 @@ TOPE = Facts(METRICAS, {}, "max_turnos", cut="tope")
 """Claude Code paró en ``--max-turns``."""
 TOPE_DE_LA_ACCION = Facts({**METRICAS, "turnos": 229}, {}, cut="tope")
 """Acabó bien, pero la acción la dio por fallida (el 229 del piloto)."""
+CUERPO = (
+    "## Resumen\n\nAlgo.\n\n## Métricas\n\n"
+    "- Plan aprobado: 2026-12-01T08:00:00Z\n- N3: 4 min\n- PR abierto:\n"
+)
 FALLO = Facts(None, {}, cut="fallo")
 """El tope de tiempo del paso, u otro fallo: sin ``result``."""
 
@@ -47,7 +51,19 @@ def _hechos(esc: Escenario, facts: Facts) -> None:
 def _entrega(esc: Escenario) -> None:
     esc.commit(esc.main, "a.txt")
     esc.bundle(f"refs/heads/{RAMA}", excluye=esc.main)
-    esc.escribe(salida())
+    documento = salida()
+    documento["pr"]["cuerpo"] = CUERPO
+    esc.escribe(documento)
+
+
+def _avisos(esc: Escenario) -> tuple[str, ...] | None:
+    """Los del comentario de métricas, que es el que cuenta el informe."""
+    [cuerpo] = [
+        c
+        for c in esc.comentarios()
+        if (marca := ac.read_mark(c)) is not None and marca.kind == "metricas"
+    ]
+    return ac.read_metrics(cuerpo).warnings
 
 
 CORTES = pytest.mark.parametrize(
@@ -65,9 +81,11 @@ def test_entregada_y_acaba_sola_es_verde(
 ) -> None:
     _entrega(esc)
     _hechos(esc, SOLA)
-    codigo, informe, _ = esc.publica(capsys)
+    codigo, informe, err = esc.publica(capsys)
     assert codigo == 0 and informe is not None
     assert informe["ok"] and informe["entregada"] is True
+    assert informe["avisos"] == [] and err == ""
+    assert _avisos(esc) == ()
 
 
 @CORTES
@@ -76,10 +94,17 @@ def test_entregada_y_cortada_es_verde(
 ) -> None:
     _entrega(esc)
     _hechos(esc, facts)
-    codigo, informe, _ = esc.publica(capsys)
+    codigo, informe, err = esc.publica(capsys)
     assert codigo == 0 and informe is not None
     assert informe["ok"] and informe["entregada"] is True
     assert len(esc.doble.pulls) == 1
+    aviso = "fallo-con-entrega" if facts is FALLO else "tope-con-entrega"
+    assert informe["avisos"] == [aviso]
+    assert err == f"::warning title=Menairos::{ac.WARNINGS[aviso]}\n"
+    assert _avisos(esc) == (aviso,)
+    # Al repetirlo, el comentario no cambia, pero el aviso vuelve a salir.
+    assert esc.publica(capsys)[2] == err
+    assert _avisos(esc) == (aviso,)
 
 
 def test_sin_entregar_y_acaba_sola_es_rojo(
@@ -108,6 +133,7 @@ def test_sin_entregar_y_cortada_es_rojo(
     codigo, informe, _ = esc.publica(capsys)
     assert codigo == 1 and informe is not None and informe["entregada"] is False
     assert informe["motivo"] == ("sin-salida" if resultado is None else None)
+    assert informe["avisos"] == [] and _avisos(esc) == ()
 
 
 # ── Lo que sigue como estaba ────────────────────────────────────────────────
@@ -145,6 +171,48 @@ def test_un_metricas_json_de_la_v3_1_1_con_su_tope_tambien_cuenta(
     assert esc.publica(capsys)[0] == 1
 
 
+# ── Los avisos de las líneas de Métricas ────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("viejo", "nuevo", "avisos"),
+    [
+        ("- N3: 4 min", "- N3:", ["n3-sin-dato"]),
+        ("- N3: 4 min", "- N3: sin dato", ["n3-sin-dato"]),
+        ("2026-12-01T08:00:00Z", "ayer", ["plan-sin-dato"]),
+        (CUERPO, "Sin secciones.", ["plan-sin-dato", "n3-sin-dato"]),
+    ],
+)
+def test_un_dato_que_falta_avisa_y_sigue_en_verde(
+    esc: Escenario,
+    capsys: pytest.CaptureFixture[str],
+    viejo: str,
+    nuevo: str,
+    avisos: list[str],
+) -> None:
+    _entrega(esc)
+    documento = salida()
+    documento["pr"]["cuerpo"] = CUERPO.replace(viejo, nuevo)
+    esc.escribe(documento)
+    _hechos(esc, SOLA)
+    codigo, informe, err = esc.publica(capsys)
+    assert codigo == 0 and informe is not None and informe["avisos"] == avisos
+    assert err.count("::warning title=Menairos::") == len(avisos)
+    assert _avisos(esc) == tuple(avisos)
+
+
+def test_el_tope_va_el_primero_y_no_tapa_los_demas(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _entrega(esc)
+    documento = salida()
+    documento["pr"]["cuerpo"] = "Sin secciones."
+    esc.escribe(documento)
+    _hechos(esc, TOPE)
+    esc.publica(capsys)
+    assert _avisos(esc) == ("tope-con-entrega", "plan-sin-dato", "n3-sin-dato")
+
+
 # ── corregir ────────────────────────────────────────────────────────────────
 
 
@@ -158,7 +226,7 @@ def test_una_correccion_que_actualiza_su_pr_es_verde(
 ) -> None:
     cabeza = esc.commit(esc.main, "a.txt")
     esc.sube(RAMA, cabeza)
-    cuerpo = ac.pull_body(salida()["pr"]["cuerpo"], ISSUE, "2026-12-01T09:00:00Z")
+    cuerpo = ac.pull_body(CUERPO, ISSUE, "2026-12-01T09:00:00Z")
     esc.doble.add_pull(RAMA, cuerpo, head_sha=cabeza)
     esc.commit(cabeza, "b.txt")
     esc.bundle(f"refs/heads/{RAMA}", excluye=cabeza)
@@ -166,3 +234,5 @@ def test_una_correccion_que_actualiza_su_pr_es_verde(
     _hechos(esc, facts)
     codigo, informe, _ = esc.publica(capsys, "corregir", cabeza=cabeza)
     assert codigo == 0 and informe is not None and informe["entregada"] is True
+    # Conserva el plan del PR: ningún aviso de más, aunque ella no lo traiga.
+    assert len(informe["avisos"]) == (0 if facts is SOLA else 1)

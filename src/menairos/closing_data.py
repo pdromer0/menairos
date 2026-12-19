@@ -44,7 +44,7 @@ from menairos.milestone_metrics import (
 from menairos.session_output import CLOSING_TASK
 from menairos.task_context import is_app
 
-VERSION = 2
+VERSION = 3
 BUDGET_CODES = (notices.BUDGET, notices.BUDGET_WARNING)
 _BUDGET_TEXT = {
     notices.BUDGET: re.compile(
@@ -282,6 +282,7 @@ def _row_json(row: SessionRow) -> dict[str, Any]:
         if m.trips is None
         else [[t.code, t.value, t.limit] for t in m.trips],
         "denegaciones": None if m.denials is None else dict(m.denials),
+        "avisos": None if m.warnings is None else list(m.warnings),
     }
 
 
@@ -392,6 +393,7 @@ def _row(raw: Any) -> SessionRow:
             "modelos",
             "disparos",
             "denegaciones",
+            "avisos",
         ),
     )
     models: list[tuple[str, int, int, int, int]] = []
@@ -424,6 +426,11 @@ def _row(raw: Any) -> SessionRow:
             _text(tool, _MODEL, "una herramienta"): _int(count, "una denegación")
             for tool, count in raw_denials.items()
         }
+    warnings: tuple[str, ...] | None = None
+    if item["avisos"] is not None:
+        warnings = tuple(_list(item["avisos"], "avisos de una sesión"))
+        if not all(isinstance(c, str) and c in ac.WARNINGS for c in warnings):
+            raise BadData("aviso de una sesión no válido")
     return SessionRow(
         _text(item["tarea"], _TASK, "una tarea"),
         _text(item["papel"], _WORD, "un papel"),
@@ -435,6 +442,7 @@ def _row(raw: Any) -> SessionRow:
             tuple(models),
             trips,
             denials,
+            warnings,
         ),
     )
 

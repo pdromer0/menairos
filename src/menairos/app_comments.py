@@ -427,17 +427,37 @@ class Observed:
     """What the metrics comment records besides the figures (T-15).
 
     ``trips`` ``None``: they could not be evaluated. ``denials`` ``None``: no
-    data (a session the workflow left no ``metricas.json`` of).
+    data (a session the workflow left no ``metricas.json`` of). ``warnings`` are
+    codes of :data:`WARNINGS`; ``None``, not looked at (milestone 2, T-01).
     """
 
     trips: tuple[Trip, ...] | None
     denials: Mapping[str, int] | None
+    warnings: tuple[str, ...] | None = None
+
+
+CAP_WARNING, FAILURE_WARNING = "tope-con-entrega", "fallo-con-entrega"
+PLAN_WARNING, N3_WARNING = "plan-sin-dato", "n3-sin-dato"
+WARNINGS: Mapping[str, str] = {
+    CAP_WARNING: "la tarea está entregada, pero la sesión llegó al tope de turnos",
+    FAILURE_WARNING: (
+        "la tarea está entregada, pero la sesión no acabó bien: el tope de tiempo u "
+        "otro fallo"
+    ),
+    PLAN_WARNING: (
+        "el PR no tiene una hora de «Plan aprobado» válida: queda como «sin dato»"
+    ),
+    N3_WARNING: "el PR no tiene una duración de la N3 válida: queda como «sin dato»",
+}
+"""What a green run with the task delivered warns of: a closed list of fixed
+texts. The milestone report counts them."""
 
 
 _GUARDRAILS = "#### Guardarraíles (observación)"
 _TRIPS_NONE = "- Disparos: ninguno"
 _TRIPS_UNKNOWN = "- Disparos: sin evaluar (no se pudo leer `menairos.toml`)"
 _DENIALS = "- Denegaciones:"
+_WARNINGS = "- Avisos:"
 
 
 def metrics_comment(
@@ -494,6 +514,9 @@ def _observed_lines(observed: Observed) -> list[str]:
             f"`{tool}` {times}" for tool, times in sorted(observed.denials.items())
         )
         lines.append(f"{_DENIALS} {listed}")
+    if observed.warnings is not None:
+        listed = ", ".join(f"`{code}`" for code in observed.warnings)
+        lines.append(f"{_WARNINGS} {listed or 'ninguno'}")
     return lines
 
 
@@ -510,6 +533,7 @@ class SessionMetrics:
     models: tuple[tuple[str, int, int, int, int], ...]
     trips: tuple[Trip, ...] | None
     denials: Mapping[str, int] | None
+    warnings: tuple[str, ...] | None = None
 
 
 _TURNS = re.compile(r"- Turnos: ([0-9]+)")
@@ -518,6 +542,7 @@ _MODEL_ROW = re.compile(
 )
 _TRIP = re.compile(r"- Disparo: `([a-z-]+)` · ([0-9]+) de ([0-9]+)")
 _DENIAL = re.compile(r"`([A-Za-z0-9_.:-]+)` ([0-9]+)")
+_WARNING = re.compile(r"`([a-z0-9-]+)`")
 
 
 def read_metrics(body: str) -> SessionMetrics:
@@ -538,6 +563,7 @@ def read_metrics(body: str) -> SessionMetrics:
     )
     trips: tuple[Trip, ...] | None = None
     denials: dict[str, int] | None = None
+    warnings: tuple[str, ...] | None = None
     if _GUARDRAILS in lines:
         if _TRIPS_UNKNOWN not in lines:
             trips = tuple(
@@ -548,12 +574,16 @@ def read_metrics(body: str) -> SessionMetrics:
         for line in lines:
             if line.startswith(_DENIALS) and not line.endswith("sin dato"):
                 denials = {m[1]: int(m[2]) for m in _DENIAL.finditer(line)}
+            if line.startswith(_WARNINGS):
+                codes = _WARNING.findall(line)
+                warnings = tuple(code for code in codes if code in WARNINGS)
     return SessionMetrics(
         metrics_duration(body),
         _first(body, _TURNS, int),
         models,
         trips,
         denials,
+        warnings,
     )
 
 

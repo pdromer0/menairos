@@ -701,6 +701,8 @@ def test_no_fusiona(esc: Escenario, capsys: pytest.CaptureFixture[str]) -> None:
 # ── Lo que imprime ──────────────────────────────────────────────────────────
 
 ORDEN = "\n::error::inyectada\n"
+AVISOS_FIJOS = {f"::warning title=Menairos::{texto}" for texto in ac.WARNINGS.values()}
+"""Las únicas órdenes al runner que escribe: las suyas, de una lista cerrada."""
 
 
 @pytest.mark.parametrize("valida", [True, False])
@@ -722,7 +724,9 @@ def test_no_imprime_nada_del_modelo(
         salida_cli = capsys.readouterr()
         for texto in (salida_cli.out, salida_cli.err):
             assert "inyectada" not in texto
-            assert not any(line.startswith("::") for line in texto.split("\n"))
+            ordenes = {x for x in texto.split("\n") if x.startswith("::")}
+            assert ordenes <= AVISOS_FIJOS
+        assert "\n::" not in f"\n{salida_cli.out}"
 
 
 def test_la_salida_de_texto_dice_los_pasos_y_el_fallo(

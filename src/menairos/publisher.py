@@ -220,6 +220,8 @@ class Publication:
     delivered: bool | None = None
     """Whether the task's pull request was opened or updated; ``None`` in a
     review, which delivers none."""
+    warnings: list[str] = field(default_factory=list[str])
+    """Codes of :data:`menairos.app_comments.WARNINGS` of a delivered task."""
     steps: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
 
     def step(self, name: str, state: str, message: str) -> None:
@@ -294,6 +296,7 @@ class _Publisher:
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._push(output, Path(tmp))
                 self._pull(output["pr"])
+                self._delivered()
             elif output["resultado"] == "revisado":
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
                     self._review(output["revision"], Path(tmp))
@@ -330,9 +333,20 @@ class _Publisher:
         """The exit code of an artifact that was published: see the module."""
         if self.inputs.role not in DELIVERS:
             return
-        self.out.delivered = result == "pr-listo"
+        self.out.delivered = bool(self.out.delivered)
         if not self.out.delivered and (result == "fallo" or self._cut() is not None):
             self.out.code = 1
+
+    def _delivered(self) -> None:
+        """The pull request is there: what has to be warned of, if the session
+        was cut or a figure is missing (:meth:`_figures`)."""
+        self.out.delivered = True
+        cut = self._cut()
+        if cut is not None:
+            capped = cut == session_facts.CUT_CAP
+            self.out.warnings.insert(
+                0, ac.CAP_WARNING if capped else ac.FAILURE_WARNING
+            )
 
     def _cut(self) -> str | None:
         """What cut the session, or ``None``: :data:`session_facts.CUT_CAP` or
@@ -626,10 +640,19 @@ class _Publisher:
             return None
         new = read_figures(body)
         old = read_figures(before if isinstance(before, str) else None)
-        return ac.Figures(
+        figures = ac.Figures(
             old.plan_approved or new.plan_approved,
             new.n3 or old.n3,
         )
+        self.out.warnings = [
+            code
+            for code, value in (
+                (ac.PLAN_WARNING, figures.plan_approved),
+                (ac.N3_WARNING, figures.n3),
+            )
+            if value is None
+        ]
+        return figures
 
     # ── 4.3: the comments ───────────────────────────────────────────────
 
@@ -693,6 +716,7 @@ class _Publisher:
         observed = ac.Observed(
             self._trips(metrics, facts),
             facts.denials if facts is not None else None,
+            tuple(self.out.warnings),
         )
         self._post(mark, ac.metrics_comment(mark, metrics, observed))
 
