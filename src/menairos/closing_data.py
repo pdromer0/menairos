@@ -30,7 +30,7 @@ from typing import Any
 
 from menairos import app_comments as ac
 from menairos import milestone_status as status
-from menairos import notices
+from menairos import notices, redaction
 from menairos.app_comments import Trip
 from menairos.closing_names import closing_branch
 from menairos.github import GitHub
@@ -283,6 +283,7 @@ def _row_json(row: SessionRow) -> dict[str, Any]:
         else [[t.code, t.value, t.limit] for t in m.trips],
         "denegaciones": None if m.denials is None else dict(m.denials),
         "avisos": None if m.warnings is None else list(m.warnings),
+        "programas": None if m.programs is None else dict(m.programs),
     }
 
 
@@ -394,6 +395,7 @@ def _row(raw: Any) -> SessionRow:
             "disparos",
             "denegaciones",
             "avisos",
+            "programas",
         ),
     )
     models: list[tuple[str, int, int, int, int]] = []
@@ -431,6 +433,14 @@ def _row(raw: Any) -> SessionRow:
         warnings = tuple(_list(item["avisos"], "avisos de una sesión"))
         if not all(isinstance(c, str) and c in ac.WARNINGS for c in warnings):
             raise BadData("aviso de una sesión no válido")
+    programs: dict[str, int] | None = None
+    if item["programas"] is not None:
+        raw_programs = _obj(item["programas"], "programas", None)
+        if not all(redaction.is_program(name) for name in raw_programs):
+            raise BadData("programa de una denegación no válido")
+        programs = {
+            name: _int(count, "una denegación") for name, count in raw_programs.items()
+        }
     return SessionRow(
         _text(item["tarea"], _TASK, "una tarea"),
         _text(item["papel"], _WORD, "un papel"),
@@ -443,6 +453,7 @@ def _row(raw: Any) -> SessionRow:
             trips,
             denials,
             warnings,
+            programs,
         ),
     )
 

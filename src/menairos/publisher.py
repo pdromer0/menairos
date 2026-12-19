@@ -717,6 +717,7 @@ class _Publisher:
             self._trips(metrics, facts),
             facts.denials if facts is not None else None,
             tuple(self.out.warnings),
+            facts.programs if facts is not None else None,
         )
         self._post(mark, ac.metrics_comment(mark, metrics, observed))
 

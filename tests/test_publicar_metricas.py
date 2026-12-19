@@ -24,7 +24,7 @@ from doble_github import APP_BOT, FakeGitHub
 
 from menairos import app_comments as ac
 from menairos.app_comments import Trip
-from menairos.session_facts import FACTS_FILE, Facts
+from menairos.session_facts import FACTS_FILE, Facts, observe
 
 SEGUIMIENTO = 2
 TOML = f"""[menairos]
@@ -108,6 +108,42 @@ def test_publica_las_metricas_y_denegaciones_de_metricas_json(
     assert leidas.turns == 7
     assert leidas.denials == {"Bash": 3}
     assert leidas.trips == ()
+
+
+def test_de_las_ordenes_denegadas_solo_sale_el_programa(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La orden entera, aun filtrada, se queda en metricas.json (P2)."""
+    _lista(esc)
+    denegadas = [
+        {"tool_name": "Bash", "tool_input": {"command": orden}}
+        for orden in ("npm ci --argumento", "npm run x", "CLAVE=abc ./argumento")
+    ]
+    result = {"type": "result", "permission_denials": denegadas}
+    facts = observe([result], METRICAS)
+    assert [o.text for o in facts.orders][0] == "npm ci --argumento"
+    _hechos(esc, facts)
+    codigo, _, err = esc.publica(capsys)
+    assert codigo == 0
+    assert _leidas(esc).programs == {"npm": 2, "otro": 1}
+    for texto in (*esc.comentarios(), *esc.salidas, err):
+        assert "argumento" not in texto and "npm ci" not in texto
+
+
+def test_con_un_metricas_json_de_la_v3_1_1_los_programas_son_sin_dato(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lista(esc)
+    antiguo = {
+        "metricas": {**METRICAS, "turnos": 7},
+        "denegaciones": {"Bash": 3},
+        "fin": None,
+        "sin_arrancar": False,
+    }
+    (esc.artefacto / FACTS_FILE).write_text(json.dumps(antiguo), encoding="utf-8")
+    assert esc.publica(capsys)[0] == 0
+    leidas = _leidas(esc)
+    assert (leidas.turns, leidas.denials, leidas.programs) == (7, {"Bash": 3}, None)
 
 
 def test_sin_metricas_json_usa_las_de_salida_y_las_denegaciones_sin_dato(

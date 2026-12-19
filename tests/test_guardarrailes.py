@@ -155,6 +155,46 @@ def test_se_lee_lo_que_se_escribe() -> None:
     assert "`Bash` 2, `Write` 1" in body
 
 
+def test_las_denegaciones_por_programa_van_de_mas_a_menos() -> None:
+    programas = {"curl": 2, "otro": 1, "npm": 3, "g++": 1}
+    body = ac.metrics_comment(MARCA, None, Observed((), {"Bash": 7}, (), programas))
+    linea = (
+        "- Denegaciones por programa: `npm` (3) · `curl` (2) · `g++` (1) · `otro` (1)"
+    )
+    assert linea in body.split("\n")
+    leido = ac.read_metrics(body)
+    assert leido.programs == programas
+    assert leido.denials == {"Bash": 7}
+
+
+@pytest.mark.parametrize(("programas", "texto"), [({}, "ninguna"), (None, "sin dato")])
+def test_ninguna_denegacion_por_programa_no_es_lo_mismo_que_sin_dato(
+    programas: dict[str, int] | None, texto: str
+) -> None:
+    body = ac.metrics_comment(MARCA, None, Observed((), {}, (), programas))
+    assert f"- Denegaciones por programa: {texto}" in body.split("\n")
+    assert ac.read_metrics(body).programs == programas
+
+
+def test_un_comentario_de_la_v3_1_1_se_sigue_leyendo() -> None:
+    """Sin sus dos líneas nuevas: sin dato, y lo demás igual."""
+    body = ac.metrics_comment(
+        MARCA, _metricas(3, 7), Observed((Trip("tarea-sesiones", 8, 8),), {"Bash": 2})
+    )
+    nuevas = ("- Denegaciones por programa:", "- Avisos:")
+    viejo = "\n".join(x for x in body.split("\n") if not x.startswith(nuevas))
+    leido = ac.read_metrics(viejo)
+    assert (leido.programs, leido.warnings) == (None, None)
+    assert leido.trips == (Trip("tarea-sesiones", 8, 8),)
+    assert (leido.denials, leido.turns) == ({"Bash": 2}, 3)
+
+
+def test_un_programa_que_no_lo_es_no_se_lee_del_comentario() -> None:
+    body = ac.metrics_comment(MARCA, None, Observed((), {}, (), {"npm": 1}))
+    cambiado = body.replace("`npm` (1)", "`npm` (1) · `TOKEN=x` (2)")
+    assert ac.read_metrics(cambiado).programs == {"npm": 1}
+
+
 def test_sin_dato_tambien_lleva_los_guardarrailes() -> None:
     body = ac.metrics_comment(MARCA, None, Observed((), None))
     assert "Sin dato: la sesión no dejó un `result` con sus métricas." in body

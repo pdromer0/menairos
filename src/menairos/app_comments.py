@@ -37,7 +37,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from menairos import markdown
+from menairos import markdown, redaction
 
 COMMENT_MAX = 65535
 """Bytes of a comment or a body: the ``summary`` of a check (T-04-D12)."""
@@ -429,11 +429,15 @@ class Observed:
     ``trips`` ``None``: they could not be evaluated. ``denials`` ``None``: no
     data (a session the workflow left no ``metricas.json`` of). ``warnings`` are
     codes of :data:`WARNINGS`; ``None``, not looked at (milestone 2, T-01).
+    ``programs`` counts the denied orders of ``Bash`` by their first word, and
+    nothing else of them: the comment is permanent and anyone can read it
+    (:func:`menairos.redaction.program`). ``None``: no data.
     """
 
     trips: tuple[Trip, ...] | None
     denials: Mapping[str, int] | None
     warnings: tuple[str, ...] | None = None
+    programs: Mapping[str, int] | None = None
 
 
 CAP_WARNING, FAILURE_WARNING = "tope-con-entrega", "fallo-con-entrega"
@@ -457,6 +461,7 @@ _GUARDRAILS = "#### Guardarraíles (observación)"
 _TRIPS_NONE = "- Disparos: ninguno"
 _TRIPS_UNKNOWN = "- Disparos: sin evaluar (no se pudo leer `menairos.toml`)"
 _DENIALS = "- Denegaciones:"
+_PROGRAMS = "- Denegaciones por programa:"
 _WARNINGS = "- Avisos:"
 
 
@@ -514,10 +519,20 @@ def _observed_lines(observed: Observed) -> list[str]:
             f"`{tool}` {times}" for tool, times in sorted(observed.denials.items())
         )
         lines.append(f"{_DENIALS} {listed}")
+    if observed.programs is None:
+        lines.append(f"{_PROGRAMS} {NO_DATA}")
+    else:
+        lines.append(f"{_PROGRAMS} {programs_text(observed.programs) or 'ninguna'}")
     if observed.warnings is not None:
         listed = ", ".join(f"`{code}`" for code in observed.warnings)
         lines.append(f"{_WARNINGS} {listed or 'ninguno'}")
     return lines
+
+
+def programs_text(programs: Mapping[str, int]) -> str:
+    """``npm (3) · curl (2)``, the most denied first, with each name in code."""
+    ordered = sorted(programs.items(), key=lambda item: (-item[1], item[0]))
+    return " · ".join(f"`{name}` ({times})" for name, times in ordered)
 
 
 @dataclass(frozen=True)
@@ -534,6 +549,7 @@ class SessionMetrics:
     trips: tuple[Trip, ...] | None
     denials: Mapping[str, int] | None
     warnings: tuple[str, ...] | None = None
+    programs: Mapping[str, int] | None = None
 
 
 _TURNS = re.compile(r"- Turnos: ([0-9]+)")
@@ -542,6 +558,7 @@ _MODEL_ROW = re.compile(
 )
 _TRIP = re.compile(r"- Disparo: `([a-z-]+)` · ([0-9]+) de ([0-9]+)")
 _DENIAL = re.compile(r"`([A-Za-z0-9_.:-]+)` ([0-9]+)")
+_PROGRAM = re.compile(r"`([^`]+)` \(([0-9]+)\)")
 _WARNING = re.compile(r"`([a-z0-9-]+)`")
 
 
@@ -564,6 +581,7 @@ def read_metrics(body: str) -> SessionMetrics:
     trips: tuple[Trip, ...] | None = None
     denials: dict[str, int] | None = None
     warnings: tuple[str, ...] | None = None
+    programs: dict[str, int] | None = None
     if _GUARDRAILS in lines:
         if _TRIPS_UNKNOWN not in lines:
             trips = tuple(
@@ -574,6 +592,12 @@ def read_metrics(body: str) -> SessionMetrics:
         for line in lines:
             if line.startswith(_DENIALS) and not line.endswith("sin dato"):
                 denials = {m[1]: int(m[2]) for m in _DENIAL.finditer(line)}
+            if line.startswith(_PROGRAMS) and not line.endswith(NO_DATA):
+                programs = {
+                    m[1]: int(m[2])
+                    for m in _PROGRAM.finditer(line)
+                    if redaction.is_program(m[1])
+                }
             if line.startswith(_WARNINGS):
                 codes = _WARNING.findall(line)
                 warnings = tuple(code for code in codes if code in WARNINGS)
@@ -584,6 +608,7 @@ def read_metrics(body: str) -> SessionMetrics:
         trips,
         denials,
         warnings,
+        programs,
     )
 
 

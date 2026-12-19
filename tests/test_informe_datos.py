@@ -99,6 +99,7 @@ def _metricas(
     ejecucion: int,
     turnos: int,
     avisos: tuple[str, ...] | None = (),
+    programas: dict[str, int] | None = None,
 ) -> str:
     marca = ac.Mark("metricas", 1, tarea, papel, 1, ejecucion, f"{ejecucion:016x}")
     datos = {
@@ -117,7 +118,7 @@ def _metricas(
     return ac.metrics_comment(
         marca,
         datos,
-        Observed((Trip("sesion-turnos", turnos, 100),), {"Bash": 1}, avisos),
+        Observed((Trip("sesion-turnos", turnos, 100),), {"Bash": 1}, avisos, programas),
     )
 
 
@@ -238,6 +239,10 @@ def _datos_json(tmp_path: Path) -> dict[str, Any]:
         lambda d: d["consumo"]["sesiones"][0].update(avisos=[["n3-sin-dato"]]),
         lambda d: d["consumo"]["sesiones"][0].update(avisos="n3-sin-dato"),
         lambda d: d["consumo"]["sesiones"][0].pop("avisos"),
+        lambda d: d["consumo"]["sesiones"][0].update(programas={"npm ci": 1}),
+        lambda d: d["consumo"]["sesiones"][0].update(programas={"npm": -1}),
+        lambda d: d["consumo"]["sesiones"][0].update(programas=["npm"]),
+        lambda d: d["consumo"]["sesiones"][0].pop("programas"),
         lambda d: d["consumo"]["avisos"][0].update(dia="2026-13-01"),
         lambda d: d["consumo"]["avisos"][0].update(codigo="parado"),
         lambda d: d["revisor"].update({"T-01": ["no es una decisión"]}),
@@ -337,6 +342,23 @@ def test_los_avisos_de_las_sesiones_cuentan_en_el_informe(tmp_path: Path) -> Non
         "- T-02 · corregir · intento 1: `n3-sin-dato`\n"
         "- T-02 · corregir · intento 1: `n3-sin-dato`\n\n"
         "Sin dato en 1 sesiones.\n"
+    ) in _seccion(tmp_path, doble)
+
+
+def test_los_programas_denegados_llegan_al_informe(tmp_path: Path) -> None:
+    """El dato de #133, sin el artefacto, que caduca a los 7 días."""
+    doble = _github()
+    for ejecucion, programas in (
+        (22, {"npm": 3, "otro": 1}),
+        (23, {"npm": 1}),
+        (24, {}),
+    ):
+        cuerpo = _metricas("T-02", "corregir", ejecucion, 9, (), programas)
+        doble.add_comment(2, cuerpo, APP_BOT)
+    assert (
+        "**Órdenes denegadas, por programa**\n\n"
+        "`npm` (4) · `otro` (1)\n"
+        "Sin dato en 4 sesiones.\n"
     ) in _seccion(tmp_path, doble)
 
 
