@@ -247,14 +247,43 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 - **Cada sesión deja en su issue «Métricas de la sesión»** (el de seguimiento en las del cierre),
   también si falló: duración, turnos y tokens por modelo del mensaje `result`, o «sin dato» si se
-  cortó; las herramientas que `dontAsk` denegó, con cuántas veces (nunca lo que pedían); y los
-  disparos.
+  cortó; las herramientas que `dontAsk` denegó, con cuántas veces; las órdenes de Bash denegadas,
+  contadas por programa (`npm` (3) · `curl` (2)); los disparos y los avisos.
+- **Qué se ve de una denegación:** en el comentario, que es permanente, solo el programa, nunca sus
+  argumentos («otro» si la primera palabra no es un nombre simple o parece una clave). La orden,
+  recortada a 200 caracteres y con las claves tapadas, está en `metricas.json`, dentro del artefacto
+  de la sesión: 7 días, y en un repo público lo descarga cualquiera con sesión en GitHub. El filtro
+  no ve una contraseña corta sin nombre delante (`-phunter2`) ni una clave troceada.
+- **Hay dos contadores de turnos, y no coinciden:**
+  - **el tope** (`--max-turns`, que sale de `guardarrailes.max_turnos`) cuenta **respuestas del
+    modelo**: diez lecturas pedidas a la vez son una;
+  - **los «Turnos» del comentario** (`num_turns`) cuentan los **mensajes que recibe la sesión**, más
+    uno: esas diez lecturas son diez. Por eso pueden pasar del tope sin que nadie la haya cortado.
+    La acción de Claude da por fallida una sesión así aunque acabara bien; Menairos, no.
+- **Cuándo un run queda en rojo** (implementar, corregir y cerrar): cuando no hay entrega, esto es,
+  un PR abierto o actualizado.
+
+  | La sesión | Con la tarea entregada | Sin entregar |
+  | --- | --- | --- |
+  | Acaba sola | Verde | Rojo; verde si escala o rechaza el plan |
+  | La corta el tope de turnos | Verde, con aviso | Rojo |
+  | La corta el tiempo u otro fallo | Verde, con aviso | Rojo |
+
+- **Los avisos** de un run en verde salen en el propio run, en el comentario y en el informe del hito:
+  `tope-con-entrega`, `fallo-con-entrega`, `plan-sin-dato` y `n3-sin-dato` (el PR no tiene un «Plan
+  aprobado» o una N3 válidos: el publicador escribe «sin dato»). Con uno de los dos primeros, mira el
+  PR con más cuidado: la sesión no llegó a terminar.
 - **Los guardarraíles suaves solo registran, no paran nada**, en el comentario de métricas:
   - `sesion-turnos` y `sesion-tiempo`: la sesión llegó al `aviso_presupuesto_pct` (80 %) de sus
     turnos o de sus minutos;
   - `tarea-sesiones`: la tarea lleva `sesiones_por_tarea` (8) sesiones o más;
-  - `tope-turnos`: `--max-turns` cortó la sesión (ese sí es un tope duro). Un tope de tiempo que
-    salta no deja `execution_file`, así que esa sesión queda «sin dato».
+  - `tope-turnos`: `--max-turns` cortó la sesión (ese sí es un tope duro), o la acción la dio por
+    fallida porque sus «Turnos» pasan del tope. Un tope de tiempo que salta no deja
+    `execution_file`: esa sesión queda sin duración ni turnos, pero el corte sí se registra.
+- **La documentación de tus librerías:** `sesion.dominios_documentacion` en `menairos.toml` añade
+  dominios a los que la sesión puede ir con `WebFetch` (`["docs.astro.build"]`). **Cada dominio abre
+  también la red de Bash** hacia él: pon solo sitios de documentación, nunca uno que acepte subidas.
+  Solo cuenta lo que haya en `main`.
 - **El del día:** al lanzar la sesión que lleva el día al 80 % de `sesiones_dia`, el orquestador o
   el repaso avisan una vez en el seguimiento. Revisar y corregir no pasan por ahí: su cruce se
   avisa en la siguiente evaluación con tarea que lanzar.
