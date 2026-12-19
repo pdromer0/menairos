@@ -602,3 +602,61 @@ comprueba el agente de T-21 contra la demo y dejan su acta, con sus enlaces; el 
 ## Anexo
 
 <!-- Una entrada por tarea, con la plantilla anexo-tarea.md, en el PR de la tarea. -->
+
+### T-04 — Reglas de contenido de la especificación
+
+*Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
+
+**Qué se hizo**
+
+- Las cinco reglas de `hito-2.md#reglas-de-contenido`, con el mismo texto, en tres sitios:
+  `plugin/skills/crear-spec/reglas.md` (nuevo; `SKILL.md` manda leerlo en «Siempre»), el agente
+  `plugin/agents/revisor-spec.md` (Claude) y `src/menairos/plantillas/revisor/revisor-spec.md`, el
+  prompt que lleva Codex.
+- El revisor pide el caso `(B1)` a `(B4)` al principio de cada bloqueante y manda lo demás a
+  «Mejoras»; ordena las mejoras y trata una tabla de estados que falta como B1 o como mejora.
+- Las plantillas `diseno.md`, `hito-N.md` y `producto.md` explican dónde va cada cosa y cómo es una
+  tabla de estados (ejemplo en un bloque de código dentro de un comentario); un `spec nuevo` las recibe.
+- `tests/test_reglas_de_contenido.py` (19 tests).
+
+**Decisiones del diff**
+
+T-04-D1 (reglas en el prompt, no en el texto del encargo), D2 (`reglas.md` aparte por el tope de
+`SKILL.md`), D3 (el caso B1–B4 se pide, la CLI no lo exige: el formato es de T-05), D4 (el test compara
+los tres sitios, no `hito-2.md`) y D5 (explicaciones como comentarios, ejemplo en un bloque de código).
+
+**Medidas**
+
+- N1 de los tests tocados: 453 pasan. Con el test nuevo y los de revisión, `/crear-spec`, plantillas y
+  `spec nuevo`: sin cambios en los que ya había.
+- `SKILL.md`: de 10 348 a 10 625 caracteres (tope, 11 000).
+- **N3 en la sesión automática: no pasa.** Tardó 3 min 32 s (`pytest`, 201 s): 65 fallos, 6 725 pasan y
+  33 se saltan. Son los **mismos 65** que dan los tests en el commit base (`cf4aa3c`), sin ninguno
+  nuevo: ruff, pyright y `spec validar` salen bien. Ocho ficheros de test: `test_publicar*.py` (62: el
+  doble de GitHub dice `PullRequest.head: invalid`, porque la rama no llega al `origin` local; causa
+  exacta sin determinar), `test_stack_generado.py` y `test_entorno_comprobaciones_real.py` (`uv sync`
+  sin salida a `files.pythonhosted.org`, que el *sandbox* niega) y `test_marca_seguimiento.py` (1, la
+  misma causa que los de `publicar`). La N3 se corrió una sola vez: no hay nada en el código de la tarea
+  que corregir, y una segunda daría lo mismo.
+- El anexo se escribió después de la N3 (para poder dar su duración), en un commit que solo toca este
+  fichero.
+
+**Versiones incorrectas**
+
+1. Cambiar «cinco» por «tres» en la regla 3 de `reglas.md`: falla el test de mismo texto.
+2. Cambiar el final de la regla 5 en el prompt de la CLI: falla el mismo test.
+3. Quitar del prompt la petición de `(B1)`…`(B4)`: falla el test de lo que recibe Codex.
+4. Quitar la explicación de la tabla de `diseno.md`: falla el test de plantillas.
+5. Quitar de `SKILL.md` el punto de las reglas: falla el test de `/crear-spec`.
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos, todos menores. Corregidos 2 (mejoras ordenadas y tabla que falta como
+B1 o mejora; el ejemplo de tabla es código para el parser, con test). Sin cambio 3: las reglas 3 y 5 son el
+texto de Pedro tal cual y el seguimiento de rondas es del formato 2 de T-05; `SKILL.md` queda con 375
+caracteres de margen y el punto nombra las cinco reglas.
+
+**Pendiente**
+
+La decisión de Pedro sobre la N3 (criterio 5): pasar el resto del hito a mano, con la N3 en verde en
+local, o arreglar el entorno de la sesión. Hasta entonces no se lanza otra tarea automática.
