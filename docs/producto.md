@@ -90,16 +90,23 @@ Hoy, con el método v2:
 ## Alcance
 
 **Incluye:** el plugin de Claude Code (comandos, subagentes, hooks), los scripts deterministas,
-las plantillas de documentos, la plantilla de Python + uv, los workflows de GitHub Actions, el
-script de entorno de las sesiones en la nube, el formato de `menairos.toml` y la compatibilidad
-con Codex a través de `AGENTS.md`.
+las plantillas de documentos, las plantillas de stack (Python + uv y, desde el H2, TypeScript +
+Node, solas o juntas en un mismo repo), los workflows de GitHub Actions, el script de entorno de las
+sesiones en la nube, el formato de `menairos.toml`, los plugins de terceros que un proyecto fije a un
+commit (H2) y la compatibilidad con Codex a través de `AGENTS.md`.
+
+**Entra en el H2 solo si su verificación sale bien:** los servicios con Docker (una base de datos, por
+ejemplo). Si la sesión automática no puede usarlos sin acceso al propio Docker, los datos van en
+SQLite y Docker pasa a la fase de puesta en producción.
 
 **Fuera de alcance (por ahora):**
 
 - equipos de varias personas;
 - proyectos fuera de GitHub;
-- despliegue a producción;
-- plantillas de otros stacks (llegan con CU-11 cuando un proyecto las necesite);
+- despliegue a producción y entrega continua: es la fase siguiente de la web;
+- adoptar proyectos que ya existen (entenderlos, auditarlos y mejorarlos), también ajenos: es otra
+  fase de Menairos, después del H2;
+- otras plantillas de stack (llegan con CU-11 cuando un proyecto las necesite);
 - la migración de los proyectos que usan el método v2 (siguen con él).
 
 ## Restricciones
@@ -115,6 +122,15 @@ con Codex a través de `AGENTS.md`.
 - **Idiomas:** documentación, especificaciones y commits en español; código en inglés (como en el
   método v2).
 - **Coste de cuota:** el modo automático no debe impedir el uso interactivo de Claude de Pedro.
+- **Qué llega siempre a Pedro al especificar** (decisión suya, 2026-12-19): lo que contradice una
+  decisión suya, lo que cambia el alcance, el coste o la autonomía, lo que cambia una regla sobre datos
+  o seguridad o es difícil de revertir, dos opciones con efecto distinto para quien usa el producto, y
+  lo que los agentes no saben clasificar. Lo demás lo deciden ellos y queda escrito.
+- **Código de terceros:** un plugin ajeno entra fijado a un commit y, si algo suyo corre fuera del
+  *sandbox*, revisado antes.
+- **Docker:** el agente nunca lanza Docker ni ve su socket.
+- **Antes de construir una funcionalidad** se mira si ya existe una skill o un plugin aprovechable, su
+  seguridad y su encaje, y se elige entre usarlo, adaptarlo o desarrollarlo.
 
 ## Criterios de éxito
 
@@ -129,6 +145,9 @@ con Codex a través de `AGENTS.md`.
   nube de Claude Code** y también en local.
 
 **Del hito 1:** se acepta con su demo funcional y sus criterios de salida (`hitos.md`, «Hito 1»).
+
+**Del hito 2:** igual, con los suyos (`hitos.md`, «Hito 2»). Los del piloto web se miden en ese
+piloto, después de publicar la v3.2.0 (`hitos.md`, «Después: el piloto web»).
 
 **Del piloto (Menairos en modo automático):** los criterios del piloto se miden en el piloto, no en
 el H1 (`hitos.md`, «Después: el piloto»): hito completado en automático, ≤ 3 escalados
