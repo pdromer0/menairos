@@ -23,6 +23,9 @@ a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo 
   carpeta de la sesión, así que **la sesión tiene que estar abierta en la carpeta del proyecto**.
   Los `resumen` del estado son contexto: si no cuadran con los ficheros, mandan los ficheros y se lo
   dices a Pedro.
+- **Reglas de contenido.** Antes de redactar nada, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/reglas.md`:
+  son las cinco reglas que usa también el revisor (nivel de detalle, bloqueante B1–B4, mejoras,
+  tablas de estados y tarea «grande») y valen para todo lo que escribas.
 - **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
   Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase`,
   `spec siguiente` y `spec secretos --anotar`.

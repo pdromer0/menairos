@@ -16,7 +16,13 @@
 
 ## Casos de uso
 
-<!-- Un caso de uso por elemento (CU-01, CU-02…): quién hace qué y qué obtiene. -->
+<!--
+Un caso de uso por elemento (CU-01, CU-02…): quién hace qué y qué obtiene.
+
+Aquí va lo que ve el usuario, dicho como qué pasa y no como cómo se hace. Si algo tiene dos
+estados o más, lleva su tabla de estados (estado × evento → qué pasa y a qué estado va, sin
+celdas vacías); su forma, en las plantillas de diseno.md y de hito-N.md.
+-->
 
 ## Alcance
 
