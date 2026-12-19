@@ -743,3 +743,79 @@ caracteres de margen y el punto nombra las cinco reglas.
 
 La decisión de Pedro sobre la N3 (criterio 5): pasar el resto del hito a mano, con la N3 en verde en
 local, o arreglar el entorno de la sesión. Hasta entonces no se lanza otra tarea automática.
+
+### T-06 — Subagente solucionador-spec
+
+*Hecha el 2026-12-19, en una sesión automática (Opus, `high`). Tarea crítica: revisor del plan, una
+ronda y ningún bloqueante.*
+
+**Qué se hizo**
+
+- `plugin/agents/solucionador-spec.md`: tiene las doce clases (quién decide cada una, qué hace y un
+  ejemplo inventado con el id del piloto), las cinco reglas de contenido con su texto y el formato de la
+  respuesta. Sus herramientas son Read, Grep, Glob, Edit y Bash, y Bash solo sirve para la capa 1.
+- `modelos.solucionador_spec` en el esquema, con Opus por defecto; está también en el ejemplo de `diseno.md`.
+- `src/menairos/spec_solver.py` y tres órdenes bajo `menairos spec revision`:
+  - `solucionador --hallazgos F`: arma el encargo con los hallazgos, la especificación por ruta, la
+    preparación del hito por ruta y las decisiones anteriores de Pedro como texto (entre marcas con
+    su hash). Lleva también el modelo. Si la capa 1 falla, quitando E15, no lo prepara.
+  - `respuesta --de F --hallazgos F`: comprueba el JSON del solucionador.
+  - `cambios --desde SHA`: comprueba con git que solo cambiaron documentos de la especificación.
+- `tests/test_solucionador_spec.py` (131 tests). Entre ellos están los doce hallazgos sintéticos, uno
+  por clase, con sus respuestas simuladas: los de Pedro no se resuelven.
+
+**Decisiones del diff**
+
+T-06-D1 a D10, todas del agente. Para mirar: **D1** (Bash se queda: la capa 1 es una orden, y las
+instrucciones prohíben git, GitHub, la red y redirigir a ficheros), **D4** (un `sin-resolver` va siempre a
+Pedro, sea B3 o no) y **D5** (una tabla de estados que falta es `refuerza`: no cuenta en el tope de
+cinco mejoras). Las demás: D2 y D3 (JSON propio y estricto de entrada y de salida), D6 (de dónde salen
+las decisiones y la preparación), D7 (el modelo va en el encargo), D8 (`cambios`), D9 (los ejemplos) y
+D10 (`no-converge` con `toca`, 2 a 6 opciones y el contexto en 2 líneas).
+
+**Versiones incorrectas**
+
+24 (de la 1 a la 23, más la 6b), y todas hacen fallar su test. Entre ellas: quitar una clase, cambiar
+quién decide `refuerza`, añadir WebFetch, quitar «git» de lo prohibido, cambiar el modelo por defecto,
+sacar del encargo la preparación o meter un documento de más, aceptar una clase de Pedro, un
+`sin-resolver`, seis mejoras o un `apoyo` en blanco, no ver ficheros nuevos, renombrados, el índice o un
+documento borrado, `--desde` con HEAD por defecto, el ancla exacta, la marca sin hash y la valla
+`JSON` en mayúsculas.
+
+**Revisión**
+
+`/code-review high` dio 8 hallazgos. Se corrigieron 7:
+- `--desde` es obligatorio, porque con HEAD un commit del solucionador escondía sus cambios.
+- Un documento borrado o creado no vale.
+- git usa la configuración del usuario.
+- El ancla de las decisiones admite número y sufijo.
+- Las marcas llevan su hash.
+- La valla `json` acepta más variantes.
+- Los cambios sin commit de antes se resuelven por documentación: `--desde` es el commit de antes del
+  solucionador, con todo en commits.
+
+Quedó 1 sin cambio: los nombres en español de los manejadores, como los demás de `spec revision`. Las
+correcciones tocan unas 130 líneas de `src/`: no hubo segunda revisión, y queda dicho en el PR.
+
+**Medidas**
+
+- N3 en la sesión automática: **pasa** en 5 min 25 s (7 805 tests pasan y 35 se saltan). Las salidas a
+  `files.pythonhosted.org` que niega el *sandbox* son de los tests que se saltan.
+- El anexo se escribió después de la N3, en un commit que solo toca este fichero.
+
+**Límites**
+
+- `cambios` no ve los ficheros ignorados: un cambio en `.cache/` o en `.env` pasa.
+- La red solo la frena el agente por sus instrucciones: Bash podría salir a ella.
+- Vaciar un documento de la especificación es una edición: lo tiene que ver la capa 1 o el revisor.
+
+**Para T-07**
+
+- Lanzar el subagente con el `modelo` del encargo.
+- Hacer el commit del informe antes del solucionador y pasar ese SHA a `--desde`.
+- Si el revisor marca `no-converge`, ampliar el JSON de entrada con lo que toca.
+- `/validar-spec` aún no usa nada de esto.
+
+**Pendiente**
+
+La prueba de verdad, con un revisor y una especificación reales, es la de T-21.
