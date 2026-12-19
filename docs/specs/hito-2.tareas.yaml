@@ -20,27 +20,27 @@ tareas:
     donde: local
     especificacion: ["hito-2.md#sesión-y-publicador", "hito-2.md#cómo-se-trabaja-en-este-hito", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "El anexo explica por qué el contador llegó a 229 con --max-turns 125, con una sesión real de menairos-prueba que lo enseña, y el manual dice qué cuenta cada uno"
+      - "El anexo explica por qué el contador llegó a 229 con --max-turns 125, o reproduce la diferencia y dice qué queda sin confirmar, con una sesión real de menairos-prueba que lo enseña, y el manual dice qué cuenta cada uno"
       - "Los valores por defecto de max_turnos.implementacion y max_turnos.revision son 250 y 25 en el esquema y en el ejemplo de diseno.md, y el tope de la sesión sigue siendo la suma con max_turnos.plan (test)"
       - "El resultado del run sigue la tabla «El resultado del run»: un test por celda con datos sintéticos, y una sesión real en menairos-prueba cortada por el tope con la tarea entregada, que queda en verde con su aviso"
       - "metricas.json guarda la orden de cada denegación, recortada, además del recuento; un test con claves falsas de varios formatos comprueba que no sale ninguna, y la CLI sigue leyendo un metricas.json de la v3.1.1"
       - "El publicador escribe las líneas Plan aprobado, N3 y PR abierto del PR, también si la sesión no las deja; un dato que falta sale como «sin dato», con un aviso (tests)"
       - "sesion.dominios_documentacion se suma a los dominios de las plantillas en la sesión, se lee de main y rechaza direcciones IP, localhost y comodines (tests)"
       - "Los avisos de un run en verde con la tarea entregada cuentan en las métricas del informe del hito (test con datos sintéticos)"
-      - "El PR cierra también los issues #131 y #133"
+      - "El anexo dice qué responde GitHub en menairos-prueba al leer una variable de Actions que no existe, para T-02, y el PR cierra también los issues #131 y #133"
 
   - id: T-02
     titulo: "Arreglos heredados de la CLI y del entorno"
     rama: feat/h2-cli-y-entorno
-    depende_de: []
+    depende_de: [T-01]
     area: cli
     modo: manual
     quien: codex
     especificacion: ["hito-2.md#cli-y-entorno", "hito-2.md#cómo-se-trabaja-en-este-hito", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "Los ajustes del cierre proponen subir siempre, y bajar solo con 10 sesiones o más del papel, como mucho un 25 % y nunca por debajo del valor por defecto; tests de cada límite, justo por debajo y en él, y otro con los datos de A3 a A5 del piloto, que no se proponen"
-      - "`menairos spec publicar` sigue la tabla de la pausa de diseno.md: un test por celda con el doble de GitHub, otro de que se pone antes de crear la primera tarea y otro de que, si no se puede poner, no publica nada; con --seco la anuncia sin escribirla"
-      - "Con la App sin instalar, `menairos entorno github` para antes de crear el ruleset y dice el paso de Pedro; repetida con la App instalada, lo crea (tests con el doble)"
+      - "`menairos spec publicar` sigue la tabla de la pausa de diseno.md: un test por celda con el doble de GitHub, que imita lo que vio T-01 cuando falta la variable, otro de que se pone antes de crear la primera tarea y otro de que, si no se puede poner, no publica nada; con --seco la anuncia sin escribirla"
+      - "`menairos entorno github` sigue la tabla de la App y el ruleset: un test por celda con el doble"
       - "/preparar-entorno pide los dos secretos y la variable del modo automático, y --comprobar dice cuáles faltan por su nombre, solo en un proyecto en automático en Actions (tests)"
       - "La CLI avisa de que modulos.orquestador y modulos.auto_merge no tienen efecto, y el informe del hito no los da por inactivos (tests)"
       - "El hook de formato no hace nada ni da error mientras no existe scripts/stack/plantillas.txt (test)"
@@ -74,7 +74,7 @@ tareas:
       - "El encargo del revisor pide B1, B2, B3 o B4 en cada bloqueante y manda lo demás a mejoras (test sobre el encargo)"
       - "Las plantillas de hito-N.md y de diseno.md explican dónde va cada cosa y cómo es una tabla de estados, y un proyecto nuevo de `menairos spec nuevo` las recibe (test)"
       - "`menairos spec revision preparar` y `spec revision guardar` siguen funcionando con las dos rondas de hoy (los tests que ya hay pasan)"
-      - "La N3 pasa dentro de la sesión automática, y el anexo dice cuánto tardó"
+      - "La N3 pasa dentro de la sesión automática, y el anexo dice cuánto tardó; si no puede pasar ahí y Pedro decide pasar el resto del hito a mano, valen la evidencia del fallo y la N3 en verde en local"
 
   # ── H2.2 Especificación ────────────────────────────────────────────────────
 
@@ -105,7 +105,7 @@ tareas:
       - "Sus herramientas no incluyen la red, y sus instrucciones prohíben git, GitHub y tocar algo que no sea un documento de la especificación (test sobre la definición)"
       - "modelos.solucionador_spec existe en el esquema, con Opus high por defecto, y es el modelo con el que se lanza (test)"
       - "La CLI prepara su encargo solo con los hallazgos, la especificación, las decisiones anteriores de Pedro y la preparación del hito, si la hay (test)"
-      - "La CLI rechaza una respuesta del solucionador que resuelva un hallazgo de una clase de Pedro, que no diga en qué se apoya o que acepte más de cinco mejoras (tests)"
+      - "La CLI rechaza una respuesta del solucionador que resuelva un hallazgo de una clase de Pedro o un B3 sin-resolver, que no diga en qué se apoya o que acepte más de cinco mejoras (tests)"
       - "La CLI comprueba con el diff que solo cambiaron documentos de la especificación y, si no, dice cuáles (tests)"
       - "Con doce hallazgos sintéticos, uno por clase, y respuestas simuladas del subagente, los de Pedro quedan sin resolver (tests); la prueba con el subagente real es de la demo (T-21)"
 
@@ -118,12 +118,12 @@ tareas:
     especificacion: ["hito-2.md#el-bucle", "hito-2.md#solucionador", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "La CLI decide la vuelta siguiente con la tabla «El bucle»: un test por celda, con informes sintéticos"
-      - "Un test recorre el caso peor y comprueba que el bucle acaba tras cuatro vueltas y una revisión corta"
+      - "Un test recorre el caso peor y comprueba que el bucle llega al informe tras cuatro vueltas y una revisión corta, sin contar las pasadas de después"
       - "En una vuelta de cambios el encargo lleva solo el diff de la vuelta anterior y las secciones que toca; en la primera y en la final, toda la especificación (tests)"
-      - "Un hallazgo que toca la misma pieza o sección que una pregunta de Pedro queda aparcado hasta que no dependa de ninguna sin responder, no cuenta para las paradas y el resto del bucle sigue (tests, también con dos preguntas sobre la misma pieza)"
+      - "Un hallazgo que toca la misma pieza o sección que una pregunta de Pedro queda aparcado hasta que no dependa de ninguna sin responder, no cuenta para las paradas y el resto del bucle sigue; otra pregunta de Pedro sobre esa pieza no se aparca (tests, también con dos preguntas sobre la misma pieza)"
       - "Una pieza con hallazgos en dos vueltas seguidas pasa a no-converge, sin aplicar la simplificación si los bloqueantes no bajan, y una tarea marcada grande dos vueltas seguidas se parte, salvo que cambie qué tareas son críticas (tests)"
       - "Un arreglo que deja la capa 1 en rojo o toca otro fichero se deshace y el bucle para con el motivo; los hallazgos pendientes del informe en curso no cuentan como rojo (tests)"
-      - "Tras un corte en cualquier estado, /validar-spec retoma en la misma vuelta sin repetir una revisión ya guardada (test de la CLI)"
+      - "Tras un corte en cualquier estado, /validar-spec retoma en la misma vuelta sin repetir una revisión ya guardada; ni eso ni deshacer un arreglo pierde cambios sin commit ajenos al bucle (tests)"
       - "/validar-spec lleva el bucle entero sin preguntar a Pedro hasta el informe, salvo que Codex no esté disponible, y sus instrucciones de las dos rondas y de cierre.md desaparecen"
 
   - id: T-08
@@ -133,11 +133,11 @@ tareas:
     area: especificacion
     especificacion: ["hito-2.md#informe-y-respuestas", "hito-2.md#el-bucle", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "El informe lleva Resumen, De Pedro, Resuelto (agrupado por clase) y Sin resolver, y cada hallazgo de Pedro, su contexto, sus opciones con consecuencia y una recomendación (tests)"
+      - "El informe lleva Resumen, De Pedro, Resuelto (agrupado por clase, con los B3 y lo que ninguna revisión completa ha visto marcados) y Sin resolver, y cada hallazgo de Pedro, su contexto, sus opciones con consecuencia y una recomendación (tests)"
       - "La CLI aplica un mensaje con varias respuestas en las tres formas de la especificación; la que no se entiende o cita un id que no existe se dice y no cambia nada, y las demás se aplican (tests)"
       - "Revocar cierra el hallazgo con la decisión de Pedro, reabre lo que dependía de él y lista en De Pedro, como «dependía de <id>, revocado», lo que ya había decidido Pedro, sin reabrirlo (tests)"
       - "Cada respuesta queda en «Decisiones de Pedro» de hito-N.md y enlazada en la especificacion de las tareas a las que afecta (test)"
-      - "La pasada tras las respuestas revisa solo lo que cambian y, con un bloqueante nuevo, vuelve al informe sin arreglarlo (tests)"
+      - "La pasada tras las respuestas decide primero lo desbloqueado o reabierto, revisa solo lo que cambia y, con un bloqueante nuevo, vuelve al informe sin arreglarlo (tests)"
       - "Lo que Pedro no contesta sigue siendo suyo y no se aprueba ni se publica (test)"
 
   - id: T-09
@@ -151,7 +151,7 @@ tareas:
       - "En las fases 4 a 8 el agente redacta y lo que es de Pedro llega en una sola lista por tanda, con opciones, consecuencias y recomendación (test sobre la skill)"
       - "La skill prohíbe dar por decidido lo que Pedro no contesta, y cerrar una fase con algo suyo pendiente (test sobre la skill)"
       - "El modo MVP y --siguiente siguen la misma forma, y sus tests de hoy pasan"
-      - "Las fases de un bloque se redactan como borrador y, tras las respuestas, cada una se cierra con `menairos spec fase cerrar` y su commit; se puede reanudar a mitad de un bloque (tests)"
+      - "Las fases de un bloque se redactan como borrador y, tras las respuestas, cada una se cierra con `menairos spec fase cerrar` y su commit, según la tabla de «Propuestas en bloque»; se puede reanudar a mitad de un bloque (tests)"
 
   - id: T-10
     titulo: "Cambios como diff al especificar el hito siguiente"
@@ -167,7 +167,7 @@ tareas:
       - "`menairos spec aprobar` fusiona todos los cambios o ninguno: con un conflicto, o si falla a medias, los documentos quedan como estaban (tests)"
       - "Una fase que el diff no toca no pasa a «a revisar» (test)"
       - "El bucle revisa el diff y las secciones que toca (test sobre el encargo)"
-      - "Un hito empezado sin diff se aprueba y se publica como en la v3.1.1 (test)"
+      - "Un hito empezado sin diff se aprueba y se publica como en la v3.1.1, también si se reabre una de sus fases (tests)"
 
   - id: T-11
     titulo: "Métricas de la especificación en el informe del hito"
@@ -177,7 +177,7 @@ tareas:
     especificacion: ["hito-2.md#métricas-de-la-especificación", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "La CLI anota cuándo se presenta cada bloque a Pedro y cuándo responde, en /crear-spec y en /validar-spec, y suma los tramos; un bloque sin respuesta no suma (tests con un reloj falso)"
-      - "El Resumen del informe de revisión trae el tiempo de Pedro, las vueltas, los hallazgos por clase, cuántos le llegaron y el porcentaje revocado, que es «sin dato» si el solucionador no decidió nada (tests)"
+      - "El Resumen del informe de revisión trae el tiempo de Pedro, las vueltas y, aparte, las pasadas, los hallazgos por clase, cuántos le llegaron y el porcentaje revocado, que es «sin dato» si el solucionador no decidió nada y 100 % si Pedro revocó su única decisión (tests)"
       - "Pedro puede corregir su tiempo en el informe, y queda dicho que lo corrigió (test)"
       - "`menairos informe N` copia esas métricas al informe del hito; un hito sin informe de formato 2 sale como «sin dato», sin error (tests)"
 
@@ -214,7 +214,7 @@ tareas:
     criterios_aceptacion:
       - "plugins_terceros acepta solo un commit de 40 cifras hexadecimales, y la CLI rechaza una rama, una etiqueta o un SHA corto (tests)"
       - "En una sesión real de menairos-prueba, un plugin de la lista carga desde su commit y el run dice cuál; con un commit que no existe, la sesión no arranca"
-      - "Un plugin carga solo en los modos de su lista; en los demás se omite y no impide arrancar, aunque le falte el commit o la autorización (tests)"
+      - "La admisión de un plugin sigue la tabla de «Plugins de terceros»: un test por celda"
       - "--comprobar dice si un plugin de la lista trae hooks o servidores MCP (test)"
       - "Un plugin con hooks o servidores MCP sin codigo_revisado, o con el de otro commit, no carga en ningún modo: en automático la sesión no arranca, y en manual y didáctico Menairos no lo habilita; en los dos casos dice cuál (tests)"
       - "La plantilla web recomienda frontend-design y webapp-testing con su commit, y el anexo recoge qué se leyó de cada uno y su licencia"
@@ -258,7 +258,7 @@ tareas:
   - id: T-16
     titulo: "Comprobación con navegador y capturas"
     rama: feat/h2-navegador-y-capturas
-    depende_de: [T-13]
+    depende_de: [T-14]
     area: web
     critica: true
     motivo_critica: "Cambia lo que acepta el publicador y publica en un repo público imágenes que genera la sesión"
@@ -299,19 +299,21 @@ tareas:
       - "Sin plantilla web no pregunta ni escribe nada de eso (test sobre la skill)"
       - "La fase 4 parte del framework que recomienda la plantilla, y apartarse de él pide un ADR con su motivo (test sobre la skill)"
       - "Las tablas de estados que propone pasan `menairos spec validar` (test con el ejemplo de la skill)"
-      - "El encargo del revisor pide comprobar que cada pantalla tiene sus estados y que el front y el back usan el mismo contrato (test)"
+      - "El encargo del revisor pide comprobar que cada página con formulario o carga de datos tiene sus estados y que el front y el back usan el mismo contrato (test)"
 
   - id: T-19
     titulo: "/preparar-entorno para proyectos web"
     rama: feat/h2-preparar-entorno-web
     depende_de: [T-02, T-04, T-16]
     area: entorno
+    critica: true
+    motivo_critica: "Instala código de terceros en el portátil y en la nube, fuera del sandbox"
     especificacion: ["hito-2.md#preparar-el-entorno-web", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
       - "En un proyecto web, `menairos entorno --comprobar` dice si faltan Node, en la versión del proyecto, las dependencias o los navegadores, cada uno con la orden para instalarlo (tests con el sistema falso)"
       - "`menairos entorno repo` instala las dependencias de Node desde el fichero de bloqueo, sin ejecutar scripts de los paquetes, y los navegadores si no hacen falta permisos de administrador (tests)"
       - "Lo que pide permisos de administrador sale como paso manual de Pedro y no se ejecuta (test)"
-      - "El script de la nube instala las dependencias web desde el fichero de bloqueo, y el de un proyecto sin web es el de antes (tests)"
+      - "El script de la nube instala las dependencias web desde el fichero de bloqueo, sin ejecutar scripts de los paquetes, y el de un proyecto sin web es el de antes (tests)"
       - "En un proyecto sin web la salida es la de antes (los tests de hoy pasan)"
       - "La skill y el manual explican los pasos nuevos"
 
@@ -328,9 +330,9 @@ tareas:
     criterios_aceptacion:
       - "Un proyecto con el extra servicios usa una base de datos con Docker en el CI y en una sesión automática de menairos-prueba (prueba real)"
       - "En esa sesión, usar el socket de Docker o la orden docker falla (prueba real y test sobre los ajustes generados)"
-      - "La CLI rechaza un compose.yaml con una imagen sin fijar por su huella, un contenedor privilegiado, el socket de Docker montado o acceso a ficheros o credenciales del runner ajenos a los datos de prueba (tests)"
+      - "La CLI rechaza un compose.yaml con una imagen sin fijar por su huella, un contenedor privilegiado, el socket de Docker montado o acceso a ficheros o credenciales del runner ajenos a los datos de prueba; en el CI y en la sesión se comprueba antes de arrancar ningún contenedor, y un PR no puede cambiar esa comprobación (tests)"
       - "La sesión usa siempre el compose.yaml de main, y `politica` retiene un PR que lo cambia (tests)"
-      - "Si un servicio no está listo a tiempo, el run falla antes de empezar la sesión y dice cuál (prueba real)"
+      - "Los servicios siguen la tabla de «Servicios con Docker»: un test por celda, y una prueba real de que, si vence el plazo, el run falla antes de empezar la sesión y dice cuál"
       - "En local, la N3 dice a Pedro la orden para arrancar los servicios si no responden, y no la lanza (test)"
       - "Un proyecto sin el extra no cambia (test)"
 
@@ -339,16 +341,16 @@ tareas:
   - id: T-21
     titulo: "Demo del H2 y versión 3.2.0"
     rama: feat/h2-demo
-    depende_de: [T-11, T-15, T-17, T-18, T-19, T-20]
+    depende_de: [T-11, T-13, T-15, T-17, T-18, T-19, T-20]
     area: demo
     modo: manual
     donde: local
     especificacion: ["hito-2.md#la-demo", "hito-2.md#versión-y-cierre", "hito-2.md#validación-funcional", "hito-2.md#decisiones-de-pedro"]
     criterios_aceptacion:
-      - "menairos-demo-h2 se prepara, se especifica, se construye en automático y se cierra con el código de este hito, con 3 o 4 tareas, front en TypeScript y back en Python; la CLI y el plugin en local son del mismo commit que los workflows, que dice el anexo, y la preparación deja su evidencia enlazable, sin valores de secretos"
+      - "menairos-demo-h2 se prepara, se especifica, se construye en automático y se cierra con el código de este hito, con 3 o 4 tareas, front en TypeScript y back en Python; la CLI y el plugin en local son del mismo commit que los workflows, que dice el anexo, y la preparación y la pausa dejan su evidencia enlazable, sin valores de secretos"
       - "La especificación de la demo lleva sembrados un hallazgo de Pedro y otro claramente delegable, y el anexo dice cuáles y qué hizo con ellos el solucionador; Pedro responde en bloque, revoca el delegable y su tiempo medido queda en el anexo, con el umbral de 45 minutos"
       - "Cada ✅ de la validación funcional tiene su test en tests/demo/ y su acta en el repo, con los enlaces de menairos-demo-h2 que la respaldan, salvo la de «no aplica»; un test comprueba la tabla de las actas, que en local falla, en vez de saltarse, si falta el acta o faltan sus enlaces, y que tener un token no lanza la comprobación contra la demo"
-      - "Las ✅ pasan lanzadas contra la demo, y Pedro da por buenas las 👁 de la demo"
+      - "Las ocho ✅ pasan lanzadas contra la demo con una orden explícita y repetible, que da el anexo; la denegación sembrada sale con su orden filtrada, y Pedro da por buenas las 👁 de la demo"
       - "El paquete, el plugin, los esquemas, uv.lock, docs/versiones.md y el manual dicen 3.2.0; menairos.toml sigue en 3.1.1, y el test de la versión admite la última publicada"
       - "La CLI 3.2.0 lee con `menairos cierre N --seco` un informe preparado con la v3.1.1 (prueba real en un repo de prueba), y el anexo deja la orden que se repite sobre el informe real del H2 antes de --aprobar"
       - "El manual explica cómo pasar un proyecto a la v3.2.0, y el anexo da las órdenes del PR de Pedro de después de publicar"

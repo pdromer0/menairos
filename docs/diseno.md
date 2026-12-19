@@ -144,7 +144,8 @@ fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le 
   | Pedro si la simplificación que propone toca alguna clase suya; si no, el solucionador | `no-converge` |
 
 - **Invariantes:**
-  - el bucle siempre termina: cuatro vueltas como mucho y una revisión corta;
+  - el bucle siempre llega al informe: cuatro vueltas como mucho y una revisión corta. Después hay una
+    pasada por cada bloque de respuestas de Pedro que cambie algo, y se cuentan aparte;
   - lo de Pedro nunca lo decide el solucionador, y la duda es de Pedro;
   - tras cada arreglo la sesión comprueba, con el diff, que solo cambiaron documentos de la
     especificación; si no, para;
@@ -493,16 +494,17 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
 - **Cada hallazgo lleva:** id, clase, si es bloqueante y su caso (B1 a B4), dónde está, qué pasa, el
   cambio, en qué se apoya, de qué hallazgos depende, quién lo decidió y su estado. En los de Pedro,
   además, las opciones con su consecuencia y una recomendación. Quién lo decidió es `solucionador` o
-  `pedro` si está `resuelto` o `descartado`, y `sin-decidir` en los demás estados.
+  `pedro` si está `resuelto` o `descartado`, y `sin-decidir` en los demás estados. Los que decidió el
+  solucionador dicen también si alguna revisión completa los ha visto después.
 - **El id es `V4-R-13`:** la cuarta validación de ese hito, hallazgo 13. Una validación nueva sigue en el
   mismo fichero con el prefijo siguiente; nada se borra, porque sus decisiones son jurisprudencia.
 - **Pedro responde en bloque y en texto:** `V4-R-13: b`, `revoco V4-R-12: …`.
 
 | Estado | El solucionador decide | Es de Pedro | Pasa a depender de una pregunta de Pedro sin responder | Pedro responde | Pedro lo revoca | Pedro revoca otro del que depende | Acaba el bucle o la pasada corta |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `abierto` | `resuelto` o `descartado` | `de-pedro` | `aparcado` | no ocurre | no ocurre | igual | `sin-resolver` |
+| `abierto` | `resuelto` o `descartado` | `de-pedro` | `aparcado`, si es delegable; si es de Pedro, `de-pedro` | no ocurre | no ocurre | igual | `sin-resolver` |
 | `de-pedro` | no ocurre | igual | igual | `resuelto` o `descartado` | no ocurre | igual | igual |
-| `aparcado` | no ocurre | igual | igual | `abierto`, si ya no depende de ninguna sin responder; si no, igual | no ocurre | igual | igual |
+| `aparcado` | no ocurre | `de-pedro` | igual | `abierto`, si ya no depende de ninguna sin responder; si no, igual | no ocurre | igual | igual |
 | `resuelto` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
 | `descartado` | igual | no ocurre | igual | no ocurre | `resuelto` o `descartado`, decidido por Pedro | `abierto`, si lo decidió el solucionador; si lo decidió Pedro, igual, con su aviso | igual |
 | `sin-resolver` | no ocurre | no ocurre | no ocurre | `resuelto` o `descartado` | no ocurre | `abierto` | igual |
@@ -512,16 +514,18 @@ H2 no se convierte y vale como estaba. Si ese hito se valida otra vez, se conser
   corta. Lo que ya decidió Pedro no se reabre, pero el informe lo lista en De Pedro como «dependía de
   <id>, revocado», para que lo vea (decisión suya, 2026-12-19).
 - **En `aparcado`, la respuesta es la de la pregunta de la que depende**, no una propia. Un hallazgo depende
-  de una pregunta de Pedro cuando toca la misma pieza o sección que ella.
+  de una pregunta de Pedro cuando toca la misma pieza o sección que ella. Solo se aparca lo delegable: una
+  pregunta de Pedro sigue en `de-pedro` aunque dependa de otra.
 - **No se aprueba ni se publica** con un hallazgo `abierto`, `de-pedro` o `aparcado`, ni con un
   bloqueante `sin-resolver`, sean de la validación que sean. La excepción: un bloqueante `sin-resolver` de
   una validación anterior deja de impedirlo cuando la última ha acabado sin bloqueantes `sin-resolver`.
-  Sigue en el historial tal cual. Los B3 no tienen excepción: los cierra siempre Pedro.
+  Sigue en el historial tal cual. Un B3 `sin-resolver` no tiene excepción: lo cierra siempre Pedro. Un B3
+  `abierto` sigue su clase, como cualquier otro, y el informe lo marca si lo decidió el solucionador.
 
 ### Cambios como diff (H2)
 
-Al especificar el hito siguiente o reabrir una fase, lo que cambia en `producto.md` y `diseno.md` se
-escribe aparte, en `docs/specs/cambios-hito-N.md`: **añadido**, **modificado** o **quitado**, cada uno
+Al especificar el hito siguiente, o al reabrir una fase de un hito que empezó con diff, lo que cambia en
+`producto.md` y `diseno.md` se escribe aparte, en `docs/specs/cambios-hito-N.md`: **añadido**, **modificado** o **quitado**, cada uno
 con la sección a la que va.
 
 | Estado del cambio | Se edita | Pedro aprueba la especificación | La sección de destino cambió entretanto |
@@ -535,9 +539,9 @@ fase que el diff no toca no se reconfirma.
 
 ### Métricas de la especificación (H2)
 
-Tiempo de Pedro, vueltas, hallazgos por clase, cuántos le llegaron y qué porcentaje de lo decidido por
-el solucionador revocó. Salen del Resumen del informe de revisión, y `menairos informe` las copia al
-del hito.
+Tiempo de Pedro, vueltas y pasadas, hallazgos por clase, cuántos le llegaron y qué porcentaje de lo
+decidido al principio por el solucionador revocó. Salen del Resumen del informe de revisión, y
+`menairos informe` las copia al del hito.
 
 **El tiempo de Pedro** se mide con marcas de hora (decisión suya, 2026-12-19): la CLI anota cuándo se le
 presenta cada bloque, en `/crear-spec` y en `/validar-spec`, y cuándo responde, y los suma. Es una cota
@@ -741,7 +745,7 @@ el anexo de `hito-0.md` y en `specs/hito-1-notas.md`):
 | La revisión de Codex no se puede convertir en check | Viable (T-26), pero su señal es una frase: Claude es el revisor bloqueante; Codex como check o como segunda opinión, aplazado con su disparador |
 | Las funciones en vista previa cambian (tareas programadas, Agent Teams) | No son la opción por defecto; quedan como alternativas configurables |
 | El método crece demasiado antes de tiempo | El sistema de módulos: cada pieza entra con su disparador |
-| El solucionador decide algo que era de Pedro (H2) | Lista cerrada de clases y la duda es de Pedro; el revisor mira todo otra vez en la vuelta final; el informe lista cada decisión, Pedro puede revocarla y el porcentaje revocado se mide |
+| El solucionador decide algo que era de Pedro (H2) | Lista cerrada de clases y la duda es de Pedro; el revisor mira todo otra vez en la vuelta final, y el informe marca lo que ninguna revisión completa ha visto; el informe lista cada decisión, Pedro puede revocarla y el porcentaje revocado se mide |
 | Un plugin de terceros ejecuta código fuera del *sandbox* (H2) | Fijado al SHA de un commit y revisado antes de admitirlo; sin eso, no carga en ningún modo |
 | La web no cabe en la sesión automática: registro, navegadores o servicios (H2) | La primera tarea web lo verifica antes de construir nada; sin Docker, los datos van en SQLite |
 | La N3 del propio Menairos no pasa en una sesión automática, donde no se ha probado nunca (H2) | La primera tarea automática del H2 es pequeña y sirve de prueba; si falla, esas tareas se hacen a mano |
