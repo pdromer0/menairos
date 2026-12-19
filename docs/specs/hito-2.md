@@ -795,7 +795,8 @@ documento borrado, `--desde` con HEAD por defecto, el ancla exacta, la marca sin
   solucionador, con todo en commits.
 
 Quedó 1 sin cambio: los nombres en español de los manejadores, como los demás de `spec revision`. Las
-correcciones tocan unas 130 líneas de `src/`: no hubo segunda revisión, y queda dicho en el PR.
+correcciones tocan unas 130 líneas de `src/`, así que hubo una segunda revisión ligera
+(`/code-review low` del commit de correcciones): sin hallazgos.
 
 **Medidas**
 
