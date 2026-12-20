@@ -158,7 +158,9 @@ especificación, formato 2»).
 - **Los dos formatos:** un informe de antes del H2 vale como estaba y no se convierte ni se borra. Si una
   validación nueva empieza en un hito que ya tiene uno, la CLI lo aparta tal cual en
   `docs/specs/revision-hito-N-anterior.md` y la nueva empieza en el fichero de siempre, en formato 2 y con el
-  prefijo `V2`.
+  prefijo `V2`. No lo aparta, y la validación nueva no empieza, si el informe antiguo tiene bloqueantes o
+  paradas abiertos (E15 dejaría de verlos) o si ya existe un `-anterior.md` (se perdería): la CLI dice cuál
+  es el caso, y quien lo resuelve mueve a mano el fichero (decisión de Pedro, 2026-12-19).
 - **`spec aprobar`, `spec publicar` y E15** siguen la misma regla de qué hallazgos impiden aprobar, también con
   los de una validación anterior.
 
@@ -686,64 +688,6 @@ Leer una variable de Actions que no existe da **404**, con `{"message": "Not Fou
 Nada de la tarea. La v3.1.1 rechaza `sesion.dominios_documentacion`: `menairos.toml` de este repo no la
 lleva hasta la versión siguiente.
 
-### T-04 — Reglas de contenido de la especificación
-
-*Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
-
-**Qué se hizo**
-
-- Las cinco reglas de `hito-2.md#reglas-de-contenido`, con el mismo texto, en tres sitios:
-  `plugin/skills/crear-spec/reglas.md` (nuevo; `SKILL.md` manda leerlo en «Siempre»), el agente
-  `plugin/agents/revisor-spec.md` (Claude) y `src/menairos/plantillas/revisor/revisor-spec.md`, el
-  prompt que lleva Codex.
-- El revisor pide el caso `(B1)` a `(B4)` al principio de cada bloqueante y manda lo demás a
-  «Mejoras»; ordena las mejoras y trata una tabla de estados que falta como B1 o como mejora.
-- Las plantillas `diseno.md`, `hito-N.md` y `producto.md` explican dónde va cada cosa y cómo es una
-  tabla de estados (ejemplo en un bloque de código dentro de un comentario); un `spec nuevo` las recibe.
-- `tests/test_reglas_de_contenido.py` (19 tests).
-
-**Decisiones del diff**
-
-T-04-D1 (reglas en el prompt, no en el texto del encargo), D2 (`reglas.md` aparte por el tope de
-`SKILL.md`), D3 (el caso B1–B4 se pide, la CLI no lo exige: el formato es de T-05), D4 (el test compara
-los tres sitios, no `hito-2.md`) y D5 (explicaciones como comentarios, ejemplo en un bloque de código).
-
-**Medidas**
-
-- N1 de los tests tocados: 453 pasan. Con el test nuevo y los de revisión, `/crear-spec`, plantillas y
-  `spec nuevo`: sin cambios en los que ya había.
-- `SKILL.md`: de 10 348 a 10 625 caracteres (tope, 11 000).
-- **N3 en la sesión automática: no pasa.** Tardó 3 min 32 s (`pytest`, 201 s): 65 fallos, 6 725 pasan y
-  33 se saltan. Son los **mismos 65** que dan los tests en el commit base (`cf4aa3c`), sin ninguno
-  nuevo: ruff, pyright y `spec validar` salen bien. Ocho ficheros de test: `test_publicar*.py` (62: el
-  doble de GitHub dice `PullRequest.head: invalid`, porque la rama no llega al `origin` local; causa
-  exacta sin determinar), `test_stack_generado.py` y `test_entorno_comprobaciones_real.py` (`uv sync`
-  sin salida a `files.pythonhosted.org`, que el *sandbox* niega) y `test_marca_seguimiento.py` (1, la
-  misma causa que los de `publicar`). La N3 se corrió una sola vez: no hay nada en el código de la tarea
-  que corregir, y una segunda daría lo mismo.
-- El anexo se escribió después de la N3 (para poder dar su duración), en un commit que solo toca este
-  fichero.
-
-**Versiones incorrectas**
-
-1. Cambiar «cinco» por «tres» en la regla 3 de `reglas.md`: falla el test de mismo texto.
-2. Cambiar el final de la regla 5 en el prompt de la CLI: falla el mismo test.
-3. Quitar del prompt la petición de `(B1)`…`(B4)`: falla el test de lo que recibe Codex.
-4. Quitar la explicación de la tabla de `diseno.md`: falla el test de plantillas.
-5. Quitar de `SKILL.md` el punto de las reglas: falla el test de `/crear-spec`.
-
-**Revisión**
-
-`/code-review medium`: 5 hallazgos, todos menores. Corregidos 2 (mejoras ordenadas y tabla que falta como
-B1 o mejora; el ejemplo de tabla es código para el parser, con test). Sin cambio 3: las reglas 3 y 5 son el
-texto de Pedro tal cual y el seguimiento de rondas es del formato 2 de T-05; `SKILL.md` queda con 375
-caracteres de margen y el punto nombra las cinco reglas.
-
-**Pendiente**
-
-La decisión de Pedro sobre la N3 (criterio 5): pasar el resto del hito a mano, con la N3 en verde en
-local, o arreglar el entorno de la sesión. Hasta entonces no se lanza otra tarea automática.
-
 ### T-03 — Verificación web: localhost, navegadores, npm y servicios
 
 *Hecha el 2026-12-20.* En local, con Claude Code (Sonnet 5.5 `high`), en modo didáctico; plan aprobado
@@ -828,3 +772,218 @@ permitidas, pero `uv run npm` pasa: lo que contiene es el *sandbox* y su red, no
 
 **Pendiente:** Pedro cierra T-20 como no planificada. Si Docker vuelve (`hitos.md`, «Más adelante»),
 hacen falta el puerto en `allowedDomains` y un reenviador dentro de cada orden que use el servicio.
+
+### T-04 — Reglas de contenido de la especificación
+
+*Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
+
+**Qué se hizo**
+
+- Las cinco reglas de `hito-2.md#reglas-de-contenido`, con el mismo texto, en tres sitios:
+  `plugin/skills/crear-spec/reglas.md` (nuevo; `SKILL.md` manda leerlo en «Siempre»), el agente
+  `plugin/agents/revisor-spec.md` (Claude) y `src/menairos/plantillas/revisor/revisor-spec.md`, el
+  prompt que lleva Codex.
+- El revisor pide el caso `(B1)` a `(B4)` al principio de cada bloqueante y manda lo demás a
+  «Mejoras»; ordena las mejoras y trata una tabla de estados que falta como B1 o como mejora.
+- Las plantillas `diseno.md`, `hito-N.md` y `producto.md` explican dónde va cada cosa y cómo es una
+  tabla de estados (ejemplo en un bloque de código dentro de un comentario); un `spec nuevo` las recibe.
+- `tests/test_reglas_de_contenido.py` (19 tests).
+
+**Decisiones del diff**
+
+T-04-D1 (reglas en el prompt, no en el texto del encargo), D2 (`reglas.md` aparte por el tope de
+`SKILL.md`), D3 (el caso B1–B4 se pide, la CLI no lo exige: el formato es de T-05), D4 (el test compara
+los tres sitios, no `hito-2.md`) y D5 (explicaciones como comentarios, ejemplo en un bloque de código).
+
+**Medidas**
+
+- N1 de los tests tocados: 453 pasan. Con el test nuevo y los de revisión, `/crear-spec`, plantillas y
+  `spec nuevo`: sin cambios en los que ya había.
+- `SKILL.md`: de 10 348 a 10 625 caracteres (tope, 11 000).
+- **N3 en la sesión automática: no pasa.** Tardó 3 min 32 s (`pytest`, 201 s): 65 fallos, 6 725 pasan y
+  33 se saltan. Son los **mismos 65** que dan los tests en el commit base (`cf4aa3c`), sin ninguno
+  nuevo: ruff, pyright y `spec validar` salen bien. Ocho ficheros de test: `test_publicar*.py` (62: el
+  doble de GitHub dice `PullRequest.head: invalid`, porque la rama no llega al `origin` local; causa
+  exacta sin determinar), `test_stack_generado.py` y `test_entorno_comprobaciones_real.py` (`uv sync`
+  sin salida a `files.pythonhosted.org`, que el *sandbox* niega) y `test_marca_seguimiento.py` (1, la
+  misma causa que los de `publicar`). La N3 se corrió una sola vez: no hay nada en el código de la tarea
+  que corregir, y una segunda daría lo mismo.
+- El anexo se escribió después de la N3 (para poder dar su duración), en un commit que solo toca este
+  fichero.
+
+**Versiones incorrectas**
+
+1. Cambiar «cinco» por «tres» en la regla 3 de `reglas.md`: falla el test de mismo texto.
+2. Cambiar el final de la regla 5 en el prompt de la CLI: falla el mismo test.
+3. Quitar del prompt la petición de `(B1)`…`(B4)`: falla el test de lo que recibe Codex.
+4. Quitar la explicación de la tabla de `diseno.md`: falla el test de plantillas.
+5. Quitar de `SKILL.md` el punto de las reglas: falla el test de `/crear-spec`.
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos, todos menores. Corregidos 2 (mejoras ordenadas y tabla que falta como
+B1 o mejora; el ejemplo de tabla es código para el parser, con test). Sin cambio 3: las reglas 3 y 5 son el
+texto de Pedro tal cual y el seguimiento de rondas es del formato 2 de T-05; `SKILL.md` queda con 375
+caracteres de margen y el punto nombra las cinco reglas.
+
+**Pendiente**
+
+La decisión de Pedro sobre la N3 (criterio 5): pasar el resto del hito a mano, con la N3 en verde en
+local, o arreglar el entorno de la sesión. Hasta entonces no se lanza otra tarea automática.
+
+### T-05 — Capa 1: tablas de estados e informe de revisión en dos formatos
+
+*Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
+
+**Qué se hizo**
+
+- **E17** en `spec validar` (`spec_tables.py`): un error por cada celda vacía, o con solo un guion, de una
+  tabla de estados (la de una primera cabecera que empieza por «Estado») de `producto.md`, `diseno.md` y
+  `hito-N.md`, con el documento, la línea y la columna. Las demás tablas, y lo que está en un bloque de
+  código, no se miran. Las tablas de este repo salen limpias.
+- **Formato 2 del informe** (`spec_report.py`): modelo, lector y escritor, con todos los campos de cada
+  hallazgo. Un campo que falta, una clase o un estado que no existen, un id repetido, un «depende de» que no
+  existe o una sección que no es la del estado es un error que dice cuál. Un hallazgo leído se escribe con
+  las líneas con que se leyó. La sintaxis, que la especificación no fijaba, está en `diseno.md`.
+- **La tabla de estados** (`spec_report_states.py`): las 42 celdas, y empezar y acabar una validación.
+- **Los dos formatos** (`spec_report_files.py`): el formato se distingue por su cabecera; `spec_review.py`
+  no cambia. `start_validation` aparta el informe antiguo, con los mismos bytes, en
+  `revision-hito-N-anterior.md` y empieza en formato 2 con `V2`; con uno de formato 2, sigue con el prefijo
+  siguiente sin tocar lo anterior.
+- **Qué impide aprobar** (`spec_report.blocking`): lo usan E15, `spec aprobar` y `spec publicar`.
+  `spec revision preparar` y `guardar` rechazan un informe de formato 2.
+- Tests nuevos: 258 (`test_spec_tablas`, `test_informe_formato2`, `test_informe_estados`,
+  `test_informe_bloqueo` y `test_informe_dos_formatos`).
+
+**Decisiones del diff**
+
+T-05-D1 (sintaxis del formato 2), D2 (`En curso` y `Validaciones` en la cabecera: «la última acabó» necesita
+saber si sigue corriendo), D3 (módulos nuevos, `spec_review.py` intacto), D4 (sin órdenes nuevas: las lanzan
+T-07 y T-08), D5 (cuándo se aparta un informe antiguo: sin nada abierto y sin pisar un `-anterior`), D6 (no
+se empieza otra validación con algo en curso o pendiente), D7 (clases de Pedro: opciones, y no las decide
+el solucionador), D8 (el guion, las filas cortas y dónde acaba una tabla) y D9 (la respuesta de Pedro sobre
+D5: se mantienen sus dos condiciones y `hito-2.md` las dice).
+
+**Medidas**
+
+- N1 de los tests tocados y de `spec validar`, `spec revision`, `spec aprobar` y `spec publicar`: 780
+  pasan y 3 se saltan (los 3 ya se saltaban).
+- La duración de la N3 está en las Métricas del PR: el anexo va antes que ella.
+- `/code-review medium` sobre el diff: 5 hallazgos menores.
+
+**Versiones incorrectas**
+
+1. Mirar todas las tablas, no solo las de estados: fallan 5 tests de `test_spec_tablas`.
+2. Cambiar la celda `aparcado × Pedro responde` a «igual»: falla su caso de `test_informe_estados`.
+3. Quitar la excepción del B3 de una validación anterior: fallan 2 tests de `test_informe_bloqueo`.
+4. Ignorar `En curso` al decidir la excepción: falla el test de la validación en curso.
+5. Apartar el informe antiguo leyéndolo y volviéndolo a escribir: fallan el test del BOM y los finales de
+   línea y el del fallo al escribir.
+6. Pisar un `-anterior.md` que ya existe: falla su test.
+7. Tras la revisión, sin las dos correcciones: fallan 6 tests.
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos menores. Corregidos 2: una fila con solo barras escapadas daba un E17
+falso, y `spec aprobar` no volvía a mirar el informe de formato 2 como hace con el anterior. Sin cambio 3:
+una línea de campo que empieza por otra etiqueta en negrita es un error a propósito (callaría una etiqueta
+mal escrita); la aprobación se retira antes de escribir, como en `spec revision guardar` (una aprobación
+vieja sobre un informe nuevo sería peor); y la carrera entre comprobar y mover `-anterior.md` pide dos
+sesiones a la vez, que el bucle no hace.
+
+**Ajustes de la revisión (ronda 1)**
+
+- **D1:** el formato 2 admite en De Pedro los avisos «- V2-R-05 dependía de V2-R-03, revocado» que pide la
+  tabla de estados (`Report.notices`, `spec_report_states.add_notices`); `diseno.md` los recoge y D1 pasa a
+  impacto alto, para que Pedro la mire. Un aviso fuera de De Pedro, o de algo que no decidió Pedro, es un error.
+- **D5:** Pedro eligió la opción A (D9): `hito-2.md` dice ya las dos condiciones y el código no cambia.
+- Un id con un cero de más (`V1-R-001`) es un error, y no se lee como `V1-R-01`; E17 de una tabla antes del
+  primer encabezado sale sin ancla (no `#`); sobra un argumento sin usar en un test.
+- `/code-review medium` de los ajustes: 4 menores. Corregidos 3: un aviso con punto final no es un aviso, uno
+  que nombra lo que no existe, a sí mismo o repetido es un error, y los avisos van antes de los hallazgos. Sin
+  cambio: E17 con `path` vacío, que es la convención de «todo el fichero» de E10 y E14.
+- **Sin cambio:** el motivo `capa-1` de `spec aprobar` con un informe de formato 2. `spec aprobar` no muestra el
+  texto de «La capa 1 tiene errores» (dice «todavía no se puede aprobar»), y con el formato anterior ya da
+  `capa-1` para E15; cambiarlo solo en el formato 2 los haría distintos.
+
+**Ajustes de la revisión (ronda 2)**
+
+- **D7 (revisión, importante):** lo que espera a Pedro lleva opciones y recomendación por su estado, no solo por
+  su clase. El lector da error con un `de-pedro` de una clase del solucionador o `no-converge` sin ellas, y
+  `abierto` o `aparcado` × «es de Pedro» se rechaza si el hallazgo aún no las lleva (quien lo marca como de
+  Pedro las pone antes). `diseno.md` y D7 lo dicen. Un `aparcado` de una clase del solucionador sigue sin
+  necesitarlas.
+- Sin cambio: la aprobación se retira antes de escribir el informe (menor 2, como `spec revision guardar`), y
+  que este repo ya tenga `revision-hito-2-anterior.md` (menor 3, T-05-D9) ya está en «Pendiente» para T-07 y T-08.
+- Versión incorrecta: pedir las opciones solo por la clase, como antes, hace fallar 4 tests.
+- `/code-review medium` de los ajustes: 4 hallazgos. Corregidos 3: la misma guarda vale para `pasa a depender de
+  una pregunta de Pedro` de una clase de Pedro, y los mensajes dicen «lo que espera a Pedro» para una clase del
+  solucionador y no suenan a consejo ajeno. Sin cambio: el lector ya rechaza un campo vacío, así que «tiene
+  recomendación» significa lo mismo al leer que al pasar a Pedro.
+
+**Pendiente**
+
+- T-07 y T-08 conectan `start_validation`, `apply` y `finish_validation` a órdenes de la CLI; hasta
+  entonces solo se usan desde la biblioteca.
+- Este repo ya tiene `revision-hito-2-anterior.md` (la V1 a mano): una validación nueva del hito 2 se
+  rechaza hasta que Pedro la mueva a mano (T-05-D9, su respuesta al escalado).
+- Un hallazgo no admite una línea suelta que empiece por `**Etiqueta:**` ni listas dentro de un campo, salvo
+  las opciones: el escritor no las genera, pero quien lo edite a mano lo verá en E15.
+
+### T-09 — /crear-spec con propuestas en bloque
+
+*Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
+
+**Qué se hizo**
+
+- **`plugin/skills/crear-spec/bloques.md`** (nuevo): tres bloques (producto, fases 1 a 3; técnico A, 4 a 6;
+  técnico B, 7 y 8), qué es de Pedro en cada uno, la lista (una por bloque, con opciones, la consecuencia de
+  cada una y la recomendación), el ciclo (borrador de todo el bloque, presentarlo con su OK, «Lista para
+  cerrar» y cierre una a una con `spec fase cerrar` y su commit), la tabla de estados de «Propuestas en
+  bloque» tal cual y cómo se reanuda a mitad de un bloque.
+- **`SKILL.md`:** un punto «En bloques» en «Siempre» que manda leer `bloques.md` antes de preguntar y lleva las
+  dos prohibiciones (no dar por decidido lo que Pedro no contesta; no cerrar con algo suyo pendiente: al
+  compactar solo se conserva el inicio de la skill), y la regla de tres preguntas por turno deja a salvo la
+  lista de un bloque.
+- **El modo MVP y `--siguiente`:** cada elemento del inventario, y cada decisión `corregir`, es una pregunta
+  de la lista. Las órdenes, los permisos y las fases no cambian; no se toca código ni la CLI.
+- `tests/test_crear_spec_bloques.py` (44 tests): el puntero y las prohibiciones, los bloques y las clases de
+  Pedro (se comparan con las de la CLI), la lista, las 12 celdas de la tabla de estados, el ciclo y la
+  reanudación.
+
+**Decisiones del diff**
+
+T-09-D1 (el texto va en `bloques.md`: `SKILL.md` está a 14 caracteres de su tope), D2 (tres bloques), D3
+(borradores en los propios documentos y `.menairos/pendiente-bloque.md` para lo pendiente), D4 (las cinco
+clases de Pedro de `diseno.md`) y D5 (`--mvp` y `--siguiente` con la misma lista).
+
+**Medidas**
+
+- N1 de los tests de `/crear-spec` (skill, MVP, `--siguiente`, reglas de contenido y el nuevo): 131 pasan, los
+  87 que ya había sin cambios.
+- `SKILL.md`: de 10 776 a 10 986 bytes de 11 000 de tope (el test cuenta caracteres, así que sobra algo más).
+- La duración de la N3 está en las Métricas del PR: el anexo va antes que ella.
+
+**Versiones incorrectas**
+
+1. Cambiar «No se puede: falta Pedro» por «Cerrada, con su commit» en la tabla: falla su celda.
+2. Mover las preguntas de producto al final de la fase 8: falla el test de la fase 3.
+3. Quitar de `SKILL.md` «ninguna fase se cierra con algo suyo pendiente»: falla el test de la prohibición.
+4. Quitar «todo respondido y los borradores con su OK»: falla el test del OK (hallazgo de la revisión).
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos. Corregidos 3: el bloque no se cierra sin el OK de Pedro a los
+borradores (contestar la lista no los aprueba), un cierre que sale con 1 se corrige o vuelve a `borrador`
+sin repetir lo respondido, y `Bloque:` y `Estado:` tienen valores cerrados (con un bloque `reabiertas`) y no
+se inventa texto cuando no hay de dónde deducirlo. Sin cambio 2: el commit de cada fase lleva
+`pendiente-bloque.md` y los borradores de las siguientes porque la skill solo puede hacer commit con
+`git add -A` (D3); ignorar el fichero pide cambiar el `.gitignore` de `spec nuevo`, y ampliar `git add` los
+permisos, que un test fija; y los tests que comparan frases son el estilo de los de las demás skills (los
+topes de tamaño ya los cubren los existentes).
+
+**Pendiente**
+
+- La prueba real del modelo (que el bloque produzca una lista única, no cierre con algo pendiente y se
+  reanude a mitad) es el paso 👁 de la demo: aquí solo hay tests sobre el texto.
+- Las marcas de hora de cada bloque que pide el tiempo de Pedro son de T-11 y la parte web, de T-18.
