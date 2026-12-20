@@ -807,6 +807,52 @@ def test_un_hito_ya_aprobado_no_fusiona_cambios_nuevos(raiz: Path) -> None:
     assert _arbol(raiz) == antes
 
 
+def _con_repo(raiz: Path) -> None:
+    ruta = raiz / "menairos.toml"
+    ruta.write_text(
+        leer(raiz, "menairos.toml").replace("pendiente/ejemplo", "ejemplo/ejemplo"),
+        encoding="utf-8",
+    )
+
+
+def test_no_se_publica_con_cambios_propuestos_despues_de_aprobar(
+    raiz: Path, doble_github: FakeGitHub
+) -> None:
+    """Revisión de T-10: se publicaba un hito con propuestos que nunca entrarían."""
+    _con_repo(raiz)
+    escribir_cambios(raiz, modificar_datos(1))
+    _aprobar(raiz)
+    nuevo = cambio(2, "Quitado", f"{PRODUCTO}#alcance", antes=ALCANCE)
+    (raiz / CAMBIOS).write_text(leer(raiz, CAMBIOS) + "\n" + nuevo, encoding="utf-8")
+    assert validate_spec(raiz, 2).ok  # otra validación tiene que poder empezar
+    antes = _arbol(raiz)
+    resultado = publish_spec(raiz, 2)
+    assert [(e["codigo"], e["fichero"]) for e in resultado.errors] == [("E18", CAMBIOS)]
+    assert resultado.errors[0]["mensaje"].startswith("C2 siguen propuestos")
+    assert not doble_github.calls and not resultado.created
+    assert _arbol(raiz) == antes
+
+
+def test_no_se_publica_un_hito_con_diff_sin_aprobar(
+    raiz: Path, doble_github: FakeGitHub
+) -> None:
+    _con_repo(raiz)
+    escribir_cambios(raiz, modificar_datos(1))
+    resultado = publish_spec(raiz, 2)
+    assert [e["codigo"] for e in resultado.errors] == ["E18"]
+    assert not doble_github.calls
+
+
+def test_un_hito_con_diff_fusionado_se_publica(
+    raiz: Path, doble_github: FakeGitHub
+) -> None:
+    _con_repo(raiz)
+    escribir_cambios(raiz, modificar_datos(1))
+    _aprobar(raiz)
+    resultado = publish_spec(raiz, 2)
+    assert resultado.ok and resultado.created
+
+
 def test_fusionar_conserva_crlf_y_bom(raiz: Path) -> None:
     ruta = raiz / DISENO
     ruta.write_bytes(
