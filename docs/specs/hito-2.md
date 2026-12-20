@@ -1228,3 +1228,65 @@ se rechaza a propósito, como dice T-08-D4). Las correcciones son de menos de 10
 - Una tarea cuyo `id` no va en la línea `- id:` hace que se rechace el registro entero, con su mensaje.
 - Un `OSError` al registrar sale por el manejador de T-07, que lo nombra como «el fichero».
 - La prueba con un revisor y un solucionador reales es la de T-21.
+
+### T-10 — Cambios como diff al especificar el hito siguiente
+
+*Hecha el 2026-12-20, en una sesión automática (Opus, `high`). Delicada, no crítica: sin revisor del
+plan y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- **Qué hito lo usa.** `.menairos/estado-spec.toml` gana `diff_desde = N`, que solo escribe
+  `spec siguiente` cuando abre él el hito N. Un hito empezado sin diff (como este H2) sigue sin él,
+  también al reabrir una fase o al repetir `spec siguiente`.
+- **El fichero.** `docs/specs/cambios-hito-N.md`, desde la plantilla `cambios-hito-N.md` (lo crean
+  `spec siguiente` y `spec fase reabrir`, sin pisarlo nunca). Un `## C<n> · Añadido|Modificado|Quitado`
+  por cambio, con `Sección` (`docs/producto.md#ancla` o `docs/diseno.md#ancla`), `Estado`
+  (`propuesto` o `fusionado`), `Dentro de` en un añadido, y la sección entera en «Antes» y «Después».
+- **Los estados** (`spec_changes.py`). Conflicto se calcula: un propuesto cuyo «Antes» ya no es el
+  texto de su sección. Un fusionado se queda como historial y no se vuelve a aplicar.
+- **La capa 1.** `spec validar` gana **E18** (formato, destinos, conflictos y fichero que falta o
+  sobra); con el diff sin errores, E17 y el cierre de las fases 1 a 6 miran los documentos fusionados.
+- **Aprobar** fusiona todo o nada, después de las comprobaciones y junto con la marca de aprobación:
+  temporales, reemplazo uno a uno y, si uno falla, los ya reemplazados vuelven desde memoria. Los
+  documentos que el diff no toca no se reescriben. Con un conflicto, rechazo capa-1 y nada cambia.
+- **Las fases.** En un hito con diff, reabrir y cerrar la reabierta solo marcan «a revisar» las fases
+  1 a 6 cuyas secciones toca el diff (o las contiene); la 7 y la 8, como siempre.
+- **El revisor y el solucionador.** `spec_review.documents` añade el fichero, así que lo ven el
+  encargo, las vueltas, los informes y el solucionador. El encargo lista las secciones que toca; la
+  vuelta de cambios añade su texto de ahora. El solucionador no edita `producto.md` ni `diseno.md`.
+- `spec estado` y `spec siguiente` dan `cambios` en el JSON, y `spec aprobar`, `fusionados`. El manual,
+  `diseno.md` y `/crear-spec` (`siguiente.md` y `volver-atras.md`) lo explican.
+- Tests: 77 en `test_spec_cambios.py` (formato, cada celda de la tabla de estados, fusión, fases,
+  encargos y un hito sin diff como antes) y uno en `test_spec_siguiente.py`.
+
+**Decisiones del diff**
+
+T-10-D1 a D9, todas del agente. Para mirar: **D1** (la marca es `diff_desde` y no la existencia del
+fichero, para que reabrir pueda crearlo), **D2** (el formato del fichero, que la especificación no fija)
+y **D6** (qué es una fase «tocada», y que la 7 y la 8 se marquen siempre).
+
+**Versiones incorrectas**
+
+13, y todas hacen fallar su test: `uses_diff` con `>`, empezar el diff en un hito ya abierto, conflicto
+sin mirar «Antes», aprobar sin restaurar tras un fallo a medias, reabrir que marca las no tocadas, E17
+que lee el disco, `documents` sin el fichero, un fusionado aplicado otra vez, tomar la plantilla por la
+preparación, aprobar sin fusionar, cerrar sin mirar el diff, la vuelta de cambios sin las secciones y
+el solucionador que edita `diseno.md`.
+
+**Revisión**
+
+`/code-review medium` dio 10 hallazgos: 9 se corrigieron con su test (un encabezado de nivel 1 en un
+cambio se perdía; aprobar otra vez un hito aprobado fusionaba propuestos nuevos; las secciones de dentro
+no contaban como tocadas; las tocadas no seguían el orden de los cambios; aprobar y fusionar no iban
+juntos; se reescribían documentos sin cambios; las vallas de la plantilla; el nivel exacto de un
+añadido; un «Antes» de otra sección salía como conflicto y no como error de formato). Uno no se corrigió:
+editar el diff después de cerrar una fase no marca nada, como editar el documento sin diff. Las
+correcciones pasan de 100 líneas de `src/`, así que hubo una segunda revisión (`low`), sin hallazgos.
+
+**Límites**
+
+- Editar el diff con todas las fases cerradas no marca ninguna «a revisar»: lo ve la capa 1 al aprobar.
+- La fusión no hace commit: los documentos fusionados y el fichero de cambios quedan para el de la
+  skill.
+- Falta probarlo en un hito real con diff: este H2 empezó sin él.
