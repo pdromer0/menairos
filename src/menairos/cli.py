@@ -40,6 +40,7 @@ from menairos import (
     session_review,
     session_settings,
     session_version,
+    spec_loop_run,
     spec_new,
     spec_next,
     spec_phases,
@@ -476,6 +477,7 @@ def build_parser() -> argparse.ArgumentParser:
     _root_option(reabrir)
     reabrir.set_defaults(run=_fase_reabrir)
     _revision_parsers(spec_commands)
+    _loop_parsers(spec_commands)
     aprobar: _Parser = spec_commands.add_parser(
         "aprobar",
         help="anota el OK de Pedro a la especificación revisada de un hito",
@@ -1761,6 +1763,107 @@ def _solver_parsers(actions: argparse._SubParsersAction[_Parser]) -> None:
     changed.set_defaults(run=_revision_cambios)
 
 
+def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
+    """``spec bucle``: the loop of ``/validar-spec`` (H2, T-07)."""
+    loop: _Parser = spec_commands.add_parser(
+        "bucle",
+        help="el bucle de /validar-spec: revisor, solucionador e informe",
+        description=(
+            "Lleva el bucle de /validar-spec (hito-2.md, «El bucle»): dice qué toca, "
+            "guarda la revisión y la respuesta del solucionador, decide la vuelta "
+            "siguiente y hace un commit tras cada paso. Con cambios sin commit que no "
+            "son del bucle, para."
+        ),
+    )
+    actions = loop.add_subparsers(
+        title="órdenes", dest="accion", metavar="ORDEN", required=True
+    )
+    fields = "ok, hito, validacion, estado, paso, commit, evento, motivo y errores"
+    begin: _Parser = actions.add_parser(
+        "empezar",
+        help="empieza una validación: informe de formato 2 y vuelta 1",
+        description=(
+            "Empieza la validación siguiente en docs/specs/revision-hito-N.md (formato "
+            "2, con el prefijo siguiente) y el bucle en la vuelta 1, y hace su commit. "
+            "Sale con 0, 1 si ahora no se puede y 2 si no se puede ejecutar."
+        ),
+    )
+    begin.options.add_argument(
+        "--titulo", metavar="TEXTO", help="el título del informe, si aún no existe"
+    )
+    _spec_options(begin, f"salida en JSON: {fields}")
+    begin.set_defaults(run=_loop_empezar)
+    nxt: _Parser = actions.add_parser(
+        "siguiente",
+        help="dice qué toca ahora: revisar, clasificar, aplicar o el informe",
+        description=(
+            "Dice qué toca en el bucle y da el encargo del revisor o del "
+            "solucionador (con su modelo). No escribe nada, salvo dos casos del "
+            "propio bucle: guarda aparte (git stash) un arreglo cortado a medias para "
+            "repetirlo, y guarda sin revisor una vuelta de cambios sin cambios que "
+            "revisar. Sale con 0, 1 si el bucle para (por ejemplo, con cambios ajenos "
+            "sin commit) y 2 si no se puede ejecutar."
+        ),
+    )
+    _spec_options(
+        nxt,
+        "salida en JSON: ok, hito, accion, validacion, estado, vuelta, revisor, "
+        "encargo, modelo, avisos, motivo y errores",
+    )
+    nxt.set_defaults(run=_loop_siguiente)
+    review: _Parser = actions.add_parser(
+        "revision",
+        help="guarda lo que devolvió el revisor en la vuelta en curso",
+        description=(
+            "Comprueba lo que devolvió el revisor (el formato de revisor-spec, cada "
+            "bloqueante con su caso B1 a B4) y lo guarda en el estado del bucle, con "
+            "su commit. Sale con 0, 1 si no cumple el formato (no guarda nada) y 2 si "
+            "no se puede ejecutar."
+        ),
+    )
+    review.options.add_argument(
+        "--de",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el fichero con lo que devolvió el revisor",
+    )
+    _spec_options(review, f"salida en JSON: {fields}")
+    review.set_defaults(run=_loop_revision)
+    codex: _Parser = actions.add_parser(
+        "codex",
+        help="hace la revisión de la vuelta en curso con Codex (solo lectura)",
+        description=(
+            "Lanza codex exec en solo lectura con el encargo de la vuelta y guarda "
+            "lo que devuelve; si no cumple el formato, se lo pide una vez más. Envía "
+            "los documentos a OpenAI. Sale con 0, 1 si el informe sigue mal o el "
+            "bucle no está en «revisar» y 2 si Codex no está disponible."
+        ),
+    )
+    _spec_options(codex, f"salida en JSON: {fields}")
+    codex.set_defaults(run=_loop_codex)
+    answer: _Parser = actions.add_parser(
+        "solucion",
+        help="guarda lo que devolvió el solucionador y decide la vuelta siguiente",
+        description=(
+            "Comprueba la respuesta del solucionador en el paso en curso (clasificar "
+            "o aplicar), lo que cambió y la capa 1 sin E15; si algo falla, guarda "
+            "aparte lo cambiado (git stash) y el bucle para con el motivo. Si vale, "
+            "escribe el informe y el estado y hace su commit. Sale con 0, 1 si el "
+            "bucle para y 2 si no se puede ejecutar."
+        ),
+    )
+    answer.options.add_argument(
+        "--de",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el fichero con lo que devolvió el solucionador",
+    )
+    _spec_options(answer, f"salida en JSON: {fields}")
+    answer.set_defaults(run=_loop_solucion)
+
+
 def _root_option(parser: _Parser) -> None:
     """``--raiz``, the project root."""
     parser.options.add_argument(
@@ -2852,6 +2955,162 @@ def _revision_cambios(args: argparse.Namespace) -> int:
     listed = ", ".join(found.changed) if found.changed else "ninguno"
     print(f"Solo cambiaron documentos de la especificación: {listed}.")
     return 0
+
+
+# ── spec bucle ──────────────────────────────────────────────────────────────
+
+_LOOP_REFUSALS = {
+    "ajenos": "Hay cambios sin commit que no son del bucle: pregunta a Pedro.",
+    "estado": "El bucle no está en ese paso.",
+    "formato": "La revisión no cumple el formato: no se ha guardado nada.",
+    "respuesta": "La respuesta del solucionador no vale.",
+    "capa-1": "El arreglo deja la capa 1 en rojo: se ha deshecho y el bucle para.",
+    "cambios": "El solucionador cambió lo que no podía: se ha deshecho y para.",
+    "git": "git falló.",
+    "codex": "Codex no está disponible.",
+}
+
+
+def _loop_refused(
+    order: str, reason: str, problems: Iterable[str], as_json: bool, stash: str | None
+) -> int:
+    listed = list(problems)
+    if as_json:
+        data = {"ok": False, "motivo": reason, "errores": listed, "guardado": stash}
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print(f"menairos {order}: {_LOOP_REFUSALS[reason]}", file=sys.stderr)
+        for problem in listed:
+            print(f"  {problem}", file=sys.stderr)
+        if stash:
+            print(f"  Lo deshecho queda en git stash ({stash}).", file=sys.stderr)
+    return 2 if reason in ("git", "codex") else 1
+
+
+def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
+    """Run one order of the loop and say what it left, or why it stopped."""
+    try:
+        done = run()
+    except (UsageError, StateError) as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    except spec_loop_run.LoopRefused as refusal:
+        return _loop_refused(
+            order, refusal.reason, refusal.problems, args.json, refusal.set_aside
+        )
+    except CodexUnavailable as error:
+        problems = [f"{error}. Puedes revisar con Claude (el subagente revisor-spec)"]
+        return _loop_refused(order, "codex", problems, args.json, None)
+    except CodexReportInvalid as error:
+        return _loop_refused(order, "formato", error.problems, args.json, None)
+    except UnicodeDecodeError:
+        print(f"menairos {order}: error: el fichero no está en UTF-8", file=sys.stderr)
+        return 2
+    except OSError as error:
+        name = error.filename or "el fichero"
+        print(f"menairos {order}: error: «{name}»: {error.strerror}", file=sys.stderr)
+        return 2
+    if isinstance(done, spec_loop_run.Action):
+        return _print_action(done, args.json)
+    data = {
+        "ok": True,
+        "hito": done.milestone,
+        "validacion": done.validation,
+        "estado": done.state,
+        "paso": done.step,
+        "commit": done.commit,
+        "evento": done.event,
+        "cuentan": done.counting,
+        "motivo": None,
+        "errores": [],
+    }
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    following = done.step or done.state
+    print(f"Validación V{done.validation}: {done.state}; ahora, {following}.")
+    if done.event:
+        print(f"Última revisión: {done.event} ({done.counting} que cuentan).")
+    print(f"Commit: {done.commit}")
+    return 0
+
+
+def _print_action(action: spec_loop_run.Action, as_json: bool) -> int:
+    if as_json:
+        data = {
+            "ok": True,
+            "hito": action.milestone,
+            "accion": action.action,
+            "validacion": action.validation,
+            "estado": action.state,
+            "vuelta": action.round,
+            "revisor": action.reviewer,
+            "encargo": action.brief,
+            "modelo": action.model,
+            "avisos": list(action.warnings),
+            "motivo": None,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    for warning in action.warnings:
+        print(f"Aviso: {warning}")
+    print(f"Hito {action.milestone}: toca «{action.action}».")
+    if action.round:
+        print(f"Validación V{action.validation}, {action.round}.")
+    if action.reviewer:
+        print(f"Revisor: {action.reviewer}")
+    if action.model:
+        print(
+            f"Modelo: {action.model['modelo']} · esfuerzo: {action.model['esfuerzo']}"
+        )
+    if action.brief:
+        print(f"\n{action.brief}", end="")
+    return 0
+
+
+def _loop_input(path: Path) -> str:
+    return path.read_text(encoding="utf-8-sig")
+
+
+def _loop_empezar(args: argparse.Namespace) -> int:
+    return _loop_run(
+        "spec bucle empezar",
+        args,
+        lambda: spec_loop_run.begin(args.raiz, args.hito, title=args.titulo),
+    )
+
+
+def _loop_siguiente(args: argparse.Namespace) -> int:
+    return _loop_run(
+        "spec bucle siguiente",
+        args,
+        lambda: spec_loop_run.next_action(args.raiz, args.hito),
+    )
+
+
+def _loop_revision(args: argparse.Namespace) -> int:
+    return _loop_run(
+        "spec bucle revision",
+        args,
+        lambda: spec_loop_run.save_review(args.raiz, args.hito, _loop_input(args.de)),
+    )
+
+
+def _loop_codex(args: argparse.Namespace) -> int:
+    return _loop_run(
+        "spec bucle codex",
+        args,
+        lambda: spec_loop_run.review_with_codex(args.raiz, args.hito),
+    )
+
+
+def _loop_solucion(args: argparse.Namespace) -> int:
+    return _loop_run(
+        "spec bucle solucion",
+        args,
+        lambda: spec_loop_run.record_answer(args.raiz, args.hito, _loop_input(args.de)),
+    )
 
 
 def _print_saved(saved: Saved, as_json: bool) -> None:

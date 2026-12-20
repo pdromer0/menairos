@@ -24,7 +24,7 @@ Messages are in Spanish, because they are shown to the user.
 import os
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from menairos import spec_review_rounds
@@ -96,6 +96,33 @@ def review(root: Path, milestone: int | None = None) -> Saved:
             if refusal.reason != "formato":
                 raise
             raise CodexReportInvalid(refusal.problems, second) from None
+
+
+def review_with[T](
+    root: Path, encargo: str, keep: Callable[[str], T], invalid: type[Exception]
+) -> T:
+    """Ask Codex with the reviewer's prompt and ``encargo``, and keep its report
+    with ``keep``; if ``keep`` raises ``invalid`` (with ``problems``), ask once more.
+
+    The loop of ``/validar-spec`` (T-07) uses it with its own encargo and its own way
+    of saving. Raises :class:`CodexUnavailable` and :class:`CodexReportInvalid`.
+    """
+    root = root.resolve()
+    _check_login(root)
+    instructions = f"{spec_review_rounds.prompt()}\n## Encargo\n\n{encargo}"
+    with tempfile.TemporaryDirectory(prefix="menairos-revision-") as folder:
+        first = _ask(root, Path(folder), instructions, 1)
+        try:
+            return keep(first)
+        except invalid as refusal:
+            problems: Sequence[str] = getattr(refusal, "problems", (str(refusal),))
+            retry = _retry(instructions, problems, first)
+        second = _ask(root, Path(folder), retry, 2)
+        try:
+            return keep(second)
+        except invalid as refusal:
+            problems = getattr(refusal, "problems", (str(refusal),))
+            raise CodexReportInvalid(problems, second) from None
 
 
 def _retry(instructions: str, problems: Sequence[str], report: str) -> str:
