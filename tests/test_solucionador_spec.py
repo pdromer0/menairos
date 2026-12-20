@@ -21,6 +21,7 @@ from menairos.cli import main
 from menairos.models import model_choice
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_review_rounds import ReviewRefused
+from menairos.spec_validation import UsageError
 
 RAIZ = Path(__file__).resolve().parents[1]
 AGENTE = RAIZ / "plugin" / "agents" / "solucionador-spec.md"
@@ -1288,3 +1289,50 @@ def test_un_documento_que_no_es_utf8_cuenta_si_cambia(
     hito.write_bytes(b"# Hito 1\n\n## Decisiones de Pedro\n\n- Otra \xe9poca.\n")
     codigo, datos = _cambios(raiz, capsys)
     assert (codigo, datos["errores"]) == (1, [_ERROR_DECISIONES])
+
+
+# ── Lo que añade el bucle (T-07) ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("extra", "problema"),
+    [
+        ({"no_converge": "sí"}, "«no_converge» es true o false"),
+        ({"tarea_grande": "enorme"}, "«tarea_grande» es «marcada» o «partir»"),
+        ({"otra": 1}, "sobran «otra»"),
+    ],
+)
+def test_lo_que_marca_el_bucle_tiene_valores_cerrados(
+    extra: dict[str, Any], problema: str
+) -> None:
+    texto = json.dumps({"hallazgos": [_hallazgo() | extra]})
+    with pytest.raises(spec_solver.FindingsInvalid) as error:
+        spec_solver.read_findings(texto)
+    assert any(problema in p for p in error.value.problems)
+
+
+def test_lo_que_marca_el_bucle_llega_al_encargo_y_vuelve_a_leerse() -> None:
+    marcado = _hallazgo() | {"no_converge": True, "tarea_grande": "partir"}
+    (leido,) = spec_solver.read_findings(json.dumps({"hallazgos": [marcado]}))
+    assert (leido.no_converge, leido.big) == (True, "partir")
+    assert leido.as_json() == marcado
+    (sin_marca,) = spec_solver.read_findings(json.dumps({"hallazgos": [_hallazgo()]}))
+    assert sin_marca.as_json() == _hallazgo()
+
+
+@pytest.mark.parametrize(
+    ("modo", "linea"),
+    [("clasificar", "Modo: clasificar."), ("aplicar", "Modo: aplicar.")],
+)
+def test_el_modo_va_en_la_tercera_linea_del_encargo(
+    raiz: Path, modo: str, linea: str
+) -> None:
+    texto = json.dumps({"hallazgos": [_hallazgo()]})
+    encargo = spec_solver.prepare(raiz, texto, 1, modo).text
+    assert encargo.splitlines()[2].startswith(linea)
+    assert "Modo:" not in spec_solver.prepare(raiz, texto, 1).text
+
+
+def test_un_modo_que_no_existe_no_se_prepara(raiz: Path) -> None:
+    with pytest.raises(UsageError, match="no es un modo"):
+        spec_solver.prepare(raiz, json.dumps({"hallazgos": [_hallazgo()]}), 1, "otro")
