@@ -274,7 +274,7 @@
       "default": []
     },
     "ficheros": {
-      "description": "Qué ficheros de la plantilla se pueden fusionar con los de otras.",
+      "description": "Qué hace la CLI con algunos ficheros de la plantilla: los que se fusionan con los de otras, los de ejemplo y los de bloqueo.",
       "type": "object",
       "additionalProperties": false,
       "default": {},
@@ -287,6 +287,39 @@
             "$ref": "#/$defs/texto_no_vacio"
           },
           "default": []
+        },
+        "ejemplos": {
+          "description": "Rutas de ejemplo (solo en una plantilla de lenguaje): se escriben al crear y después son del proyecto, que puede borrarlas (#175).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/texto_no_vacio"
+          },
+          "default": []
+        },
+        "bloqueos": {
+          "description": "Ficheros de bloqueo y su manifiesto: el bloqueo solo se escribe junto al manifiesto de la plantilla (#175).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "description": "Un fichero de bloqueo (package-lock.json) y el manifiesto con el que casa (package.json).",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bloqueo",
+              "manifiesto"
+            ],
+            "properties": {
+              "bloqueo": {
+                "description": "La ruta del fichero de bloqueo.",
+                "$ref": "#/$defs/texto_no_vacio"
+              },
+              "manifiesto": {
+                "description": "La ruta de su manifiesto.",
+                "$ref": "#/$defs/texto_no_vacio"
+              }
+            }
+          }
         }
       }
     },
