@@ -1101,6 +1101,32 @@ def test_un_hito_sin_diff_al_reabrir_marca_como_antes_y_no_crea_el_fichero(
     assert not list((sin_diff / "docs/specs").glob("cambios-*"))
 
 
+def test_un_hito_sin_diff_reabierto_se_aprueba_y_se_publica_como_antes(
+    capsys: pytest.CaptureFixture[str], sin_diff: Path, doble_github: FakeGitHub
+) -> None:
+    """Revisión de T-10: el camino entero tras reabrir, también con diff_desde."""
+    _con_repo(sin_diff)
+    estado = spec_state.read(sin_diff)
+    spec_state.write(sin_diff, spec_state.with_diff(estado, 2))
+    escribir(sin_diff, informe([hallazgo_revision(1, "resuelto")], [], ronda=2))
+    assert spec_review_rounds.approve(sin_diff, 1, today=HOY).new
+    codigo, fuera, _ = _cli(capsys, sin_diff, "spec", "fase", "reabrir", "5")
+    assert codigo == 0 and "A revisar: 6, 7, 8." in fuera
+    estado = spec_state.read(sin_diff)
+    assert not estado.mark(1).approved
+    for fase in range(5, 9):
+        estado = spec_state.close(estado, fase, f"f{fase} de nuevo")
+    spec_state.write(sin_diff, estado)
+    antes = _arbol(sin_diff)
+    aprobacion = spec_review_rounds.approve(sin_diff, 1, today=HOY)
+    assert (aprobacion.new, aprobacion.merged) == (True, ())
+    cambiados = {n for n, b in _arbol(sin_diff).items() if antes.get(n) != b}
+    assert cambiados == {ESTADO}
+    resultado = publish_spec(sin_diff, 1)
+    assert resultado.ok and resultado.created
+    assert not list((sin_diff / "docs/specs").glob("cambios-*"))
+
+
 def test_un_hito_abierto_antes_de_diff_desde_sigue_sin_diff(
     capsys: pytest.CaptureFixture[str], sin_diff: Path
 ) -> None:
