@@ -215,7 +215,9 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   y el `package.json`, en la raíz. La plantilla fija el lenguaje; el framework lo elige la especificación de cada proyecto, en la
   fase 4 y con un ADR, a partir de una recomendación por defecto.
 - **Un repo puede llevar `python-uv` y `typescript-node` a la vez:** cada fichero tiene una sola dueña,
-  la N3 ejecuta la parte de las dos y `--comprobar` mira cada fichero con la suya.
+  la N3 ejecuta la parte de las dos y `--comprobar` mira cada fichero con la suya (T-15). Una ruta que dos
+  plantillas reclaman en el mismo nivel (en un `plantillas.txt` editado a mano) es un error de la N1 y del
+  contrato, nunca de la primera; `entorno comprobaciones` provoca cada fallo con el *runner* de su plantilla.
 - **Docker** (`extras/servicios`) no entra en el H2: la sesión no llega por `localhost` a un servicio que
   arrancó un paso sin modelo (anexo de T-03). **El agente nunca lanza Docker ni ve su socket.**
 
