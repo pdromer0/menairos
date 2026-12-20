@@ -1,0 +1,88 @@
+# Registro de decisiones de T-03 (verificación web). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado, o Pedro decidió después, va con decidido_por: pedro; lo que el
+# agente decidió por su cuenta, con decidido_por: agente.
+tarea: T-03
+decisiones:
+  - id: T-03-D1
+    decision: 'Docker no entra en el H2: T-20 se cierra como no planificada y los datos van en SQLite (P1)'
+    motivo: 'Con la evidencia delante: a la base de datos no se llega por localhost; solo por el proxy del sandbox, abriendo el puerto y metiendo un reenviador en la orden'
+    alternativas:
+      - Darlo por bueno con el reenviador y abrir la red del sandbox hacia el runner (T-20 lo construye)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D2
+    decision: 'La pregunta del navegador cuenta como «sí» con los navegadores de Playwright instalados por un paso sin modelo (P4)'
+    motivo: El Chrome y el Chromium del runner no arrancan en el sandbox; los de Playwright sí, sin tocar ningún ajuste
+    alternativas:
+      - Darlo por fallido y parar antes de T-12 hasta elegir entre alternativas
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D3
+    decision: 'Las pruebas van en una rama de menairos-prueba, con hasta 8 sesiones cortas; la de los servicios copia el job de sesion.yml y la rama se queda como evidencia (P2)'
+    motivo: sesion.yml no admite un paso de servicios, y el repo de Menairos no puede quedarse con workflows de prueba
+    alternativas:
+      - Cambiar sesion.yml en una rama de Menairos y llamarlo desde allí
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-03-D4
+    decision: 'El único ajuste que se puede probar es la lista de red (dominios o 127.0.0.1:PUERTO); nunca excludedCommands, allowAllUnixSockets ni un sandbox más débil'
+    motivo: Un «sí» que dependa de sacar órdenes del sandbox no vale para la sesión automática
+    alternativas:
+      - Probar también ajustes que relajen el sandbox y anotar su coste
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D5
+    decision: 'Si la sesión de hoy puede crear un socket Unix o hablar con Docker, se para y se avisa a Pedro antes de seguir'
+    motivo: 'Sería un fallo de seguridad de todas las sesiones automáticas, no solo de la web'
+    alternativas:
+      - Terminar las pruebas y contarlo en el anexo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-03-D6
+    decision: 'La marca de que una sonda corrió dentro del sandbox es solo el espacio de red aparte, no además el modo seccomp'
+    motivo: Sin el filtro, seccomp saldría a 0 y el caso peligroso pasaría por «no válido» en vez de «abierto»
+    alternativas:
+      - Exigir las dos marcas, como decía el plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Hace la comprobación más estricta con la condición que puso Pedro, y se le dijo en la sesión
+
+  - id: T-03-D7
+    decision: 'En diseno.md se corrigen solo las líneas sobre localhost (P3)'
+    motivo: La respuesta contradice lo que daban por hecho; el resto son condicionales que ya no se cumplen, pero no son falsas
+    alternativas:
+      - Quitar toda mención de Docker en diseno.md y producto.md
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-03-D8
+    decision: El registro de npm queda cerrado para la sesión
+    motivo: 'La especificación ya lo fija si no hace falta o no se puede garantizar la solo lectura: npm test pasó con él cerrado y, al abrirlo, también pasó un POST'
+    alternativas:
+      - Abrirlo en T-12 aunque admita métodos que escriben
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es aplicar la regla escrita en la especificación a lo observado
+
+  - id: T-03-D9
+    decision: 'Al fallar el Chrome del runner, se midieron además el headless shell y el Firefox de Playwright, instalados por un paso sin modelo'
+    motivo: 'El plan solo preveía el Chrome del runner; sin medir otro, las alternativas a proponer habrían sido suposiciones'
+    alternativas:
+      - Dar la pregunta por fallida y proponer alternativas sin medirlas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo ampliaba la medida dentro de las sesiones ya permitidas; qué hacer con el resultado lo decidió Pedro
