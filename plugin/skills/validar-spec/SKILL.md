@@ -2,7 +2,7 @@
 name: validar-spec
 description: Valida la especificación de un hito con la capa 1 sin modelo y el bucle de revisor (Claude o Codex) y solucionador con contexto limpio, que corre sin preguntar a Pedro hasta un único informe; después, la aprobación de Pedro y la publicación.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Edit(./.cache/menairos/bucle/**) Write(./.cache/menairos/bucle/**) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Bash(menairos spec bucle responder *) Edit(./.cache/menairos/bucle/**) Write(./.cache/menairos/bucle/**) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
 
 Argumentos: $ARGUMENTS
@@ -89,12 +89,25 @@ tú. Con `estado`, el bucle no está en ese paso: vuelve a `siguiente`.
 
 ## El informe
 
-1. Enséñale a Pedro `docs/specs/revision-hito-N.md`, la validación en curso: las preguntas de
-   Pedro, cada una con su contexto, sus opciones con su consecuencia y la recomendación; lo
-   aparcado, con la pregunta de la que depende, y lo que quedó sin resolver. Las paradas son
-   **preguntas adelantadas**: mientras una siga sin respuesta, no se aprueba ni se publica (E15).
-2. Sus respuestas no las apliques tú, ni toques los documentos por él: para con el informe.
-3. Si Pedro pide **otra validación**, `menairos spec bucle empezar --json` y vuelve al bucle. Con
+1. Enséñale a Pedro `docs/specs/revision-hito-N.md`, la validación en curso: el resumen, las
+   preguntas de Pedro, cada una con su contexto, sus opciones con su consecuencia y la
+   recomendación; lo resuelto por clase (con lo que `Mirar` marca), lo aparcado, con la pregunta de
+   la que depende, y lo que quedó sin resolver. Las paradas son **preguntas adelantadas**:
+   mientras una siga sin respuesta, no se aprueba ni se publica (E15).
+2. Sus respuestas, todas en un mensaje, de tres formas: `V4-R-13: b`, `V4-R-13: otra cosa: …` y
+   `revoco V4-R-12: …`. **Las aplica la CLI, no tú:** escribe su mensaje tal cual, sin
+   interpretarlo, en `.cache/menairos/bucle/respuestas.md` y ejecuta
+   `menairos spec bucle responder --de FICHERO --json`. No toques los documentos por él.
+3. Enséñale lo que da: `rechazadas` (una mala o de un id desconocido no cambia nada y las demás sí
+   se aplican; dile cuáles y por qué), `registro` (dónde queda cada una), `reabiertas`,
+   `desbloqueadas`, `avisos` (lo que Pedro decidió y dependía de lo revocado, que sigue
+   suyo) y `esperando`. Si `ok` es false, mira su `motivo` (`respuestas` o `registro`): no se
+   cambió nada.
+4. Vuelve a `menairos spec bucle siguiente --json`: sigue **la pasada**, con las mismas órdenes
+   (`clasificar`, `aplicar`, `revisar`). Decide primero lo desbloqueado o reabierto y revisa solo lo
+   que cambió. Si sale un bloqueante nuevo, vuelve al informe sin arreglarlo.
+5. Lo que Pedro no responde sigue siendo suyo: no se aprueba ni se publica.
+6. Si Pedro pide **otra validación**, `menairos spec bucle empezar --json` y vuelve al bucle. Con
    preguntas suyas sin responder no empieza: díselo.
 
 ## Aprobar y publicar
