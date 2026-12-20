@@ -132,8 +132,8 @@ fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le 
 | Pieza | Recibe | Entrega | No puede |
 | --- | --- | --- | --- |
 | Revisor (Codex, o `revisor-spec`) | La especificación entera o, en una vuelta de cambios, el diff y las secciones que toca; las reglas de contenido | Hallazgos con su id | Escribir nada |
-| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos, con la capa 1 en verde (sin contar lo pendiente del informe en curso) | Tocar otra cosa que los documentos de la especificación; usar git, GitHub o la red |
-| La sesión de `/validar-spec` | Lo de los dos | El informe, los commits y las preguntas a Pedro | Decidir un hallazgo |
+| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos | Tocar otra cosa que los documentos de la especificación, o sus secciones «Decisiones de Pedro»; ejecutar órdenes; usar git, GitHub o la red |
+| La sesión de `/validar-spec` | Lo de los dos | El informe, los commits, la capa 1 tras cada arreglo (sin contar lo pendiente del informe en curso) y las preguntas a Pedro | Decidir un hallazgo |
 
 - **Qué decide el solucionador y qué llega a Pedro** es una lista cerrada de doce clases:
 
@@ -326,6 +326,7 @@ automatico = "actions"           # actions | tareas-programadas
 crear_spec = "opus"              # esfuerzo máximo high: la CLI rebaja xhigh y max y avisa (T-16)
 revisor_plan = "opus"
 revisor_pr = "opus"
+solucionador_spec = "opus"       # el de solucionador-spec en /validar-spec (H2)
 informe = "sonnet"
 
 [modelos.plan]                   # critica: también para las tareas delicadas

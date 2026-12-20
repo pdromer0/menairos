@@ -10,7 +10,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
@@ -47,6 +47,7 @@ from menairos import (
     spec_review_codex,
     spec_review_rounds,
     spec_secrets,
+    spec_solver,
     spec_state,
     stacks,
     sweep,
@@ -1678,6 +1679,86 @@ def _revision_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> Non
     )
     _spec_options(codex, "salida en JSON: ok, ronda, informe, motivo y errores")
     codex.set_defaults(run=_revision_codex)
+    _solver_parsers(actions)
+
+
+def _solver_parsers(actions: argparse._SubParsersAction[_Parser]) -> None:
+    """``spec revision solucionador``, ``respuesta`` and ``cambios`` (H2, T-06)."""
+    findings_help = 'el JSON de los hallazgos: {"hallazgos": [...]}'
+    solver: _Parser = actions.add_parser(
+        "solucionador",
+        help="escribe el encargo del subagente solucionador-spec",
+        description=(
+            "Pasa la capa 1 (spec validar, sin contar E15) y escribe el encargo del "
+            "solucionador: los hallazgos, los documentos de la especificación, las "
+            "decisiones anteriores de Pedro y la preparación del hito, si la hay; y "
+            "el modelo con el que se lanza (modelos.solucionador_spec). No escribe "
+            "nada. Sale con 0, con 1 si la capa 1 tiene errores y 2 si no se puede "
+            "ejecutar o los hallazgos no valen."
+        ),
+    )
+    solver.options.add_argument(
+        "--hallazgos", type=Path, required=True, metavar="FICHERO", help=findings_help
+    )
+    _spec_options(
+        solver, "salida en JSON: ok, hito, modelo, avisos, encargo, motivo y errores"
+    )
+    solver.set_defaults(run=_revision_solucionador)
+    answer: _Parser = actions.add_parser(
+        "respuesta",
+        help="comprueba lo que devolvió el solucionador",
+        description=(
+            "Comprueba la respuesta de solucionador-spec a sus hallazgos: un elemento "
+            "por hallazgo, con su clase, su estado y en qué se apoya. La rechaza si "
+            "decide un hallazgo de Pedro (por su clase, por la simplificación de un "
+            "no-converge o porque está sin-resolver), si no dice en qué se apoya o si "
+            "acepta más de cinco mejoras. No escribe nada. Sale con 0 si vale, 1 si "
+            "no y 2 si no se puede ejecutar o los hallazgos no valen."
+        ),
+    )
+    answer.options.add_argument(
+        "--de",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el fichero con lo que devolvió el solucionador",
+    )
+    answer.options.add_argument(
+        "--hallazgos", type=Path, required=True, metavar="FICHERO", help=findings_help
+    )
+    answer.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: ok, decididos, de_pedro, mejoras_aceptadas, motivo y "
+        "errores",
+    )
+    answer.set_defaults(run=_revision_respuesta)
+    changed: _Parser = actions.add_parser(
+        "cambios",
+        help="comprueba con git que solo cambiaron documentos de la especificación",
+        description=(
+            "Lista lo que cambió desde un commit (en commits, en el índice, en el "
+            "árbol y los ficheros sin seguimiento que no se ignoran; un renombrado "
+            "cuenta con sus dos nombres) y dice cuáles no son documentos de la "
+            "especificación del hito, son uno que se ha borrado o creado, o cambian "
+            "su sección «Decisiones de Pedro». No "
+            "escribe nada. Sale con 0 si no hay ninguno, 1 si los hay y 2 si git "
+            "falla o el commit no existe."
+        ),
+    )
+    changed.options.add_argument(
+        "--desde",
+        required=True,
+        metavar="COMMIT",
+        help=(
+            "el commit de antes del solucionador, con todo en commits entonces: lo "
+            "que ya estaba cambiado contaría como suyo"
+        ),
+    )
+    _spec_options(
+        changed, "salida en JSON: ok, hito, desde, cambiados, fuera, motivo y errores"
+    )
+    changed.set_defaults(run=_revision_cambios)
 
 
 def _root_option(parser: _Parser) -> None:
@@ -2537,6 +2618,11 @@ _REFUSALS = {
     "capa-1": "La capa 1 tiene errores: se corrigen antes de revisar.",
     "ronda": "Ahora no toca una ronda de revisión.",
     "formato": "El informe no cumple el formato.",
+    "respuesta": "La respuesta del solucionador no vale.",
+    "cambios": (
+        "Han cambiado ficheros que no son documentos de la especificación, o las "
+        "«Decisiones de Pedro»."
+    ),
 }
 
 
@@ -2544,7 +2630,7 @@ def _refused(
     order: str,
     refusal: ReviewRefused,
     as_json: bool,
-    extra: dict[str, str] | None = None,
+    extra: Mapping[str, object] | None = None,
 ) -> int:
     if as_json:
         data: dict[str, object] = {
@@ -2650,6 +2736,121 @@ def _revision_codex(args: argparse.Namespace) -> int:
         print(f"menairos {order}: error: «{name}»: {error.strerror}", file=sys.stderr)
         return 2
     _print_saved(saved, args.json)
+    return 0
+
+
+def _read_input(order: str, path: Path) -> str | None:
+    """The text of an input file, or ``None`` after saying why it cannot be read."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        print(f"menairos {order}: error: «{path}» no está en UTF-8", file=sys.stderr)
+    except OSError as error:
+        print(f"menairos {order}: error: «{path}»: {error.strerror}", file=sys.stderr)
+    return None
+
+
+def _invalid_findings(order: str, error: spec_solver.FindingsInvalid) -> int:
+    print(f"menairos {order}: error: los hallazgos no valen:", file=sys.stderr)
+    for problem in error.problems:
+        print(f"  {problem}", file=sys.stderr)
+    return 2
+
+
+def _revision_solucionador(args: argparse.Namespace) -> int:
+    order = "spec revision solucionador"
+    findings = _read_input(order, args.hallazgos)
+    if findings is None:
+        return 2
+    try:
+        brief = spec_solver.prepare(args.raiz, findings, args.hito)
+    except UsageError as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    except spec_solver.FindingsInvalid as error:
+        return _invalid_findings(order, error)
+    except ReviewRefused as refusal:
+        return _refused(order, refusal, args.json)
+    if args.json:
+        data = {
+            "ok": True,
+            "hito": brief.milestone,
+            "modelo": brief.model,
+            "avisos": list(brief.warnings),
+            "encargo": brief.text,
+            "motivo": None,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    for warning in brief.warnings:
+        print(f"Aviso: {warning}")
+    model = brief.model
+    print(f"Modelo: {model['modelo']} · esfuerzo: {model['esfuerzo']}\n")
+    print(brief.text, end="")
+    return 0
+
+
+def _revision_respuesta(args: argparse.Namespace) -> int:
+    order = "spec revision respuesta"
+    findings_text = _read_input(order, args.hallazgos)
+    answer_text = _read_input(order, args.de)
+    if findings_text is None or answer_text is None:
+        return 2
+    try:
+        findings = spec_solver.read_findings(findings_text)
+    except spec_solver.FindingsInvalid as error:
+        return _invalid_findings(order, error)
+    try:
+        answer = spec_solver.check_answer(answer_text, findings)
+    except ReviewRefused as refusal:
+        return _refused(order, refusal, args.json)
+    decided = [{"id": v.id, "clase": v.cls, "estado": v.state} for v in answer.decided]
+    for_pedro = [v.id for v in answer.for_pedro]
+    if args.json:
+        data = {
+            "ok": True,
+            "decididos": decided,
+            "de_pedro": for_pedro,
+            "mejoras_aceptadas": answer.accepted_improvements,
+            "motivo": None,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print(f"La respuesta vale: {len(answer.verdicts)} hallazgos.")
+    for item in decided:
+        print(f"  {item['id']}  {item['clase']}  {item['estado']}")
+    print(f"De Pedro: {', '.join(for_pedro) if for_pedro else 'ninguno'}.")
+    print(
+        f"Mejoras aceptadas: {answer.accepted_improvements} de "
+        f"{spec_solver.MAX_IMPROVEMENTS}."
+    )
+    return 0
+
+
+def _revision_cambios(args: argparse.Namespace) -> int:
+    order = "spec revision cambios"
+    try:
+        found = spec_solver.changes(args.raiz, args.desde, args.hito)
+    except (UsageError, spec_solver.ChangesError) as error:
+        print(f"menairos {order}: error: {error}", file=sys.stderr)
+        return 2
+    extra = {
+        "hito": found.milestone,
+        "desde": found.since,
+        "cambiados": list(found.changed),
+        "fuera": list(found.outside),
+    }
+    if found.outside:
+        refusal = ReviewRefused("cambios", found.problems)
+        return _refused(order, refusal, args.json, extra)
+    if args.json:
+        data = {"ok": True, **extra, "motivo": None, "errores": []}
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    listed = ", ".join(found.changed) if found.changed else "ninguno"
+    print(f"Solo cambiaron documentos de la especificación: {listed}.")
     return 0
 
 

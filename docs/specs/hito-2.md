@@ -172,9 +172,11 @@ preparación. Para cada hallazgo:
 - primero mira si ya lo respondió una decisión de Pedro, de este hito o de los anteriores;
 - si es de Pedro, escribe el contexto en dos líneas, las opciones con su consecuencia y una recomendación, y
   no toca nada;
-- si lo decide él, aplica el arreglo, relee lo que ha escrito y pasa la capa 1, sin contar lo que sigue
-  pendiente en el informe en curso («El bucle»);
+- si lo decide él, aplica el arreglo y relee lo que ha escrito;
 - ante la duda, es de Pedro.
+
+Sus herramientas no ejecutan órdenes ni salen a la red, y no toca las secciones «Decisiones de Pedro». La capa 1
+la pasa el bucle al recibir su respuesta, sin contar lo que sigue pendiente en el informe en curso («El bucle»).
 
 **Reforzar una regla de Pedro lo decide él; cambiarla, Pedro.** Vale también para un bloqueante B3. Solo el B3 que
 queda `sin-resolver` lo cierra siempre Pedro. Partir una tarea grande es suyo, salvo que
@@ -987,3 +989,96 @@ topes de tamaño ya los cubren los existentes).
 - La prueba real del modelo (que el bloque produzca una lista única, no cierre con algo pendiente y se
   reanude a mitad) es el paso 👁 de la demo: aquí solo hay tests sobre el texto.
 - Las marcas de hora de cada bloque que pide el tiempo de Pedro son de T-11 y la parte web, de T-18.
+
+### T-06 — Subagente solucionador-spec
+
+*Hecha el 2026-12-19, en una sesión automática (Opus, `high`). Tarea crítica: revisor del plan, una
+ronda y ningún bloqueante.*
+
+**Qué se hizo**
+
+- `plugin/agents/solucionador-spec.md`: tiene las doce clases (quién decide cada una, qué hace y un
+  ejemplo inventado con el id del piloto), las cinco reglas de contenido con su texto y el formato de la
+  respuesta. Sus herramientas eran Read, Grep, Glob, Edit y Bash; desde la revisión, sin Bash (D11).
+- `modelos.solucionador_spec` en el esquema, con Opus por defecto; está también en el ejemplo de `diseno.md`.
+- `src/menairos/spec_solver.py` y tres órdenes bajo `menairos spec revision`:
+  - `solucionador --hallazgos F`: arma el encargo con los hallazgos, la especificación por ruta, la
+    preparación del hito por ruta y las decisiones anteriores de Pedro como texto (entre marcas con
+    su hash). Lleva también el modelo. Si la capa 1 falla, quitando E15, no lo prepara.
+  - `respuesta --de F --hallazgos F`: comprueba el JSON del solucionador.
+  - `cambios --desde SHA`: comprueba con git que solo cambiaron documentos de la especificación.
+- `tests/test_solucionador_spec.py` (131 tests). Entre ellos están los doce hallazgos sintéticos, uno
+  por clase, con sus respuestas simuladas: los de Pedro no se resuelven.
+
+**Decisiones del diff**
+
+T-06-D1 a D10, todas del agente. Para mirar: **D1** (Bash se queda: la capa 1 es una orden, y las
+instrucciones prohíben git, GitHub, la red y redirigir a ficheros), **D4** (un `sin-resolver` va siempre a
+Pedro, sea B3 o no) y **D5** (una tabla de estados que falta es `refuerza`: no cuenta en el tope de
+cinco mejoras). Las demás: D2 y D3 (JSON propio y estricto de entrada y de salida), D6 (de dónde salen
+las decisiones y la preparación), D7 (el modelo va en el encargo), D8 (`cambios`), D9 (los ejemplos) y
+D10 (`no-converge` con `toca`, 2 a 6 opciones y el contexto en 2 líneas).
+
+**Versiones incorrectas**
+
+24 (de la 1 a la 23, más la 6b), y todas hacen fallar su test. Entre ellas: quitar una clase, cambiar
+quién decide `refuerza`, añadir WebFetch, quitar «git» de lo prohibido, cambiar el modelo por defecto,
+sacar del encargo la preparación o meter un documento de más, aceptar una clase de Pedro, un
+`sin-resolver`, seis mejoras o un `apoyo` en blanco, no ver ficheros nuevos, renombrados, el índice o un
+documento borrado, `--desde` con HEAD por defecto, el ancla exacta, la marca sin hash y la valla
+`JSON` en mayúsculas.
+
+**Revisión**
+
+`/code-review high` dio 8 hallazgos. Se corrigieron 7:
+- `--desde` es obligatorio, porque con HEAD un commit del solucionador escondía sus cambios.
+- Un documento borrado o creado no vale.
+- git usa la configuración del usuario.
+- El ancla de las decisiones admite número y sufijo.
+- Las marcas llevan su hash.
+- La valla `json` acepta más variantes.
+- Los cambios sin commit de antes se resuelven por documentación: `--desde` es el commit de antes del
+  solucionador, con todo en commits.
+
+Quedó 1 sin cambio: los nombres en español de los manejadores, como los demás de `spec revision`. Las
+correcciones tocan unas 130 líneas de `src/`, así que hubo una segunda revisión ligera
+(`/code-review low` del commit de correcciones): sin hallazgos.
+
+**Medidas**
+
+- N3 en la sesión automática: **pasa** en 5 min 25 s (7 805 tests pasan y 35 se saltan). Las salidas a
+  `files.pythonhosted.org` que niega el *sandbox* son de los tests que se saltan.
+- El anexo se escribió después de la N3, en un commit que solo toca este fichero.
+
+**Límites**
+
+- `cambios` no ve los ficheros ignorados: un cambio en `.cache/` o en `.env` pasa.
+- Vaciar un documento de la especificación es una edición: lo tiene que ver la capa 1 o el revisor.
+- Renumerar el encabezado de «Decisiones de Pedro» cuenta como tocarlas: el bucle para de más.
+
+**Para T-07**
+
+- Lanzar el subagente con el `modelo` del encargo.
+- Pasar la capa 1, sin contar E15, al recibir su respuesta (D11): en rojo, se deshace y para.
+- Hacer el commit del informe antes del solucionador y pasar ese SHA a `--desde`.
+- Si el revisor marca `no-converge`, ampliar el JSON de entrada con lo que toca.
+- `/validar-spec` aún no usa nada de esto.
+
+**Ajustes de la revisión (ronda 1)**
+
+- **D1 (escalada):** Pedro eligió la opción A (D11). El solucionador va sin Bash (Read, Grep, Glob y Edit),
+  el encargo no le da ninguna orden y la capa 1 la pasa el bucle; `hito-2.md#solucionador` y `diseno.md` lo
+  dicen.
+- **Conflicto con `main`:** se fusionó `main` en la rama (T-05 y T-09); esta entrada va detrás de las suyas.
+- Las doce clases salen de `spec_report` (T-05), y el id de un hallazgo es el del informe (`V2-R-07`, D13).
+- El solucionador no toca las «Decisiones de Pedro» (D12): lo dicen sus instrucciones, el encargo y la
+  especificación, y `cambios` compara todas esas secciones con las de `--desde`, en el árbol y el índice.
+- `/code-review high` de los ajustes: 5 hallazgos. Corregidos 2: `cambios` miraba solo la primera sección de
+  decisiones, y no veía un cambio en un documento que no es UTF-8. Sin cambio 1: renumerar su encabezado
+  cuenta como tocarlas (para de más). Los otros 2 son del código de T-05 que llega de `main`
+  (`blocking` con una validación `En curso` y E17 con una celda `` `-` ``): quedan para T-07 y T-08.
+- Versiones incorrectas: 22, las 8 nuevas y 14 de las anteriores, repetidas tras la fusión; todas fallan.
+
+**Pendiente**
+
+La prueba de verdad, con un revisor y una especificación reales, es la de T-21.

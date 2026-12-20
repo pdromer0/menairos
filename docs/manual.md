@@ -461,7 +461,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec estado` | Fases cerradas, abiertas y «a revisar» | Para ver por dónde vas |
 | `menairos spec fase cerrar N` / `reabrir N` | Cierra una fase comprobándola, o la reabre | Las lanza `/crear-spec` |
 | `menairos spec validar` | Capa 1: errores E01–E17 y avisos, sin modelo | Tras tocar la especificación a mano |
-| `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2 | Las lanza `/validar-spec` |
+| `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2. Desde la 3.2.0, también el encargo de `solucionador-spec` (`solucionador`), la comprobación de su respuesta (`respuesta`) y la de que solo cambió la especificación (`cambios`) | Las lanza `/validar-spec` |
 | `menairos spec aprobar` | Marca el hito aprobado | Las lanza `/validar-spec` |
 | `menairos spec publicar [--seco]` | Milestone, issues, dependencias y etiquetas; idempotente | Con `--seco`, para ver qué publicaría |
 | `menairos spec secretos RUTA` | gitleaks por toda la historia, sin enseñar las claves | Antes de publicar una demo |
