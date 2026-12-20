@@ -1862,6 +1862,33 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
     )
     _spec_options(answer, f"salida en JSON: {fields}")
     answer.set_defaults(run=_loop_solucion)
+    reply: _Parser = actions.add_parser(
+        "responder",
+        help="aplica las respuestas de Pedro al informe y empieza la pasada",
+        description=(
+            "Lee el mensaje de Pedro, con varias respuestas («V4-R-13: b», «V4-R-13: "
+            "otra cosa: …» o «revoco V4-R-12: …»), y aplica las que valen con la "
+            "tabla de estados del informe; lo que no se entiende o cita un id que "
+            "no existe se dice y no cambia nada. Cada respuesta queda en «Decisiones "
+            "de Pedro» de hito-N.md, enlazada en las tareas a las que afecta, y el "
+            "bucle pasa a la pasada. Un solo commit. Sale con 0 si se aplicó "
+            "alguna, 1 si no se aplicó ninguna y 2 si no se puede ejecutar."
+        ),
+    )
+    reply.options.add_argument(
+        "--de",
+        type=Path,
+        required=True,
+        metavar="FICHERO",
+        help="el fichero con el mensaje de Pedro",
+    )
+    _spec_options(
+        reply,
+        "salida en JSON: ok, hito, validacion, estado, paso, commit, aplicadas, "
+        "rechazadas, desbloqueadas, reabiertas, avisos, esperando, registro, "
+        "aprobacion_anulada, motivo y errores",
+    )
+    reply.set_defaults(run=_loop_responder)
 
 
 def _root_option(parser: _Parser) -> None:
@@ -2968,6 +2995,8 @@ _LOOP_REFUSALS = {
     "cambios": "El solucionador cambió lo que no podía: se ha deshecho y para.",
     "git": "git falló.",
     "codex": "Codex no está disponible.",
+    "respuestas": "Ninguna respuesta se pudo aplicar: no se ha cambiado nada.",
+    "registro": "No se pueden registrar las respuestas: no se ha cambiado nada.",
 }
 
 
@@ -3012,6 +3041,8 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         return 2
     if isinstance(done, spec_loop_run.Action):
         return _print_action(done, args.json)
+    if isinstance(done, spec_loop_run.Answered):
+        return _print_answered(done, args.json)
     data = {
         "ok": True,
         "hito": done.milestone,
@@ -3031,6 +3062,62 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
     print(f"Validación V{done.validation}: {done.state}; ahora, {following}.")
     if done.event:
         print(f"Última revisión: {done.event} ({done.counting} que cuentan).")
+    print(f"Commit: {done.commit}")
+    return 0
+
+
+def _print_answered(done: spec_loop_run.Answered, as_json: bool) -> int:
+    if as_json:
+        data = {
+            "ok": True,
+            "hito": done.milestone,
+            "validacion": done.validation,
+            "estado": done.state,
+            "paso": done.step,
+            "commit": done.commit,
+            "aplicadas": [
+                {"id": a.id, "tipo": a.kind, "antes": a.before, "decision": a.decision}
+                for a in done.applied
+            ],
+            "rechazadas": [
+                {"linea": r.line, "texto": r.shown, "motivo": r.why}
+                for r in done.refused
+            ],
+            "desbloqueadas": list(done.unparked),
+            "reabiertas": list(done.reopened),
+            "avisos": list(done.noticed),
+            "esperando": list(done.waiting),
+            "registro": [
+                {"id": e.id, "enlace": e.link, "tareas": list(e.tasks)}
+                for e in done.recorded
+            ],
+            "aprobacion_anulada": done.withdrawn,
+            "motivo": None,
+            "errores": [],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print(
+        f"Validación V{done.validation}: {len(done.applied)} respuesta(s) aplicada(s); "
+        f"ahora, {done.step or done.state}."
+    )
+    for applied in done.applied:
+        print(f"  {applied.id}: {applied.kind} (estaba «{applied.before}»)")
+    for refused in done.refused:
+        print(f"  No se aplicó · {refused}")
+    for label, ids in (
+        ("Desbloqueadas", done.unparked),
+        ("Reabiertas", done.reopened),
+        ("Avisos de lo que dependía de lo revocado", done.noticed),
+        ("Siguen esperando a Pedro (B3 sin resolver)", done.waiting),
+    ):
+        if ids:
+            print(f"{label}: {', '.join(ids)}.")
+    for entry in done.recorded:
+        tasks = ", ".join(entry.tasks) or "ninguna tarea"
+        print(f"  {entry.id} → {entry.link} ({tasks})")
+    if done.withdrawn:
+        print("Se ha quitado la aprobación del hito: hay que aprobarlo otra vez.")
     print(f"Commit: {done.commit}")
     return 0
 
@@ -3110,6 +3197,14 @@ def _loop_solucion(args: argparse.Namespace) -> int:
         "spec bucle solucion",
         args,
         lambda: spec_loop_run.record_answer(args.raiz, args.hito, _loop_input(args.de)),
+    )
+
+
+def _loop_responder(args: argparse.Namespace) -> int:
+    return _loop_run(
+        "spec bucle responder",
+        args,
+        lambda: spec_loop_run.respond(args.raiz, args.hito, _loop_input(args.de)),
     )
 
 
