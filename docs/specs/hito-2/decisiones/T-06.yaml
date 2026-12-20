@@ -1,9 +1,10 @@
 # Registro de decisiones de T-06 (subagente solucionador-spec). Formato: decisiones.schema.json.
-# Sesión automática: Pedro no ha aprobado el plan, así que todas van con decidido_por: agente.
+# Sesión automática: Pedro no ha aprobado el plan, así que todas van con decidido_por: agente, salvo
+# la respuesta de Pedro al escalado (T-06-D11).
 tarea: T-06
 decisiones:
   - id: T-06-D1
-    decision: 'Las herramientas del subagente son Read, Grep, Glob, Edit y Bash: sin WebFetch, WebSearch, Write ni MCP. Bash queda solo para la capa 1 (menairos spec validar) y las instrucciones prohíben git, GitHub, la red y las redirecciones a ficheros'
+    decision: 'Sustituida por T-06-D11 (la respuesta de Pedro). Las herramientas del subagente eran Read, Grep, Glob, Edit y Bash: sin WebFetch, WebSearch, Write ni MCP. Bash quedaba solo para la capa 1 (menairos spec validar) y las instrucciones prohibían git, GitHub, la red y las redirecciones a ficheros'
     motivo: 'hito-2.md pide que el solucionador pase la capa 1 tras cada arreglo, y eso necesita Bash. El criterio separa «sus herramientas no incluyen la red» de «sus instrucciones prohíben git y GitHub», que solo tiene sentido si hay un Bash. Bash puede llegar a la red: lo frenan las instrucciones, los permisos de la sesión local y, después, la comprobación del diff'
     alternativas:
       - 'Sin Bash, y la capa 1 la pasa la sesión al recibir la respuesta (un arreglo con la capa 1 en rojo pararía el bucle, sin que el solucionador pueda corregirlo)'
@@ -15,7 +16,7 @@ decisiones:
 
   - id: T-06-D2
     decision: 'Los hallazgos llegan a la CLI y al subagente como JSON propio ({"hallazgos": [...]}, con id, bloqueante B1-B4 o null, documento, seccion, problema, cambio y estado abierto o sin-resolver), estricto, y no como el informe'
-    motivo: 'T-06 solo depende de T-04: el informe en formato 2 es de T-05, que no está hecho. T-07 llenará este JSON desde el informe'
+    motivo: 'T-06 solo depende de T-04: el informe en formato 2 era de T-05, que no estaba hecho al empezar. Ya está en main (revisión, ronda 1), y el JSON se mantiene como el contrato que T-07 llenará desde el informe, con el id y las clases del informe (T-06-D13)'
     alternativas:
       - 'Leer el informe de formato 1 (no tiene clase, caso ni sin-resolver)'
       - 'Esperar a T-05 (rompe el orden publicado de las tareas)'
@@ -111,3 +112,36 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: 'Sigue diseno.md, que manda sobre la preparación, y un formato que ya existe'
+
+  - id: T-06-D11
+    decision: 'A: el subagente va sin Bash (tools: Read, Grep, Glob, Edit). La capa 1 la pasa el bucle (T-07) al recibir su respuesta, sin contar lo pendiente del informe en curso; hito-2.md#solucionador y la tabla de piezas de diseno.md lo dicen, y el encargo ya no le da ninguna orden'
+    motivo: Respuesta de Pedro al escalado
+    alternativas:
+      - 'B: Bash restringido a la capa 1 con un patrón en tools (Bash(menairos spec validar:*)); si Claude Code no lo admite, sin Bash'
+      - 'C: dejarlo como estaba, con Bash entero, y la red, git y GitHub frenados solo por las instrucciones, los permisos de la sesión y la comprobación del diff'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+    respuesta: https://github.com/pdromer0/menairos/issues/140#issuecomment-7883297208
+
+  - id: T-06-D12
+    decision: 'El solucionador no toca las secciones «Decisiones de Pedro»: lo dicen sus instrucciones, el encargo, hito-2.md#solucionador y diseno.md, y spec revision cambios compara la sección de cada documento cambiado (la de decisiones_section, por su ancla) en --desde con la del árbol y la del índice. Cambiarla, añadirla o quitar su encabezado sale en fuera'
+    motivo: 'La revisión del PR (ronda 1) vio que nada se lo impedía: hito-N.md es un documento editable. Comparar solo esa sección, con la misma regla que el encargo, deja pasar los arreglos del resto del documento'
+    alternativas:
+      - 'Solo en las instrucciones, sin comprobarlo con el diff'
+      - 'Sacar hito-N.md de los documentos que puede cambiar (no podría arreglar nada de lo que comparten las tareas)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Lo pide la revisión y refuerza una regla de Pedro (cambiar sus decisiones es suyo) sin cambiarla; parar de más es el lado seguro'
+
+  - id: T-06-D13
+    decision: 'Las doce clases salen de spec_report (T-05) y no se definen otra vez, y el id de un hallazgo es el del informe de formato 2 (spec_report.FINDING_ID, nuevo y público): V2-R-07; R-07 sin prefijo y V1-R-001 ya no valen'
+    motivo: 'La revisión del PR (ronda 1): con T-05 en main, una segunda lista podría separarse de la del informe, y un id que pasara aquí fallaría después en el informe'
+    alternativas:
+      - 'Mantener la lista propia, con un test que compare las dos'
+      - 'Seguir admitiendo R-07 para el formato anterior (el bucle solo escribe el formato 2)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es la misma lista y el mismo formato que ya decidió T-05; endurecer ahora un contrato sin usuarios no rompe nada'
