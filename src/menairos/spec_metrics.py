@@ -183,13 +183,15 @@ def read(root: Path, milestone: int) -> Ledger:
         return _ledger(data)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise MetricsError(
-            f"«{file(milestone)}» no es un fichero de marcas válido ({error!r})"
+            f"«{file(milestone)}» no es un fichero de marcas válido ({error})"
         ) from None
 
 
 def _ledger(data: object) -> Ledger:
     if not isinstance(data, dict) or data.get("version") != VERSION:
         raise ValueError("version")
+    if not isinstance(data["tramos"], list):
+        raise ValueError("«tramos» tiene que ser una lista")
     spans = tuple(_span(item) for item in data["tramos"])
     revoked = data["revocados"]
     if not isinstance(revoked, list) or not all(
@@ -367,10 +369,12 @@ def _value(line: str, label: str) -> str | None:
 
 def _revoked(report: Report, ledger: Ledger) -> str:
     decided = {f.id for f in report.findings if f.decided_by == spec_report.SOLVER}
-    decided |= set(ledger.revoked)
+    # Only what the report still has: an id that is not in it says nothing.
+    revoked_ids = {f.id for f in report.findings} & set(ledger.revoked)
+    decided |= revoked_ids
     if not decided:
         return NO_DATA
-    revoked = len(ledger.revoked)
+    revoked = len(revoked_ids)
     percent = (200 * revoked + len(decided)) // (2 * len(decided))
     return f"{revoked} de {len(decided)} ({percent} %)"
 

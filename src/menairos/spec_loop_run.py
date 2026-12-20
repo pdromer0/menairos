@@ -532,8 +532,10 @@ def respond(
         held = spec_metrics.read(root, milestone)
     except spec_metrics.MetricsError as error:
         raise LoopRefused("formato", [str(error)]) from None
-    # Pedro answers: his span closes, and what he revoked of the solver's is noted.
-    marks = held.answer(spec_metrics.VALIDATE, None, spec_metrics.now()).revoke(
+    # Pedro answers: the span of this validation closes (an older one that never got
+    # an answer is not his time), and what he revoked of the solver's is noted.
+    block = f"informe-V{loop.validation}"
+    marks = held.answer(spec_metrics.VALIDATE, block, spec_metrics.now()).revoke(
         a.id
         for a in outcome.applied
         if a.kind == spec_answers.REVOKE

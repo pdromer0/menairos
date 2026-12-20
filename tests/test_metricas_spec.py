@@ -142,6 +142,9 @@ def test_el_fichero_de_marcas_se_lee_como_se_escribio(tmp_path: Path) -> None:
         "[]",
         '{"version": 2, "tramos": [], "revocados": []}',
         '{"version": 1, "tramos": [], "revocados": ["no"]}',
+        '{"version": 1, "tramos": {}, "revocados": []}',
+        '{"version": 1, "tramos": "x", "revocados": []}',
+        '{"version": 1, "revocados": []}',
         '{"version": 1, "tramos": [{"origen": "otro", "bloque": "x", '
         '"presentado": "2026-12-19T10:00:00Z", "respondido": null}], "revocados": []}',
         '{"version": 1, "tramos": [{"origen": "crear-spec", "bloque": "x", '
@@ -290,6 +293,14 @@ def test_lo_revocado_se_cuenta_una_vez_aunque_el_solucionador_lo_decida_otra_vez
     informe_leido = leer(informe2(hallazgo_informe(1, 1, "resuelto")))
     marcas = Ledger().revoke(["V1-R-01"])
     assert con_marcas(informe_leido, marcas)["Revocado por Pedro"] == "1 de 1 (100 %)"
+
+
+def test_un_id_revocado_que_el_informe_no_tiene_no_cuenta() -> None:
+    informe_leido = leer(informe2(hallazgo_informe(1, 1, "resuelto")))
+    marcas = Ledger().revoke(["V9-R-09"])
+    assert con_marcas(informe_leido, marcas)["Revocado por Pedro"] == "0 de 1 (0 %)"
+    sin_nada = leer(informe2(hallazgo_informe(1, 1, "de-pedro", clase="duda")))
+    assert con_marcas(sin_nada, marcas)["Revocado por Pedro"] == "sin dato"
 
 
 def test_le_llegaron_las_de_su_clase_las_de_de_pedro_y_lo_que_decidio_sin_revocar() -> (
@@ -513,6 +524,38 @@ def test_siguiente_no_abre_otro_tramo_si_el_informe_ya_esta_presentado(
     orden(raiz, capsys, "siguiente")
     assert len(spec_metrics.read(raiz, 1).spans) == 1
     assert reloj == ["12:30"]
+
+
+def test_responder_cierra_el_tramo_de_su_validacion_y_no_los_de_otra(
+    raiz: Path, capsys: pytest.CaptureFixture[str], reloj: list[str]
+) -> None:
+    reloj += ["12:30"]
+    en_informe(raiz, [hallazgo_informe(1, 1, "de-pedro", clase="duda")])
+    viejas = Ledger().present("validar-spec", "informe-V9", hora("08:00"))
+    viejas = viejas.present("validar-spec", "informe-V1", hora("12:00"))
+    spec_metrics.write(raiz, 1, viejas)
+    git(raiz, "add", "--all")
+    git(raiz, "commit", "--quiet", "--message", "marcas")
+    codigo, datos = responder(raiz, capsys, "V1-R-01: a")
+    assert codigo == 0, datos
+    marcas = spec_metrics.read(raiz, 1)
+    assert marcas.is_open("validar-spec", "informe-V9")
+    assert not marcas.is_open("validar-spec", "informe-V1")
+    assert marcas.minutes == 30  # solo el de la validación 1
+
+
+def test_un_fichero_de_marcas_sin_commit_para_el_bucle_y_lo_dice(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    en_informe(raiz, [hallazgo_informe(1, 1, "de-pedro", clase="duda")])
+    spec_metrics.write(
+        raiz, 1, Ledger().present("crear-spec", "producto", hora("9:00"))
+    )
+    codigo, datos = responder(raiz, capsys, "V1-R-01: a")
+    assert (codigo, datos["motivo"]) == (1, "ajenos")
+    assert OBJETIVO in datos["errores"][0]
+    assert "ficheros del propio bucle" in datos["errores"][1]
+    assert estados(raiz) == {"V1-R-01": "de-pedro"}
 
 
 def test_las_marcas_de_crear_spec_y_de_validar_spec_se_suman_en_el_informe(
