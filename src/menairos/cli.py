@@ -40,6 +40,7 @@ from menairos import (
     session_review,
     session_settings,
     session_version,
+    spec_changes,
     spec_loop_run,
     spec_new,
     spec_next,
@@ -278,7 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validar: _Parser = spec_commands.add_parser(
         "validar",
-        help="comprueba la especificación (errores E01–E17 y avisos A01–A07)",
+        help="comprueba la especificación (errores E01–E18 y avisos A01–A07)",
         description=(
             "Comprueba menairos.toml, docs/specs/hito-N.md y hito-N.tareas.yaml, "
             "docs/abiertas.md y docs/decisiones/. Sale con 0 sin errores (aunque "
@@ -465,7 +466,11 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "La fase pasa a pendiente y pasa a «a revisar» cada fase posterior ya "
             "cerrada que depende de ella (A05 lo avisa en spec validar). Solo se "
-            "reabre la nombrada. Sale con 0 y con 2 si no se puede ejecutar."
+            "reabre la nombrada. En un hito que escribe sus cambios como diff "
+            "(docs/specs/cambios-hito-N.md, que crea si falta), una fase de la 1 a "
+            "la 6 solo pasa a «a revisar» si el diff toca sus secciones; al cerrar "
+            "la reabierta se vuelve a mirar. Sale con 0 y con 2 si no se puede "
+            "ejecutar."
         ),
     )
     reabrir.add_argument_group("argumentos").add_argument(
@@ -484,12 +489,16 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Anota en .menairos/estado-spec.toml que el hito está aprobado. Exige spec "
             "validar sin errores, el informe de la revisión y, si la primera ronda "
-            "dejó bloqueantes sin descartar, la segunda. No hace commits ni publica. "
+            "dejó bloqueantes sin descartar, la segunda. En un hito con cambios como "
+            "diff (docs/specs/cambios-hito-N.md), antes los fusiona en producto.md y "
+            "diseno.md, todos o ninguno. No hace commits ni publica. "
             "Sale con 0 si queda aprobado (o ya lo estaba), 1 si todavía no se puede "
             "y 2 si no se puede ejecutar (sin estado de /crear-spec)."
         ),
     )
-    _spec_options(aprobar, "salida en JSON: ok, hito, aprobada, avisos y errores")
+    _spec_options(
+        aprobar, "salida en JSON: ok, hito, aprobada, fusionados, avisos y errores"
+    )
     aprobar.set_defaults(run=_spec_aprobar)
     siguiente: _Parser = spec_commands.add_parser(
         "siguiente",
@@ -3261,6 +3270,7 @@ def _spec_aprobar(args: argparse.Namespace) -> int:
             "hito": approval.milestone,
             "aprobada": approval.day,
             "nueva": approval.new,
+            "fusionados": list(approval.merged),
             "avisos": approval.warnings,
             "errores": [],
         }
@@ -3275,6 +3285,12 @@ def _spec_aprobar(args: argparse.Namespace) -> int:
         print(
             f"El hito {approval.milestone} ya estaba aprobado ({approval.day}): "
             "no cambia nada."
+        )
+    if approval.merged:
+        file = spec_changes.changes_file(approval.milestone)
+        print(
+            f"Fusionados en producto.md y diseno.md ({len(approval.merged)}): "
+            f"{', '.join(approval.merged)}, desde {file}: faltan sus commits."
         )
     for warning in approval.warnings:
         print(f"  Aviso {warning}")
@@ -3314,6 +3330,11 @@ def _next_json(found: spec_next.Next) -> dict[str, object]:
         "cambiado": found.changed,
         "ficheros": list(found.files),
         "preparacion": list(found.preparation),
+        "cambios": None
+        if found.state is None
+        or found.following is None
+        or not found.state.uses_diff(found.following)
+        else spec_changes.changes_file(found.following),
         "corregir": list(found.to_fix),
         "fallos": list(found.failures),
         "fase_actual": None if found.state is None else found.state.current,
@@ -3642,6 +3663,9 @@ def _state_json(state: State, milestone: int | None = None) -> dict[str, object]
             "secretos": state.mvp.scan,
         },
         "hito_actual": state.milestone,
+        "cambios": spec_changes.changes_file(state.specifying)
+        if state.uses_diff(state.specifying)
+        else None,
         "hito": milestone,
         "aprobada": _mark(state, milestone).approved or None,
         "publicada": _mark(state, milestone).published or None,
@@ -3715,7 +3739,9 @@ def _fase_cerrar(args: argparse.Namespace) -> int:
         if state.phases[number].state == spec_state.CLOSED:
             print(f"La fase {number} ya está cerrada: no cambia nada.")
             return 0
-        closed = spec_state.close(state, number, args.resumen)
+        closed = spec_state.close(
+            state, number, args.resumen, _touched(args.raiz, state)
+        )
         problems = spec_phases.check_phase(args.raiz, number, state.specifying)
         if problems:
             print(
@@ -3731,8 +3757,27 @@ def _fase_cerrar(args: argparse.Namespace) -> int:
         print(f"menairos spec fase cerrar: error: {error}", file=sys.stderr)
         return 2
     print(f"Fase {number} · {_phase_name(number)} cerrada.")
+    marked = [
+        n
+        for n in spec_state.dependents(number)
+        if closed.phases[n].state == spec_state.TO_REVIEW
+        and state.phases[n].state == spec_state.CLOSED
+    ]
+    if marked:
+        print(
+            "A revisar, porque el diff toca sus secciones: "
+            f"{', '.join(str(n) for n in marked)}."
+        )
     print(_next_phase(closed))
     return 0
+
+
+def _touched(root: Path, state: State) -> frozenset[int] | None:
+    """The phases the diff of the milestone being specified touches, or ``None`` if
+    it has no diff (every dependent goes to review, as before the H2)."""
+    if not state.uses_diff(state.specifying):
+        return None
+    return spec_phases.touched_phases(root, state.specifying)
 
 
 def _next_phase(state: State) -> str:
@@ -3745,16 +3790,34 @@ def _next_phase(state: State) -> str:
     return f"{verb} la fase {current} · {_phase_name(current)}."
 
 
+def _create_changes(root: Path, state: State) -> str | None:
+    """The diff of the milestone being specified, written if it uses one and it is
+    missing; ``None`` if nothing was written."""
+    if not state.uses_diff(state.specifying):
+        return None
+    config = load_required(root, CONFIG_FILE, "menairos")
+    return spec_changes.create(root, config, state.specifying, date.today())
+
+
 def _fase_reabrir(args: argparse.Namespace) -> int:
     try:
         state = spec_state.read(args.raiz)
-        reopened = spec_state.reopen(state, args.numero, args.motivo)
+        reopened = spec_state.reopen(
+            state, args.numero, args.motivo, _touched(args.raiz, state)
+        )
+        created = _create_changes(args.raiz, state)
         spec_state.write(args.raiz, reopened)
-    except StateError as error:
+    except (StateError, UsageError, spec_changes.ChangesError) as error:
         print(f"menairos spec fase reabrir: error: {error}", file=sys.stderr)
         return 2
     number = args.numero
     print(f"Fase {number} · {_phase_name(number)} reabierta.")
+    if state.uses_diff(state.specifying):
+        file = spec_changes.changes_file(state.specifying)
+        print(
+            f"El hito {state.specifying} escribe sus cambios a producto.md y "
+            f"diseno.md en {file}" + (": creado." if created else ".")
+        )
     for milestone, mark in sorted(state.marks.items()):
         if mark.approved and not reopened.mark(milestone).approved:
             print(f"La aprobación del hito {milestone} queda anulada.")

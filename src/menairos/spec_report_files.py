@@ -64,7 +64,7 @@ def read_format2(
     text = _text(root / spec_review.report_file(milestone))
     if text is None or not spec_report.is_format2(text):
         return None
-    return _parse(text, milestone)
+    return _parse(text, milestone, root)
 
 
 def start_validation(
@@ -86,7 +86,7 @@ def start_validation(
     if text is None:
         base = spec_report.empty_report(_title(title, None), today)
     elif spec_report.is_format2(text):
-        base, problems = _parse(text, milestone)
+        base, problems = _parse(text, milestone, root)
         if problems:
             raise ReportError([f"«{file}» no cumple el formato: {p}" for p in problems])
     else:
@@ -135,8 +135,13 @@ def _text(path: Path) -> str | None:
         return None
 
 
-def _parse(text: str, milestone: int) -> tuple[spec_report.Report, list[str]]:
-    allowed = (*spec_review.documents(milestone), spec_review.report_file(milestone))
+def _parse(
+    text: str, milestone: int, root: Path
+) -> tuple[spec_report.Report, list[str]]:
+    allowed = (
+        *spec_review.documents(milestone, root),
+        spec_review.report_file(milestone),
+    )
     return spec_report.parse(text, allowed)
 
 
@@ -154,7 +159,7 @@ def _title(given: str | None, old: str | None) -> str:
 def _check_old(text: str, root: Path, milestone: int, file: str) -> None:
     """The report of the old format can be set aside: it is readable, nothing that
     stops publishing is open in it, and its place is free."""
-    allowed = (*spec_review.documents(milestone), file)
+    allowed = (*spec_review.documents(milestone, root), file)
     review, problems = spec_review.parse(text, allowed, title=True)
     problems = [f"«{file}» no cumple el formato: {p}" for p in problems]
     pending = [*spec_review.open_blockers(review), *spec_review.open_stops(review)]

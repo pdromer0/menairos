@@ -21,7 +21,13 @@ from datetime import date
 from importlib.resources import files
 from pathlib import Path
 
-from menairos import spec_report, spec_report_files, spec_review, spec_state
+from menairos import (
+    spec_changes,
+    spec_report,
+    spec_report_files,
+    spec_review,
+    spec_state,
+)
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_validation import CONFIG_FILE, load_required, validate_spec
 
@@ -92,7 +98,7 @@ def prepare(root: Path, milestone: int | None = None) -> Assignment:
     previous = _previous(root, milestone)
     round_number = 1 if previous is None else previous.round + 1
     config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
-    documents = spec_review.documents(milestone)
+    documents = spec_review.documents(milestone, root)
     lines = [
         f"Revisa la especificación del hito {milestone}, ronda {round_number}.",
         f"Raíz del proyecto: {root}",
@@ -126,7 +132,7 @@ def check_returned(
     ``formato`` if the text does not follow it.
     """
     previous = _previous(root, milestone)
-    allowed = spec_review.documents(milestone)
+    allowed = spec_review.documents(milestone, root)
     if previous is not None:
         allowed = (*allowed, spec_review.report_file(milestone))
     returned, problems = spec_review.parse(text, allowed, title=False)
@@ -195,6 +201,8 @@ class Approval:
     day: str
     new: bool
     warnings: tuple[str, ...]
+    merged: tuple[str, ...] = ()
+    """The changes of the diff merged now into ``producto.md`` and ``diseno.md``."""
 
 
 def approve(
@@ -204,7 +212,9 @@ def approve(
 
     It asks for ``spec validar`` without errors (so no blocker open), a report and,
     if round 1 left a blocker that was not discarded, the second round. The
-    warnings (A05 among them) do not stop it. Raises
+    warnings (A05 among them) do not stop it. In a milestone with a diff, its
+    proposed changes are merged into the documents first, all or nothing: with a
+    conflict, or a write that fails, they stay as they were. Raises
     :class:`~menairos.spec_state.StateError` without a readable state (nothing to
     note it in), :class:`~menairos.spec_validation.UsageError` and
     :class:`ReviewRefused`.
@@ -245,6 +255,13 @@ def approve(
                 "ronda",
                 ["falta la segunda ronda: la primera dejó bloqueantes que repasar"],
             )
+    try:
+        merged = spec_changes.merge_into(root, milestone)
+    except spec_changes.ChangesError as error:
+        file = spec_changes.changes_file(milestone)
+        raise ReviewRefused(
+            "capa-1", [f"E18 {file}: {problem}" for problem in error.problems]
+        ) from None
     day = today or date.today()
     marked = spec_state.approve(state, milestone, day)
     new = marked != state
@@ -255,6 +272,7 @@ def approve(
         marked.mark(milestone).approved,
         new,
         tuple(f"{w.code} {w.path}: {w.message}" for w in report.warnings),
+        merged,
     )
 
 

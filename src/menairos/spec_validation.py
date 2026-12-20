@@ -2,13 +2,15 @@
 
 :func:`validate_spec` reads ``menairos.toml``, ``docs/specs/hito-N.md`` and
 ``docs/specs/hito-N.tareas.yaml``, ``docs/abiertas.md`` and ``docs/decisiones/``
-under a root folder and returns a :class:`Report` with the errors (E01–E17) and
+under a root folder and returns a :class:`Report` with the errors (E01–E18) and
 warnings (A01–A07). A05 reads ``.menairos/estado-spec.toml``, if there is one.
 E14 reads ``docs/inventario-mvp.md``, which only a project in MVP mode has, and
 E15 ``docs/specs/revision-hito-N.md``, which only a reviewed milestone has.
 E16 reads the tasks file as text: a plain value cut short by ``<space>#``.
 E17 reads the state tables of ``producto.md``, ``diseno.md`` and ``hito-N.md``
-(:mod:`menairos.spec_tables`).
+(:mod:`menairos.spec_tables`). E18 reads ``docs/specs/cambios-hito-N.md``, the changes
+to ``producto.md`` and ``diseno.md`` as a diff (:mod:`menairos.spec_changes`): in a
+milestone that uses it, E17 reads those two documents as they would be merged.
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
@@ -32,6 +34,7 @@ import yaml
 
 from menairos import (
     markdown,
+    spec_changes,
     spec_mvp,
     spec_report,
     spec_report_files,
@@ -165,7 +168,9 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     errors += stack_adr(root)
     errors += _mvp_inventory(root)
     errors += _open_in_review(root, milestone)
-    errors += _state_tables(root, milestone)
+    changes = spec_changes.check(root, milestone)
+    errors += _changes(changes, milestone)
+    errors += _state_tables(root, milestone, changes.merged or {})
     if config_eff is not None:
         errors += stack_templates(config_eff)
     else:
@@ -680,16 +685,31 @@ def _inline_comments(root: Path, file: str) -> list[Finding]:
     ]
 
 
-def _state_tables(root: Path, milestone: int) -> list[Finding]:
+def _changes(checked: spec_changes.Checked, milestone: int) -> list[Finding]:
+    """E18: the diff of the milestone (hito-2.md «Cambios como diff»): its format,
+    the section each change goes to and its conflicts; a milestone that started
+    without a diff and has the file, or the other way round."""
+    file = spec_changes.changes_file(milestone)
+    return [Finding("E18", p.message, file, p.path) for p in checked.problems]
+
+
+def _state_tables(
+    root: Path, milestone: int, merged: Mapping[str, str]
+) -> list[Finding]:
     """E17: an empty cell, or one with only a dash, in a state table of
     ``producto.md``, ``diseno.md`` or ``hito-N.md`` (hito-2.md «Reglas de contenido»).
 
-    A document that is not there, or cannot be read, says nothing here: the checks
-    that need it say so (E10 for ``hito-N.md``).
+    ``merged`` has the documents as they would be with the diff of the milestone
+    merged; the rest are read from the disk. A document that is not there, or cannot
+    be read, says nothing here: the checks that need it say so (E10 for
+    ``hito-N.md``).
     """
     found: list[Finding] = []
     for file in STATE_TABLE_DOCUMENTS + (f"{SPECS_DIR}/hito-{milestone}.md",):
-        document = read_markdown(root / file) if (root / file).is_file() else None
+        if file in merged:
+            document = markdown.parse(merged[file])
+        else:
+            document = read_markdown(root / file) if (root / file).is_file() else None
         if document is None or isinstance(document, str):
             continue
         for cell in spec_tables.empty_cells(document):
