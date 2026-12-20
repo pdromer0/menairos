@@ -1166,3 +1166,65 @@ subcarpeta; un parámetro en español, y faltaba esta entrada. Tocan menos de 10
 **Pendiente**
 
 La prueba con un revisor y un solucionador reales es la de T-21.
+
+### T-08 — Informe único, respuestas en bloque y revocación
+
+*Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`). Delicada, no crítica: sin revisor del
+plan y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- **El informe.** `spec_report.py`: `Resuelto` se agrupa con un `###` por clase, en el orden de las 12, y
+  cada hallazgo que decidió el solucionador lleva una línea `Mirar` si es de B3 o ninguna revisión
+  completa lo ha visto. Sigue siendo el formato 2 (la sección y la línea son opcionales).
+- **Las respuestas.** `spec_answers.py` lee el mensaje (`V4-R-13: b`, `V4-R-13: otra cosa: …`,
+  `revoco V4-R-12: …`) y aplica cada una con la tabla de estados. Una mala, de un id desconocido o
+  repetida se rechaza con su línea y no cambia nada; las demás se aplican.
+  - Revocar cierra el hallazgo con lo que decide Pedro y reabre lo que decidió el solucionador y
+    dependía de él. Lo que Pedro había decidido no se reabre: va a `De Pedro` con «dependía de <id>,
+    revocado». Un B3 `sin-resolver` que dependía de él sigue esperando.
+  - Responder una pregunta desbloquea lo aparcado bajo ella, salvo que otra siga sin respuesta.
+- **El registro.** `spec_answers_record.py` escribe cada respuesta en «Decisiones de Pedro» de
+  `hito-N.md` (la sección se crea antes de «Anexo») y enlaza su ancla en la `especificacion` de las
+  tareas afectadas, en lista entre corchetes o con un elemento por línea. Con otra forma, rechaza todo
+  sin escribir nada. Se conservan los finales de línea.
+- **La orden.** `menairos spec bucle responder --de FICHERO`: un solo commit con el informe, el estado,
+  los dos documentos y, si la había, la marca de aprobación retirada. Si algo falla, todo vuelve a como
+  estaba. Todas las respuestas aplicadas empiezan la pasada.
+- **La pasada** (`spec_loop_run.py`, estado `pasada`): primero decide lo desbloqueado o reabierto
+  (`clasificar` y `aplicar`) y escribe lo que Pedro eligió; después revisa solo el diff desde el commit de
+  las respuestas. Con un bloqueante nuevo vuelve al informe sin arreglarlo; sin cambios, no llama al
+  revisor. El solucionador lleva `decision_de_pedro` y nunca devuelve a Pedro lo ya decidido.
+- `/validar-spec` envía el mensaje de Pedro a `responder`, le enseña lo rechazado, el registro y los
+  avisos, y sigue con la pasada. Lo que Pedro no responde sigue siendo suyo: no se aprueba ni se publica.
+- Tests (100): `test_informe_agrupado`, `test_respuestas_analisis`, `test_respuestas_registro`,
+  `test_respuestas` y `test_pasada` (en un repo de prueba y sin modelo) y `test_solucionador_decision_de_pedro`.
+  Los ayudantes de `test_bucle` pasan a `ayuda_bucle.py`, que usan también los nuevos.
+
+**Decisiones del diff**
+
+T-08-D1 a D8, todas del agente. Para mirar: **D6**, la pasada revisa solo el diff desde el commit de las
+respuestas (cambia qué se revisa tras responder). La D5 es la más conservadora: toda respuesta aplicada
+empieza la pasada, aunque el solucionador acabe descartándola, porque la CLI no sabe si cambia algo.
+
+**Versiones incorrectas**
+
+14, y todas hacen fallar su test: una línea mala que corta las demás, un id desconocido aplicado a otro
+hallazgo, no reabrir lo del solucionador, reabrir lo de Pedro o un B3 `sin-resolver`, cerrar lo revocado
+como del solucionador, enlazar dos veces (ningún test la veía: se añadió uno por forma de lista), la
+pasada que empieza por revisar, que revisa todo o que arregla un bloqueante nuevo, una pregunta de Pedro
+que no impide aprobar, no agrupar ni marcar, responder a un aparcado y no desbloquear lo que esperaba.
+
+**Revisión**
+
+`/code-review medium` dio 6 hallazgos: 3 se corrigieron con su test (si una escritura falla al registrar,
+los documentos solo volvían a como estaban con un rechazo y no con un `OSError`; la comparación de
+enlaces por subcadena; una marca `Mirar` que ya no hace falta se copiaba de las líneas leídas) y 3 no eran
+fallos (`especificacion` es obligatoria y E08 la lee; la clase se valida al leer; una tarea con otra forma
+se rechaza a propósito, como dice T-08-D4). Las correcciones son de menos de 100 líneas de `src/`.
+
+**Límites**
+
+- Una tarea cuyo `id` no va en la línea `- id:` hace que se rechace el registro entero, con su mensaje.
+- Un `OSError` al registrar sale por el manejador de T-07, que lo nombra como «el fichero».
+- La prueba con un revisor y un solucionador reales es la de T-21.
