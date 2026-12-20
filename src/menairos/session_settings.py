@@ -12,19 +12,20 @@ The barrier (topic 5 of the preparation, decided by Pedro):
 - the sandbox is mandatory, Bash has no network domain and no unsandboxed way
   out, and its environment loses the credentials (``GITHUB_TOKEN`` and
   ``GH_TOKEN`` denied, plus the best-effort scrub);
-- ``dontAsk``: only what ``allow`` lists runs; nothing asks and nothing is
-  classified. ``allow`` holds the orders of the stack's contract, local ``git``,
-  ``menairos``, edits inside the project and ``WebFetch`` to the documentation
-  domains of the templates, the project's and ``pypi.org``. Each of those
-  domains also opens the network of Bash (T-06-D19). ``WebSearch`` is denied, and so are
-  edits of ``.claude/`` and what the templates deny or ask in the manual mode
-  (``--no-verify``, pushes and merges, ``menairos cierre --aprobar``): with
-  nobody to answer, an ask is a deny. ``.git/`` is not denied: the sandbox
-  merges the paths of the permission rules, and a deny there left ``.git``
-  read-only for Bash, so bubblewrap could not start and ``git commit`` could not
-  work (V1 of T-06, decision of Pedro). The sandbox protects ``.git/config`` and
-  ``.git/hooks`` on its own, and Claude Code denies edits of ``.git/`` as
-  sensitive files (V4).
+- ``dontAsk``: only what ``allow`` lists runs; nothing asks and nothing is classified.
+  ``allow`` holds the orders of the stack's contract, local ``git``, ``menairos``,
+  edits inside the project and ``WebFetch`` to the documentation domains of the
+  templates, the project's and ``pypi.org``. Each of those domains also opens the
+  network of Bash (T-06-D19). What a template declares in ``[instalacion]`` opens
+  nothing: its registries are only for the step before the session, and the schemas
+  refuse npm's as a documentation domain. ``WebSearch`` is denied, and so are edits of
+  ``.claude/`` and what the templates deny or ask in the manual mode (``--no-verify``,
+  pushes and merges, ``menairos cierre --aprobar``): with nobody to answer, an ask is
+  a deny. ``.git/`` is not denied: the sandbox merges the paths of the permission
+  rules, and a deny there left ``.git`` read-only for Bash, so bubblewrap could not
+  start and ``git commit`` could not work (V1 of T-06, decision of Pedro). The sandbox
+  protects ``.git/config`` and ``.git/hooks`` on its own, and Claude Code denies edits
+  of ``.git/`` as sensitive files (V4).
 
 ``revisar`` (T-08) has its own, read-only profile: the reviewer reads the pull
 request through git objects and runs nothing. ``allow`` holds ``git`` orders that
@@ -67,7 +68,9 @@ LOCAL_GIT = (
 ``fetch``, ``pull``, ``remote`` and ``clone`` are not here. This says what the
 cycle needs, not a wall: ``uv run *`` runs any program, ``git`` included. The
 wall is the sandbox (no network, ``.git/config`` read-only), as topic 5 decided
-(T-06-D16)."""
+(T-06-D16). The same goes for ``uv run npm …`` where ``npm`` is not allowed: denying
+it would stop nothing (``uv run python -c …`` starts anything) and would change the
+permissions of a Python project (T-12 of milestone 2, decision of Pedro)."""
 CORRECT_GIT = ("merge",)
 """What ``corregir`` adds (T-10): bringing ``main`` into the branch to solve a
 conflict, a local order like the others."""

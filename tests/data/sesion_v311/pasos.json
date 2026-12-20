@@ -1,0 +1,186 @@
+{
+  "permissions": {
+    "checks": "read",
+    "contents": "read",
+    "issues": "read",
+    "pull-requests": "read"
+  },
+  "env": {
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "MENAIROS_CLI": "/usr/local/lib/menairos/repo/.venv/bin/menairos"
+  },
+  "steps": [
+    {
+      "name": "Commit de Menairos",
+      "env": {
+        "MENAIROS_REPO": "${{ job.workflow_repository }}",
+        "MENAIROS_SHA": "${{ job.workflow_sha }}"
+      },
+      "run": "echo \"job.workflow_repository: $MENAIROS_REPO\"\necho \"job.workflow_sha: $MENAIROS_SHA\"\n{\n  echo \"### Menairos\"\n  echo\n  echo \"- job.workflow_repository: \\`$MENAIROS_REPO\\`\"\n  echo \"- job.workflow_sha: \\`$MENAIROS_SHA\\`\"\n} >> \"$GITHUB_STEP_SUMMARY\"\n"
+    },
+    {
+      "name": "Entradas",
+      "env": {
+        "ENTRADA_SKILL": "${{ inputs.skill }}",
+        "ENTRADA_MODELO": "${{ inputs.modelo }}",
+        "ENTRADA_ESFUERZO": "${{ inputs.esfuerzo }}",
+        "ENTRADA_REF": "${{ inputs.ref }}",
+        "ENTRADA_PAPEL": "${{ inputs.papel }}",
+        "ENTRADA_TAREA": "${{ inputs.tarea }}",
+        "ENTRADA_INTENTO": "${{ inputs.intento }}",
+        "ENTRADA_ISSUE": "${{ inputs.issue }}",
+        "ENTRADA_RAMA": "${{ inputs.rama }}",
+        "ENTRADA_MAIN": "${{ inputs.main }}",
+        "ENTRADA_ARTEFACTO": "${{ inputs.artefacto }}",
+        "ENTRADA_SHA": "${{ inputs.sha }}",
+        "ENTRADA_PR": "${{ inputs.pr }}",
+        "ENTRADA_CABEZA": "${{ inputs.cabeza }}",
+        "ENTRADA_MOTIVO": "${{ inputs.motivo }}",
+        "ENTRADA_RONDA": "${{ inputs.ronda }}",
+        "ENTRADA_REVISION": "${{ inputs.revision }}",
+        "EVENTO": "${{ github.event_name }}"
+      },
+      "run": "fallo=0\n# implementar, revisar, corregir y cerrar (T-18, con su identidad de cierre).\n[[ \"$ENTRADA_PAPEL\" =~ ^(|implementar|revisar|corregir|cerrar)$ ]] || { echo \"papel no válido\"; fallo=1; }\nif [ -n \"$ENTRADA_PAPEL\" ]; then\n  # Con papel, el artefacto necesita todas sus entradas.\n  [[ \"$ENTRADA_INTENTO\" =~ ^[1-9][0-9]*$ ]] || { echo \"falta el intento\"; fallo=1; }\n  [ -n \"$ENTRADA_MAIN\" ] || { echo \"falta main\"; fallo=1; }\n  [ -n \"$ENTRADA_ARTEFACTO\" ] || { echo \"falta el artefacto\"; fallo=1; }\n  [ \"$ENTRADA_ISSUE\" -gt 0 ] || { echo \"falta el issue\"; fallo=1; }\nfi\nif [ \"$ENTRADA_PAPEL\" = revisar ]; then\n  # Sin rama (no hay bundle); la tarea, o cierre en el PR de cierre.\n  [[ \"$ENTRADA_TAREA\" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo \"falta la tarea\"; fallo=1; }\n  [[ \"$ENTRADA_SHA\" =~ ^[0-9a-f]{40}$ ]] || { echo \"falta el sha revisado\"; fallo=1; }\n  [ \"$ENTRADA_PR\" -gt 0 ] || { echo \"falta el PR\"; fallo=1; }\n  [ -z \"$ENTRADA_RAMA\" ] || { echo \"revisar no lleva rama\"; fallo=1; }\nelse\n  [ -z \"$ENTRADA_SHA\" ] || { echo \"el sha solo va con revisar\"; fallo=1; }\nfi\nif [ \"$ENTRADA_PAPEL\" = corregir ]; then\n  # Nunca con un evento de PR: la acción copiaría ficheros en .claude-pr/.\n  [[ \"$EVENTO\" =~ ^(workflow_run|workflow_dispatch|schedule|issues)$ ]] || { echo \"corregir no corre con el evento $EVENTO\"; fallo=1; }\n  [[ \"$ENTRADA_CABEZA\" =~ ^[0-9a-f]{40}$ ]] || { echo \"falta la cabeza\"; fallo=1; }\n  [ \"$ENTRADA_PR\" -gt 0 ] || { echo \"falta el PR\"; fallo=1; }\n  [[ \"$ENTRADA_MOTIVO\" =~ ^(cambios|conflicto|revision-pedro)$ ]] || { echo \"motivo no válido\"; fallo=1; }\n  # El PR de cierre: sin rondas, con la revisión de Pedro (T-18, R-37).\n  if [ \"$ENTRADA_MOTIVO\" = revision-pedro ]; then\n    [ \"$ENTRADA_TAREA\" = cierre ] || { echo \"revision-pedro va con la tarea cierre\"; fallo=1; }\n    [ \"$ENTRADA_RONDA\" -eq 0 ] || { echo \"revision-pedro va sin ronda\"; fallo=1; }\n    [ \"$ENTRADA_REVISION\" -gt 0 ] || { echo \"falta la revisión de Pedro\"; fallo=1; }\n  else\n    [[ \"$ENTRADA_TAREA\" =~ ^T-[0-9]{2,3}$ ]] || { echo \"falta la tarea\"; fallo=1; }\n    [[ \"$ENTRADA_RONDA\" =~ ^[12]$ ]] || { echo \"ronda no válida\"; fallo=1; }\n  fi\n  [ -n \"$ENTRADA_RAMA\" ] || { echo \"falta la rama\"; fallo=1; }\nelse\n  [ -z \"$ENTRADA_CABEZA\" ] || { echo \"la cabeza solo va con corregir\"; fallo=1; }\n  [ -z \"$ENTRADA_MOTIVO\" ] || { echo \"el motivo solo va con corregir\"; fallo=1; }\n  [ \"$ENTRADA_RONDA\" -eq 0 ] || { echo \"la ronda solo va con corregir\"; fallo=1; }\nfi\nif [ \"$ENTRADA_MOTIVO\" != revision-pedro ]; then\n  [ \"$ENTRADA_REVISION\" -eq 0 ] || { echo \"la revisión solo va con revision-pedro\"; fallo=1; }\nfi\nif [[ \"$ENTRADA_PAPEL\" =~ ^(|implementar|cerrar)$ ]]; then\n  [ \"$ENTRADA_PR\" -eq 0 ] || { echo \"el PR solo va con revisar y corregir\"; fallo=1; }\nfi\nif [ \"$ENTRADA_PAPEL\" = implementar ]; then\n  [[ \"$ENTRADA_TAREA\" =~ ^T-[0-9]{2,3}$ ]] || { echo \"falta la tarea\"; fallo=1; }\n  [ -n \"$ENTRADA_RAMA\" ] || { echo \"falta la rama\"; fallo=1; }\nfi\n# cerrar: la tarea fija de cierre y la rama de closing_branch (T-18).\nif [ \"$ENTRADA_PAPEL\" = cerrar ]; then\n  [ \"$ENTRADA_TAREA\" = cierre ] || { echo \"cerrar va con la tarea cierre\"; fallo=1; }\n  [[ \"$ENTRADA_RAMA\" =~ ^chore/h(0|[1-9][0-9]*)-cierre$ ]] || { echo \"cerrar va con la rama de cierre\"; fallo=1; }\nfi\n[[ -z \"$ENTRADA_TAREA\" || \"$ENTRADA_TAREA\" =~ ^(T-[0-9]{2,3}|cierre)$ ]] || { echo \"tarea no válida\"; fallo=1; }\n[[ -z \"$ENTRADA_RAMA\" || \"$ENTRADA_RAMA\" =~ ^[a-z]+/[A-Za-z0-9._/-]+$ ]] || { echo \"rama no válida\"; fallo=1; }\n[[ -z \"$ENTRADA_MAIN\" || \"$ENTRADA_MAIN\" =~ ^[0-9a-f]{40}$ ]] || { echo \"main no válido\"; fallo=1; }\n[[ -z \"$ENTRADA_ARTEFACTO\" || \"$ENTRADA_ARTEFACTO\" =~ ^[a-z0-9-]+$ ]] || { echo \"artefacto no válido\"; fallo=1; }\n[[ \"$ENTRADA_SKILL\" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || { echo \"skill no válida\"; fallo=1; }\n[[ \"$ENTRADA_MODELO\" =~ ^[a-z][a-z0-9.-]*$ ]] || { echo \"modelo no válido\"; fallo=1; }\n[[ \"$ENTRADA_ESFUERZO\" =~ ^(low|medium|high)$ ]] || { echo \"esfuerzo no válido\"; fallo=1; }\n[[ -z \"$ENTRADA_REF\" || \"$ENTRADA_REF\" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo \"ref no válida\"; fallo=1; }\nexit \"$fallo\"\n"
+    },
+    {
+      "name": "El proyecto",
+      "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "with": {
+        "ref": "${{ inputs.ref }}",
+        "fetch-depth": 0,
+        "persist-credentials": false
+      }
+    },
+    {
+      "name": "Menairos en el commit de este workflow",
+      "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "with": {
+        "repository": "${{ job.workflow_repository }}",
+        "ref": "${{ job.workflow_sha }}",
+        "path": ".menairos-sesion",
+        "persist-credentials": false
+      }
+    },
+    {
+      "name": "bubblewrap y socat (el sandbox de Linux)",
+      "run": "sudo apt-get update -qq\nsudo apt-get install -y --no-install-recommends bubblewrap socat\n"
+    },
+    {
+      "name": "Perfil de AppArmor de bubblewrap",
+      "run": "sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PERFIL'\nabi <abi/4.0>,\ninclude <tunables/global>\n\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n  include if exists <local/bwrap>\n}\nPERFIL\nsudo systemctl reload apparmor || sudo apparmor_parser -r /etc/apparmor.d/bwrap\ntest \"$(command -v bwrap)\" = /usr/bin/bwrap\n"
+    },
+    {
+      "name": "uv",
+      "uses": "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+      "with": {
+        "version": "0.13.10",
+        "enable-cache": false
+      }
+    },
+    {
+      "name": "Menairos de root, fuera de lo que la sesión puede escribir",
+      "run": "sudo install -d -o \"$(id -u)\" -g \"$(id -g)\" -m 755 /usr/local/lib/menairos\nmv \"$GITHUB_WORKSPACE/.menairos-sesion\" /usr/local/lib/menairos/repo\nUV_PYTHON_INSTALL_DIR=/usr/local/lib/menairos/python \\\nUV_CACHE_DIR=\"$RUNNER_TEMP/uv-menairos\" \\\n  uv sync --directory /usr/local/lib/menairos/repo --locked --no-dev \\\n    --no-config --no-editable --managed-python\nrm -rf \"$RUNNER_TEMP/uv-menairos\"\nmkdir /usr/local/lib/menairos/casa\nsudo chown -R root:root /usr/local/lib/menairos\nsudo chmod -R go-w /usr/local/lib/menairos\ntest \"$(stat -c %U \"$MENAIROS_CLI\")\" = root\n\"$MENAIROS_CLI\" --version\necho \"/usr/local/lib/menairos/repo/.venv/bin\" >> \"$GITHUB_PATH\"\n"
+    },
+    {
+      "name": "La versión de Menairos (job.workflow_sha)",
+      "env": {
+        "GH_TOKEN": "${{ github.token }}",
+        "MENAIROS_REPO": "${{ job.workflow_repository }}",
+        "MENAIROS_SHA": "${{ job.workflow_sha }}"
+      },
+      "run": "set +e\n\"$MENAIROS_CLI\" sesion version --sha \"$MENAIROS_SHA\" --menairos \"$MENAIROS_REPO\" --raiz \"$GITHUB_WORKSPACE\" > \"$RUNNER_TEMP/version.json\"\ncodigo=$?\nset -e\necho \"menairos sesion version salió con $codigo\"\nif [ \"$codigo\" -ne 2 ]; then\n  jq -r '.mensaje' \"$RUNNER_TEMP/version.json\"\n  aviso=\"$(jq -r '.aviso // empty' \"$RUNNER_TEMP/version.json\")\"\n  if [ -n \"$aviso\" ]; then\n    echo \"::warning title=Menairos::$aviso\"\n    echo \"- **Aviso:** $aviso\" >> \"$GITHUB_STEP_SUMMARY\"\n  fi\nfi\nexit \"$codigo\"\n"
+    },
+    {
+      "name": "Dependencias del proyecto (antes de la sesión, que no tiene red)",
+      "if": "inputs.papel != 'revisar'",
+      "env": {
+        "UV_CACHE_DIR": "${{ github.workspace }}/.cache/uv"
+      },
+      "run": "if [ -f uv.lock ]; then\n  uv sync --frozen\nfi\n"
+    },
+    {
+      "name": "La cabeza revisada está en el repositorio",
+      "if": "inputs.papel == 'revisar'",
+      "env": {
+        "ENTRADA_SHA": "${{ inputs.sha }}"
+      },
+      "run": "git -c core.hooksPath=/dev/null cat-file -e \"$ENTRADA_SHA^{commit}\"\n"
+    },
+    {
+      "name": "La rama del PR, sin sacarla",
+      "if": "inputs.papel == 'corregir'",
+      "env": {
+        "ENTRADA_RAMA": "${{ inputs.rama }}",
+        "ENTRADA_CABEZA": "${{ inputs.cabeza }}"
+      },
+      "run": "git -c core.hooksPath=/dev/null cat-file -e \"$ENTRADA_CABEZA^{commit}\"\ngit -c core.hooksPath=/dev/null branch --no-track -- \"$ENTRADA_RAMA\" \"$ENTRADA_CABEZA\"\ntest \"$(git -c core.hooksPath=/dev/null rev-parse \"refs/heads/$ENTRADA_RAMA\")\" = \"$ENTRADA_CABEZA\"\n"
+    },
+    {
+      "name": "Ajustes de la sesión (la barrera)",
+      "env": {
+        "ENTRADA_PAPEL": "${{ inputs.papel }}"
+      },
+      "run": "papel=implementar\nif [[ \"$ENTRADA_PAPEL\" =~ ^(revisar|corregir|cerrar)$ ]]; then papel=\"$ENTRADA_PAPEL\"; fi\n\"$MENAIROS_CLI\" sesion ajustes --papel \"$papel\" --raiz \"$GITHUB_WORKSPACE\" --salida \"$RUNNER_TEMP/menairos-ajustes.json\"\nsudo install -o root -g root -m 644 \"$RUNNER_TEMP/menairos-ajustes.json\" /usr/local/lib/menairos/ajustes.json\nrm \"$RUNNER_TEMP/menairos-ajustes.json\"\n"
+    },
+    {
+      "name": "Contexto de la tarea",
+      "if": "inputs.issue != 0 && (inputs.tarea != 'cierre' || inputs.papel == 'revisar')",
+      "env": {
+        "GH_TOKEN": "${{ github.token }}",
+        "ENTRADA_ISSUE": "${{ inputs.issue }}",
+        "ENTRADA_PAPEL": "${{ inputs.papel }}"
+      },
+      "run": "mkdir -p .cache/menairos\nset +e\n\"$MENAIROS_CLI\" contexto \"$ENTRADA_ISSUE\" --json > .cache/menairos/contexto.json\ncodigo=$?\nset -e\necho \"menairos contexto salió con $codigo\"\n# Con 1 el JSON trae los motivos y la sesión los lee; con 2 no hay JSON.\n[ \"$codigo\" -ne 2 ]\n# Con revisar, sin comentarios ni escalado: los de la App los escribió la\n# sesión del modelo que hizo el PR que se revisa (T-08, T-14).\nif [ \"$ENTRADA_PAPEL\" = revisar ]; then\n  jq '.comentarios.validos = [] | .escalado = null' .cache/menairos/contexto.json > \"$RUNNER_TEMP/contexto.json\"\n  mv \"$RUNNER_TEMP/contexto.json\" .cache/menairos/contexto.json\nfi\n"
+    },
+    {
+      "name": "Entradas de la sesión",
+      "if": "inputs.papel != ''",
+      "env": {
+        "ENTRADA_ISSUE": "${{ inputs.issue }}",
+        "ENTRADA_TAREA": "${{ inputs.tarea }}",
+        "ENTRADA_PAPEL": "${{ inputs.papel }}",
+        "ENTRADA_INTENTO": "${{ inputs.intento }}",
+        "ENTRADA_RAMA": "${{ inputs.rama }}",
+        "ENTRADA_MAIN": "${{ inputs.main }}",
+        "ENTRADA_SHA": "${{ inputs.sha }}",
+        "ENTRADA_PR": "${{ inputs.pr }}",
+        "ENTRADA_CABEZA": "${{ inputs.cabeza }}",
+        "ENTRADA_MOTIVO": "${{ inputs.motivo }}",
+        "ENTRADA_RONDA": "${{ inputs.ronda }}",
+        "ENTRADA_REVISION": "${{ inputs.revision }}"
+      },
+      "run": "mkdir -p .cache/menairos/sesion\njq -n \\\n  --argjson issue \"$ENTRADA_ISSUE\" --arg tarea \"$ENTRADA_TAREA\" \\\n  --arg papel \"$ENTRADA_PAPEL\" --argjson intento \"$ENTRADA_INTENTO\" \\\n  --arg rama \"$ENTRADA_RAMA\" --arg main \"$ENTRADA_MAIN\" \\\n  --arg sha \"$ENTRADA_SHA\" --argjson pr \"$ENTRADA_PR\" \\\n  '{issue: $issue, tarea: $tarea, papel: $papel, intento: $intento, rama: $rama, main: $main, sha: $sha, pr: $pr}' \\\n  > .cache/menairos/sesion/entradas.json\n# Con corregir, de dónde parte la sesión y por qué (T-10).\nif [ \"$ENTRADA_PAPEL\" = corregir ]; then\n  jq --arg cabeza \"$ENTRADA_CABEZA\" --arg motivo \"$ENTRADA_MOTIVO\" \\\n    --argjson ronda \"$ENTRADA_RONDA\" \\\n    '. + {cabeza: $cabeza, motivo: $motivo, ronda: $ronda}' \\\n    .cache/menairos/sesion/entradas.json > \"$RUNNER_TEMP/entradas.json\"\n  mv \"$RUNNER_TEMP/entradas.json\" .cache/menairos/sesion/entradas.json\nfi\n# Con cerrar y su corrección, el hito (de la rama de cierre) y, en una\n# corrección, la revisión de Pedro (T-18). El revisar del PR de cierre\n# no tiene rama.\nif [ \"$ENTRADA_TAREA\" = cierre ] && [[ \"$ENTRADA_PAPEL\" =~ ^(cerrar|corregir)$ ]]; then\n  hito=\"${ENTRADA_RAMA#chore/h}\"\n  hito=\"${hito%-cierre}\"\n  [[ \"$hito\" =~ ^(0|[1-9][0-9]*)$ ]]\n  jq --argjson hito \"$hito\" --argjson revision \"$ENTRADA_REVISION\" \\\n    '. + {hito: $hito, revision: $revision}' \\\n    .cache/menairos/sesion/entradas.json > \"$RUNNER_TEMP/entradas.json\"\n  mv \"$RUNNER_TEMP/entradas.json\" .cache/menairos/sesion/entradas.json\nfi\n"
+    },
+    {
+      "name": "Lo que pidió la revisión (menairos sesion cambios)",
+      "if": "inputs.papel == 'corregir' && inputs.motivo == 'cambios'",
+      "env": {
+        "GH_TOKEN": "${{ github.token }}",
+        "ENTRADA_PR": "${{ inputs.pr }}",
+        "ENTRADA_CABEZA": "${{ inputs.cabeza }}"
+      },
+      "run": "set +e\n\"$MENAIROS_CLI\" sesion cambios --repo \"$GITHUB_REPOSITORY\" --pr \"$ENTRADA_PR\" --cabeza \"$ENTRADA_CABEZA\" > \"$RUNNER_TEMP/cambios.json\"\ncodigo=$?\nset -e\n# Con 1, esa cabeza no tiene una revisión de la App que pida cambios: sin\n# ella, la sesión no sabría qué corregir.\nif [ \"$codigo\" -eq 1 ]; then\n  echo \"::error title=Menairos::la cabeza $ENTRADA_CABEZA no tiene una revisión de la App que pida cambios\"\nfi\n[ \"$codigo\" -eq 0 ] || exit \"$codigo\"\nmv \"$RUNNER_TEMP/cambios.json\" .cache/menairos/sesion/cambios.json\n"
+    },
+    {
+      "name": "Lo que pidió Pedro (menairos sesion cambios --revision)",
+      "if": "inputs.papel == 'corregir' && inputs.motivo == 'revision-pedro'",
+      "env": {
+        "GH_TOKEN": "${{ github.token }}",
+        "ENTRADA_PR": "${{ inputs.pr }}",
+        "ENTRADA_REVISION": "${{ inputs.revision }}",
+        "ENTRADA_CABEZA": "${{ inputs.cabeza }}"
+      },
+      "run": "set +e\n\"$MENAIROS_CLI\" sesion cambios --repo \"$GITHUB_REPOSITORY\" --pr \"$ENTRADA_PR\" --revision \"$ENTRADA_REVISION\" --raiz \"$GITHUB_WORKSPACE\" > \"$RUNNER_TEMP/cambios.json\"\ncodigo=$?\nset -e\nif [ \"$codigo\" -eq 1 ]; then\n  echo \"::error title=Menairos::$(jq -r '.motivo' \"$RUNNER_TEMP/cambios.json\")\"\nfi\n[ \"$codigo\" -eq 0 ] || exit \"$codigo\"\n[ \"$(jq -r '.cabeza' \"$RUNNER_TEMP/cambios.json\")\" = \"$ENTRADA_CABEZA\" ]\nmv \"$RUNNER_TEMP/cambios.json\" .cache/menairos/sesion/cambios.json\n"
+    },
+    {
+      "name": "Los datos del informe (menairos informe --recoger)",
+      "if": "inputs.papel == 'cerrar'",
+      "env": {
+        "GH_TOKEN": "${{ github.token }}",
+        "ENTRADA_RAMA": "${{ inputs.rama }}"
+      },
+      "run": "hito=\"${ENTRADA_RAMA#chore/h}\"\nhito=\"${hito%-cierre}\"\n[[ \"$hito\" =~ ^(0|[1-9][0-9]*)$ ]]\n\"$MENAIROS_CLI\" informe \"$hito\" --raiz \"$GITHUB_WORKSPACE\" --recoger .cache/menairos/sesion/datos-informe.json\n"
+    }
+  ]
+}
