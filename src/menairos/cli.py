@@ -82,6 +82,7 @@ from menairos.milestone_report import (
 from menairos.models import COMMAND_MODES
 from menairos.notices import Notice
 from menairos.publisher import GitFailure, Inputs, Stopped, publish
+from menairos.safe_read import NotReadable
 from menairos.schemas import Issue, apply_defaults
 from menairos.session_output import (
     CLOSING_TASK,
@@ -970,6 +971,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="con corregir, la cabeza del PR de la que partió la sesión",
     )
     paquete.set_defaults(run=_sesion_bundle)
+    copia: _Parser = sesion_commands.add_parser(
+        "capturas",
+        help="copia las capturas del cierre para el publicador",
+        description=(
+            "Lo lanza el workflow después de la sesión de cerrar, fuera del sandbox. "
+            "Lee docs/specs/hito-N/capturas/ del proyecto sin seguir enlaces y copia "
+            "a DESTINO solo las capturas que cumplen las reglas (PNG con IHDR, IDAT e "
+            f"IEND, como mucho {captures.MAX_COUNT} de 1 MiB y "
+            f"{captures.MAX_WIDTH}×{captures.MAX_HEIGHT} píxeles). No lee "
+            "menairos.toml: sin esa carpeta, no copia nada. Sale con 0 aunque no haya "
+            "ninguna y 2 si no puede hacerlo."
+        ),
+    )
+    copia.options.add_argument(
+        "--proyecto", type=Path, required=True, metavar="RUTA", help="el checkout"
+    )
+    copia.options.add_argument(
+        "--hito", type=_milestone, required=True, metavar="N", help="el hito"
+    )
+    copia.options.add_argument(
+        "--destino",
+        type=Path,
+        required=True,
+        metavar="CARPETA",
+        help="la carpeta capturas/ del artefacto",
+    )
+    copia.set_defaults(run=_sesion_capturas)
     publish_parser: _Parser = commands.add_parser(
         "publicar",
         help="publica en GitHub lo que dejó una sesión (rama y salida.json)",
@@ -2371,6 +2399,25 @@ def _sesion_bundle(args: argparse.Namespace) -> int:
             print(f"  … y {len(done.refused) - session_bundle.SHOWN} más")
         return 1
     print(f"Bundle de «{args.rama}» en {done.written}")
+    return 0
+
+
+def _sesion_capturas(args: argparse.Namespace) -> int:
+    try:
+        found = closing_captures.copy(args.proyecto, args.hito, args.destino)
+    except NotReadable:
+        print(
+            "La carpeta de las capturas pasa por un enlace o por algo que no es una "
+            "carpeta: no se copia ninguna."
+        )
+        return 0
+    except OSError as error:
+        reason = error.strerror or str(error)
+        print(f"menairos sesion capturas: error: {reason}", file=sys.stderr)
+        return 2
+    print(f"{len(found.accepted)} capturas copiadas para el publicador.")
+    for rejected in found.rejected:
+        print(f"Rechazada {rejected.text()}.")
     return 0
 
 

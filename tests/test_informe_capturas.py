@@ -340,3 +340,77 @@ def test_con_los_tests_en_rojo_no_se_ensenan_capturas_viejas(tmp_path: Path) -> 
     hecho = closing_captures.load(raiz, 1, config)
     assert hecho is not None
     assert (hecho.state, hecho.accepted) == (closing_captures.FAILED, ())
+
+
+# ── La copia para el publicador: menairos sesion capturas ───────────────────
+
+
+def _copia(
+    capsys: pytest.CaptureFixture[str], proyecto: Path, destino: Path
+) -> tuple[int, str]:
+    argumentos = ["--proyecto", str(proyecto), "--hito", "1", "--destino", str(destino)]
+    codigo = main(["sesion", "capturas", *argumentos])
+    return codigo, capsys.readouterr().out
+
+
+def test_la_copia_lleva_solo_las_validas(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    origen = tmp_path / "p" / CARPETA
+    origen.mkdir(parents=True)
+    (origen / "inicio.png").write_bytes(png())
+    (origen / "texto.png").write_bytes(CON_TEXTO)
+    (origen / "Mal.png").write_bytes(png())
+    (origen / "falsa.png").symlink_to(origen / "inicio.png")
+    codigo, salida = _copia(capsys, tmp_path / "p", tmp_path / "a" / "capturas")
+    assert codigo == 0
+    assert [p.name for p in (tmp_path / "a" / "capturas").iterdir()] == ["inicio.png"]
+    assert (tmp_path / "a" / "capturas" / "inicio.png").read_bytes() == png()
+    assert salida.splitlines() == [
+        "1 capturas copiadas para el publicador.",
+        f"Rechazada un fichero: {captures.REASONS['nombre']}.",
+        f"Rechazada «falsa.png»: {captures.REASONS['no-regular']}.",
+        f"Rechazada «texto.png»: {captures.REASONS['bloque']}.",
+    ]
+
+
+def test_sin_carpeta_de_capturas_no_copia_nada(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Un proyecto sin web: la copia no lee menairos.toml, que la sesión pudo tocar."""
+    (tmp_path / "p").mkdir()
+    codigo, salida = _copia(capsys, tmp_path / "p", tmp_path / "a" / "capturas")
+    assert (codigo, salida) == (0, "0 capturas copiadas para el publicador.\n")
+    assert not (tmp_path / "a").exists()
+
+
+@pytest.mark.parametrize("enlazada", ["docs", "docs/specs/hito-1/capturas"])
+def test_una_carpeta_enlazada_no_se_sigue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], enlazada: str
+) -> None:
+    fuera = tmp_path / "fuera"
+    (fuera / CARPETA).mkdir(parents=True)
+    (fuera / CARPETA / "secreto.png").write_bytes(png())
+    (fuera / "secreto.png").write_bytes(png())
+    enlace = tmp_path / "p" / enlazada
+    enlace.parent.mkdir(parents=True)
+    enlace.symlink_to(fuera / enlazada if enlazada == "docs" else fuera)
+    codigo, salida = _copia(capsys, tmp_path / "p", tmp_path / "a" / "capturas")
+    assert codigo == 0
+    assert "pasa por un enlace" in salida
+    assert not (tmp_path / "a").exists()
+
+
+def test_si_no_puede_escribir_sale_con_dos(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    origen = tmp_path / "p" / CARPETA
+    origen.mkdir(parents=True)
+    (origen / "inicio.png").write_bytes(png())
+    (tmp_path / "a").write_text("un fichero donde va la carpeta", encoding="utf-8")
+    argumentos = ["--proyecto", str(tmp_path / "p"), "--hito", "1"]
+    codigo = main(
+        ["sesion", "capturas", *argumentos, "--destino", str(tmp_path / "a" / "c")]
+    )
+    assert codigo == 2
+    assert "menairos sesion capturas: error:" in capsys.readouterr().err

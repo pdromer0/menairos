@@ -242,3 +242,19 @@ def _read(root: Path, milestone: int, command: str) -> Outcome | None:
             return None
         found.append(captures.Rejected(name, str(reason)))  # pyright: ignore[reportUnknownArgumentType]
     return Outcome(str(state), command, note, (), tuple(found))
+
+
+def copy(project: Path, milestone: int, destination: Path) -> captures.Folder:
+    """Copy the good captures of ``milestone`` in ``project`` to ``destination``.
+
+    It is the step of the workflow after the session ``cerrar``, outside the
+    sandbox: it reads nothing but that folder, never through a link, and does
+    not read ``menairos.toml``, which the session could have changed. Without
+    the folder (a project that is not web) it copies nothing. Raises
+    :class:`menairos.safe_read.NotReadable` if the folder goes through a link,
+    and :class:`OSError` if ``destination`` cannot be written.
+    """
+    found = captures.read_folder(project / folder(milestone))
+    if found.accepted:
+        captures.write_folder(destination, found.accepted)
+    return found
