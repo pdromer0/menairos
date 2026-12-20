@@ -9,6 +9,11 @@ requiere = ["base"]
 extensiones = [".jug2"]
 carpetas = ["juguete2/"]
 
+[instalacion]
+gestor = "uv"
+registros = ["pypi.org", "files.pythonhosted.org"]
+navegadores = []
+
 [ordenes]
 formato = "true"
 formato_fichero = "juguete2-formato {fichero}"

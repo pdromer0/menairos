@@ -132,6 +132,18 @@ def plantilla(
     return carpeta
 
 
+INSTALACION_UV = """[instalacion]
+gestor = "uv"
+registros = ["pypi.org", "files.pythonhosted.org"]
+navegadores = []
+"""
+INSTALACION_NPM = """[instalacion]
+gestor = "npm"
+registros = ["registry.npmjs.org"]
+navegadores = ["chromium-headless-shell", "firefox"]
+"""
+
+
 def manifiesto_lenguaje(
     nombre: str,
     *,
@@ -139,6 +151,7 @@ def manifiesto_lenguaje(
     carpetas: str = '["x/"]',
     requiere: str = '["base"]',
     fusionables: str = "[]",
+    instalacion: str = INSTALACION_UV,
 ) -> str:
     return f"""[plantilla]
 nombre = "{nombre}"
@@ -150,6 +163,7 @@ requiere = {requiere}
 extensiones = {extensiones}
 carpetas = {carpetas}
 
+{instalacion}
 [ordenes]
 formato = "f ."
 formato_fichero = "f {{fichero}}"

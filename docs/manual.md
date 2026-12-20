@@ -283,7 +283,14 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **La documentación de tus librerías:** `sesion.dominios_documentacion` en `menairos.toml` añade
   dominios a los que la sesión puede ir con `WebFetch` (`["docs.astro.build"]`). **Cada dominio abre
   también la red de Bash** hacia él: pon solo sitios de documentación, nunca uno que acepte subidas.
-  Solo cuenta lo que haya en `main`.
+  Solo cuenta lo que haya en `main`. El registro de npm (`registry.npmjs.org`) da error;
+  tampoco pongas un espejo suyo, que Menairos no reconoce.
+- **Las dependencias se instalan antes de la sesión**, desde el fichero de bloqueo de `main`, también al
+  corregir. Si algo no se puede instalar, el run acaba en rojo antes de empezar la sesión y su error dice
+  qué plantilla falló; el intento cuenta como fallido. Con npm, los scripts de instalación de los
+  paquetes no se ejecutan, y no valen un `npm-shrinkwrap.json` (tampoco dentro de un paquete), una
+  dependencia de git ni un paquete sin huella `sha512` o que salga de otro sitio que el registro o el
+  propio repo.
 - **El del día:** al lanzar la sesión que lleva el día al 80 % de `sesiones_dia`, el orquestador o
   el repaso avisan una vez en el seguimiento. Revisar y corregir no pasan por ahí: su cruce se
   avisa en la siguiente evaluación con tarea que lanzar.

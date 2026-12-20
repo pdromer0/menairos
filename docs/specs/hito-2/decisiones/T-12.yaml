@@ -1,0 +1,110 @@
+# Registro de decisiones de T-12 (la sesión automática para cualquier stack). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el
+# agente decidió al implementarlo sin estar en el plan, con decidido_por: agente.
+tarea: T-12
+decisiones:
+  - id: T-12-D1
+    decision: 'El instalador de los navegadores, que es código de Playwright, corre encerrado en bubblewrap: ve los programas del sistema y el proyecto en solo lectura, escribe solo en un /tmp vacío y en su carpeta, con red, sin sudo, sin los sockets del disco y sin variables. Nunca con --with-deps (P1)'
+    motivo: 'La instalación no puede ejecutar código de los paquetes suelto en el runner: el mismo job recibe después el secreto de la sesión, y --with-deps instala como root lo que dice el paquete'
+    alternativas:
+      - 'playwright install --with-deps suelto en el runner, como decía el anexo de T-03'
+      - Que Menairos baje los navegadores sin ejecutar Playwright
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D2
+    decision: 'uv sync sigue como en la v3.1.1, aunque construya los paquetes que solo se publican como fuente; queda en abiertas.md (P2)'
+    motivo: Un proyecto solo Python tiene que recibir lo mismo que antes, y --no-build impediría instalar el propio proyecto
+    alternativas:
+      - Rechazar un uv.lock con paquetes sin wheel
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D3
+    decision: 'Que «uv run npm» pase sin que npm esté permitido queda anotado, no se cierra (P3)'
+    motivo: 'uv run lanza cualquier programa: denegar esa forma no contiene nada y cambiaría los permisos de un proyecto Python. Contiene el sandbox, sin red'
+    alternativas:
+      - Denegar uv run npm y uv run npx
+      - Cambiar Bash(uv run *) por una lista de órdenes
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D4
+    decision: 'registry.npmjs.org es un error como dominio de documentación, en menairos.toml y en el manifiesto de una plantilla (P4)'
+    motivo: Cada dominio abre la red de Bash hacia él, y T-03 decidió que el registro de npm siga cerrado
+    alternativas:
+      - Fiarse de que nadie lo ponga
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D5
+    decision: 'Las pruebas reales van en la rama chore/t12-sonda de menairos-prueba, que se queda como evidencia, con la rama de la tarea subida antes de la N3 y una sesión con modelo como mucho (P5)'
+    motivo: El workflow reutilizable solo se puede llamar en un commit que esté en GitHub
+    alternativas:
+      - Probarlo después de fusionar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-12-D6
+    decision: 'El gestor es de una lista cerrada, uv y npm, y cada uno tiene sus registros fijos. Los navegadores solo van con npm'
+    motivo: Así es la CLI, y no cada plantilla, quien garantiza que npm no ejecuta los scripts de los paquetes
+    alternativas:
+      - 'Que cada plantilla escriba su orden de instalación'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D7
+    decision: 'Con npm, la instalación para si un paquete de package-lock.json no sale del registro con su huella ni del propio repo, o si hay un npm-shrinkwrap.json'
+    motivo: 'Declarar el registro sin comprobarlo no serviría de nada, y npm leería el shrinkwrap en lugar del fichero comprobado'
+    alternativas:
+      - Declararlo y no comprobarlo, como con uv
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-12-D8
+    decision: 'La anotación ::error la escribe menairos sesion instalar cuando corre en Actions, no el workflow'
+    motivo: 'Solo la orden sabe qué plantilla falló, y publicar ya anota así sus avisos; el paso queda en una línea'
+    alternativas:
+      - Que el workflow lea la salida de la orden y escriba la anotación, como decía el plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: El run dice lo mismo; solo cambia quién lo escribe
+
+  - id: T-12-D9
+    decision: 'Si node no está en /usr, la instalación de los navegadores para y lo dice'
+    motivo: 'Dentro de bubblewrap solo se ven los programas de /usr, y el fallo saldría como un error que no se entiende. El del runner está en /usr/local'
+    alternativas:
+      - Montar también la carpeta donde esté node
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'No cambia nada de hoy; si T-14 usa otra versión de Node, lo resuelve ella'
+
+  - id: T-12-D10
+    decision: 'npm corre sin shell y sin git (--script-shell y --git a /usr/bin/false), además de con --ignore-scripts'
+    motivo: 'Si package.json pide una dependencia de git que no está en el bloqueo, npm 10 la prepara y ejecuta su prepare antes de comparar los dos ficheros, y --ignore-scripts no cuenta ahí (hallazgo de la revisión)'
+    alternativas:
+      - 'Rechazar las dependencias de git de package.json: no ve las que trae otra dependencia'
+      - Encerrar también npm en bubblewrap
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Cumple lo que ya pedía el plan, que no se ejecute código de los paquetes, sin quitar nada que valiera'
+
+  - id: T-12-D11
+    decision: 'Del bloqueo de npm solo vale una huella sha512; no valen un paquete con su propio npm-shrinkwrap.json ni uno marcado como empaquetado si nadie lo empaqueta'
+    motivo: 'npm trata una huella mal escrita como si no la hubiera, instala lo que diga el shrinkwrap de dentro y descarga sin huella lo que nadie empaqueta (hallazgos de la revisión)'
+    alternativas:
+      - Admitir también sha1, que está roto
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es la comprobación de T-12-D7 sin sus huecos; si un paquete real lo necesita, el error dice cuál y se afloja'

@@ -932,6 +932,72 @@ sesiones a la vez, que el bucle no hace.
 - Un hallazgo no admite una línea suelta que empiece por `**Etiqueta:**` ni listas dentro de un campo, salvo
   las opciones: el escritor no las genera, pero quien lo edite a mano lo verá en E15.
 
+### T-12 — La sesión automática para cualquier stack
+
+*Hecha el 2026-12-20.* En local, con Claude Code (Opus 5.5 `high`), en modo manual; plan aprobado por
+Pedro con P1 a P5, revisado antes por `revisor-plan` (un bloqueante, dos importantes y menores, corregidos en
+el plan).
+
+**Qué se hizo**
+
+- **`[instalacion]` en `plantilla.toml`** (`gestor`, `registros`, `navegadores`): obligatoria en las de
+  lenguaje, prohibida en `base`. `gestor` es `uv` o `npm`.
+- **`menairos sesion instalar`** (`session_install.py`) sustituye al `uv sync` escrito en `sesion.yml`. Para en
+  la primera plantilla que falla, la nombra en una anotación del run y sale con 1.
+- **npm:** `npm ci` sin scripts, sin *shell* y sin git, tras comprobar `package-lock.json` entero.
+- **Navegadores:** el instalador de Playwright corre en *bubblewrap*, sin `--with-deps`.
+- **La red de la sesión no cambia:** `registros` no abre nada, y `registry.npmjs.org` es un error como dominio
+  de documentación, en el proyecto y en una plantilla.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. El manifiesto lo declara | `test_stacks.py`, `test_esquemas.py` |
+| 2. Python, igual que en la v3.1.1 | Copia congelada en `tests/data/sesion_v311/`, hecha con el código de esa etiqueta: ajustes de los 4 papeles, 18 pasos y lo que recibe `uv`. Real: [R3](https://github.com/pdromer0/menairos-prueba/actions/runs/50616482736) |
+| 3. Ni scripts ni secretos | Test del paso y [R1](https://github.com/pdromer0/menairos-prueba/actions/runs/50616657726) |
+| 4. El bloqueo de `main` | Test con git de verdad y los pasos en su orden |
+| 5. La red no se amplía | Test en los 4 papeles, con npm y navegadores |
+| 6. El fallo dice la plantilla | Test y [R2](https://github.com/pdromer0/menairos-prueba/actions/runs/50616478100): «Sesión» saltada y el error nombra `python-uv` |
+
+**Pruebas reales** (rama `chore/t12-sonda` de `menairos-prueba`, que se queda; Node 22.23.5 y npm 10.9.9)
+
+- **R1, sin modelo:** un paquete con `preinstall`, `install` y `postinstall` no deja su marca; con `npm ci`
+  normal, deja las tres. Una dependencia de git que no está en el bloqueo ejecuta su `prepare` con
+  `--ignore-scripts` y **no** con la orden de Menairos. Dentro de *bubblewrap* no se llega a Docker ni a
+  `sudo`, ni se escribe en el proyecto; fuera, sí a los dos. El *headless shell* 161 y el Firefox 162 abren
+  una página sin red y sin instalar paquetes del sistema.
+- El [primer R1](https://github.com/pdromer0/menairos-prueba/actions/runs/50616473943) salió en rojo por la sonda:
+  `curl -f` tomaba por «sin red» la respuesta de la raíz del CDN. Solo se cambió esa línea.
+- **R3, una sesión con modelo** (la única): `uv run pytest -q` pasa sus 22 tests, sin denegaciones.
+
+**Versiones incorrectas:** 37, todas detectadas. Una sobrevivió a la primera (un *workspace* que dice
+empaquetar a otro) y se añadió su test.
+
+**Revisión:** `/code-review high`, 8 hallazgos. Corregidos siete: el `prepare` de git, `inBundle` sin quien
+empaquete, el *shrinkwrap* de dentro de un paquete, una huella que no lo es, rutas con `%2e` o `~`, las órdenes
+`::` en la salida de los programas y el texto sobre los *sockets*. El octavo, los espejos del registro, se avisa en
+el manual: una lista nunca estaría completa.
+
+**Límites**
+
+- El instalador de los navegadores comparte la red del runner: ve su `127.0.0.1` y sus *sockets* abstractos
+  (en R1, de systemd, multipath e iSCSI; ninguno de Docker).
+- Si un paquete dice en el bloqueo que empaqueta a otro y su `.tgz` no lo trae, npm puede bajarlo sin huella.
+- `uv sync` construye los paquetes que solo se publican como fuente (P2, en `abiertas.md`).
+- Los navegadores se probaron fuera de la sesión; dentro de ella los probó T-03, con `--with-deps`.
+
+**Para T-14:** declara su `[instalacion]`; con `navegadores`, el proyecto necesita `@playwright/test`. Node tiene
+que estar en `/usr`: si usa `setup-node`, hay que montar su carpeta en `confined`. `Bash(uv run *)` deja pasar
+`uv run npm` (P3), así que sus denegaciones de publicar o ejecutar paquetes tienen que cubrir esa forma. Si el
+ADR elige otro gestor, se añade en `session_install.py`.
+
+**Para T-17:** `.npmrc` tiene que ser ruta protegida: cambia el registro de un *scope* fuera del *sandbox*.
+
+**Para T-19:** `session_install.install` sirve también en local y en la nube.
+
+**Decisiones del diff:** T-12-D1 a D7, de Pedro; D8 a D11, del agente.
+
 ### T-09 — /crear-spec con propuestas en bloque
 
 *Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*

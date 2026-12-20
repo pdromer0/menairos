@@ -105,6 +105,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "plantilla.requiere",
         "herramientas",
         "propiedad",
+        "instalacion",
         "ordenes",
         "tipo-base",
         "tipo-lenguaje",
@@ -156,6 +157,7 @@ SIN_DEFAULT: set[tuple[SchemaName, str]] = {
     # Manifiesto de plantilla (T-10): las herramientas, las órdenes y la propiedad
     # dependen de la plantilla; no hay un valor natural.
     ("plantilla", "propiedad"),
+    ("plantilla", "instalacion"),
     *(
         ("plantilla", clave)
         for clave in ("git", "gh", "claude", "uv", "python", "codex", "docker")
@@ -249,9 +251,9 @@ def _subesquemas(esquema: Any) -> Iterator[dict[str, Any]]:
 # items y $ref) y las que solo comprueba jsonschema. Una nueva (anyOf, oneOf,
 # prefixItems, patternProperties…) obliga a revisar antes esos dos recorridos.
 # maxLength y maxItems (T-04) son de hoja; la medida en bytes de maxLength la hace
-# _strict. not (T-04) solo aparece dentro de if/then, que _strict y _fill no
-# recorren, y su subesquema solo restringe (const, enum o pattern): _subesquemas
-# entra en él para que esta lista lo vigile también.
+# _strict. not (T-04) va dentro de if/then/else o en un texto (el registro de npm,
+# T-12 del H2), donde _strict y _fill no lo recorren, y su subesquema solo restringe
+# (const, enum o pattern): _subesquemas entra en él para que esta lista lo vigile.
 PALABRAS_CLAVE = {
     "$schema",
     "$id",

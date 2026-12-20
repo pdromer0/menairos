@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/pdromer0/menairos/v3.1.1/src/menairos/esquemas/plantilla.schema.json",
   "title": "Manifiesto de una plantilla de stack",
-  "description": "Formato de plantilla.toml (hito-0.md 3.3). Una clave desconocida es un error. Las claves opcionales toman su valor por defecto. Una plantilla base declara las órdenes n1, n2 y n3 del proyecto; una de lenguaje, lo que es suyo ([propiedad]) y sus órdenes formato, formato_fichero, lint, tipos y tests_area. La CLI comprueba lo que el esquema no expresa (menairos.stacks).",
+  "description": "Formato de plantilla.toml (hito-0.md 3.3). Una clave desconocida es un error. Las claves opcionales toman su valor por defecto. Una plantilla base declara las órdenes n1, n2 y n3 del proyecto; una de lenguaje, lo que es suyo ([propiedad]), qué se instala antes de la sesión automática ([instalacion]) y sus órdenes formato, formato_fichero, lint, tipos y tests_area. La CLI comprueba lo que el esquema no expresa (menairos.stacks).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -26,10 +26,15 @@
       "pattern": "^(>=)?[0-9]+(\\.[0-9]+){0,2}$"
     },
     "dominio": {
-      "description": "Un dominio en minúsculas, sin esquema, puerto ni ruta (docs.python.org).",
+      "description": "Un dominio en minúsculas, sin esquema, puerto ni ruta (docs.python.org). El registro de npm no vale: la sesión no llega a él (T-12 del H2).",
       "type": "string",
       "maxLength": 253,
-      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
+      "not": {
+        "enum": [
+          "registry.npmjs.org"
+        ]
+      }
     }
   },
   "properties": {
@@ -131,6 +136,48 @@
           "items": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/$"
+          }
+        }
+      }
+    },
+    "instalacion": {
+      "description": "Lo que el workflow instala antes de la sesión automática, sin modelo y sin secretos (solo las de lenguaje, y obligatoria en ellas; hito-2.md, «Sesión para cualquier stack»). La ejecuta menairos sesion instalar.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gestor",
+        "registros",
+        "navegadores"
+      ],
+      "properties": {
+        "gestor": {
+          "description": "Con qué se instalan las dependencias del fichero de bloqueo: uv (uv.lock) o npm (package-lock.json, sin los scripts de los paquetes).",
+          "enum": [
+            "uv",
+            "npm"
+          ]
+        },
+        "registros": {
+          "description": "De dónde salen: los del gestor. Declararlos no abre la red de la sesión.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "pypi.org",
+              "files.pythonhosted.org",
+              "registry.npmjs.org"
+            ]
+          }
+        },
+        "navegadores": {
+          "description": "Los navegadores de Playwright que necesitan los tests, en la versión del fichero de bloqueo; vacía, ninguno. Solo con npm.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "chromium-headless-shell",
+              "firefox"
+            ]
           }
         }
       }
@@ -293,7 +340,8 @@
   },
   "then": {
     "required": [
-      "propiedad"
+      "propiedad",
+      "instalacion"
     ],
     "properties": {
       "ordenes": {
@@ -309,6 +357,9 @@
   },
   "else": {
     "properties": {
+      "instalacion": {
+        "not": {}
+      },
       "ordenes": {
         "required": [
           "n1",

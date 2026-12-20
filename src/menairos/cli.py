@@ -37,6 +37,8 @@ from menairos import (
     session_complete,
     session_correct,
     session_init,
+    session_install,
+    session_place,
     session_review,
     session_settings,
     session_version,
@@ -688,6 +690,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
+    instalar: _Parser = sesion_commands.add_parser(
+        "instalar",
+        help="instala las dependencias del proyecto, antes de la sesión",
+        description=(
+            "Lo lanza el workflow antes de la sesión, que no tiene red, en un paso sin "
+            "modelo ni secretos. Ejecuta lo que declara cada plantilla de lenguaje en "
+            "[instalacion], en el orden de stack.plantillas: con uv, uv sync --frozen "
+            "si hay uv.lock; con npm, npm ci sin los scripts de los paquetes, después "
+            "de comprobar que todo lo de package-lock.json sale del registro o del "
+            "propio repo, y los navegadores de Playwright, con su instalador encerrado "
+            "en bubblewrap. Para en la primera plantilla que falle. Sale con 0 si todo "
+            "se instala, 1 si una plantilla falla (dice cuál) y 2 si no puede leer "
+            "menairos.toml o las plantillas."
+        ),
+    )
+    _root_option(instalar)
+    instalar.set_defaults(run=_sesion_instalar)
     topes: _Parser = sesion_commands.add_parser(
         "topes",
         help="los topes de la sesión, de menairos.toml",
@@ -2236,6 +2255,34 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
         print(f"menairos sesion ajustes: error: {detail}", file=sys.stderr)
         return 2
     print(f"Ajustes de la sesión en {target}")
+    return 0
+
+
+def _sesion_instalar(args: argparse.Namespace) -> int:
+    root: Path = args.raiz
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+        stack = stacks.resolve(config)
+    except (UsageError, stacks.StackError) as error:
+        detail = (
+            "; ".join(error.problems)
+            if isinstance(error, stacks.StackError)
+            else str(error)
+        )
+        print(f"menairos sesion instalar: error: {detail}", file=sys.stderr)
+        return 2
+    try:
+        session_install.install(
+            stack, root, Path.home(), lambda text: print(text, flush=True)
+        )
+    except session_install.InstallError as error:
+        print(f"menairos sesion instalar: {error}", file=sys.stderr)
+        if os.environ.get(session_place.ACTIONS_VARIABLE) == "true":
+            # An annotation of the run: the session does not start, and this is why.
+            print(f"::error title=Menairos::{error}", file=sys.stderr)
+        return 1
     return 0
 
 

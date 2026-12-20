@@ -471,15 +471,18 @@ jobs:
           exit "$codigo"
 
       # Con revisar no: el proyecto es main, y la revisión no ejecuta nada. Con
-      # corregir el proyecto también es main (ref): su uv.lock, no el de la rama.
+      # corregir el proyecto también es main (ref): su fichero de bloqueo, no el de la
+      # rama. Qué se instala lo declara cada plantilla de lenguaje ([instalacion]), y
+      # cómo, la CLI de root (T-12 del H2): sin los scripts de los paquetes y sin
+      # secretos en este paso. Si una plantilla falla, la orden dice cuál, sale con 1 y
+      # la sesión no empieza. Con un proyecto solo Python es uv sync --frozen, como en la
+      # v3.1.1.
       - name: Dependencias del proyecto (antes de la sesión, que no tiene red)
         if: inputs.papel != 'revisar'
         env:
           UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
         run: |
-          if [ -f uv.lock ]; then
-            uv sync --frozen
-          fi
+          "$MENAIROS_CLI" sesion instalar --raiz "$GITHUB_WORKSPACE"
 
       # Con revisar trae su objeto: el checkout es de main con todas sus ramas,
       # y la sesión lo lee por git (git diff MAIN...SHA, git show SHA:ruta).

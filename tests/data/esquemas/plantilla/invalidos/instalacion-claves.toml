@@ -1,0 +1,23 @@
+# Inválido: una instalación vacía, sin ninguna de sus tres claves.
+# regla: instalacion
+# error: instalacion.gestor required
+# error: instalacion.registros required
+# error: instalacion.navegadores required
+[plantilla]
+nombre = "juguete"
+version = "1.0.0"
+tipo = "lenguaje"
+requiere = ["base"]
+
+[propiedad]
+extensiones = [".jug"]
+carpetas = []
+
+[instalacion]
+
+[ordenes]
+formato = "f ."
+formato_fichero = "f {fichero}"
+lint = "l ."
+tipos = "t"
+tests_area = "p {rutas}"

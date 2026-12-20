@@ -1,11 +1,12 @@
-# Inválido: un dominio de documentación con esquema, otro con ruta, otro en mayúsculas y uno repetido.
+# Inválido: un dominio de documentación con esquema, otro con ruta, otro en mayúsculas, uno repetido y el registro de npm.
 # regla: dominios_documentacion
 # error: dominios_documentacion[0] pattern
 # error: dominios_documentacion[1] pattern
 # error: dominios_documentacion[2] pattern
 # error: dominios_documentacion[3] pattern
 # error: dominios_documentacion uniqueItems
-dominios_documentacion = ["https://docs.python.org", "docs.python.org/3", "Docs.Python.org", "localhost", "pypi.org", "pypi.org"]
+# error: dominios_documentacion[6] not
+dominios_documentacion = ["https://docs.python.org", "docs.python.org/3", "Docs.Python.org", "localhost", "pypi.org", "pypi.org", "registry.npmjs.org"]
 
 [plantilla]
 nombre = "base"

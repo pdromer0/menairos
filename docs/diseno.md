@@ -183,9 +183,16 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
 **En el H2, para la web:**
 
 - **Cada plantilla de lenguaje declara en su manifiesto qué necesita antes de la sesión:** cómo se
-  instalan sus dependencias desde el fichero de bloqueo, de qué registro y qué navegadores. Lo ejecuta
-  un paso del workflow sin modelo. Qué parte del registro puede leer la sesión lo fija la tarea que lo
-  construye, con lo que verifique la primera tarea web.
+  instalan sus dependencias desde el fichero de bloqueo, de qué registro y qué navegadores
+  (`[instalacion]`: `gestor`, `registros` y `navegadores`, los tres siempre escritos; T-12). Lo ejecuta
+  `menairos sesion instalar` en un paso del workflow sin modelo ni secretos. **La sesión no llega al
+  registro de npm:** declararlo no abre su red, y no vale como dominio de documentación.
+  - El gestor es de una lista cerrada (`uv` y `npm`): cómo instala cada uno lo fija la CLI, no la
+    plantilla. `npm ci` va sin los scripts de los paquetes, sin *shell* y sin git, y antes se comprueba
+    que todo lo de `package-lock.json` sale del registro, con su huella `sha512`, o del propio repo.
+  - Los navegadores bajan de `cdn.playwright.dev`, en la versión del fichero de bloqueo. Su instalador es
+    código de un paquete, así que corre encerrado en *bubblewrap*: sin `sudo`, sin los *sockets* del
+    disco (el de Docker), sin variables y escribiendo solo en su carpeta. Comparte la red del runner.
 - **Invariante:** la sesión de un proyecto solo Python hace lo mismo que antes del H2.
 - **El contrato de `typescript-node` son cinco scripts del `package.json`**, no herramientas concretas:
 

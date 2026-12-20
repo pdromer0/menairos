@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 import yaml
 from ayuda_stacks import (
+    INSTALACION_NPM,
+    INSTALACION_UV,
     JUGUETES,
     RAICES,
     RAIZ,
@@ -469,6 +471,78 @@ def test_los_dominios_de_documentacion_de_cada_plantilla() -> None:
     """python-uv declara los suyos; base, ninguno (el valor por defecto, T-06)."""
     assert stacks.load("base").doc_domains == ()
     assert stacks.load("python-uv").doc_domains == ("docs.python.org", "docs.astral.sh")
+
+
+def test_la_instalacion_de_cada_plantilla_del_paquete() -> None:
+    """Las de lenguaje la declaran; base no instala nada (T-12 del H2)."""
+    assert stacks.load("base").install is None
+    assert stacks.load("python-uv").install == stacks.Install(
+        "uv", ("pypi.org", "files.pythonhosted.org"), ()
+    )
+
+
+def test_una_plantilla_de_lenguaje_sin_instalacion_es_un_error(tmp_path: Path) -> None:
+    plantilla(tmp_path, "x", manifiesto_lenguaje("x", instalacion=""), partes("x"))
+    mensaje = _error(stacks.load, "x", (tmp_path,))
+    assert mensaje == (
+        "«x/plantilla.toml»: instalacion: falta la clave obligatoria «instalacion»"
+    )
+
+
+@pytest.mark.parametrize("clave", ["gestor", "registros", "navegadores"])
+def test_la_instalacion_lleva_sus_tres_claves(tmp_path: Path, clave: str) -> None:
+    """También la que va vacía: no declarar los navegadores no es decir que no hay."""
+    lineas = INSTALACION_UV.splitlines(keepends=True)
+    sin = "".join(linea for linea in lineas if not linea.startswith(clave))
+    assert sin != INSTALACION_UV
+    plantilla(tmp_path, "x", manifiesto_lenguaje("x", instalacion=sin), partes("x"))
+    mensaje = _error(stacks.load, "x", (tmp_path,))
+    assert f"instalacion.{clave}: falta la clave obligatoria" in mensaje
+
+
+def test_la_instalacion_con_npm(tmp_path: Path) -> None:
+    manifiesto = manifiesto_lenguaje("x", instalacion=INSTALACION_NPM)
+    plantilla(tmp_path, "x", manifiesto, partes("x"))
+    assert stacks.load("x", (tmp_path,)).install == stacks.Install(
+        "npm", ("registry.npmjs.org",), ("chromium-headless-shell", "firefox")
+    )
+
+
+@pytest.mark.parametrize(
+    ("gestor", "registros", "navegadores", "error"),
+    [
+        ("npm", '["pypi.org"]', "[]", "tiene que ser registry.npmjs.org"),
+        (
+            "npm",
+            '["registry.npmjs.org", "pypi.org"]',
+            "[]",
+            "tiene que ser registry.npmjs.org",
+        ),
+        ("npm", "[]", "[]", "tiene que ser registry.npmjs.org"),
+        (
+            "uv",
+            '["registry.npmjs.org"]',
+            "[]",
+            "tiene que ser pypi.org, files.pythonhosted.org",
+        ),
+        (
+            "uv",
+            '["pypi.org", "files.pythonhosted.org"]',
+            '["firefox"]',
+            "instalacion.navegadores solo va con el gestor «npm»",
+        ),
+    ],
+)
+def test_los_registros_y_los_navegadores_son_los_del_gestor(
+    tmp_path: Path, gestor: str, registros: str, navegadores: str, error: str
+) -> None:
+    instalacion = (
+        f'[instalacion]\ngestor = "{gestor}"\nregistros = {registros}\n'
+        f"navegadores = {navegadores}\n"
+    )
+    manifiesto = manifiesto_lenguaje("x", instalacion=instalacion)
+    plantilla(tmp_path, "x", manifiesto, partes("x"))
+    assert error in _error(stacks.load, "x", (tmp_path,))
 
 
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:

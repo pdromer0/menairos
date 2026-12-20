@@ -383,10 +383,11 @@
       }
     },
     "dominio": {
-      "description": "Un dominio en minúsculas, sin esquema, puerto, ruta ni comodines (docs.python.org). El último tramo es de letras (o xn--), y no localhost: así no vale ninguna IP.",
+      "description": "Un dominio en minúsculas, sin esquema, puerto, ruta ni comodines (docs.python.org). El último tramo es de letras (o xn--), y no localhost: así no vale ninguna IP. Tampoco el registro de npm: la sesión no llega a él.",
       "type": "string",
       "maxLength": 253,
-      "pattern": "^(?!.*\\.localhost$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$"
+      "pattern": "^(?!.*\\.localhost$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$",
+      "not": {"enum": ["registry.npmjs.org"]}
     },
     "revisor": {
       "description": "Quién revisa.",

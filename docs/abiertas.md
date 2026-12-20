@@ -142,6 +142,16 @@ con **el primer proyecto que salga de un MVP** (el piloto salió de una idea), c
 de 8 criterios o más de una pieza con estados nueva, y unas 4 revisiones de la cuota de Codex por
 especificación. Se miden en la demo del H2 y se ajustan con su cierre y con el piloto web.
 
+### ¿Debe la sesión automática impedir que `uv sync` ejecute código de los paquetes?
+
+**Justificación:** antes de la sesión y fuera del *sandbox*, `uv sync --frozen` construye los paquetes de
+`uv.lock` que solo se publican como fuente, y también el propio proyecto, con un *backend* que `uv.lock` no
+fija. Eso ejecuta código de terceros en el job que después recibe el secreto de la sesión. Con npm no pasa.
+T-12 no lo cambia porque un proyecto solo Python tiene que recibir lo mismo que en la v3.1.1 (decisión de
+Pedro, 2026-12-20), y `--no-build` impediría instalar el propio proyecto. Opciones: rechazar un `uv.lock`
+con paquetes sin *wheel*, o construir dentro de *bubblewrap*. Se decide cuando un proyecto real necesite un
+paquete así, o antes de abrir Menairos a otros usuarios.
+
 ### ¿Funciona Docker en las sesiones en la nube de Claude Code y de Codex?
 
 **Justificación:** sin verificar. No bloquea el H2: Docker no entra en él, porque la sesión de Actions
