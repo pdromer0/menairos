@@ -10,6 +10,9 @@ Menairos: se saltan salvo con su variable. La orden, también en el anexo::
 - Las seis comprobaciones deliberadas saltan con las herramientas de verdad, y sin
   navegador la del e2e no se da por buena.
 - npm da por bueno un script vacío; la N3, no.
+- Sin navegador, la N3 da la orden para instalarlo; las capturas solo se hacen con
+  ``MENAIROS_CAPTURAS``, y el navegador de los tests solo llega al servidor local
+  (T-16).
 """
 
 import itertools
@@ -23,7 +26,7 @@ import pytest
 from ayuda_entorno import foto_git
 from ayuda_stacks import configuracion, entorno_git, escribir, git
 
-from menairos import stacks
+from menairos import captures, stacks
 from menairos.environment import core, deliberate
 from menairos.schemas import apply_defaults
 
@@ -181,3 +184,77 @@ def test_sin_navegador_el_e2e_no_cuenta_como_detectado(
     pasos = _comprobaciones(proyecto, tmp_path / "t", ["e2e"])
     assert pasos["e2e"].state == "error"
     assert "falló, pero no por lo provocado" in pasos["e2e"].detail
+
+
+# ── test:e2e: el navegador, las capturas y la red (T-16) ────────────────────
+
+
+def test_sin_navegador_la_n3_es_roja_y_da_la_orden(
+    proyecto: Path, tmp_path: Path
+) -> None:
+    hecho = _lanza(
+        proyecto, "scripts/n3.sh", PLAYWRIGHT_BROWSERS_PATH=str(tmp_path / "vacia")
+    )
+    assert hecho.returncode == 1
+    orden = " ".join(NAVEGADOR)
+    assert f"  FALLO  npm run test:e2e (falta el navegador: {orden})" in _resumen(
+        hecho.stdout, "N3"
+    )
+    assert f"Falta el navegador de Playwright. Instálalo con: {orden}" in hecho.stdout
+
+
+def _pngs(raiz: Path) -> list[str]:
+    """Los PNG del proyecto, fuera de node_modules."""
+    encontrados: list[str] = []
+    for carpeta, carpetas, nombres in os.walk(raiz):
+        carpetas[:] = [c for c in carpetas if c != "node_modules"]
+        base = Path(carpeta).relative_to(raiz)
+        encontrados += [str(base / n) for n in nombres if n.endswith(".png")]
+    return encontrados
+
+
+def test_las_capturas_solo_se_hacen_con_su_variable(
+    proyecto: Path, tmp_path: Path
+) -> None:
+    _bien(proyecto, "npm", "run", "test:e2e")
+    assert _pngs(proyecto) == []
+    con = tmp_path / "con"
+    con.mkdir()
+    hecho = _lanza(proyecto, "npm", "run", "test:e2e", MENAIROS_CAPTURAS=str(con))
+    assert hecho.returncode == 0, hecho.stdout + hecho.stderr
+    leidas = captures.read_folder(con)
+    assert [c.name for c in leidas.accepted] == ["inicio.png"]
+    assert leidas.rejected == ()
+    assert git(proyecto, "status", "--porcelain") == ""
+
+
+RED = """\
+import { createServer } from "node:http";
+import { expect, test } from "@playwright/test";
+
+test("solo llega al servidor local", async ({ page }) => {
+  const otro = createServer((_q, r) => r.end("<h1>otro</h1>"));
+  otro.listen(4199, "127.0.0.1");
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("heading")).toHaveText("Hola, web");
+    for (const url of ["http://127.0.0.1:4199/", "http://localhost:4173/"]) {
+      await expect(page.goto(url)).rejects.toThrow("ERR_PROXY_CONNECTION_FAILED");
+    }
+  } finally {
+    otro.close();
+  }
+});
+"""
+
+
+def test_el_navegador_de_los_tests_solo_llega_al_servidor_local(proyecto: Path) -> None:
+    """Sin el *proxy* de la plantilla, el ``goto`` a otro puerto daría 200."""
+    prueba = proyecto / "web" / "e2e" / "red.spec.ts"
+    prueba.write_text(RED, encoding="utf-8")
+    try:
+        hecho = _lanza(proyecto, "npm", "run", "test:e2e", "--", "red")
+    finally:
+        prueba.unlink()
+    assert hecho.returncode == 0, hecho.stdout + hecho.stderr
+    assert "1 passed" in hecho.stdout
