@@ -1370,3 +1370,90 @@ correcciones pasan de 100 líneas de `src/`, así que hubo una segunda revisión
   criterio 5. Seguir la letra es quitar una condición en `spec_state.reopen`.
 - `/code-review medium` de la ronda: 3 hallazgos menores; se corrigió uno (`pending` lee solo el
   fichero de cambios), y los otros dos no cambian lo que hace la CLI.
+
+### T-14 — Plantilla typescript-node
+
+*Hecha el 2026-12-20.* En local, con Claude Code (Opus 5.5 `high`), en modo manual; plan aprobado por
+Pedro con P1 a P7, revisado antes por `revisor-plan` (un bloqueante, cinco importantes y menores, corregidos
+en el plan).
+
+**Qué se hizo**
+
+- **`plantillas/stacks/typescript-node/`:** los cinco scripts con Biome, TypeScript, Vitest, Vite y Playwright
+  (ADR 0036), su bloqueo de 99 entradas, N1, N3, CI, hooks, permisos y un `web/` mínimo sin framework. La N3
+  mira que cada script tenga texto: npm sale con 0 si está vacío.
+- **`menairos sesion instalar` usa el Node de `.node-version`**, copiado de la caché del runner a la carpeta de
+  root. `sesion.yml` no cambia.
+- **`node` y `pre-commit`** son herramientas que una plantilla puede pedir; pre-commit, la 4.7.0 exacta.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. El ADR | [0036](../decisiones/0036-plantilla-typescript-node.md) |
+| 2. Un proyecto nuevo pasa los cinco | Local: `menairos entorno repo` y su N1 y N3 (5,2 s). CI: [E2](https://github.com/pdromer0/menairos-prueba/actions/runs/50672237002), los pasos del CI generado sin cambiar ninguno |
+| 3. La N3 dice qué script | `test_typescript_node.py`: los cinco, si fallan, faltan o están vacíos |
+| 4. Permisos | Todas las abreviaturas de npm 11.21.3 en 5 formas: 210 denegadas y 325 que preguntan; la misma regla en todas las plantillas |
+| 5. Las comprobaciones | `menairos entorno comprobaciones` en `chore/t14-sonda`: los seis fallos y los tres de `base` (41 s) |
+| 6. El CI | Solo Python (copia congelada de la v3.1.1), solo TypeScript y los dos |
+| 7. Sin Node ni red | N3 sin Node en el `PATH` y sin red (`unshare -cn`): 8750 pasan y 35 se saltan |
+
+**Las pruebas que necesitan Node y red**, fuera de la N3 (6 tests, unos 45 s con el navegador ya bajado):
+
+```bash
+MENAIROS_PRUEBAS_NODE=1 uv run pytest -m node
+```
+
+**Pruebas reales** (rama `chore/t14-sonda` de `menairos-prueba`, que se queda; ninguna sesión con modelo)
+
+- [E4](https://github.com/pdromer0/menairos-prueba/actions/runs/50672239537), con los pasos de `sesion.yml`: el Node
+  pasa de 22.23.5 a 26.13.1 (npm 11.20.0) en el paso siguiente. La copia (230 MB) es de root y no se puede
+  plantar nada en ella. La N3 pasa sin red, con el navegador.
+
+**Versiones incorrectas:** 130, todas detectadas. Otra, quitar `uv run *pnpx *`, no cambiaba nada porque ya la cubre
+`uv run *npx *`: se quitó la regla.
+
+**Revisión:** `/code-review high`, 7 hallazgos. Corregidos: `npm link`, que baja un paquete sin fijar, y `uninstall` y
+`dedupe`, que cambian el bloqueo; `web/.env.local`, que git no ignoraba; y el aviso de que el hook de pre-commit
+se instala a mano. Dos son de T-15 y T-19, abajo. Otros dos quedan para Pedro, porque cambian `entorno repo`:
+
+- **Los ficheros de ejemplo se reclaman siempre:** si un proyecto borra `web/index.html` o `saludo.ts`, `--comprobar`
+  no vuelve a verde y `entorno repo` los escribe otra vez. Ya pasa con los de `python-uv`, pero con un
+  framework pasará en todos.
+- **Un repo con su propio `package.json` y sin bloqueo** recibe el de la plantilla, que no casa: sale el conflicto
+  de `package.json`, y `npm ci` falla con su mensaje.
+
+**Límites**
+
+- `politica` retiene todos los PR de un proyecto así hasta T-17, y `entorno repo` no instala las dependencias ni
+  el navegador hasta T-19.
+- Si se borra `package-lock.json` con `node_modules/` al lado, npm lo rehace sin huellas y la instalación lo
+  rechaza. Lo dice el `AGENTS.md` de la plantilla.
+- Las reglas de permisos frenan un descuido: `node_modules/.bin/…` o un script de `package.json` las esquivan.
+
+**Para T-15:** `entorno comprobaciones` prepara y lanza todo con el *runner* de la primera plantilla del stack: con
+dos lenguajes, las de TypeScript salen en rojo. El CI ya sale para los dos.
+
+**Para T-16:** sin navegador, el mensaje de Playwright propone `npx`, denegado. Falta probar la sesión con modelo.
+
+**Para T-17:** git ya ignora `*.local`; falta el ejemplo sin valores. `.npmrc` y `.node-version` tienen que ser rutas
+protegidas, y falta el lector de `package-lock.json`.
+
+**Para T-19:** falta la entrada de `typescript-node` en `PREPARE` (dependencias, navegador y hook de pre-commit) y en
+`DEPENDENCY_FILES` de `/sincronizar`. Hasta entonces, `pre-commit install` es a mano, y sin él ningún commit
+local pasa por gitleaks.
+
+**Issue para después del H2** (lo abre Pedro; etiqueta `tipo:idea`). Título: «Cerrar `uv run --with` en
+`python-uv`: ejecuta paquetes sin fijar».
+
+> **Idea.** Que la plantilla `python-uv` deniegue lo que ejecuta o publica paquetes que no están en `uv.lock`:
+> `uv run` con `--with`, `--with-requirements` o `--with-editable`, `uvx`, `uv tool run` y `uv publish`.
+>
+> **Motivación.** `Bash(uv run *)` permite hoy `uv run --with PAQUETE …`, que baja y ejecuta un paquete sin fijar
+> sin preguntar a nadie. `typescript-node` ya deniega lo equivalente (`npx`, `npm exec`). En la sesión automática
+> lo frena la falta de red; en local, nada. Un proyecto solo Python no cambia en el H2.
+>
+> **Alternativas.** Cambiar `Bash(uv run *)` por una lista de órdenes (pytest, ruff, pyright, menairos): más
+> estricto, pero cada proyecto tendría que ampliarla. Dejarlo como está y anotarlo como límite.
+
+**Decisiones del diff:** T-14-D1 a D9, de Pedro; D10 a D13, del agente.
