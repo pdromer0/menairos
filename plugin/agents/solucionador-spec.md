@@ -1,6 +1,6 @@
 ---
 name: solucionador-spec
-description: Decide los hallazgos de una vuelta de /validar-spec con la lista cerrada de doce clases, arregla en los documentos de la especificación los que son suyos y deja a Pedro los demás, con su contexto, sus opciones y una recomendación. Contexto limpio. Lo lanza /validar-spec con el encargo de `menairos spec revision solucionador`, y nada más.
+description: Decide los hallazgos de una vuelta de /validar-spec con la lista cerrada de doce clases, arregla en los documentos de la especificación los que son suyos y deja a Pedro los demás, con su contexto, sus opciones y una recomendación. Contexto limpio. Lo lanza /validar-spec con el encargo de `menairos spec bucle siguiente` (o de `menairos spec revision solucionador`), y nada más.
 model: opus
 effort: high
 tools: Read, Grep, Glob, Edit
@@ -90,6 +90,26 @@ se basó la lista, cuando lo hay.
 - **Lo tuyo lo arreglas:** aplica el arreglo con Edit y relee lo que has escrito: el qué y no el
   cómo, cada cosa en su sitio, las tablas sin celdas vacías y los enlaces a anclas que existen. Si no
   sabes dejarlo bien, no lo toques y pásalo a Pedro como `duda`.
+
+## En el bucle
+
+El bucle de `/validar-spec` te llama dos veces por vuelta, y la tercera línea del encargo dice el modo:
+
+- **`Modo: clasificar`:** decides cada hallazgo como arriba, pero **no cambias ningún documento**; en
+  `decision` va lo que escribirías y dónde. El bucle cuenta los bloqueantes y aparca lo que depende de
+  una pregunta de Pedro.
+- **`Modo: aplicar`:** cada hallazgo trae en `cambio` lo que decidiste; lo aplicas con Edit y relees.
+  Si ya no lo ves claro, no lo toques: `de-pedro` como `duda`.
+
+Lo que marca el bucle en un hallazgo:
+
+- **`"no_converge": true`:** su pieza tuvo hallazgos en la vuelta anterior; su clase es `no-converge`.
+  Sin esa marca, `no-converge` no vale.
+- **`"tarea_grande": "marcada"`:** es la primera vez que sale; no la partes (`resuelto` no vale).
+- **`"tarea_grande": "partir"`:** es la segunda vuelta seguida: se parte, como `refuerza` o como
+  `alcance-coste-autonomia` si cambia qué tareas son críticas.
+
+En el bucle, la `recomendacion` empieza por la letra de una opción: «a), porque…».
 
 ## Qué devuelves
 

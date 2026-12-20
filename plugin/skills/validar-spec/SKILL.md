@@ -1,27 +1,30 @@
 ---
 name: validar-spec
-description: Valida la especificación de un hito con la capa 1 sin modelo, un revisor con contexto limpio (Claude o Codex) en dos rondas como mucho (con un cierre corto de la ronda 2 si caben sus bloqueantes), la aprobación de Pedro y la publicación.
+description: Valida la especificación de un hito con la capa 1 sin modelo y el bucle de revisor (Claude o Codex) y solucionador con contexto limpio, que corre sin preguntar a Pedro hasta un único informe; después, la aprobación de Pedro y la publicación.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec revision preparar *) Bash(menairos spec revision guardar *) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
 
 Argumentos: $ARGUMENTS
 
-Es una capa fina sobre `menairos spec` (4.3 de la especificación del hito 0): la CLI comprueba y
-guarda; tú llevas la conversación con Pedro y aplicas lo que decida. `--hito N` elige el hito; sin
-él es el último con `hito-N.tareas.yaml`. Si viene en los argumentos, pásalo a todas las órdenes
-`menairos spec` (menos a `spec estado`, que no lo admite).
+Es una capa fina sobre `menairos spec` (4.3 de la especificación del hito 0 y «El bucle» del hito 2):
+la CLI decide la vuelta, comprueba, guarda y hace los commits; tú lanzas al revisor y al solucionador
+y le llevas el informe a Pedro. `--hito N` elige el hito; sin él es el último con
+`hito-N.tareas.yaml`. Si viene en los argumentos, pásalo a todas las órdenes `menairos spec` (menos a
+`spec estado`, que no lo admite).
 
 ## Siempre
 
-- **Decide Pedro.** Cada hallazgo lo acepta o lo rechaza Pedro. Preguntas cerradas (2 a 4 opciones,
-  la recomendada primero y una vía abierta), como mucho tres preguntas por turno.
-- **El revisor tiene el contexto limpio.** Recibe solo el `encargo` que da la CLI, literal: ni la
-  conversación, ni tu opinión, ni un resumen, ni indicaciones tuyas sobre qué mirar o callar. No
-  revises tú en su lugar.
-- **El informe lo escribe la CLI.** En `docs/specs/revision-hito-N.md` solo cambias lo que va tras
-  `**Estado:**` (`resuelto` o `descartado: motivo`): nunca el texto de un hallazgo, su id ni la
-  cabecera. No lo borres: eso lo hace Pedro. No edites `.menairos/estado-spec.toml`.
+- **Hasta el informe no se pregunta a Pedro.** Solo en dos casos: Codex no está disponible, o hay
+  cambios sin commit que no son del bucle (`ajenos`). Lo demás lo deciden el bucle y el solucionador;
+  lo que es de Pedro llega en el informe.
+- **El revisor y el solucionador tienen el contexto limpio.** Cada uno recibe solo el `encargo` que da
+  la CLI, literal: ni la conversación, ni tu opinión, ni un resumen, ni indicaciones tuyas sobre qué
+  mirar, decidir o callar. No revises ni arregles tú en su lugar.
+- **El informe y el estado los escribe la CLI.** No edites `docs/specs/revision-hito-N.md`,
+  `.menairos/bucle-hito-N.json` ni `.menairos/estado-spec.toml`, y no hagas commits del bucle: los hace
+  `menairos spec bucle`. Un informe de antes del hito 2 lleva sus estados como `resuelto` o
+  `descartado: motivo`; tampoco lo tocas.
 - **En GitHub, lo único que escribes es la publicación** (`menairos spec publicar`), con el OK de
   Pedro. Nunca `git push`, ni `gh`, ni leer issues o PR, ni `--no-verify`. No crees el repo.
 - `menairos` es la CLI instalada. Cada orden da el motivo si falla: léelo antes de seguir. Si sale
@@ -30,79 +33,64 @@ guarda; tú llevas la conversación con Pedro y aplicas lo que decida. `--hito N
 ## Empezar o reanudar
 
 1. Si no existe `menairos.toml`, para: pide `/crear-spec`.
-2. Si `git status` muestra cambios sin commit, léelos y pregunta a Pedro si valen antes de seguir.
-3. Pasa la capa 1. Después, si ya existe el informe del hito, léelo y sigue donde quedó:
+2. Pasa la capa 1.
+3. `menairos spec bucle siguiente --json`. Su `accion` dice dónde sigues; si se cortó la sesión, la
+   misma vuelta, sin repetir una revisión guardada:
 
-| El informe | Sigues en |
+| `accion` | Sigues en |
 | --- | --- |
-| No existe | Capa 2 |
-| Ronda 1 con algún hallazgo `abierto` | Aplicar los hallazgos |
-| Ronda 1 sin nada `abierto` y con algún bloqueante `resuelto` | Capa 2 (segunda ronda) |
-| Ronda 2 con bloqueantes `abierto` y el último commit es «docs: arregla los bloqueantes de la ronda 2 del hito N» | `cierre.md`, paso 2 |
-| Ronda 2 con algún hallazgo `abierto` | Segunda ronda, paso 2 |
-| Cualquier otro caso | Aprobar y publicar |
+| `empezar` | `menairos spec bucle empezar --json` y otra vez `siguiente` |
+| `revisar`, `clasificar` o `aplicar` | El bucle |
+| `informe` | El informe |
+| `cerrado` | Aprobar y publicar |
+
+Si `ok` es false, da sus `errores` y para. Con `motivo` `ajenos`, enséñale a Pedro qué cambios son y
+pregúntale qué hace con ellos (los guarda él en un commit o los aparta); tú no los tocas. Cuando el
+árbol esté limpio, vuelve a `siguiente`.
 
 ## Capa 1
 
-`menairos spec validar --json`. Con errores que no sean E15, enséñalos y para: corrígelos con Pedro
-(solo lo que acepte) y repite; no pases a la capa 2 con errores. **E15 no para aquí:** son los
-bloqueantes y las paradas abiertos del informe (o un informe roto, que se enseña a Pedro). Cuenta
-los avisos en una línea cada uno; un A05 es una fase de `/crear-spec` a revisar.
+`menairos spec validar --json`. Con errores que no sean E15, enséñalos y para: el bucle no empieza
+con la especificación en rojo. **E15 no para aquí:** son los bloqueantes y las paradas abiertos del
+informe (o un informe roto, que se enseña a Pedro). Cuenta los avisos en una línea cada uno; un A05
+es una fase de `/crear-spec` a revisar.
 
-## Capa 2
+## El bucle
 
-1. `menairos spec revision preparar --json`. Si `ok` es false, da sus `errores` y no sigas: con
-   `motivo` `capa-1`, vuelve a la capa 1; con `ronda`, mira la tabla; con `formato`, el informe del
-   disco está roto y lo mira Pedro.
-2. Según `revisor`:
-   - **`claude`:** lanza el subagente `menairos:revisor-spec` (Opus, solo lectura, contexto limpio)
-     y pásale como encargo **el campo `encargo`, literal y nada más**. Espera su informe. Escríbelo
-     tal cual, sin tocar nada, en un fichero fuera del repo (la carpeta temporal de la sesión o
-     `/tmp`) y ejecuta `menairos spec revision guardar --de FICHERO`.
-     Si sale con 1 porque **no cumple el formato**, pídeselo **una sola vez** más: otro
-     `menairos:revisor-spec` con el mismo `encargo`, la lista de problemas y su informe anterior,
-     y que lo devuelva entero. Si vuelve a fallar, di a Pedro los problemas y para; no lo arregles
-     tú.
-   - **`codex`:** dile a Pedro que se envían los documentos a OpenAI y ejecuta
-     `menairos spec revision codex`, en segundo plano porque puede tardar. Guarda el informe solo y
-     ya pide una vez que se rehaga. Si sale con 2 porque **Codex no está disponible** (no está, sin
-     sesión, sin cuota), dilo y **ofrece usar Claude**; solo con su OK, haz lo de `claude` con el
-     `encargo`. Si sale con 1, da los problemas y para.
-3. Enseña el informe por secciones, en pocas líneas por hallazgo, y haz el commit solo de ese
-   fichero: `git add docs/specs/revision-hito-N.md` y
-   `git commit -m "docs: revisión del hito N, ronda R"`.
+Repite hasta que `accion` sea `informe` o `cerrado`. Cada orden se pide con `--json`; si `ok` es
+false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuentan`) y sus `avisos`.
 
-## Aplicar los hallazgos
+1. **`revisar`**, según `revisor`:
+   - **`claude`:** lanza el subagente `menairos:revisor-spec` (Opus, solo lectura) y pásale como
+     encargo **el campo `encargo`, literal y nada más**. Escribe lo que devuelva tal cual en un
+     fichero fuera del repo (la carpeta temporal de la sesión o `/tmp`) y ejecuta
+     `menairos spec bucle revision --de FICHERO --json`. Con `motivo` `formato`, pídeselo **una sola
+     vez** más: otro `menairos:revisor-spec` con el mismo `encargo`, los `errores` y su respuesta
+     anterior, y que la devuelva entera. Si vuelve a fallar, di los problemas a Pedro y para.
+   - **`codex`:** `menairos spec bucle codex --json`, en segundo plano porque puede tardar (se
+     envían los documentos a OpenAI, como pide `menairos.toml`). Ya pide una vez que se rehaga. Si
+     sale con 2 porque **Codex no está disponible** (no está, sin sesión, sin cuota), dilo y
+     **ofrece usar Claude**; solo con su OK, haz lo de `claude` con el `encargo` de `siguiente`.
+2. **`clasificar`** y **`aplicar`:** lanza el subagente `menairos:solucionador-spec` con el `modelo`
+   que da la orden y pásale **el campo `encargo`, literal y nada más**. Escribe su respuesta en un
+   fichero fuera del repo y ejecuta `menairos spec bucle solucion --de FICHERO --json`. Con `motivo`
+   `respuesta`, pídesela **una sola vez** más, igual que al revisor.
+3. Vuelve a `menairos spec bucle siguiente --json`.
 
-Por este orden, y sin tocar un documento antes de que Pedro decida:
+**El bucle para con su motivo** cuando un arreglo deja la capa 1 en rojo (`capa-1`) o el
+solucionador toca otra cosa (`cambios`): la CLI lo deshace con `git stash` y `guardado` dice dónde
+quedó. Dile a Pedro el motivo y los `errores` y para; al reanudar, el paso se repite. No lo arregles
+tú. Con `estado`, el bucle no está en ese paso: vuelve a `siguiente`.
 
-1. **Bloqueantes** y **Mejoras:** di qué pasa y qué se propone; Pedro elige aplicar (como se
-   propone o a su manera) o rechazar. Aplica solo lo aceptado y márcalo `resuelto`; lo rechazado,
-   `descartado: motivo`, con su motivo (una mejora para más adelante, también).
-2. **Preguntas para Pedro:** pregúntaselas. Aplica lo que su respuesta cambie.
-3. **Predicción de paradas:** son **preguntas adelantadas**, la que trae cada «Cambio».
-   Pregúntalas todas. Una sin respuesta se queda `abierto`, y no se aprueba ni se publica (E15).
-4. Cada respuesta a una pregunta o a una parada queda en `docs/specs/hito-N.md`, en una sección
-   `## Decisiones de Pedro` (antes de «Validación funcional»; créala si no está), un punto por
-   respuesta con el id del hallazgo. **Quien implementa solo lee las secciones que enlaza su tarea:**
-   añade `hito-N.md#decisiones-de-pedro` a la `especificacion` de cada tarea a la que afecte una
-   respuesta. Marca el hallazgo `resuelto`, o `descartado: motivo`.
-5. `menairos spec validar` sin errores (solo vale el E15 de una parada que Pedro deje sin
-   responder) y commit de lo que cambiaste: `docs: cambios de la revisión del hito N, ronda R`.
-   Con alguna sin responder, para ahí.
+## El informe
 
-## Segunda ronda
-
-1. Hay segunda ronda si la primera dejó algún bloqueante que no se descartó: con todo tratado,
-   vuelve a «Capa 2». Si no hubo ninguno, ve a «Aprobar y publicar».
-2. En la ronda 2, enseña sus bloqueantes. Pedro puede rechazar uno (`descartado: motivo`). Si
-   quedan 3 o menos, ninguno cambia el alcance ni contradice una decisión suya y él lo acepta,
-   sigue `${CLAUDE_PLUGIN_ROOT}/skills/validar-spec/cierre.md`. **Si no, y si queda alguno
-   `abierto`, para:** se vuelve a `/crear-spec` (que reabre la fase que toque). Cuando esté
-   rehecho, Pedro borra `docs/specs/revision-hito-N.md` y lanza `/validar-spec` otra vez. No
-   apliques tú esos cambios, ni apruebes, ni publiques.
-3. Sin bloqueantes abiertos, trata el resto como en «Aplicar los hallazgos». No hay tercera ronda:
-   la revisión corta de `cierre.md` no es una, y no se guarda en el informe.
+1. Enséñale a Pedro `docs/specs/revision-hito-N.md`, la validación en curso: las preguntas de
+   Pedro, cada una con su contexto, sus opciones con su consecuencia y la recomendación; lo
+   aparcado, con la pregunta de la que depende, y lo que quedó sin resolver. Las paradas son
+   **preguntas adelantadas**: mientras una siga sin respuesta, no se aprueba ni se publica (E15).
+2. Sus respuestas no las apliques tú, ni toques los documentos por él: para con el informe.
+3. Si Pedro pide **otra validación**, `menairos spec bucle empezar --json` y vuelve al bucle. Con
+   preguntas suyas sin responder no empieza: díselo.
 
 ## Aprobar y publicar
 
