@@ -1,0 +1,86 @@
+# Registro de decisiones de T-08 (informe único, respuestas en bloque y revocación). Formato: decisiones.schema.json.
+# Sesión automática: Pedro no ha aprobado el plan, así que todas van con decidido_por: agente.
+tarea: T-08
+decisiones:
+  - id: T-08-D1
+    decision: 'Cada hallazgo resuelto lleva una línea «Mirar» cuando lo decidió el solucionador y es de B3 o no lo vio una revisión completa. El informe agrupa Resuelto con un encabezado ### por clase, en el orden de las 12 clases, y el formato sigue siendo el 2 (la sección y la línea son opcionales)'
+    motivo: 'El criterio pide agrupar lo resuelto por clase y marcar lo que Pedro puede revocar. Un campo opcional no rompe los informes de T-05 ni de T-07, que se leen igual'
+    alternativas:
+      - 'Subir el formato a 3 (obligaría a migrar los informes existentes)'
+      - 'Marcar con una etiqueta en el título del hallazgo (la leerían mal el revisor y Codex)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es un cambio de presentación que la CLI escribe y lee; los informes antiguos siguen válidos'
+
+  - id: T-08-D2
+    decision: 'Las respuestas de Pedro se aplican con menairos spec bucle responder --de FICHERO: tres formas (V4-R-13: b, V4-R-13: otra cosa: …, revoco V4-R-12: …), sin distinguir mayúsculas ni bullets, con los ids normalizados (V4-R-3 es V4-R-03). Una línea mala, un id desconocido o un id repetido se rechazan con su motivo y no cambian nada; las demás se aplican'
+    motivo: 'El criterio pide que una respuesta mala no pare las demás ni cambie nada. Un id repetido es ambiguo (no se sabe cuál vale), así que ninguna de sus líneas se aplica'
+    alternativas:
+      - 'Parar todo el mensaje con la primera mala (Pedro tendría que reenviar las buenas)'
+      - 'Aplicar la última de un id repetido (adivina lo que Pedro quería)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Sigue el criterio; lo rechazado se lo dice la CLI a Pedro con su línea'
+
+  - id: T-08-D3
+    decision: 'Revocar cierra el hallazgo con la decisión de Pedro, reabre lo que el solucionador había decidido y dependía de él, y lista en «De Pedro» «dependía de <id>, revocado» lo que Pedro había decidido, sin reabrirlo. Un sin-resolver de B3 que dependía de lo revocado sigue esperando a Pedro'
+    motivo: 'Es el criterio de aceptación: lo que decidió Pedro solo lo cambia Pedro, y lo que decidió el solucionador sobre una base revocada ya no tiene base'
+    alternativas:
+      - 'Reabrir también lo de Pedro (cambiaría una decisión suya sin que lo diga)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Lo dice la especificación; los avisos dejan la decisión en manos de Pedro'
+
+  - id: T-08-D4
+    decision: 'Cada respuesta aplicada se registra en una sección «Decisiones de Pedro» de hito-N.md (antes de «Anexo» o al final) con un encabezado por id, y su enlace (hito-N.md#ancla) se añade a la especificación de las tareas afectadas. Si la CLI no sabe añadir el enlace (una forma de especificación que no es una lista), rechaza el registro entero y no cambia nada'
+    motivo: 'El criterio pide que la decisión quede escrita y enlazada. Los dos ficheros y el informe van en un solo commit, y si el commit falla se deshacen y se vacía el índice, para no dejar a medias una respuesta'
+    alternativas:
+      - 'Registrar sin enlazar cuando no se sepa (la tarea no vería la decisión)'
+      - 'Un commit por fichero (un corte dejaría la respuesta aplicada pero sin registrar)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo cambia dónde se escribe; la CLI no toca lo que no entiende'
+
+  - id: T-08-D5
+    decision: 'Toda respuesta aplicada empieza la pasada, aunque no cambie la especificación. El solucionador puede marcar «descartado» y, si no hay diff, la revisión se salta'
+    motivo: 'La CLI no puede saber si una decisión de Pedro obliga a cambiar los documentos; decidirlo por ella sería adivinar. La pasada solo cuesta una llamada al solucionador'
+    alternativas:
+      - 'Empezar la pasada solo con respuestas de la forma «otra cosa» o «revoco» (una opción de las propuestas también cambia el texto)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es la opción conservadora; lo que sobra se descarta sin revisar'
+
+  - id: T-08-D6
+    decision: 'La pasada decide primero lo desbloqueado o reabierto (la CLI le pasa al solucionador las decisiones de Pedro con su campo decision_de_pedro), aplica, y revisa solo el diff desde el commit de las respuestas. Con un bloqueante nuevo vuelve al informe sin arreglarlo'
+    motivo: 'El criterio pide que revise solo lo que cambió. Partir el diff del commit de las respuestas deja fuera lo que Pedro ya decidió'
+    alternativas:
+      - 'Una revisión completa tras las respuestas (gasta cuota y vuelve a encontrar lo ya resuelto)'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Es la tabla del bucle de hito-2.md. Se marca de impacto alto para que Pedro la mire: cambia qué se revisa tras sus respuestas'
+
+  - id: T-08-D7
+    decision: 'El solucionador escribe lo que Pedro decidió sin volver a decidirlo: lleva «decision_de_pedro» en su respuesta, nunca de-pedro, y esos hallazgos no cuentan para el tope de mejoras'
+    motivo: 'Lo que Pedro decidió no se discute ni se reclasifica; si el solucionador pudiera devolverlo a Pedro, el informe volvería a preguntar lo mismo'
+    alternativas:
+      - 'Dejar que lo clasifique de nuevo (puede cambiar la decisión sin decirlo)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Una clave nueva y opcional del JSON del solucionador; la CLI la valida'
+
+  - id: T-08-D8
+    decision: 'Lo que Pedro no responde sigue siendo suyo: no se aprueba ni se publica (E15 con las preguntas sin responder)'
+    motivo: 'Es el criterio y ya lo cumple la capa 1; la skill lo repite para que no ofrezca aprobar con preguntas abiertas'
+    alternativas:
+      - 'Dejar aprobar con lo recomendado por defecto (las decisiones de Pedro serían del agente)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Mantiene lo que ya había'
