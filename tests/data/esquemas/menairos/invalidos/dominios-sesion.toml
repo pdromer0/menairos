@@ -1,4 +1,4 @@
-# Inválido: IP, localhost, comodines y lo que no es solo un dominio.
+# Inválido: IP, localhost, comodines lo que no es solo un dominio y el registro de npm.
 # regla: sesion.dominios_documentacion
 # error: sesion.dominios_documentacion[0] pattern
 # error: sesion.dominios_documentacion[1] pattern
@@ -20,6 +20,7 @@
 # error: sesion.dominios_documentacion[17] pattern
 # error: sesion.dominios_documentacion[18] pattern
 # error: sesion.dominios_documentacion[19] pattern
+# error: sesion.dominios_documentacion[20] not
 [menairos]
 version = "3.2.0"
 
@@ -52,4 +53,5 @@ dominios_documentacion = [
     "-a.org",
     "a..org",
     "docs.python.org ",
+    "registry.npmjs.org",
 ]

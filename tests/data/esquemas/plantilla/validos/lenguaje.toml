@@ -2,6 +2,7 @@
 # regla: tipo-lenguaje
 # regla: propiedad
 # regla: ordenes
+# regla: instalacion
 # regla: herramientas
 # regla: plantilla.requiere
 # regla: plantilla.version
@@ -19,6 +20,11 @@ git = ">=2"
 [propiedad]
 extensiones = [".py", ".pyi"]
 carpetas = ["src/", "tests/", "a/b-c/"]
+
+[instalacion]
+gestor = "uv"
+registros = ["pypi.org", "files.pythonhosted.org"]
+navegadores = []
 
 [ordenes]
 formato = "uv run --frozen ruff format ."

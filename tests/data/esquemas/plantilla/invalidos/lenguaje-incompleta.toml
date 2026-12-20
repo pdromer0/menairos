@@ -1,6 +1,7 @@
-# Inválido: una plantilla de lenguaje sin propiedad y sin tests_area.
+# Inválido: una plantilla de lenguaje sin propiedad, sin instalacion y sin tests_area.
 # regla: tipo-lenguaje
 # error: propiedad required
+# error: instalacion required
 # error: ordenes.tests_area required
 [plantilla]
 nombre = "juguete"

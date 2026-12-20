@@ -20,6 +20,13 @@ python = "3.14"
 extensiones = [".py", ".pyi"]
 carpetas = ["src/", "tests/"]
 
+# Lo que se instala antes de la sesión de Actions, con uv.lock (hito-2.md, T-12). La sesión no llega a
+# files.pythonhosted.org.
+[instalacion]
+gestor = "uv"
+registros = ["pypi.org", "files.pythonhosted.org"]
+navegadores = []
+
 # Las partes de la N1 y la N3 son scripts/stack/python-uv/n1.sh y n3.sh; usan estas órdenes.
 [ordenes]
 formato = "uv run --frozen ruff format ."

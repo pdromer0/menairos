@@ -11,6 +11,11 @@ requiere = ["base"]
 [propiedad]
 extensiones = ["jug"]
 
+[instalacion]
+gestor = "uv"
+registros = ["pypi.org", "files.pythonhosted.org"]
+navegadores = []
+
 [ordenes]
 formato = "f ."
 formato_fichero = "f {fichero}"

@@ -75,6 +75,12 @@ CLOUD_TIMEOUT_MS = 900_000
 BASE_ORDERS = ("n1", "n2", "n3")
 LANGUAGE_ORDERS = ("formato", "formato_fichero", "lint", "tipos", "tests_area")
 BASE_PARTS = ("scripts/n1.sh", "scripts/n2.sh", "scripts/n3.sh")
+REGISTRIES: Mapping[str, tuple[str, ...]] = {
+    "uv": ("pypi.org", "files.pythonhosted.org"),
+    "npm": ("registry.npmjs.org",),
+}
+"""Where each package manager of ``[instalacion]`` gets its packages from. A closed
+list: how each one installs is in :mod:`menairos.session_install`."""
 _PLACEHOLDERS = {"formato_fichero": "{fichero}", "tests_area": "{rutas}"}
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*")
 _PACKAGE_HOLE = "{{paquete}}"
@@ -99,11 +105,20 @@ class Check:
 
 
 @dataclass(frozen=True)
+class Install:
+    """What a language template needs before the session (hito-2.md, T-12)."""
+
+    manager: str
+    registries: tuple[str, ...]
+    browsers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Template:
     """A stack template, read from its manifest; ``files`` are its raw texts.
 
     ``files`` maps the project path (without ``.plantilla``, holes unfilled)
-    to the text of the template file.
+    to the text of the template file. ``install`` is ``None`` only in ``base``.
     """
 
     name: str
@@ -113,6 +128,7 @@ class Template:
     tools: Mapping[str, str]
     extensions: tuple[str, ...]
     folders: tuple[str, ...]
+    install: Install | None
     orders: Mapping[str, str]
     deny: tuple[str, ...]
     ask: tuple[str, ...]
@@ -183,6 +199,7 @@ def _read_template(name: str, folder: Traversable) -> Template:
     data: dict[str, Any] = apply_defaults("plantilla", document)
     head, orders = data["plantilla"], data["ordenes"]
     owns: dict[str, list[str]] = data.get("propiedad", {})
+    needs: dict[str, Any] | None = data.get("instalacion")
     template = Template(
         name=head["nombre"],
         version=head["version"],
@@ -191,6 +208,11 @@ def _read_template(name: str, folder: Traversable) -> Template:
         tools=dict(data["herramientas"]),
         extensions=tuple(owns.get("extensiones", ())),
         folders=tuple(owns.get("carpetas", ())),
+        install=None
+        if needs is None
+        else Install(
+            needs["gestor"], tuple(needs["registros"]), tuple(needs["navegadores"])
+        ),
         orders=dict(orders),
         deny=tuple(data["permisos"]["denegar"]),
         ask=tuple(data["permisos"]["preguntar"]),
@@ -254,6 +276,8 @@ def _template_problems(template: Template, folder: str) -> list[str]:
             problems.append(
                 "una plantilla de lenguaje requiere «base», que tiene que ir antes"
             )
+    if template.install is not None:
+        problems += _install_problems(template.install)
     problems += [
         f"la orden «{order}» no es de una plantilla de tipo {template.kind}"
         for order in template.orders
@@ -292,6 +316,23 @@ def _template_problems(template: Template, folder: str) -> list[str]:
             )
         if template.kind != "base" and markers:
             problems.append(f"«{CI_FILE}» lleva la línea marcador, que es de base")
+    return problems
+
+
+def _install_problems(install: Install) -> list[str]:
+    """What the manager allows: its own registries, and browsers only with npm."""
+    problems: list[str] = []
+    expected = REGISTRIES[install.manager]
+    if set(install.registries) != set(expected):
+        problems.append(
+            f"con el gestor «{install.manager}», instalacion.registros tiene que ser "
+            + ", ".join(expected)
+        )
+    if install.browsers and install.manager != "npm":
+        problems.append(
+            "instalacion.navegadores solo va con el gestor «npm»: los instala el "
+            "Playwright de package-lock.json"
+        )
     return problems
 
 

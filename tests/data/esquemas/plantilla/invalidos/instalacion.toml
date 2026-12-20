@@ -1,0 +1,28 @@
+# Inválido: un gestor, un registro y un navegador que no están en su lista.
+# regla: instalacion
+# error: instalacion.gestor enum
+# error: instalacion.registros[0] enum
+# error: instalacion.navegadores[0] enum
+# error: instalacion.orden additionalProperties
+[plantilla]
+nombre = "juguete"
+version = "1.0.0"
+tipo = "lenguaje"
+requiere = ["base"]
+
+[propiedad]
+extensiones = [".jug"]
+carpetas = []
+
+[instalacion]
+gestor = "pip"
+registros = ["evil.example"]
+navegadores = ["chrome"]
+orden = "pip install ."
+
+[ordenes]
+formato = "f ."
+formato_fichero = "f {fichero}"
+lint = "l ."
+tipos = "t"
+tests_area = "p {rutas}"
