@@ -21,22 +21,8 @@ def read_no_follow(path: Path, limit: int) -> bytes:
     """Read at most ``limit`` bytes of ``path``, with no link on its way."""
     absolute = Path(os.path.abspath(path))
     parts = absolute.parts
+    folder = _open_folder(absolute, parts[:-1])
     try:
-        folder = os.open(parts[0], os.O_RDONLY | os.O_DIRECTORY)
-    except OSError as error:
-        raise NotReadable(f"no se puede abrir «/»: {error.strerror}") from None
-    try:
-        for part in parts[1:-1]:
-            try:
-                inner = os.open(
-                    part,
-                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
-                    dir_fd=folder,
-                )
-            except OSError as error:
-                raise NotReadable(_why(absolute, error)) from None
-            os.close(folder)
-            folder = inner
         try:
             file = os.open(
                 parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder
@@ -52,6 +38,37 @@ def read_no_follow(path: Path, limit: int) -> bytes:
             return reader.read(limit)
     finally:
         os.close(file)
+
+
+def open_folder_no_follow(path: Path) -> int:
+    """A descriptor of the folder ``path``, with no link at any point of it.
+
+    The caller closes it. Raises :class:`NotReadable`, and :class:`FileNotFoundError`
+    if a part of the path does not exist.
+    """
+    absolute = Path(os.path.abspath(path))
+    return _open_folder(absolute, absolute.parts, missing=True)
+
+
+def _open_folder(absolute: Path, parts: tuple[str, ...], missing: bool = False) -> int:
+    """Open the folders of ``parts`` (from ``/``) one by one, never through a link."""
+    try:
+        folder = os.open(parts[0], os.O_RDONLY | os.O_DIRECTORY)
+    except OSError as error:
+        raise NotReadable(f"no se puede abrir «/»: {error.strerror}") from None
+    for part in parts[1:]:
+        try:
+            inner = os.open(
+                part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=folder
+            )
+        except OSError as error:
+            os.close(folder)
+            if missing and error.errno == errno.ENOENT:
+                raise FileNotFoundError(str(absolute)) from None
+            raise NotReadable(_why(absolute, error)) from None
+        os.close(folder)
+        folder = inner
+    return folder
 
 
 def _why(path: Path, error: OSError) -> str:
