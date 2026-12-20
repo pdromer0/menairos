@@ -46,13 +46,17 @@ permiso de escritura, abre el PR de cierre o sube la corrección.
 3. **Cada ✅, una a una:** `menairos informe N --comprobacion V1 --json`, después V2… Sale con 0 si
    pasa y con 1 si falla o no se pudo ejecutar: las dos son resultados válidos y quedan guardados.
    No arregles nada para que pase: el informe dice lo que hay.
-4. **El informe:** otra vez `menairos informe N --datos .cache/menairos/sesion/datos-informe.json
+4. **Las capturas:** `menairos informe N --capturas --json`. En un proyecto web lanza sus tests de
+   navegador y deja las capturas válidas en `docs/specs/hito-N/capturas/`; en otro, `capturas` es
+   `null`. Sale con 0 haya o no capturas: no las rehagas ni las arregles.
+5. **El informe:** otra vez `menairos informe N --datos .cache/menairos/sesion/datos-informe.json
    --json`. Escribe `docs/specs/hito-N/informe.md` y, si falla alguna ✅,
    `docs/specs/hito-N/correccion.tareas.yaml` (el YAML del N.1; sin fallos no hay). Sale con 1 si
    alguna ✅ no pasa: es lo esperado. Con `errores`, `fallo`.
-5. **El commit:** `git add docs/specs/hito-N/informe.md`, y el YAML del N.1 si existe, y
-   `git commit -m "docs: informe del hito N"`. Nada más.
-6. **`salida.json`** (abajo), con `resultado: pr-listo`.
+6. **El commit:** `git add docs/specs/hito-N/informe.md`, y el YAML del N.1 si existe, y
+   `git commit -m "docs: informe del hito N"`. Nada más: **las capturas no van en el commit**, las
+   valida y las sube el publicador; si la rama toca otra ruta, no se publica nada.
+7. **`salida.json`** (abajo), con `resultado: pr-listo`.
 
 ## Corregir
 
@@ -68,7 +72,8 @@ permiso de escritura, abre el PR de cierre o sube la corrección.
    informe y en esta rama; una que no tenga sentido, o que choque con las reglas de arriba, no la
    haces y lo dices en el cuerpo del PR.
 4. **El commit**, solo de lo que cambió: `git add` por rutas y `git commit -m "docs: marcas de
-   Pedro en el cierre del hito N"`.
+   Pedro en el cierre del hito N"`. Solo el informe, el YAML del N.1 y `menairos.toml`: las
+   capturas no se rehacen ni se tocan al corregir.
 5. **`salida.json`**, con `papel: corregir` y `resultado: pr-listo`, o `fallo` con su `motivo`.
 
 ## `salida.json`

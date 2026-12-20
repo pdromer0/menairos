@@ -227,3 +227,16 @@ def test_automatico_cita_la_gramatica_de_las_marcas() -> None:
         assert f"`{marca}`" in texto, marca
     for marca in ("A1: acepto", "A1: rechazo"):
         assert f"`{marca}`" in texto, marca
+
+
+def test_cerrar_hace_las_capturas_antes_del_informe_y_no_las_commitea() -> None:
+    """T-16: el informe lee lo que dejó ``--capturas``; las sube el publicador."""
+    cerrar = _automatico().split("## Cerrar", 1)[1].split("## Corregir", 1)[0]
+    capturas = cerrar.index("`menairos informe N --capturas --json`")
+    informe = cerrar.index("**El informe:**")
+    commit = cerrar.index("**El commit:**")
+    assert cerrar.index("**Cada ✅, una a una:**") < capturas < informe < commit
+    assert "las capturas no van en el commit" in cerrar[commit:]
+    texto = _texto()
+    assert "`docs/specs/hito-N/capturas/`" in texto
+    assert "que las mire **antes del commit**" in texto
