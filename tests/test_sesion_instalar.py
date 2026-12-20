@@ -33,10 +33,12 @@ WORKFLOW = RAIZ / ".github" / "workflows" / "sesion.yml"
 PASO = "Dependencias del proyecto (antes de la sesión, que no tiene red)"
 REGISTRO = "registry.npmjs.org"
 URL = f"https://{REGISTRO}/"
-HUELLA = {"integrity": "sha512-x"}
+HUELLA = {"integrity": "sha512-" + "A" * 86 + "=="}
 NPM_CI = [
     "ci",
     "--ignore-scripts",
+    "--script-shell=/usr/bin/false",
+    "--git=/usr/bin/false",
     "--no-audit",
     "--no-fund",
     "--registry=https://registry.npmjs.org/",
@@ -533,7 +535,24 @@ def test_lo_que_no_se_puede_instalar_para_antes_de_npm(
         ("node_modules/a", {"link": True}, "enlaza fuera"),
         ("packages/a", {"version": "1.0.0"}, None),
         ("../a", {"version": "1.0.0"}, "está fuera del repo"),
-        ("node_modules/b/node_modules/a", {"inBundle": True}, None),
+        ("node_modules/a", {"inBundle": True}, "no dice de dónde sale"),
+        ("node_modules/b/node_modules/a", {"inBundle": True}, "no dice de dónde sale"),
+        ("node_modules/a", {**_bueno("a"), "hasShrinkwrap": True}, "npm-shrinkwrap"),
+        ("node_modules/a", {**_bueno("a"), "integrity": "x"}, "sha512"),
+        ("node_modules/a", {**_bueno("a"), "integrity": "sha512-x"}, "sha512"),
+        (
+            "node_modules/a",
+            {**_bueno("a"), "integrity": "sha1-" + "A" * 27 + "="},
+            "sha512",
+        ),
+        ("node_modules/a", {**_bueno("a"), "integrity": ["sha512"]}, "sha512"),
+        (
+            "node_modules/a",
+            {"resolved": "file:p/%2e%2e/%2e%2e/x.tgz", **HUELLA},
+            "no valen",
+        ),
+        ("node_modules/a", {"resolved": "file:~/x.tgz", **HUELLA}, "no valen"),
+        ("node_modules/a", {"resolved": "file:.\t./x.tgz", **HUELLA}, "no valen"),
         (
             "node_modules/a",
             {"inBundle": True, "resolved": "https://evil.example/a.tgz", **HUELLA},
@@ -566,6 +585,49 @@ def test_de_donde_sale_cada_paquete_del_bloqueo(
     else:
         assert motivo in _falla(raiz, web)
         assert _llamadas(programas) == []
+
+
+@pytest.mark.parametrize(
+    ("padre", "vale"),
+    [
+        ({**_bueno("b"), "bundleDependencies": ["a"]}, True),
+        (_bueno("b"), False),
+        ({"version": "1.0.0", "bundleDependencies": ["a"]}, False),
+    ],
+)
+def test_un_paquete_empaquetado_necesita_quien_lo_empaquete(
+    padre: dict[str, Any], vale: bool
+) -> None:
+    """También a dos niveles: lo que trae b dentro de su propio .tgz."""
+    hijo = {"version": "1.0.0", "inBundle": True}
+    tabla = {
+        "node_modules/b": padre,
+        "node_modules/b/node_modules/a": hijo,
+        "node_modules/b/node_modules/a/node_modules/c": hijo,
+    }
+    problemas = session_install.lock_problems(tabla, REGISTRO)
+    assert (problemas == []) is vale
+
+
+def test_el_runner_no_obedece_lo_que_escriben_los_programas(
+    raiz: Path, programas: Path
+) -> None:
+    """La salida va entre stop-commands y su cierre, también si el programa falla."""
+    _proyecto(raiz, "base", "python-uv")
+    (raiz / "uv.lock").write_text("main\n", encoding="utf-8")
+    for codigo in (0, 2):
+        _falso(programas, "uv", codigo=codigo)
+        guion = (programas / "uv").read_text(encoding="utf-8")
+        (programas / "uv").write_text(
+            guion.replace("sys.exit(", "print('::error::x', flush=True)\nsys.exit("),
+            encoding="utf-8",
+        )
+        lineas = _ejecuta(_paso(), raiz, programas).stdout.splitlines()
+        i = lineas.index("::error::x")
+        abre, cierra = lineas[i - 1], lineas[i + 1]
+        assert abre.startswith("::stop-commands::")
+        clave = abre.removeprefix("::stop-commands::")
+        assert len(clave) == 32 and cierra == f"::{clave}::"
 
 
 def test_el_error_del_bloqueo_va_en_una_linea_y_recortado(

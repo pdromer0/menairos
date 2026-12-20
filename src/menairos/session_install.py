@@ -10,15 +10,18 @@ template can leave the scripts of the packages on.
   in v3.1.1: a Python project does not change. A package published only as source
   still runs its build (``docs/abiertas.md``).
 - **npm:** ``npm ci --ignore-scripts``, after checking ``package-lock.json``: every
-  package comes from the declared registry with its ``integrity``, or from the
-  repository itself. ``npm-shrinkwrap.json`` is refused, because npm would read it
-  instead of the file that was checked.
+  package comes from the declared registry with its ``sha512``, or from the
+  repository itself. ``npm-shrinkwrap.json`` is refused, at the root and inside a
+  package, because npm would read it instead of the file that was checked. npm has
+  no shell and no git either: it prepares a git dependency that the lock lacks
+  before comparing the files, and its ``prepare`` ignores ``--ignore-scripts``.
 - **Browsers:** the installer is Playwright's, so it is code of a package. It runs
   inside bubblewrap (decision of Pedro, P1): it sees the system's programs and the
   project, read-only, and writes only in an empty ``/tmp`` and in the folder where
-  Playwright looks for its browsers by default. No ``sudo``, no Unix socket (Docker's
-  would be root), no inherited environment; with network, to download them. Never
-  ``--with-deps``, which runs ``apt-get`` as root with a list the package gives.
+  Playwright looks for its browsers by default. No ``sudo``, no socket of the disk
+  (Docker's would be root), no inherited environment; with the network of the
+  runner, to download them, and so with its ``127.0.0.1`` and its abstract sockets.
+  Never ``--with-deps``, which runs ``apt-get`` as root with a list the package gives.
 
 The project is the checkout of ``main``, also in a correction: the step goes before
 the branch of the pull request exists.
@@ -27,12 +30,15 @@ the branch of the pull request exists.
 import json
 import os
 import posixpath
+import re
+import secrets
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from menairos.session_place import ACTIONS_VARIABLE
 from menairos.stacks import Install, Template
 
 UV_LOCK = "uv.lock"
@@ -42,6 +48,14 @@ NPM_LOCK = "package-lock.json"
 NPM_SHRINKWRAP = "npm-shrinkwrap.json"
 NPM_LOCK_VERSIONS = (2, 3)
 """The ones with ``packages``; version 1 does not say where each package is."""
+NOTHING = "/usr/bin/false"
+"""What npm finds as its shell and as git. Its children inherit both, and no
+``.npmrc`` overrides them."""
+INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]{86}==")
+"""npm reads a text that is not a hash as none, and then checks nothing."""
+LOCAL_PATH = re.compile(r"[\w@+./ -]+")
+"""A ``file:`` path with one reading: npm parses it as a URL, so it decodes ``%2e``,
+drops tabs and expands ``~``."""
 PLAYWRIGHT = "node_modules/playwright-core"
 BROWSERS_DIR = ".cache/ms-playwright"
 """Under ``$HOME``: Playwright's default on Linux, so the session finds them with no
@@ -100,11 +114,14 @@ def _uv(need: Install, root: Path, home: Path, say: Callable[[str], None]) -> No
 
 
 def npm_order(registry: str) -> tuple[str, ...]:
-    """``npm ci`` with no script of any package and no request but the downloads."""
+    """``npm ci`` with no script of any package, not even a git one, and no request
+    but the downloads."""
     return (
         "npm",
         "ci",
         "--ignore-scripts",
+        f"--script-shell={NOTHING}",
+        f"--git={NOTHING}",
         "--no-audit",
         "--no-fund",
         f"--registry=https://{registry}/",
@@ -176,39 +193,65 @@ def lock_problems(
     ``packages`` is the table of ``package-lock.json``: the root is ``""``, a
     dependency is under some ``node_modules/`` and anything else is a folder of the
     repository (a workspace). A package inside the tarball of another one
-    (``inBundle``) has no ``resolved`` of its own.
+    (``inBundle``) has no ``resolved`` of its own; npm ignores that mark when nobody
+    bundles it, so some package around it has to.
     """
     problems: list[str] = []
     for name, entry in packages.items():
-        reason = _entry_problem(name, entry, f"https://{registry}/") if name else None
+        reason = (
+            _entry_problem(name, entry, f"https://{registry}/", packages)
+            if name
+            else None
+        )
         if reason is not None:
             problems.append(f"{_show(name)}, {reason}")
     return problems
 
 
-def _entry_problem(name: str, entry: Mapping[str, Any], origin: str) -> str | None:
+def _entry_problem(
+    name: str,
+    entry: Mapping[str, Any],
+    origin: str,
+    packages: Mapping[str, Mapping[str, Any]],
+) -> str | None:
     resolved = entry.get("resolved")
     if _outside(name):
         return "está fuera del repo"
     if resolved is not None and not isinstance(resolved, str):
         return "tiene un resolved que no es un texto"
+    if entry.get("hasShrinkwrap"):
+        return f"trae su propio {NPM_SHRINKWRAP}, que no se puede comprobar antes"
     if entry.get("link"):
         if resolved is None or _outside(resolved):
             return "enlaza fuera del repo"
         return None
     if resolved is None:
         dependency = "node_modules" in name.split("/")
-        if dependency and not entry.get("inBundle"):
+        if dependency and not (entry.get("inBundle") and _bundled(name, packages)):
             return "no dice de dónde sale (resolved)"
         return None
     if resolved.startswith("file:"):
-        if _outside(resolved.removeprefix("file:")):
+        path = resolved.removeprefix("file:")
+        if LOCAL_PATH.fullmatch(path) is None:
+            return f"tiene una ruta con caracteres que no valen: {_show(resolved)}"
+        if _outside(path):
             return f"sale de fuera del repo: {_show(resolved)}"
     elif not resolved.startswith(origin):
         return f"no sale de {origin}: {_show(resolved)}"
-    if not entry.get("integrity"):
-        return "no lleva su huella (integrity)"
+    integrity = entry.get("integrity")
+    if not isinstance(integrity, str) or INTEGRITY.fullmatch(integrity) is None:
+        return "no lleva su huella sha512 (integrity)"
     return None
+
+
+def _bundled(name: str, packages: Mapping[str, Mapping[str, Any]]) -> bool:
+    """Whether some package around ``name`` carries others in its own tarball."""
+    while "/node_modules/" in name:
+        name = name.rpartition("/node_modules/")[0]
+        around = packages.get(name, {})
+        if around.get("bundleDependencies") and around.get("resolved"):
+            return True
+    return False
 
 
 def _outside(path: str) -> bool:
@@ -283,14 +326,24 @@ def confined(root: Path, writable: Path, resolv: Path) -> tuple[str, ...]:
 
 
 def _run(order: Sequence[str], root: Path, say: Callable[[str], None]) -> None:
-    """Run ``order`` in ``root`` with this process's environment and output."""
+    """Run ``order`` in ``root`` with this process's environment and output.
+
+    In Actions, the runner obeys no ``::`` line of that output.
+    """
     say(" ".join(order))
+    in_actions = os.environ.get(ACTIONS_VARIABLE) == "true"
+    token = secrets.token_hex(16)
+    if in_actions:
+        print(f"::stop-commands::{token}", flush=True)
     try:
         done = subprocess.run(order, cwd=root, check=False, stdin=subprocess.DEVNULL)
     except FileNotFoundError:
         raise _Failed(f"falta el programa {order[0]}") from None
     except OSError as error:
         raise _Failed(f"no se puede ejecutar {order[0]}: {error.strerror}") from None
+    finally:
+        if in_actions:
+            print(f"::{token}::", flush=True)
     if done.returncode != 0:
         shown = " ".join(order)
         if order[0] == "bwrap":

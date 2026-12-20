@@ -4,7 +4,7 @@
 tarea: T-12
 decisiones:
   - id: T-12-D1
-    decision: 'El instalador de los navegadores, que es código de Playwright, corre encerrado en bubblewrap: ve los programas del sistema y el proyecto en solo lectura, escribe solo en un /tmp vacío y en su carpeta, con red, sin sudo, sin sockets y sin variables. Nunca con --with-deps (P1)'
+    decision: 'El instalador de los navegadores, que es código de Playwright, corre encerrado en bubblewrap: ve los programas del sistema y el proyecto en solo lectura, escribe solo en un /tmp vacío y en su carpeta, con red, sin sudo, sin los sockets del disco y sin variables. Nunca con --with-deps (P1)'
     motivo: 'La instalación no puede ejecutar código de los paquetes suelto en el runner: el mismo job recibe después el secreto de la sesión, y --with-deps instala como root lo que dice el paquete'
     alternativas:
       - 'playwright install --with-deps suelto en el runner, como decía el anexo de T-03'
@@ -87,3 +87,24 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: 'No cambia nada de hoy; si T-14 usa otra versión de Node, lo resuelve ella'
+
+  - id: T-12-D10
+    decision: 'npm corre sin shell y sin git (--script-shell y --git a /usr/bin/false), además de con --ignore-scripts'
+    motivo: 'Si package.json pide una dependencia de git que no está en el bloqueo, npm 10 la prepara y ejecuta su prepare antes de comparar los dos ficheros, y --ignore-scripts no cuenta ahí (hallazgo de la revisión)'
+    alternativas:
+      - 'Rechazar las dependencias de git de package.json: no ve las que trae otra dependencia'
+      - Encerrar también npm en bubblewrap
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Cumple lo que ya pedía el plan, que no se ejecute código de los paquetes, sin quitar nada que valiera'
+
+  - id: T-12-D11
+    decision: 'Del bloqueo de npm solo vale una huella sha512; no valen un paquete con su propio npm-shrinkwrap.json ni uno marcado como empaquetado si nadie lo empaqueta'
+    motivo: 'npm trata una huella mal escrita como si no la hubiera, instala lo que diga el shrinkwrap de dentro y descarga sin huella lo que nadie empaqueta (hallazgos de la revisión)'
+    alternativas:
+      - Admitir también sha1, que está roto
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es la comprobación de T-12-D7 sin sus huecos; si un paquete real lo necesita, el error dice cuál y se afloja'
