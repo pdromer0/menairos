@@ -1,13 +1,13 @@
 ---
 name: crear-spec
-description: Especifica un producto nuevo por fases (lluvia de ideas), con preguntas cerradas, un commit por fase y el progreso en ficheros para retomarlo tras un /clear.
+description: Especifica un producto nuevo por fases, con propuestas en bloque, un commit por fase y el progreso en ficheros (retomable tras un /clear).
 disable-model-invocation: true
 allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec siguiente) Bash(menairos spec siguiente *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git remote)
 ---
 
 Argumentos: $ARGUMENTS
 
-Capa fina sobre `menairos spec` (4.2 y 4.4 del hito 0): la CLI guarda el estado y comprueba el
+Capa fina sobre `menairos spec`: la CLI guarda el estado y comprueba el
 formato; tú llevas la conversación. **La lleva Opus** (`modelos.crear_spec`):
 si no lo eres, dilo a Pedro al empezar. Con `--siguiente`, o si `hito_actual` del estado no es
 null, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/siguiente.md` y sigue sus pasos en vez de los 1
@@ -16,16 +16,19 @@ a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo 
 ## Siempre
 
 - **Decide Pedro, tú propones.** Preguntas cerradas: 2 a 4 opciones con su pro y su contra, la que
-  recomiendas la primera y una vía abierta («otra»); como mucho tres preguntas por turno. Si responde
-  corto, pregunta lo que falte y sigue. Nada de lo que decide se da por supuesto.
+  recomiendas la primera y una vía abierta («otra»); como mucho tres preguntas por turno, salvo la lista
+  de un bloque. Si responde corto, pregunta lo que falte y sigue.
+- **En bloques.** Antes de preguntar, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/bloques.md`: las
+  fases 1 a 3, 4 a 6 y 7 y 8 se redactan como borrador y lo de Pedro llega en una sola lista, con
+  opciones, consecuencias y tu recomendación. **Lo que Pedro no contesta no se da por decidido, y
+  ninguna fase se cierra con algo suyo pendiente.**
 - **La conversación no es la memoria.** Lo que vale está en los ficheros y en `menairos spec estado`.
   Tras un `/clear` no se reconstruye desde el historial: se lee el estado y los documentos de la
   carpeta de la sesión, así que **la sesión tiene que estar abierta en la carpeta del proyecto**.
   Los `resumen` del estado son contexto: si no cuadran con los ficheros, mandan los ficheros y se lo
   dices a Pedro.
 - **Reglas de contenido.** Antes de redactar nada, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/reglas.md`:
-  son las cinco reglas que usa también el revisor (nivel de detalle, bloqueante B1–B4, mejoras,
-  tablas de estados y tarea «grande») y valen para todo lo que escribas.
+  las cinco reglas que usa también el revisor valen para todo lo que escribas.
 - **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
   Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase`,
   `spec siguiente` y `spec secretos --anotar`.
@@ -78,7 +81,7 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
    `docs: inventario del MVP`.
 4. Las fases 1 a 8 son las mismas, pero **cada una empieza por lo que dice el inventario**: la 1 por
    Funcionalidades (sin decidir ninguna); la 3 decide Funcionalidades; la 4, Stack detectado; la 5,
-   Estructura y Datos; la 6, Calidad y Riesgos. Pedro decide cada elemento y tú escribes en su hueco
+   Estructura y Datos; la 6, Calidad y Riesgos. Pedro decide cada elemento, en la lista del bloque, y tú escribes en su hueco
    `mantener`, `cambiar: motivo` o `descartar: motivo` (sustituye `pendiente`). Con
    `mvp.secretos` en `con_hallazgos` o `no_comprobado`, la fase 6 no deja `proyecto.visibilidad = "publico"`
    (la CLI tampoco la cierra, ni `entorno github` publica): hace falta `limpio`. Tras limpiar la
@@ -133,4 +136,4 @@ trae `mvp` (`spec estado --json`), la fase 0 está hecha: ve al paso 3.
 Con las ocho cerradas, `menairos spec validar` y cuenta a Pedro el resultado (un A05 es una fase a
 revisar; un E15 de bloqueantes: Pedro borra su informe cuando esté rehecho; de paradas: se responden en `/validar-spec`). Luego
 `/validar-spec` con su OK y `/preparar-entorno`, que crea el repo y publica los issues.
-No hagas push: aquí no toca.
+No hagas push.
