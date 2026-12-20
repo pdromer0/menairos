@@ -348,3 +348,70 @@ def test_la_n1_no_hereda_el_indice_temporal(repo: Path) -> None:
     assert _ejecutar(repo, "n2.sh").returncode == 0
     indice = (repo / ".cache" / "partes" / "indice").read_text(encoding="utf-8")
     assert indice == "ninguno\n"
+
+
+def _lectores(repo: Path) -> None:
+    (repo / "scripts/comprobaciones-documentos.txt").write_text(
+        'mkdir -p .cache/lectores\nprintf "ok" > .cache/lectores/ejecutado\n'
+        'exit "${SALIDA_DOCUMENTOS:-0}"\n',
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("ruta", "rapida"),
+    [
+        ("docs/notas.md", True),
+        ("README.md", True),
+        ("docs/specs/hito-2.tareas.yaml", True),
+        ("plugin/skills/ejemplo/SKILL.md", False),
+        ("src/plantilla.md", False),
+        ("src/nucleo.py", False),
+        ("tests/test_nuevo.py", False),
+    ],
+)
+def test_n2_documental_segun_las_rutas(repo: Path, ruta: str, rapida: bool) -> None:
+    _lectores(repo)
+    _n2_en_verde_y_sellado(repo)
+    path = repo / ruta
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("nuevo\n", encoding="utf-8")
+    resultado = _ejecutar(repo, "n2.sh")
+    assert resultado.returncode == 0, resultado.stdout
+    assert (repo / ".cache/lectores/ejecutado").exists() == rapida
+    assert (_argumentos(repo, "juguete.n1") is None) == rapida
+
+
+def test_n2_documental_no_sella_si_falla_y_ve_commits(repo: Path) -> None:
+    _lectores(repo)
+    _n2_en_verde_y_sellado(repo)
+    sello = repo / ".cache/menairos/n2.sello"
+    antes = sello.read_text()
+    (repo / "README.md").write_text("nuevo\n")
+    git(repo, "add", "README.md")
+    git(repo, "commit", "-qm", "documento")
+    resultado = _ejecutar(repo, "n2.sh", SALIDA_DOCUMENTOS="3")
+    assert resultado.returncode == 1
+    assert sello.read_text() == antes
+    assert _argumentos(repo, "juguete.n1") is None
+    assert _ejecutar(repo, "n2.sh").returncode == 0
+    assert sello.read_text() != antes
+
+
+def test_n2_no_omite_codigo_borrado_o_renombrado_a_documento(repo: Path) -> None:
+    _lectores(repo)
+    (repo / "codigo.jug").write_text("x")
+    _n2_en_verde_y_sellado(repo)
+    (repo / "codigo.jug").rename(repo / "README.md")
+    resultado = _ejecutar(repo, "n2.sh")
+    assert resultado.returncode == 0
+    assert _argumentos(repo, "juguete.n1") == []
+
+
+def test_n2_sin_arbol_verde_disponible_repite_n1(repo: Path) -> None:
+    _lectores(repo)
+    _n2_en_verde_y_sellado(repo)
+    (repo / ".cache/menairos/n2.sello").write_text("f" * 40)
+    (repo / "README.md").write_text("x")
+    assert _ejecutar(repo, "n2.sh").returncode == 0
+    assert _argumentos(repo, "juguete.n1") == []
