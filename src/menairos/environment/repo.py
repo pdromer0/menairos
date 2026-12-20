@@ -193,7 +193,7 @@ def templates_step(
     changed: list[str] = []
     conflicts: list[str] = []
     replaceable: dict[str, bytes] = {}
-    unwritten_locks: list[str] = []
+    unwritten_locks: dict[str, str] = {}
     total = 0
     for path, wanted in repo.composed.items():
         if wanted.example_of in installed:
@@ -202,7 +202,7 @@ def templates_step(
         try:
             if wanted.lock_for and own_manifest(repo, wanted.lock_for):
                 if placement_problem(repo.root, path, wanted) == "falta":
-                    unwritten_locks.append(f"{path}: {wanted.lock_for} es del proyecto")
+                    unwritten_locks[path] = wanted.lock_for
                 continue
             problem = placement_problem(repo.root, path, wanted)
             if problem == CHANGED and wanted.example_of:
@@ -259,23 +259,28 @@ def templates_step(
         "sin_bit_de_ejecucion": modes,
         "conflictos": conflicts,
         "cambiados_por_el_proyecto": changed,
-        "bloqueo_sin_escribir": unwritten_locks,
+        "bloqueo_sin_escribir": [
+            f"{lock}: {manifest} es del proyecto"
+            for lock, manifest in unwritten_locks.items()
+        ],
     }
     lists = {key: value for key, value in lists.items() if value}
+    # Every way out says what to do with a lock menairos does not write (#175).
+    lock_note, lock_order = unwritten_lock_note(unwritten_locks)
     if conflicts:
         detail = (
             f"{len(conflicts)} de {total} ficheros ya existen distintos y no se tocan: "
             "/preparar-entorno los resuelve contigo, uno a uno"
         )
-        return make("manual", detail, lists=lists)
+        return make("manual", detail + lock_note, lock_order, lists=lists)
     if repo.check_only and (missing or modes):
         detail = (
             f"de {total} ficheros, faltan {len(missing)} y {len(modes)} no tienen "
             "el bit de ejecución"
         )
-        return make("manual", detail, RERUN, lists=lists)
+        return make("manual", detail + lock_note, RERUN, lists=lists)
     if unwritten_locks:
-        return unwritten_lock_step(make, unwritten_locks, lists)
+        return make("manual", lock_note.removeprefix(". "), lock_order, lists=lists)
     if missing or modes or replaced:
         detail = (
             f"de {total} ficheros, {len(written)} escritos y {len(modes)} con el bit "
@@ -331,18 +336,24 @@ def own_manifest(repo: Repo, manifest: str) -> bool:
     return problem not in (None, "falta", "bit")
 
 
-def unwritten_lock_step(
-    make: StepMaker, unwritten: Sequence[str], lists: dict[str, list[str]]
-) -> Step:
-    """``manual``: a lock is missing next to the project's manifest (#175)."""
-    paths = [entry.split(":", 1)[0] for entry in unwritten]
-    orders = [LOCK_ORDERS[p] for p in paths if p in LOCK_ORDERS]
-    detail = (
-        f"{', '.join(paths)} no se escribe: su manifiesto es del proyecto y el "
-        "bloqueo de la plantilla no casaría con él. Créalo sin node_modules/ con la "
-        "orden y commitéalo"
+def unwritten_lock_note(unwritten: Mapping[str, str]) -> tuple[str, str | None]:
+    """What to say of the locks not written next to the project's manifest (#175).
+
+    The text goes after a detail (it starts with ``. ``; empty with no lock), and
+    the order is the one that makes each lock, if menairos knows it.
+    """
+    if not unwritten:
+        return "", None
+    pairs = "; ".join(
+        f"{lock} no se escribe: {manifest} es del proyecto"
+        for lock, manifest in unwritten.items()
     )
-    return make("manual", detail, " && ".join(orders) or None, lists=lists)
+    orders = [LOCK_ORDERS[lock] for lock in unwritten if lock in LOCK_ORDERS]
+    note = (
+        f". {pairs}, y el bloqueo de la plantilla no casaría con él: créalo sin "
+        "node_modules/ con la orden de este paso y commitéalo"
+    )
+    return note, " && ".join(orders) or None
 
 
 def placement_problem(root: Path, path: str, wanted: stacks.StackFile) -> str | None:

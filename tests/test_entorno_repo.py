@@ -670,6 +670,7 @@ EJEMPLOS = [
 ]
 NPM_BLOQUEO = "npm install --package-lock-only --ignore-scripts"
 PROPIO = '{\n  "name": "propio",\n  "private": true\n}\n'
+AVISO = "package-lock.json no se escribe: package.json es del proyecto"
 
 
 def _ts_creado(sistema: FakeSystem) -> Path:
@@ -793,7 +794,7 @@ def test_un_package_json_propio_sin_bloqueo_no_recibe_el_de_la_plantilla(
         "cambiados_por_el_proyecto": ["package.json"],
         "bloqueo_sin_escribir": ["package-lock.json: package.json es del proyecto"],
     }
-    assert "package-lock.json no se escribe" in comprobar.detail
+    assert comprobar.detail.startswith(AVISO)
     escribir = paso(_repo(sistema, raiz), "repo", "plantillas")
     assert escribir.state == "manual"
     assert (
@@ -810,13 +811,32 @@ def test_un_repo_nuevo_con_su_package_json_no_recibe_el_bloqueo(tmp_path: Path) 
     (raiz / "package.json").write_text(PROPIO, encoding="utf-8")
     informe = _repo(sistema, raiz)
     plantillas = paso(informe, "repo", "plantillas")
-    assert plantillas.state == "manual"
+    assert (plantillas.state, plantillas.order) == ("manual", NPM_BLOQUEO)
+    assert "/preparar-entorno los resuelve contigo" in plantillas.detail
+    assert AVISO in plantillas.detail
     assert plantillas.lists["conflictos"] == ["package.json: existe con otro contenido"]
     assert plantillas.lists["bloqueo_sin_escribir"] == [
         "package-lock.json: package.json es del proyecto"
     ]
     assert not (raiz / "package-lock.json").exists()
     assert (raiz / "package.json").read_text("utf-8") == PROPIO
+
+
+def test_comprobar_con_ficheros_que_faltan_tambien_avisa_del_bloqueo(
+    tmp_path: Path,
+) -> None:
+    """La orden es repetir entorno repo; el detalle ya dice qué pasa con el bloqueo."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema, plantillas=TS)
+    _con_historia(sistema, raiz)
+    (raiz / "package.json").write_text(PROPIO, encoding="utf-8")
+    comprobar = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert (comprobar.state, comprobar.order) == ("manual", RERUN)
+    assert AVISO in comprobar.detail
+    assert comprobar.lists["bloqueo_sin_escribir"] == [
+        "package-lock.json: package.json es del proyecto"
+    ]
+    assert "package-lock.json" not in comprobar.lists["faltan"]
 
 
 def test_un_package_json_y_un_bloqueo_propios_no_se_comparan(tmp_path: Path) -> None:
