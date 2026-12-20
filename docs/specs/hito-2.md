@@ -1290,3 +1290,17 @@ correcciones pasan de 100 líneas de `src/`, así que hubo una segunda revisión
 - La fusión no hace commit: los documentos fusionados y el fichero de cambios quedan para el de la
   skill.
 - Falta probarlo en un hito real con diff: este H2 empezó sin él.
+
+**Ajustes de la revisión (ronda 1)**
+
+- **E09 mira los documentos fusionados**, como E17: una tarea puede citar lo que añade el diff, y no lo
+  que quita. Antes, el hito no se podía cerrar, revisar ni aprobar (hallazgo 1, importante).
+- **`spec publicar` no publica un diff con propuestos** (E18, T-10-D10): ni sin aprobar ni con
+  cambios añadidos después de aprobar. `spec validar` no lo da por error, para no bloquear la
+  validación que anula la aprobación.
+- Un test aprueba y publica un hito sin diff tras reabrir una fase, y el encargo del solucionador
+  lista `producto.md` y `diseno.md` como documentos que se leen y no se cambian.
+- **D6 sigue igual y queda para Pedro:** la revisión la ve razonable, pero contraria a la letra del
+  criterio 5. Seguir la letra es quitar una condición en `spec_state.reopen`.
+- `/code-review medium` de la ronda: 3 hallazgos menores; se corrigió uno (`pending` lee solo el
+  fichero de cambios), y los otros dos no cambian lo que hace la CLI.
