@@ -18,6 +18,8 @@ from typing import Any, NoReturn, TextIO
 from menairos import (
     __version__,
     attempts,
+    captures,
+    closing_captures,
     closing_checks,
     closing_data,
     closing_launch,
@@ -1214,6 +1216,17 @@ def build_parser() -> argparse.ArgumentParser:
             "«Request changes» de Pedro (el JSON de «sesion cambios --revision»), "
             "sin red: todas o ninguna; sale con 0, 1 con los motivos si no se puede "
             "aplicar ninguna, o 2"
+        ),
+    )
+    informe.options.add_argument(
+        "--capturas",
+        action="store_true",
+        help=(
+            "solo hace las capturas de un proyecto web: lanza sus tests de navegador "
+            f"con {captures.VARIABLE}, deja las válidas en docs/specs/hito-N/capturas/ "
+            f"y guarda el resultado en {closing_captures.RESULT_FILE}, sin escribir el "
+            "informe; sale con 0 aunque no haya ninguna, y en un proyecto sin web no "
+            "hace nada"
         ),
     )
     informe.set_defaults(run=_informe)
@@ -4114,13 +4127,15 @@ def _informe(args: argparse.Namespace) -> int:
         name
         for name in ("comprobacion", "recoger", "datos", "aplicar_marcas")
         if getattr(args, name) is not None
-    ]
+    ] + (["capturas"] if args.capturas else [])
     if len(chosen) > 1:
         shown = " y ".join(f"--{name.replace('_', '-')}" for name in chosen)
         print(f"menairos informe: error: {shown} no van juntas", file=sys.stderr)
         return 2
     if args.comprobacion is not None:
         return _informe_check(args)
+    if args.capturas:
+        return _informe_captures(args)
     if args.recoger is not None:
         return _informe_collect(args)
     if args.aplicar_marcas is not None:
@@ -4284,6 +4299,58 @@ def _informe_collect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _informe_captures(args: argparse.Namespace) -> int:
+    """``informe N --capturas``: 0 with or without captures, 2 if it cannot run."""
+    root = Path(os.path.normpath(args.raiz))
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+    except UsageError as error:
+        print(f"menairos informe: error: {error}", file=sys.stderr)
+        return 2
+    shots = closing_captures.take(root, args.numero, config)
+    if args.json:
+        print(
+            json.dumps(
+                {"capturas": _captures_json(shots, args.numero)},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    elif shots is None:
+        print("No es un proyecto web: no hay capturas.")
+    elif shots.accepted:
+        where = closing_captures.folder(args.numero)
+        print(
+            f"{len(shots.accepted)} capturas en {where}/: {', '.join(shots.accepted)}"
+        )
+    else:
+        print(f"Sin capturas: {shots.why()}.")
+    if shots is not None and not args.json:
+        for rejected in shots.rejected:
+            print(f"Rechazada {rejected.text()}.")
+    return 0
+
+
+def _captures_json(
+    shots: closing_captures.Outcome | None, milestone: int
+) -> dict[str, object] | None:
+    if shots is None:
+        return None
+    return {
+        "estado": shots.state,
+        "orden": shots.command,
+        "nota": shots.note,
+        "carpeta": closing_captures.folder(milestone),
+        "aceptadas": list(shots.accepted),
+        "rechazadas": [
+            {"nombre": r.name, "motivo": r.reason, "texto": r.text()}
+            for r in shots.rejected
+        ],
+    }
+
+
 def _informe_check(args: argparse.Namespace) -> int:
     try:
         check, path = run_check(args.raiz, args.numero, args.comprobacion)
@@ -4377,6 +4444,7 @@ def _milestone_report_json(
             {"nombre": m.name, "estado": m.state, "disparador": m.trigger}
             for m in report.modules
         ],
+        "capturas": _captures_json(report.captures, report.milestone),
     }
 
 
