@@ -1,0 +1,73 @@
+# Registro de decisiones de T-11 (métricas de la especificación en el informe del hito). Formato:
+# decisiones.schema.json. Sesión automática: el plan no lo aprobó Pedro, así que todas van con
+# decidido_por: agente y su por_que_no_escalo.
+tarea: T-11
+decisiones:
+  - id: T-11-D1
+    decision: 'Las marcas de hora están en un fichero por hito, .menairos/metricas-hito-N.json, versionado como el resto de los ficheros del bucle: una lista de tramos (origen, bloque, presentado, respondido) y la de revocados. Presentar un bloque que ya espera su respuesta no abre otro tramo; un tramo sin respuesta no suma y el informe lo dice; sin ninguna marca, el tiempo es «sin dato» (no 0)'
+    motivo: 'El tiempo de Pedro mezcla /crear-spec, que va antes de cualquier bucle, y /validar-spec, que tiene un estado por validación: ninguno de los dos estados sirve. Un fichero por hito, en .menairos/, va en los mismos commits que la skill ya hace, lo lee quien lo necesite y no depende de la sesión. Presentar de nuevo lo que sigue esperando conserva la primera hora porque es una cota superior, como dice diseno.md; sin marcas no hay medida, y poner 0 la haría pasar por una medida'
+    alternativas:
+      - Guardarlas en el estado del bucle, bucle-hito-N.json (es por validación y nace después de /crear-spec)
+      - Guardarlas en .cache/menairos/ (no se versiona, y el informe y el tiempo dejarían de coincidir entre sesiones y máquinas)
+      - Guardarlas en estado-spec.toml (solo escriben ahí las órdenes de las fases y es otro contrato)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el almacenamiento de un dato que la especificación pide medir y que hasta ahora no existía; cambiarlo es mover un fichero nuevo, sin datos antiguos
+
+  - id: T-11-D2
+    decision: 'En /validar-spec las marcas las anota el propio bucle: el tramo informe-V<n> se abre en el commit en que el bucle llega al informe (la CLI no hace nada más para presentarlo) y lo cierra spec bucle responder, en su mismo commit. En /crear-spec, la orden nueva menairos spec tiempo presentar|responder BLOQUE (producto, tecnico-a, tecnico-b o reabiertas), sin commit, que bloques.md manda lanzar justo antes de enseñar el bloque y al recibir la respuesta'
+    motivo: 'En /validar-spec la CLI ya sabe cuándo llega al informe y cuándo responde Pedro, así que no hace falta que la skill se acuerde de nada, y la hora queda en el commit de lo que la origina. En /crear-spec los bloques son conversación y la CLI no los ve: solo la skill sabe cuándo presenta uno. La orden no hace commit porque el de cada fase (git add -A) ya recoge el fichero. Una orden que falla no frena la skill, porque la hora no decide nada'
+    alternativas:
+      - Que siguiente anote la presentación cuando da accion informe (escribiría en una orden de solo lectura y dejaría el árbol sucio)
+      - Órdenes de la skill también en /validar-spec (la skill tendría que acordarse de dos más y hay un permiso más que fijar)
+      - Que spec tiempo haga commit (el de la fase lo recoge, y uno suelto parte la historia de las fases)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la forma más pequeña de cumplir el criterio con lo que ya hace cada skill; el permiso nuevo de /crear-spec es un comando de la propia CLI que solo escribe el fichero de marcas
+
+  - id: T-11-D3
+    decision: 'El Resumen lleva, tras las líneas del bucle (- V1: …), seis líneas con etiqueta que la CLI reescribe cada vez que guarda el informe: Tiempo de Pedro, Vueltas, Pasadas, Hallazgos (por clase), Hallazgos que le llegaron a Pedro y Revocado por Pedro. Las vueltas y las pasadas se cuentan de las líneas del bucle que ya hay (una por validación y una por pasada), y los hallazgos y los que le llegaron salen del propio informe. Los minutos son enteros, el más cercano'
+    motivo: 'El Resumen ya es el sitio que diseno.md dice que lee T-11, y su texto libre se conserva tal cual, así que añadir líneas al final no cambia el contrato del formato 2. Contar las vueltas del texto del bucle sirve también para los informes que ya existen y no obliga a guardar otro contador que se desfase. Los cambios de los tests viejos son solo el índice de la línea del bucle, que ya no es la última'
+    alternativas:
+      - Un contador de vueltas y de pasadas en el estado del bucle (nace por validación y habría que sumar entre validaciones)
+      - Una tabla en el Resumen (más texto y no mejora lo que lee informe)
+      - Segundos en vez de minutos (una falsa precisión sobre una cota superior que cuenta pausas)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el formato del texto de un resumen, no un campo del contrato; informe lo vuelve a escribir y un cambio de formato es cosa de la CLI
+
+  - id: T-11-D4
+    decision: 'Lo revocado se guarda en las marcas (revocados), no en el hallazgo: spec bucle responder añade el id de cada revocación de algo que había decidido el solucionador (no de lo que ya había decidido Pedro). El porcentaje es revocados entre las decisiones de ahora del solucionador y lo revocado, sin contar dos veces un hallazgo; «sin dato» si no hay denominador, y 100 % si Pedro revocó su única decisión'
+    motivo: 'Tras revocar, el informe solo dice «decidido por pedro»: no se puede saber después qué había decidido el solucionador al principio. Añadir un campo al hallazgo cambiaría el contrato del formato 2 de diseno.md, que es de Pedro; un registro aparte en las marcas lo evita y es lo único que hace falta. El 0 de 0 no es un 0 %, y revocar lo que decidió Pedro no es revocar lo del solucionador'
+    alternativas:
+      - Un campo «Revocado» en el hallazgo (cambia el formato 2 y obliga a tocar el lector, el escritor y la tabla de estados)
+      - Deducirlo de «Decisiones de Pedro» de hito-N.md (texto libre que Pedro puede cambiar)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: No toca el formato del informe, que es lo que sí sería de Pedro; el dato es nuevo y solo lo usa esta métrica
+
+  - id: T-11-D5
+    decision: 'Pedro corrige su tiempo cambiando su línea del Resumen por «N min (corregido por Pedro; medido: M min)». La CLI la conserva, pone al día lo medido y lo deja dicho en la línea; una línea de tiempo que no es la que escribe la CLI ni esa forma, la deja tal cual. Le llegaron a Pedro: los de una clase suya, los que están en De Pedro y lo que decidió él sin haber revocado algo del solucionador'
+    motivo: 'El criterio dice «en el informe»: editar su línea es lo más simple y no necesita otra orden que se desfase. Si la CLI pisara lo que Pedro escribe de otra manera, se perdería su corrección sin avisar: lo que no entiende es suyo. Una decisión que Pedro tomó solo porque revocó algo no es una pregunta que le llegara'
+    alternativas:
+      - Una orden spec tiempo corregir (otra forma de hacer lo mismo y otro permiso)
+      - Aceptar cualquier texto como corrección (no se sabría qué número leer)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una forma de escribir una línea; la regla de dejar lo que no se entiende evita perder datos de Pedro
+
+  - id: T-11-D6
+    decision: 'menairos informe N añade la sección «Métricas de la especificación» (tras «Métricas») con las seis líneas leídas del Resumen de revision-hito-N.md y vueltas a escribir, nunca copiadas tal cual: un valor que no es texto llano de una línea sale «ilegible». Sin informe de formato 2, o con uno que no cumple el formato, las seis salen «sin dato», sin error'
+    motivo: 'El criterio pide «sin dato, sin error», y el informe del hito es un contrato que lee cierre --aprobar: lo que venga de un texto que editó una persona no puede traer estructura (encabezados, veredictos, casillas). Leer y escribir de nuevo lo asegura; un informe roto no debe impedir cerrar el hito por una métrica'
+    alternativas:
+      - Copiar las líneas del Resumen tal cual (un valor editado podría traer estructura)
+      - Error si el informe de revisión está roto (cerrar el hito dependería de una métrica)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que dice el criterio; la sección nueva no la lee ninguna otra orden
