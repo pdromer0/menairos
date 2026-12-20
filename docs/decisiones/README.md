@@ -49,6 +49,7 @@ sustituido conserva su texto y solo cambia su estado.
 | [0033](0033-la-sesion-usa-el-github-token-del-job-en-lectura-contents.md) | La sesión usa el GITHUB\_TOKEN del job en lectura (contents, issues y… | T-06-D10, cierre del hito 1 | arquitectura | reversible |
 | [0034](0034-una-sola-funcion-escalation-py-dice-que-respuesta-vale-r-12.md) | Una sola función (escalation.py) dice qué respuesta vale (R-12) | T-14-D2, cierre del hito 1 | arquitectura | reversible |
 | [0035](0035-la-app-menairos-agente-pasa-a-tener-actions-en-lectura-y.md) | La App menairos-agente pasa a tener Actions en lectura y escritura | T-20-D11, cierre del hito 1 | arquitectura | reversible |
+| [0036](0036-plantilla-typescript-node.md) | Plantilla typescript-node: Node 26, npm, TypeScript 7, Biome y Vite | T-14-D1 del H2 | stack | reversible |
 
 ## Del punto del diseño al ADR
 
