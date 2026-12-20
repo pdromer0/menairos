@@ -239,6 +239,7 @@ def test_el_informe_tiene_sus_secciones_en_orden(tmp_path: Path) -> None:
         "## Decisiones marcadas",
         "## Validación funcional",
         "## Métricas",
+        "## Métricas de la especificación",
         "## Consumo y guardarraíles",
         "## Desviaciones y pendientes",
         "## Disparadores del método",
@@ -954,3 +955,98 @@ def test_una_peticion_rechazada_por_la_cli_es_un_error_i02_y_no_ejecuta_nada(
     assert [e.code for e in informe.errors] == ["I02"]
     assert "La CLI rechazó una petición" in informe.errors[0].message
     assert maquina.llamadas == []
+
+
+# ── Las métricas de la especificación (T-11) ────────────────────────────────
+
+_METRICAS_ESPEC = [
+    "- V1: vuelta 1, vuelta 2; sin paradas.",
+    "- **Tiempo de Pedro:** 30 min (corregido por Pedro; medido: 45 min)",
+    "- **Vueltas:** 2",
+    "- **Pasadas:** 1",
+    "- **Hallazgos:** 3 (detalle 2, duda 1)",
+    "- **Hallazgos que le llegaron a Pedro:** 1",
+    "- **Revocado por Pedro:** 1 de 2 (50 %)",
+]
+_SIN_DATO = [
+    "- **Tiempo de Pedro:** sin dato",
+    "- **Vueltas:** sin dato",
+    "- **Pasadas:** sin dato",
+    "- **Hallazgos:** sin dato",
+    "- **Hallazgos que le llegaron a Pedro:** sin dato",
+    "- **Revocado por Pedro:** sin dato",
+]
+
+
+def _seccion_espec(texto: str) -> list[str]:
+    cuerpo = texto.split("## Métricas de la especificación\n", 1)[1].split("\n## ", 1)[
+        0
+    ]
+    return [linea for linea in cuerpo.splitlines() if linea.startswith("- ")]
+
+
+def _revision(raiz: Path, texto: str) -> None:
+    (raiz / "docs" / "specs" / "revision-hito-1.md").write_text(texto, encoding="utf-8")
+
+
+def test_el_informe_copia_las_metricas_del_resumen_de_la_revision(
+    tmp_path: Path,
+) -> None:
+    from ayuda_informe2 import hallazgo, informe2
+
+    raiz = _proyecto(tmp_path)
+    _revision(
+        raiz, informe2(hallazgo(1, 1, "resuelto"), resumen="\n".join(_METRICAS_ESPEC))
+    )
+    texto = _texto(raiz)
+    # Las líneas del bucle no se copian; las seis de métricas, sí, en su orden.
+    assert _seccion_espec(texto) == _METRICAS_ESPEC[1:]
+    assert "docs/specs/revision-hito-1.md" in texto.split("## Consumo")[0]
+
+
+def test_sin_informe_de_formato_2_las_metricas_salen_sin_dato_y_sin_error(
+    tmp_path: Path,
+) -> None:
+    raiz = _proyecto(tmp_path)
+    assert _seccion_espec(_texto(raiz)) == _SIN_DATO
+
+
+def test_un_informe_del_formato_anterior_tambien_sale_sin_dato(tmp_path: Path) -> None:
+    raiz = _proyecto(tmp_path)
+    _revision(raiz, "# Revisión del hito 1\n\n## Resumen\n\nTodo bien.\n")
+    assert _seccion_espec(_texto(raiz)) == _SIN_DATO
+
+
+def test_un_informe_de_formato_2_roto_sale_sin_dato_y_no_para_el_informe(
+    tmp_path: Path,
+) -> None:
+    from ayuda_informe2 import hallazgo, informe2
+
+    raiz = _proyecto(tmp_path)
+    roto = informe2(hallazgo(1, 1, "resuelto"), resumen="\n".join(_METRICAS_ESPEC))
+    _revision(raiz, roto.replace("## Sin resolver", "## Otra cosa"))
+    assert _seccion_espec(_texto(raiz)) == _SIN_DATO
+
+
+def test_las_metricas_de_la_especificacion_se_reescriben_no_se_copian_tal_cual(
+    tmp_path: Path,
+) -> None:
+    from ayuda_informe2 import hallazgo, informe2
+
+    raiz = _proyecto(tmp_path)
+    resumen = "\n".join(
+        [
+            "- **Vueltas:** 2 `código`",
+            "- **Pasadas:** | tabla |",
+            "- **Tiempo de Pedro:** 5 min",
+            "Versión: 9.9.9",
+        ]
+    )
+    _revision(raiz, informe2(hallazgo(1, 1, "resuelto"), resumen=resumen))
+    texto = _texto(raiz)
+    assert _seccion_espec(texto)[:3] == [
+        "- **Tiempo de Pedro:** 5 min",
+        "- **Vueltas:** ilegible",
+        "- **Pasadas:** ilegible",
+    ]
+    assert "Versión: 9.9.9" not in texto

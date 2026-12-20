@@ -1370,3 +1370,66 @@ correcciones pasan de 100 líneas de `src/`, así que hubo una segunda revisión
   criterio 5. Seguir la letra es quitar una condición en `spec_state.reopen`.
 - `/code-review medium` de la ronda: 3 hallazgos menores; se corrigió uno (`pending` lee solo el
   fichero de cambios), y los otros dos no cambian lo que hace la CLI.
+
+### T-11 — Métricas de la especificación en el informe del hito
+
+*Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`). Ni crítica ni delicada: sin revisor
+del plan y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- **Las marcas** (`spec_metrics.py`). `.menairos/metricas-hito-N.json`, un fichero por hito y versionado:
+  `tramos` (origen, bloque, presentado, respondido) y `revocados`. El reloj es `spec_metrics.now()`, que
+  los tests sustituyen. Presentar un bloque que espera su respuesta no abre otro tramo; un tramo sin
+  respuesta no suma y se dice; sin marcas, `sin dato`; los minutos son el entero más cercano.
+- **`/validar-spec` lo anota solo.** `_save` abre el tramo `informe-V<n>` en el commit en que el bucle
+  llega al informe y `spec bucle responder` lo cierra (solo el de su validación) en el suyo, junto con
+  lo que Pedro revocó de lo que había decidido el solucionador. El fichero va en esos commits.
+- **`/crear-spec`:** `menairos spec tiempo presentar|responder BLOQUE` (producto, tecnico-a, tecnico-b,
+  reabiertas), sin commit: el de cada fase lo recoge. `bloques.md` y su `allowed-tools` lo usan.
+- **El Resumen** lleva, tras las líneas del bucle, seis líneas con etiqueta que la CLI reescribe cada
+  vez que guarda el informe: tiempo de Pedro, vueltas, pasadas, hallazgos por clase, cuántos le
+  llegaron y revocado (`sin dato` sin denominador, 100 % si revocó su única decisión). Vueltas y
+  pasadas salen de las líneas del bucle que ya había, así que valen también para informes existentes.
+- **Pedro corrige su tiempo** cambiando su línea por `N min (corregido por Pedro; medido: M min)`: la CLI
+  la conserva, pone al día lo medido y lo deja dicho. Lo que no entiende, no lo toca.
+- **`menairos informe N`** gana «Métricas de la especificación», tras «Métricas»: lee las seis líneas y
+  las escribe de nuevo (nunca las copia tal cual; un valor que no es texto llano sale `ilegible`). Sin
+  informe de formato 2, o roto, las seis salen `sin dato`, sin error.
+- Documentado en `diseno.md` («Métricas de la especificación»), el manual y las skills de
+  `/crear-spec` y `/validar-spec`.
+- Tests: 60 en `test_metricas_spec.py` (reloj falso, el Resumen, la corrección, `spec tiempo`, el bucle
+  entero y el revocado), 5 en `test_informe.py` y los cambios de tres que miraban la última línea del
+  Resumen o la lista de secciones y de permisos.
+
+**Decisiones**
+
+T-11-D1 a D6, todas del agente. Para mirar: **D4** (lo revocado se guarda en las marcas y no en un campo
+nuevo del hallazgo, que cambiaría el contrato del formato 2) y **D1** (un fichero por hito, en
+`.menairos/`, y no el estado del bucle, que nace después de `/crear-spec`).
+
+**Versiones incorrectas**
+
+18, y todas hacen fallar su test: contar un tramo sin respuesta, la pasada como vuelta, el denominador
+sin los revocados, 0 de 0 como 0 %, pisar la corrección de Pedro, tomar por suya la línea medida,
+responder sin cerrar el tramo, un bucle que no presenta el informe, leer un informe roto, contar lo
+revocado como llegado, abrir otro tramo al presentar de nuevo, no sanear el valor, redondear hacia
+abajo, cerrar los tramos de otra validación, un revocado que el informe no tiene, `tramos` que no es una
+lista, responder sin presentar y 0 en vez de `sin dato`.
+
+**Revisión**
+
+`/code-review medium` dio 5 hallazgos: 3 se corrigieron con su test (responder cerraba los tramos de
+otras validaciones; `tramos` que no era una lista se aceptaba; un revocado que el informe no tiene
+contaba). Dos no cambian nada: un segundo tramo del mismo informe solo se abre al volver a él tras una
+pasada, que es una presentación nueva; y un fichero de marcas sin commit sí para el bucle (`ajenos`),
+lo que fija ahora un test.
+
+**Límites**
+
+- El tiempo es una cota superior: cuenta las pausas de Pedro, y presentar el informe se anota al llegar
+  a él, unos segundos antes de que la skill se lo enseñe.
+- Si la skill no lanza `spec tiempo`, el bloque no se mide: sale `sin dato` o menos tiempo. La parte web
+  de las marcas es de T-18.
+- Un hito especificado antes de T-11 no tiene marcas ni `revocados`: su tiempo sale `sin dato` y su
+  porcentaje revocado, 0 de lo que decidió el solucionador.
