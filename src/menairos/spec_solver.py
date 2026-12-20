@@ -384,6 +384,12 @@ def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...
     return tuple(found)
 
 
+def decisions_heading(document: markdown.Document) -> markdown.Heading | None:
+    """The heading of the first «Decisiones de Pedro» of ``document``, if any: where
+    his answers are recorded (``spec_answers_record``)."""
+    return next((h for h in document.headings if _DECISIONS.fullmatch(h.anchor)), None)
+
+
 def decisions_sections(document: markdown.Document) -> tuple[tuple[str, str], ...]:
     """Every «Decisiones de Pedro» of ``document``, in order: the heading and the
     text (heading line included) of each section whose anchor matches.
