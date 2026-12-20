@@ -1591,3 +1591,87 @@ def test_sin_n1_no_publica_nada(raiz: Path, doble: FakeGitHub) -> None:
     hecho = publish_correction(raiz, 0)
     assert hecho.ok and hecho.writes == 0
     assert doble.calls == []
+
+
+def _automatico(raiz: Path) -> None:
+    with (raiz / "menairos.toml").open("a") as f:
+        f.write('\n[modo]\ndefecto = "automatico"\n')
+
+
+@pytest.mark.parametrize("puesta", [False, True])
+@pytest.mark.parametrize("estado_hito", ["nuevo", "sin-arrancar", "arrancado"])
+def test_las_seis_celdas_de_la_pausa(
+    raiz: Path, doble: FakeGitHub, puesta: bool, estado_hito: str
+) -> None:
+    if estado_hito != "nuevo":
+        assert publicar(raiz).ok
+        if estado_hito == "arrancado":
+            issue(doble, "T-01")["state"] = "closed"
+    _automatico(raiz)
+    if puesta:
+        doble.variables["MENAIROS_PAUSA"] = "1"
+    desde = len(doble.calls)
+    resultado = publicar(raiz)
+    assert resultado.ok, resultado.errors
+    writes = [c for c in escrituras(doble, desde) if "actions/variables" in c.path]
+    assert len(writes) == int(not puesta and estado_hito != "arrancado")
+    if writes:
+        assert escrituras(doble, desde)[0] == writes[0]
+        assert doble.variables["MENAIROS_PAUSA"] == "1"
+        assert any(w["codigo"] == "pausa" for w in resultado.warnings)
+
+
+@pytest.mark.parametrize("marca", ["en-curso", "pr", "cerrada"])
+def test_una_tarea_arrancada_no_toca_la_pausa(
+    raiz: Path, doble: FakeGitHub, marca: str
+) -> None:
+    assert publicar(raiz).ok
+    if marca == "en-curso":
+        poner_etiquetas(doble, numero(doble, "T-01"), ["en-curso"])
+    elif marca == "pr":
+        spec = load_document(raiz / YAML)
+        doble.add_pull(spec["tareas"][0]["rama"])
+    else:
+        issue(doble, "T-01")["state"] = "closed"
+    _automatico(raiz)
+    desde = len(doble.calls)
+    assert publicar(raiz).ok
+    assert not any("actions/variables" in c.path for c in doble.calls[desde:])
+
+
+def test_pausa_seca_anuncia_sin_escribir(raiz: Path, doble: FakeGitHub) -> None:
+    _automatico(raiz)
+    resultado = publicar(raiz, dry_run=True)
+    assert resultado.ok
+    assert any(w["codigo"] == "pausa" for w in resultado.warnings)
+    assert escrituras(doble) == []
+    assert doble.variables == {}
+
+
+@pytest.mark.parametrize("metodo", ["GET", "POST", "PATCH"])
+def test_si_falla_la_pausa_no_publica_nada(
+    raiz: Path, doble: FakeGitHub, metodo: str
+) -> None:
+    _automatico(raiz)
+    if metodo == "PATCH":
+        doble.variables["MENAIROS_PAUSA"] = ""
+    ruta = f"{BASE}/actions/variables" + ("" if metodo == "POST" else "/MENAIROS_PAUSA")
+    doble.fail(403, method=metodo, path=ruta)
+    resultado = publicar(raiz)
+    assert not resultado.ok
+    assert not doble.labels and not doble.milestones and not doble.issues
+    assert all("actions/variables" in c.path for c in escrituras(doble))
+
+
+def test_la_pausa_sale_en_texto_y_json(raiz: Path, doble: FakeGitHub) -> None:
+    from io import StringIO
+
+    from menairos.cli import _print_publication, _publication_json
+
+    _automatico(raiz)
+    resultado = publicar(raiz, dry_run=True)
+    salida = StringIO()
+    _print_publication(resultado, salida)
+    assert "MENAIROS_PAUSA" in salida.getvalue()
+    assert _publication_json(resultado)["creados"] == resultado.created
+    assert {"tipo": "variable", "nombre": "MENAIROS_PAUSA"} in resultado.created

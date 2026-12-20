@@ -690,6 +690,97 @@ Leer una variable de Actions que no existe da **404**, con `{"message": "Not Fou
 Nada de la tarea. La v3.1.1 rechaza `sesion.dominios_documentacion`: `menairos.toml` de este repo no la
 lleva hasta la versión siguiente.
 
+### T-02 — Arreglos heredados de la CLI y del entorno
+
+*Codex en la nube, modo manual. Plan aprobado por Pedro: 2026-12-20T19:02:04Z.*
+
+**Qué se hizo**
+
+Los ajustes conservan las subidas y limitan las bajadas al 25 %, con diez muestras y el suelo del
+esquema; para sesiones por tarea son diez tareas. Regresión del piloto con datos aportados por Pedro:
+8 sesiones de implementar, 9 de revisar y 1 de corregir, en 8 tareas. Se conservan A1 (125 → 250
+turnos) y A2 (20 → 21); no se proponen A3 (90 → 36 minutos), A4 (20 → 8) ni A5 (8 → 5 sesiones).
+Los identificadores y datos de prueba son sintéticos.
+
+La pausa al publicar sigue sus seis celdas, con el 404 de T-01, y se pone antes de escribir la
+publicación; el modo seco la anuncia sin escribir. El ruleset usa la respuesta de GitHub: solo
+422 «Invalid integration ids» significa App sin instalar y detiene los pasos posteriores, sin
+consultar instalaciones. La skill pide la App antes del ruleset y los tres requisitos del automático;
+la CLI comprueba nombres paginados, nunca valores de secretos, solo en automático en Actions.
+
+Las dos claves de módulos siguen en el esquema, con avisos cuando están escritas; el informe dice
+«sin efecto». Sin plantillas.txt el hook calla. Los tests del repo permiten un hito aún sin su primer
+cierre de fase 8, sin eximir una fase reabierta ni relajar el validador público.
+
+N2 compara con el árbol del último verde, incluidos commits, nuevos y borrados. Si solo hay documentos,
+ejecuta los lectores de scripts/comprobaciones-documentos.txt y spec validar. La plantilla base lleva
+la misma N2; sin lectores declarados conserva N1, y no migra proyectos que no regeneran sus scripts.
+Skills, agentes y plantillas no son documentos para esta selección, aunque sean Markdown.
+
+**Observaciones de esta nube**
+
+- El buscador del clon del script de nube usa una coincidencia literal con comillas dobles: con
+  `repo = "ejemplo/demo"` encuentra el texto, con `repo = 'ejemplo/demo'` no. No se cambia en T-02.
+- La función de detección devuelve `local` en esta nube de Codex. No se cambia en T-02.
+- `uv run --frozen menairos contexto 136 --json` terminó con código 1 por HTTP 403 al leer
+  `issues/136/dependencies/blocked_by`: «GitHub repository access forbidden». Se continuó con la
+  salida de código 0 aportada por Pedro. No demuestra que la clasificación local cause el 403.
+- La instalación previa en esta máquina usó cachés escribibles en /workspace; no se publicaron
+  credenciales ni se escribieron ajustes reales de GitHub durante las pruebas.
+
+**Decisiones del diff**
+
+T-02-D1 a D9, de Pedro; D10 y D11, del agente, en el fichero de decisiones de la tarea.
+
+**Revisión propia**
+
+Hallazgo importante corregido: el formato de texto de la publicación no contemplaba «variable» y
+podía fallar al anunciar la pausa. Se añadió su representación y un test de texto y JSON.
+Los demás límites se cubren con dobles, estados sintéticos y repos temporales.
+Se ejecutaron tres versiones incorrectas en memoria: mínimo de nueve muestras, redondeo hacia abajo
+y ausencia del suelo por defecto; sus tests fallaron en los tres casos, como se esperaba.
+La primera N1 completa detectó una expectativa antigua de la demo (bajar con cinco sesiones);
+se actualizó al contrato del H2 y se repitió la comprobación. No fue un fallo de N3.
+
+**Comprobaciones**
+
+N1 dirigida: 1456 tests aprobados, 3 externos omitidos y 1 lento excluido; formato, lint y tipos verdes.
+La N2 completa posterior quedó verde: 8663 tests aprobados, 27 externos omitidos y 7 lentos excluidos,
+con formato, lint y tipos correctos; 529,353 s en total (pytest: 496,46 s).
+N2 documental real, tras un cambio solo en este anexo: 15.014 s, salida 0, 50 tests lectores
+aprobados y spec validar sin errores (dos avisos A07 esperados por los módulos sin efecto).
+No ejecutó formato, lint, tipos ni el resto de tests: cumple el límite de menos de 60 s.
+N3 final, una ejecución sobre el commit 520cd9b (todo el código en commits):
+inicio 2026-12-20T19:36:25Z, fin 2026-12-20T19:46:21Z; duración monotónica 595.418 s
+(9 min 55,418 s), salida 0. Formato, lint y tipos verdes; pytest: 8668 aprobados y 29 externos
+omitidos en 559,37 s; spec validar: ningún error y los dos avisos A07 esperados. Terminó en esta
+sesión de Codex sin alcanzar un límite; no establece un máximo general de la plataforma.
+Este resultado y sus horas se añaden después en un commit solo documental, comprobado con N2
+(documentos) y N1 dirigida; no se repite N3 ni se atribuye al código una ejecución distinta.
+La duración observada aquí no establece un máximo general de Codex: esa parte queda en abiertas.md.
+
+**Refuerzo tras la revisión**
+
+Por petición de Pedro, se integró origin/main con T-11 y T-14 y se añadió una comprobación del
+catálogo de lectores documentales en la N3 normal (T-02-D12). Analiza las órdenes con shlex y los
+ficheros con AST, sin importar ni ejecutar los lectores: no necesita red ni Node. Detecta ficheros
+y funciones borrados o renombrados y no acepta una función anidada como lector del módulo.
+Los casos de prueba incluyen comentarios, rutas entre comillas, parametrizados y un módulo que
+lanzaría una excepción si se importara. Revisión propia del cambio: sin hallazgos pendientes.
+N1 dirigida verde: formato, lint y tipos correctos y cinco tests aprobados. El fichero no lleva
+marcas node, externa ni slow: se ejecuta en N1 y en la N3 normal.
+Nueva N3 normal tras integrar T-11 y T-14: inicio 2026-12-20T22:21:07Z, fin 2026-12-20T22:26:25Z;
+duración monotónica 317.189 s (5 min 17,189 s), salida 0. Pytest: 8876 aprobados y 35
+omitidos en 296,77 s, incluidos los cinco casos del nuevo test en verde. Formato, lint y tipos verdes;
+spec validar sin errores y con los dos avisos A07 esperados. Una sola ejecución de N3 para este
+refuerzo. La medida se incorpora al mismo commit después de la prueba, sin cambiar el código probado;
+la medida anterior se conserva como histórica.
+
+**Pendiente**
+
+El PR ya está abierto y este refuerzo se sube a la misma rama por petición de Pedro. No se ponen
+etiquetas ni se abre otro PR. La revisión y la fusión siguen a cargo de Pedro.
+
 ### T-03 — Verificación web: localhost, navegadores, npm y servicios
 
 *Hecha el 2026-12-20.* En local, con Claude Code (Sonnet 5.5 `high`), en modo didáctico; plan aprobado

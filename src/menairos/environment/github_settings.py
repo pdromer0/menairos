@@ -260,6 +260,80 @@ def secrets_refused(target: Target, error: GitHubError) -> Reading | None:
 # ── Ruleset ─────────────────────────────────────────────────────────────────
 
 
+APP_MISSING = "App sin instalar"
+
+
+def ruleset_refused(target: Target, error: GitHubError) -> Reading | None:
+    """Only GitHub's specific rejection of integration ids diagnoses the App."""
+    if (
+        target.automatic
+        and error.status == 422
+        and error.method in ("POST", "PUT")
+        and error.path.startswith(f"{target.base}/rulesets")
+        and said(error) == "Invalid integration ids"
+    ):
+        return Reading(
+            "manual",
+            f"{APP_MISSING}: instala {APP_NAME} en {target.repo} "
+            "y repite menairos entorno github",
+            RERUN,
+        )
+    return plan_limit(target, error, (403,), "/rulesets")
+
+
+def credential_names(target: Target, collection: str) -> set[str]:
+    """Read paginated metadata without including values in any diagnostic."""
+    path = f"{target.base}/actions/{collection}"
+    names: set[str] = set()
+    count = 0
+    page = 1
+    while True:
+        data = target.client.get(path, {"per_page": 100, "page": page})
+        rows = data.get(collection) if isinstance(data, dict) else None
+        total = data.get("total_count") if isinstance(data, dict) else None
+        if (
+            not isinstance(rows, list)
+            or type(total) is not int
+            or any(
+                not isinstance(row, dict) or not isinstance(row.get("name"), str)
+                for row in rows
+            )
+        ):
+            raise GitHubError(
+                f"Respuesta ilegible en {path}", status=None, method="GET", path=path
+            )
+        if count < total and not rows:
+            raise GitHubError(
+                f"Lista incompleta en {path}", status=None, method="GET", path=path
+            )
+        for row in rows:
+            names.add(row["name"])
+        count += len(rows)
+        if count >= total:
+            return names
+        page += 1
+
+
+def automatic_credentials(target: Target) -> Reading:
+    """Check only names; neither reads nor writes credential values."""
+    secrets = credential_names(target, "secrets")
+    variables = credential_names(target, "variables")
+    missing = [
+        n
+        for n in ("MENAIROS_APP_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+        if n not in secrets
+    ]
+    if "MENAIROS_APP_CLIENT_ID" not in variables:
+        missing.append("MENAIROS_APP_CLIENT_ID")
+    if missing:
+        return Reading(
+            "manual",
+            "Faltan por su nombre: " + ", ".join(missing),
+            f"https://github.com/{target.repo}/settings/secrets/actions",
+        )
+    return Reading(OK, "están los dos secretos y la variable (solo nombres)")
+
+
 def read_ruleset(target: Target) -> Reading:
     """The ruleset of Menairos, in the mode of the project.
 
@@ -509,7 +583,7 @@ SETTINGS: tuple[Setting, ...] = (
         "ruleset",
         read_ruleset,
         write_ruleset,
-        refused=lambda target, error: plan_limit(target, error, (403,), "/rulesets"),
+        refused=ruleset_refused,
     ),
     Setting(
         "auto-merge",

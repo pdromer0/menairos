@@ -153,7 +153,7 @@ def test_en_el_primer_hito_del_piloto_la_politica_va_marcada(raiz: Path) -> None
     ]
 
 
-# ── Los umbrales (20 %; subir siempre, bajar con 5 sesiones, P7) ────────────
+# ── Los umbrales (20 %; subir siempre, bajar con 10 sesiones, P7) ────────────
 
 
 def test_subir_basta_con_una_sesion(raiz: Path) -> None:
@@ -161,24 +161,31 @@ def test_subir_basta_con_una_sesion(raiz: Path) -> None:
     assert _propone(raiz, *filas) == [("guardarrailes.max_turnos.revision", 30, False)]
 
 
-@pytest.mark.parametrize(("sesiones", "baja"), [(4, False), (5, True)])
-def test_bajar_necesita_5_sesiones_con_dato(
+@pytest.mark.parametrize(("sesiones", "baja"), [(9, False), (10, True)])
+def test_bajar_necesita_10_sesiones_con_dato(
     raiz: Path, sesiones: int, baja: bool
 ) -> None:
     filas = [_fila("T-01", "revisar", turnos=10) for _ in range(sesiones)]
     filas.append(_fila("T-01", "revisar"))  # sin dato: no cuenta
-    esperado = [("guardarrailes.max_turnos.revision", 12, False)]
-    propuestas = _propone(raiz, *filas, solo="guardarrailes.max_turnos")
+    esperado = [("guardarrailes.max_turnos.revision", 75, False)]
+    propuestas = _propone(
+        raiz,
+        *filas,
+        texto=TOML + "\n[guardarrailes.max_turnos]\nrevision = 100\n",
+        solo="guardarrailes.max_turnos",
+    )
     assert propuestas == (esperado if baja else [])
 
 
-@pytest.mark.parametrize(("tareas", "baja"), [(4, False), (5, True)])
-def test_bajar_las_sesiones_por_tarea_necesita_5_tareas(
+@pytest.mark.parametrize(("tareas", "baja"), [(9, False), (10, True)])
+def test_bajar_las_sesiones_por_tarea_necesita_10_tareas(
     raiz: Path, tareas: int, baja: bool
 ) -> None:
     filas = [_fila(f"T-0{n}", "revisar") for n in range(1, tareas + 1)]
-    esperado = [("guardarrailes.sesiones_por_tarea", 2, False)]
-    assert _propone(raiz, *filas) == (esperado if baja else [])
+    esperado = [("guardarrailes.sesiones_por_tarea", 9, False)]
+    assert _propone(
+        raiz, *filas, texto=TOML + "\n[guardarrailes]\nsesiones_por_tarea = 12\n"
+    ) == (esperado if baja else [])
 
 
 def test_los_turnos_de_implementar_descuentan_los_del_plan(raiz: Path) -> None:
@@ -361,3 +368,45 @@ def test_un_cierre_anterior_es_de_la_app_fusionado_y_de_antes(
     pr: dict[str, Any], cuenta: bool
 ) -> None:
     assert closing_data._earlier_closing(pr, "e/e", 2) is cuenta  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(
+    ("actual", "observado", "esperado"),
+    [
+        (100, 61, 75),
+        (100, 62, 75),
+        (100, 63, 76),
+        (101, 61, 76),
+        (30, 10, 25),
+        (25, 10, None),
+        (20, 10, None),
+    ],
+)
+def test_la_bajada_respetara_el_cuarto_y_el_suelo(
+    raiz: Path, actual: int, observado: int, esperado: int | None
+) -> None:
+    texto = TOML + f"\n[guardarrailes.max_turnos]\nrevision = {actual}\n"
+    filas = [_fila("T-01", "revisar", turnos=observado) for _ in range(10)]
+    propuestas = _propone(raiz, *filas, texto=texto, solo="guardarrailes.max_turnos")
+    assert propuestas == (
+        []
+        if esperado is None
+        else [("guardarrailes.max_turnos.revision", esperado, False)]
+    )
+
+
+def test_el_piloto_conserva_las_subidas_y_no_propone_a3_a5(raiz: Path) -> None:
+    """Regresión del piloto aportada por Pedro, con ids sintéticos."""
+    texto = TOML + "\n[guardarrailes.max_turnos]\nimplementacion = 125\nrevision = 20\n"
+    filas = [_fila(f"T-{n:02}", turnos=229, ms=34 * 60_000) for n in range(1, 9)]
+    filas += [
+        _fila(f"T-{n:02}", "revisar", turnos=17, ms=6 * 60_000) for n in range(1, 9)
+    ]
+    filas += [
+        _fila("T-04", "revisar", turnos=17, ms=6 * 60_000),
+        _fila("T-04", "corregir", turnos=100, ms=30 * 60_000),
+    ]
+    assert _propone(raiz, *filas, texto=texto) == [
+        ("guardarrailes.max_turnos.implementacion", 250, False),
+        ("guardarrailes.max_turnos.revision", 21, False),
+    ]

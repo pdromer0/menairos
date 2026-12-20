@@ -89,6 +89,8 @@ def test_stop_no_ejecuta_la_n2_y_lo_dice(raiz: Path, sin_procesos: list[Any]) ->
 
 
 def test_format_no_formatea_y_lo_dice(raiz: Path, sin_procesos: list[Any]) -> None:
+    (raiz / "scripts/stack").mkdir(parents=True, exist_ok=True)
+    (raiz / "scripts/stack/plantillas.txt").touch()
     (raiz / "a.py").write_text("x=1\n", encoding="utf-8")
     crudo = evento(
         raiz, "PostToolUse", tool_name="Write", tool_input={"file_path": "a.py"}

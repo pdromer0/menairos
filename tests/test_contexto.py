@@ -2020,3 +2020,15 @@ def test_una_tarea_que_no_esta_en_ninguno_de_los_dos_para(
     n = doble.add_issue(title=publicado.title, body=publicado.body)["number"]
     contexto = build_context(raiz, n)
     _para(contexto, "tarea-borrada")
+
+
+@pytest.mark.parametrize("estado", ["activo", "inactivo", "retirado"])
+def test_contexto_avisa_de_los_dos_modulos_sin_efecto(
+    doble: FakeGitHub, raiz: Path, estado: str
+) -> None:
+    _con_toml(raiz, f'[modulos]\norquestador = "{estado}"\nauto_merge = "{estado}"')
+    contexto = build_context(raiz, _publica(doble, raiz, "T-01"))
+    avisos = [a for a in contexto.warnings if a["codigo"] == "clave-sin-efecto"]
+    assert len(avisos) == 2
+    for nombre in ("orquestador", "auto_merge"):
+        assert any(nombre in aviso["mensaje"] for aviso in avisos)

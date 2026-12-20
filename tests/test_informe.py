@@ -561,6 +561,7 @@ def test_cada_modulo_sale_con_su_estado_y_su_disparador_escrito(tmp_path: Path) 
     }
     assert set(filas) == {"revisor_plan", "mutante", "orquestador", "auto_merge"}
     assert filas["revisor_plan"][0] == "piloto"
+    assert {filas[m][0] for m in ("orquestador", "auto_merge")} == {"sin efecto"}
     assert filas["mutante"][1].startswith("más de 2 versiones incorrectas por tarea")
     assert {filas[m][1] for m in ("revisor_plan", "orquestador", "auto_merge")} == {
         "sin disparador definido"
