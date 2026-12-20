@@ -268,6 +268,12 @@ def _add_link(text: str, task: str, link: str) -> str:
     raise RecordRefused([f"no encuentro la tarea {task} en el YAML de tareas"])
 
 
+def _has_link(text: str, link: str) -> bool:
+    """Whether ``link`` is one of the links in ``text``, not just the start or the end
+    of a longer one (``…#v4-r-13-respuesta-de-pedro`` and its repeat ``…-1``)."""
+    return re.search(rf"(?<![\w#./-]){re.escape(link)}(?![\w-])", text) is not None
+
+
 def _edit_block(
     lines: list[str], start: int, end: int, task: str, link: str
 ) -> list[str]:
@@ -282,7 +288,7 @@ def _edit_block(
         inline = _INLINE.fullmatch(rest)
         if inline:
             body = inline["body"]
-            if link in body:
+            if _has_link(body, link):
                 return lines
             joined = f"{body.rstrip()}, {quoted}" if body.strip() else quoted
             lines[number] = f"{key['indent']}especificacion: [{joined}]{inline['tail']}"
@@ -296,7 +302,7 @@ def _edit_block(
                 if lines[after].strip():
                     break
                 continue
-            if link in item["value"]:
+            if _has_link(item["value"], link):
                 return lines
             last = after
         if last == number:

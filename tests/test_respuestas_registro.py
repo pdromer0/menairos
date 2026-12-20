@@ -265,6 +265,24 @@ def test_un_enlace_ya_escrito_no_se_vuelve_a_añadir(
     assert otra.count(enlace) == 1
 
 
+@pytest.mark.parametrize("en_bloque", [False, True])
+def test_un_enlace_que_es_el_principio_de_otro_se_añade(
+    raiz: Path, en_bloque: bool
+) -> None:
+    texto = _tareas(raiz)
+    if en_bloque:
+        texto = texto.replace(
+            'especificacion: ["hito-1.md#objetivo"]',
+            "especificacion:\n      - hito-1.md#objetivo",
+        )
+    base = "hito-1.md#v1-r-01-respuesta-de-pedro"
+    repetido = spec_answers_record._add_link(texto, "T-01", f"{base}-1")  # pyright: ignore[reportPrivateUsage]
+    con_los_dos = spec_answers_record._add_link(repetido, "T-01", base)  # pyright: ignore[reportPrivateUsage]
+    assert f"{base}-1" in con_los_dos
+    assert con_los_dos.count(base) == 2  # el suyo y el de «-1», que lo lleva de prefijo
+    assert con_los_dos != repetido
+
+
 def test_una_lista_con_un_elemento_por_linea_tambien_se_amplia(raiz: Path) -> None:
     _con_decisiones(raiz)
     ruta = raiz / TAREAS

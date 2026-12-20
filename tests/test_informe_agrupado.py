@@ -183,6 +183,14 @@ def test_cuando_una_revision_completa_lo_ve_la_marca_se_quita() -> None:
     assert "**Mirar:**" not in spec_report.render(replace(leido, findings=(visto,)))
 
 
+def test_una_marca_que_ya_no_hace_falta_no_se_copia_de_sus_lineas_leidas() -> None:
+    escrito = spec_report.render(_informe(_base(1, seen=False)))
+    leido, _ = _leer(escrito)
+    assert leido.findings[0].raw is not None
+    visto = replace(leido.findings[0], seen=True)  # sin borrar sus líneas leídas
+    assert "**Mirar:**" not in spec_report.render(replace(leido, findings=(visto,)))
+
+
 # ── Lo de Pedro, con todo lo que necesita para responder ────────────────────
 
 

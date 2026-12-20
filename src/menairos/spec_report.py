@@ -752,9 +752,10 @@ def render(report: Report) -> str:
 
 
 def _written(finding: Finding) -> list[str]:
-    """Its lines as read, unless it has to carry a mark (:func:`look_at`) they lack."""
+    """Its lines as read, unless they lack a mark (:func:`look_at`) it has to carry or
+    carry one it no longer needs."""
     raw = finding.raw
-    if raw is not None and (not look_at(finding) or _has_mark(raw)):
+    if raw is not None and _has_mark(raw) == bool(look_at(finding)):
         return list(raw)
     return _lines(finding)
 
