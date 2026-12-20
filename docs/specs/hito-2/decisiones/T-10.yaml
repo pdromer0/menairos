@@ -1,0 +1,105 @@
+# Registro de decisiones de T-10 (cambios como diff al especificar el hito siguiente). Formato:
+# decisiones.schema.json. Sesión automática: el plan no lo aprobó Pedro, así que todas van con
+# decidido_por: agente y su por_que_no_escalo.
+tarea: T-10
+decisiones:
+  - id: T-10-D1
+    decision: 'Qué hito usa el diff lo dice una clave nueva del estado de /crear-spec, diff_desde = N, que escribe spec siguiente solo cuando abre él el hito N; un hito M lo usa si M >= diff_desde. Un hito abierto antes (o el primero, de spec nuevo) sigue sin diff aunque se reabra una fase'
+    motivo: 'El criterio pide que spec fase reabrir cree el fichero, así que la existencia del fichero no puede ser la marca: un hito con diff cuyo fichero falta tiene que poder recuperarlo, y uno sin diff no debe empezarlo. Una sola clave arriba del estado no choca con las tablas [hito.N] ni con su regla de que llevan alguna fecha, y este repo, que empezó el H2 sin diff, no la lleva: la v3.1.1 de las sesiones lo sigue leyendo'
+    alternativas:
+      - La existencia de docs/specs/cambios-hito-N.md como marca (reabrir no podría crearlo nunca y borrarlo cambiaría el hito de régimen)
+      - Una clave diff = true en [hito.N] (withdraw borra la tabla al anular una aprobación y habría que reescribir esa regla)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que dice la especificación (V2-R-21) con la forma más pequeña; la clave es nueva y opcional, y quitarla devuelve el comportamiento de la v3.1.1
+
+  - id: T-10-D2
+    decision: 'El formato del fichero es Markdown: un «## C<n> · Añadido|Modificado|Quitado» por cambio, con «- **Sección:** docs/…md#ancla», «- **Estado:** propuesto|fusionado», «- **Dentro de:**» opcional en un añadido, y la sección entera, con su encabezado, en bloques de código «**Antes:**» (modificado y quitado) y «**Después:**» (añadido y modificado). Solo producto.md y diseno.md'
+    motivo: 'diseno.md solo dice «añadido, modificado o quitado, cada uno con la sección a la que va». El ancla es única en cada documento (la deduplica GitHub) y es como ya se citan las secciones en las tareas; llevar la sección entera hace legible el diff para Pedro y el revisor sin abrir el documento, y permite detectar el conflicto sin huellas ni órdenes nuevas. El formato lo explica el comentario de la plantilla'
+    alternativas:
+      - Una huella (sha256) de la sección de destino en vez de «Antes» (hace falta una orden que la calcule y el revisor no ve qué cambia)
+      - Un diff unificado por líneas (frágil ante cualquier edición cercana y difícil de escribir a mano para el agente)
+      - Un YAML (el criterio fija docs/specs/cambios-hito-N.md)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: La especificación no fija el formato y el hito que lo estrene es el siguiente nuevo; se cambia en la CLI y la plantilla sin tocar datos existentes
+
+  - id: T-10-D3
+    decision: 'Conflicto no se escribe: es un propuesto cuyo «Antes» ya no es el texto de su sección. «Se edita» en Conflicto es poner «Antes» al día, y vuelve a Propuesto. Un fusionado se queda en el fichero como historial y no se vuelve a aplicar ni a comprobar contra el documento'
+    motivo: 'Así la tabla de diseno.md se cumple sin que nadie tenga que mover un estado a mano: el conflicto aparece en cuanto la sección cambia y desaparece al arreglarlo. Guardar los fusionados conserva la celda «Fusionado · Se edita · No ocurre: es otro cambio» y deja ver qué se fusionó'
+    alternativas:
+      - Escribir «conflicto» en el fichero (alguien tendría que ponerlo y quitarlo, y se desfasa)
+      - Borrar los cambios al fusionarlos (se pierde el historial y la celda Fusionado no tendría dónde estar)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Sigue la tabla de estados de diseno.md tal como está; solo decide qué se guarda y qué se calcula
+
+  - id: T-10-D4
+    decision: 'Los propuestos se aplican en orden sobre el texto en memoria (uno puede tocar lo que añadió otro). Un modificado no cambia el nivel del encabezado; un añadido va al final de «Dentro de», con un encabezado más hondo, o al final del documento. Se conservan el CRLF y el BOM de cada documento'
+    motivo: 'Es la regla más sencilla que da un resultado único y comprobable; el nivel fijo evita que un modificado se trague las subsecciones de la siguiente'
+    alternativas:
+      - Aplicar cada cambio contra el documento original y fusionar después (dos cambios sobre la misma sección no tendrían un resultado definido)
+      - Un «Después de» para colocar el añadido (más casos y la especificación no lo pide)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un detalle de cómo se aplica el formato, reversible y probado
+
+  - id: T-10-D5
+    decision: 'spec validar gana un error nuevo, E18, para el diff: su formato, la sección de destino (existe; en un añadido, no existe y su ancla es la de su encabezado), los conflictos, un hito con diff sin el fichero y un hito sin diff con el fichero. Con el diff sin errores, E17 mira producto.md y diseno.md como quedarían fusionados'
+    motivo: 'El criterio pide que validar compruebe el formato, los destinos y los documentos fusionados con sus tablas. Un fichero en un hito sin diff no se fusionaría nunca y Pedro creería que sus cambios entran: es mejor pararlo que ignorarlo. Con errores en el diff no hay documento fusionado fiable, así que E17 lee el disco y E18 dice qué falla'
+    alternativas:
+      - Meterlo en un código que ya existe (E17 o E10) (mezcla causas y mensajes)
+      - Ignorar el fichero en un hito sin diff (lo que Pedro escribió ahí se perdería sin avisar)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un error nuevo que solo salta con el fichero o con diff_desde, que ningún proyecto tenía; la capa 1 de un hito sin diff y sin fichero no cambia
+
+  - id: T-10-D6
+    decision: 'Una fase «tocada» es una de la 1 a la 6 cuyos encabezados (spec_phases.SECTIONS) son la sección de destino de un propuesto o una que la contiene (en un añadido, también su «Dentro de» y su propio encabezado). En un hito con diff, reabrir solo marca «a revisar» esas dependientes, y al cerrar la reabierta se vuelve a mirar; la 7 y la 8 se marcan como siempre'
+    motivo: 'El diff se escribe después de reabrir, así que mirar solo al reabrir dejaría sin reconfirmar una fase que el diff toca más tarde. La 7 y la 8 escriben hitos.md y hito-N.md, que el diff no cubre: no se puede saber si las toca, y lo conservador es reconfirmarlas'
+    alternativas:
+      - Mirar solo al reabrir (una fase tocada después no se reconfirmaría)
+      - Tratar la 7 y la 8 como no tocadas (dejaría sin revisar las tareas tras un cambio de diseño)
+      - Marcar cualquier fase tocada, dependa o no de la reabierta (cambia qué significa reabrir y la especificación no lo pide)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cumple «una fase que el diff no toca no vuelve a a revisar» y, ante la duda, marca más, no menos
+
+  - id: T-10-D7
+    decision: 'spec aprobar fusiona después de todas sus comprobaciones y antes de anotar la aprobación: escribe cada documento y el fichero de cambios a un temporal, los reemplaza uno a uno y, si un reemplazo falla, vuelve a escribir los ya reemplazados desde memoria. Un conflicto, o un fallo, es un rechazo capa-1 con su E18, y la aprobación no se anota. Repetir es seguro: ya no quedan propuestos'
+    motivo: 'Es el «todo o nada» del criterio con lo que da el sistema de ficheros; el estado va al final, como ya hacía, así que un corte entre la fusión y el estado se arregla repitiendo la orden'
+    alternativas:
+      - Fusionar al publicar (la especificación lo pide al aprobar)
+      - Escribir el estado antes (un corte dejaría el hito aprobado sin fusionar)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que pide la especificación; no hace commits ni escribe en GitHub
+
+  - id: T-10-D8
+    decision: 'spec_review.documents(hito, raíz) añade el fichero de cambios en un hito con diff, y así lo ven el revisor, las vueltas de cambios, los informes y el solucionador. El encargo completo dice que el diff manda y lista las secciones que toca; el de una vuelta de cambios añade su texto de ahora. El solucionador no puede cambiar producto.md ni diseno.md en un hito con diff: lo que cambie va al fichero'
+    motivo: 'Una sola lista de documentos evita que una pieza vea el diff y otra no. Si el solucionador pudiera editar los documentos, el diff dejaría de mandar y sus «Antes» quedarían en conflicto. No se tocan las instrucciones del revisor ni del solucionador (plugin): el encargo ya lo dice'
+    alternativas:
+      - Cambiar también los textos de revisor-spec y solucionador-spec (dos sitios más que mantener a la par con la plantilla del revisor)
+      - Dejar que el solucionador edite los documentos y regenerar el diff (no hay forma fiable de hacerlo)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que pide el criterio del encargo; con un hito sin diff la lista y los encargos no cambian
+
+  - id: T-10-D9
+    decision: 'spec fase cerrar mira las secciones de producto.md y diseno.md con el diff fusionado, y suma los problemas del diff; spec estado --json y spec siguiente --json dan «cambios» (la ruta o null), y spec aprobar --json, «fusionados»'
+    motivo: 'Sin lo primero, un diff que quita «Riesgos» dejaría cerrar la fase 5. Los campos JSON son lo que /crear-spec necesita para saber si escribe en el diff, sin leer el estado a mano'
+    alternativas:
+      - Comprobar solo el disco al cerrar (una fase se cerraría con su sección quitada en el diff)
+      - Que la skill deduzca el diff de la existencia del fichero (falla si falta)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Son campos nuevos que no cambian los que había y una comprobación que solo actúa con diff
