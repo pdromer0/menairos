@@ -110,3 +110,13 @@ decisiones:
   decidido_por: agente
   por_que_no_escalo: Elección reversible de implementación que conserva el comportamiento anterior sin
     ampliar permisos ni cambiar el contrato aprobado
+- id: T-02-D12
+  decision: Comprobar en la N3 normal que cada fichero y función del catálogo documental existe, mediante
+    shlex y AST sin importar los lectores
+  motivo: Un renombrado debe fallar en CI antes de dejar rota la N2 documental; petición de Pedro tras
+    la revisión
+  alternativas:
+  - Ejecutar la colección de los lectores con pytest e importar sus módulos
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro

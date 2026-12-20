@@ -759,10 +759,27 @@ Este resultado y sus horas se añaden después en un commit solo documental, com
 (documentos) y N1 dirigida; no se repite N3 ni se atribuye al código una ejecución distinta.
 La duración observada aquí no establece un máximo general de Codex: esa parte queda en abiertas.md.
 
+**Refuerzo tras la revisión**
+
+Por petición de Pedro, se integró origin/main con T-11 y T-14 y se añadió una comprobación del
+catálogo de lectores documentales en la N3 normal (T-02-D12). Analiza las órdenes con shlex y los
+ficheros con AST, sin importar ni ejecutar los lectores: no necesita red ni Node. Detecta ficheros
+y funciones borrados o renombrados y no acepta una función anidada como lector del módulo.
+Los casos de prueba incluyen comentarios, rutas entre comillas, parametrizados y un módulo que
+lanzaría una excepción si se importara. Revisión propia del cambio: sin hallazgos pendientes.
+N1 dirigida verde: formato, lint y tipos correctos y cinco tests aprobados. El fichero no lleva
+marcas node, externa ni slow: se ejecuta en N1 y en la N3 normal.
+Nueva N3 normal tras integrar T-11 y T-14: inicio 2026-12-20T22:21:07Z, fin 2026-12-20T22:26:25Z;
+duración monotónica 317.189 s (5 min 17,189 s), salida 0. Pytest: 8876 aprobados y 35
+omitidos en 296,77 s, incluidos los cinco casos del nuevo test en verde. Formato, lint y tipos verdes;
+spec validar sin errores y con los dos avisos A07 esperados. Una sola ejecución de N3 para este
+refuerzo. La medida se incorpora al mismo commit después de la prueba, sin cambiar el código probado;
+la medida anterior se conserva como histórica.
+
 **Pendiente**
 
-Pedro crea el PR desde esta nube, con Closes #136 y Closes #132. No se ponen etiquetas, no se hace
-push ni se abre PR por API. La hora real de apertura del PR la registra Pedro.
+El PR ya está abierto y este refuerzo se sube a la misma rama por petición de Pedro. No se ponen
+etiquetas ni se abre otro PR. La revisión y la fusión siguen a cargo de Pedro.
 
 ### T-03 — Verificación web: localhost, navegadores, npm y servicios
 
