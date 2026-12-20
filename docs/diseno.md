@@ -627,8 +627,9 @@ modo automático, mientras estén en vista previa.
 | Nube de Claude Code | El script de entorno | Sin verificar | SQLite. Docker, sin verificar (`abiertas.md`) |
 
 Las tres incógnitas de la sesión automática, verificadas en T-03 (`specs/hito-2.md`, anexo): por
-`localhost` no se llega a un servicio de otro paso; sin red, los navegadores de Playwright instalados antes
-abren un servidor de la misma orden (el Chrome del runner no arranca); y el registro de npm sigue cerrado.
+`localhost` no se llega a un servicio de otro paso; sin red, el *headless shell* y el Firefox de Playwright,
+instalados antes, abren un servidor de la misma orden (el Chrome del runner no arranca); y el registro de
+npm sigue cerrado.
 
 ### El propio repo de Menairos en el H2
 

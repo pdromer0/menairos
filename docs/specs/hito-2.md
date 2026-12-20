@@ -753,14 +753,14 @@ decidida por Pedro con la evidencia delante.
 **Docker no entra en el H2:** la sesión no llega por `localhost` a un servicio que arrancó un paso sin
 modelo, así que los datos van en SQLite y Pedro cierra T-20 como no planificada.
 
-**Respuestas** (todos los runs: Claude Code 2.1.337 e imagen `ubuntu-24.04` 20261129.29.1)
+**Qué se hizo.** Respuestas (todos los runs: Claude Code 2.1.337 e imagen `ubuntu-24.04` 20261129.29.1)
 
 | Pregunta | Respuesta | Run en `menairos-prueba` |
 | --- | --- | --- |
 | ¿Llega por `localhost` a un servicio de otro paso? | **No** (P1) | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
 | ¿Queda fuera de su alcance el socket de Docker, con los servicios en marcha? | **Sí** | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974); sin servicios, [A](https://github.com/pdromer0/menairos-prueba/actions/runs/50549422758) |
 | ¿Llega a un servidor propio y lo abre un navegador ya instalado, sin red? | **Sí**, con los de Playwright (P4) | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974); el del runner, [B](https://github.com/pdromer0/menairos-prueba/actions/runs/50550250133) |
-| ¿Qué puede leer del registro de npm? | Hoy, nada (403). Al abrirlo lee, y también deja pasar un `POST` | [B](https://github.com/pdromer0/menairos-prueba/actions/runs/50550250133) y [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
+| ¿Qué puede leer del registro de npm? | Hoy, nada (403). Al abrirlo, metadatos y paquetes, y pasa un `POST` | [B](https://github.com/pdromer0/menairos-prueba/actions/runs/50550250133) y [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
 | ¿Hace falta? | **No**: `npm ci` antes de la sesión y `npm test` en ella, con el registro cerrado | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
 
 **Cómo se probó**
@@ -773,6 +773,9 @@ modelo, así que los datos van en SQLite y Pedro cierra T-20 como no planificada
 - Servicios: Postgres y un servidor HTTP con Docker Compose, imágenes fijadas por su huella, en
   `127.0.0.1`. npm se llamó con `uv run npm`: la sesión no permite `npm`.
 
+**El registro de npm, abierto:** `GET /react/latest` y `GET /semver/-/semver-7.7.3.tgz` dan 200, y el
+`POST` de `npm audit` (no escribe nada), también: el filtro es por dominio, no por método.
+
 **Los servicios**, desde la sesión:
 
 | A `127.0.0.1:5432` | Ajustes de hoy | Con el puerto permitido |
@@ -781,8 +784,8 @@ modelo, así que los datos van en SQLite y Pedro cierra T-20 como no planificada
 | Por el *proxy* (`CONNECT` o SOCKS5) | denegado | llega |
 | `psycopg` con un reenviador en la misma orden | no llega | `SELECT 1` correcto |
 
-- El *sandbox* tiene su propia red: su `localhost` no es el del runner. El HTTP del 8000 da lo mismo.
-- Un puerto sin declarar (8999) y `localhost` por nombre no llegan nunca.
+- El *sandbox* tiene su propia red: su `localhost` no es el del runner. El HTTP del 8000 da lo mismo. Un
+  puerto sin declarar (8999) y `localhost` por nombre no llegan nunca.
 - **Ajustes que hubo que cambiar** (solo en «C ajustada»; con los de hoy, ninguno):
   `sandbox.network.allowedDomains = ["127.0.0.1:5432", "127.0.0.1:8000"]` para los servicios, y
   `WebFetch(domain:registry.npmjs.org)` en `permissions.allow` para leer npm.
@@ -802,20 +805,26 @@ modelo, así que los datos van en SQLite y Pedro cierra T-20 como no planificada
   misma orden y ejecutan su JavaScript.
 - Un servidor arrancado por una orden no se alcanza desde la siguiente (`Connection refused`).
 
-**Predicciones del plan:** se cumplieron todas salvo una: daba por bueno el Chrome del runner.
+**Medidas:** 4 sesiones con modelo de las 8 permitidas. La duración de la N3, en el PR.
 
-**Límites:** se probó Playwright para Python, no `@playwright/test`; no se probaron capturas de pantalla.
-La sonda solo tenía una dependencia de npm.
+**Versiones incorrectas** (a las sondas, en local): sin servidor escuchando, ruta de socket inexistente y
+sonda fuera del *sandbox* dan «no válido»; un servidor que solo acepta la conexión da «no llega». El
+plan daba por bueno el Chrome del runner: fue su única predicción fallida.
 
-**Para T-12:** los navegadores se instalan antes de la sesión (`playwright install --with-deps`), sin
-`channel: "chrome"`; `test:e2e` arranca su servidor en la misma orden; el registro de npm sigue cerrado y
-las dependencias se instalan antes. La sesión de hoy no permite `npm`.
+**Revisión:** `/code-review medium`, 4 hallazgos, corregidos: la nota sobre `npm`, qué navegadores se
+probaron, qué se leyó del registro y los apartados de esta entrada.
+
+**Límites:** se probó Playwright para Python, no `@playwright/test`. Sin probar: el Chromium completo,
+WebKit, el modo con ventana y las capturas de pantalla. La sonda solo tenía una dependencia de npm.
+
+**Para T-12:** los navegadores se instalan antes de la sesión (`playwright install --with-deps`); valen
+el *headless shell* y Firefox, no `channel: "chrome"`. `test:e2e` arranca su servidor en la misma orden.
+El registro de npm sigue cerrado y las dependencias se instalan antes. `npm` no está entre las órdenes
+permitidas, pero `uv run npm` pasa: lo que contiene es el *sandbox* y su red, no esa regla.
 
 **Para T-21:** los datos van en SQLite y el acta de servicios es «no aplica».
 
-**Si Docker vuelve** (`hitos.md`, «Más adelante»): hacen falta el puerto en `allowedDomains` y un
-reenviador de Menairos dentro de cada orden que use el servicio.
+**Decisiones del diff:** T-03-D1 a D5 y D7, de Pedro; D6, D8 y D9, del agente.
 
-**Decisiones:** T-03-D1 a D5 y D7, de Pedro; D6, D8 y D9, del agente.
-
-**Pendiente:** Pedro cierra el issue de T-20 como no planificada.
+**Pendiente:** Pedro cierra T-20 como no planificada. Si Docker vuelve (`hitos.md`, «Más adelante»),
+hacen falta el puerto en `allowedDomains` y un reenviador dentro de cada orden que use el servicio.
