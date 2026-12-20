@@ -27,6 +27,9 @@ automatico = "actions"
 
 # Topes del hito 2, con los datos del hito 1 del piloto (hasta 229 turnos por sesión). Serán los
 # valores por defecto de la v3.2.0: entonces sobran aquí.
+[guardarrailes]
+sesiones_dia = 30
+
 [guardarrailes.max_turnos]
 implementacion = 250
 revision = 25
