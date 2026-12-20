@@ -2,7 +2,7 @@
 name: validar-spec
 description: Valida la especificación de un hito con la capa 1 sin modelo y el bucle de revisor (Claude o Codex) y solucionador con contexto limpio, que corre sin preguntar a Pedro hasta un único informe; después, la aprobación de Pedro y la publicación.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Edit(.cache/menairos/bucle/**) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
 
 Argumentos: $ARGUMENTS
@@ -33,9 +33,11 @@ y le llevas el informe a Pedro. `--hito N` elige el hito; sin él es el último 
 ## Empezar o reanudar
 
 1. Si no existe `menairos.toml`, para: pide `/crear-spec`.
-2. Pasa la capa 1.
-3. `menairos spec bucle siguiente --json`. Su `accion` dice dónde sigues; si se cortó la sesión, la
-   misma vuelta, sin repetir una revisión guardada:
+2. `menairos spec bucle siguiente --json`, **antes de la capa 1**: si la sesión se cortó a mitad de
+   un paso, lo que dejó sin commit puede tener la capa 1 en rojo, y es `siguiente` quien lo dice.
+3. Con el árbol limpio, pasa la capa 1.
+4. El `accion` de `siguiente` dice dónde sigues; si se cortó la sesión, la misma vuelta, sin repetir
+   una revisión guardada:
 
 | `accion` | Sigues en |
 | --- | --- |
@@ -45,8 +47,9 @@ y le llevas el informe a Pedro. `--hito N` elige el hito; sin él es el último 
 | `cerrado` | Aprobar y publicar |
 
 Si `ok` es false, da sus `errores` y para. Con `motivo` `ajenos`, enséñale a Pedro qué cambios son y
-pregúntale qué hace con ellos (los guarda él en un commit o los aparta); tú no los tocas. Cuando el
-árbol esté limpio, vuelve a `siguiente`.
+pregúntale qué hace con ellos (los guarda él en un commit o los aparta); tú no los tocas. Si pueden
+ser lo que dejó un paso cortado (un arreglo a medias o los ficheros del bucle), la CLI lo dice y da
+la orden para apartarlos: dásela tal cual. Cuando el árbol esté limpio, vuelve a `siguiente`.
 
 ## Capa 1
 
@@ -62,9 +65,9 @@ false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuen
 
 1. **`revisar`**, según `revisor`:
    - **`claude`:** lanza el subagente `menairos:revisor-spec` (Opus, solo lectura) y pásale como
-     encargo **el campo `encargo`, literal y nada más**. Escribe lo que devuelva tal cual en un
-     fichero fuera del repo (la carpeta temporal de la sesión o `/tmp`) y ejecuta
-     `menairos spec bucle revision --de FICHERO --json`. Con `motivo` `formato`, pídeselo **una sola
+     encargo **el campo `encargo`, literal y nada más**. Escribe con `Write` lo que devuelva, tal
+     cual, en `.cache/menairos/bucle/revision.md` (la carpeta de trabajo, que el bucle no cuenta
+     como cambio) y ejecuta `menairos spec bucle revision --de FICHERO --json` con esa ruta. Con `motivo` `formato`, pídeselo **una sola
      vez** más: otro `menairos:revisor-spec` con el mismo `encargo`, los `errores` y su respuesta
      anterior, y que la devuelva entera. Si vuelve a fallar, di los problemas a Pedro y para.
    - **`codex`:** `menairos spec bucle codex --json`, en segundo plano porque puede tardar (se
@@ -72,8 +75,8 @@ false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuen
      sale con 2 porque **Codex no está disponible** (no está, sin sesión, sin cuota), dilo y
      **ofrece usar Claude**; solo con su OK, haz lo de `claude` con el `encargo` de `siguiente`.
 2. **`clasificar`** y **`aplicar`:** lanza el subagente `menairos:solucionador-spec` con el `modelo`
-   que da la orden y pásale **el campo `encargo`, literal y nada más**. Escribe su respuesta en un
-   fichero fuera del repo y ejecuta `menairos spec bucle solucion --de FICHERO --json`. Con `motivo`
+   que da la orden y pásale **el campo `encargo`, literal y nada más**. Escribe su respuesta en
+   `.cache/menairos/bucle/solucion.md` y ejecuta `menairos spec bucle solucion --de FICHERO --json`. Con `motivo`
    `respuesta`, pídesela **una sola vez** más, igual que al revisor.
 3. Vuelve a `menairos spec bucle siguiente --json`.
 

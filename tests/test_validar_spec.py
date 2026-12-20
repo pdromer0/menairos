@@ -241,6 +241,26 @@ def test_la_capa_1_para_con_errores_pero_no_con_e15() -> None:
     assert "**E15 no para aquí:** son los bloqueantes y las paradas abiertos" in capa
 
 
+def test_siguiente_va_antes_de_la_capa_1() -> None:
+    """Un arreglo cortado puede dejar la capa 1 en rojo: lo dice `siguiente`."""
+    reanudar = _seccion("Empezar o reanudar")
+    siguiente = reanudar.index("`menairos spec bucle siguiente --json`")
+    assert siguiente < reanudar.index("pasa la capa 1")
+    assert "**antes de la capa 1**" in reanudar
+    assert "la CLI lo dice y da la orden para apartarlos" in reanudar
+
+
+def test_las_respuestas_van_a_la_carpeta_de_trabajo_con_permiso() -> None:
+    """Escribirlas no pide permiso, y el bucle no las cuenta como cambio."""
+    carpeta = f"{spec_loop_run.SCRATCH}bucle/"
+    permitidas = _partes()[0]["allowed-tools"].split()
+    assert f"Edit({carpeta}**)" in permitidas
+    bucle = _seccion("El bucle")
+    for fichero in ("revision.md", "solucion.md"):
+        assert f"`{carpeta}{fichero}`" in bucle, fichero
+    assert "fuera del repo" not in bucle
+
+
 def test_hasta_el_informe_solo_se_pregunta_por_codex_o_cambios_ajenos() -> None:
     siempre = _seccion("Siempre")
     assert "**Hasta el informe no se pregunta a Pedro.** Solo en dos casos" in siempre
