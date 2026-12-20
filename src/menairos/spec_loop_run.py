@@ -38,11 +38,14 @@ from typing import Any
 
 from menairos import (
     markdown,
+    spec_answers,
+    spec_answers_record,
     spec_report,
     spec_report_files,
     spec_review,
     spec_review_codex,
     spec_solver,
+    spec_state,
 )
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_loop import (
@@ -79,6 +82,9 @@ REVIEW = "revisar"
 CLASSIFY = spec_solver.MODE_CLASSIFY
 APPLY = spec_solver.MODE_APPLY
 STEPS = (REVIEW, CLASSIFY, APPLY)
+DECIDE = "decidir"
+CHANGES = "cambios"
+PARTS = ("", DECIDE, CHANGES)
 BEGIN = "empezar"
 """The action when there is no loop yet."""
 TIMEOUT = 120
@@ -165,6 +171,12 @@ class Round:
     event: str | None = None
     to_apply: tuple[str, ...] = ()
     stopped: bool = False
+    part: str = ""
+    """In the pass after Pedro's answers (T-08): :data:`DECIDE` (what his answers
+    reopened or unparked, and what he decided, written by the solver) or
+    :data:`CHANGES` (the review of what that changed). ``""`` in every other round."""
+    pedro: tuple[str, ...] = ()
+    """The findings Pedro decided in this answer, whose decision the solver writes."""
 
     @property
     def pieces(self) -> frozenset[Piece]:
@@ -234,7 +246,15 @@ def _round_from(data: dict[str, Any]) -> Round:
         data["evento"],
         tuple(data["aplicar"]),
         bool(data["paro"]),
+        _part(data.get("parte", "")),
+        tuple(data.get("pedro", ())),
     )
+
+
+def _part(name: str) -> str:
+    if name not in PARTS:
+        raise ValueError(f"«{name}» no es una parte de la pasada")
+    return name
 
 
 def _state_json(loop: Loop) -> str:
@@ -266,6 +286,8 @@ def _state_json(loop: Loop) -> str:
                 "evento": r.event,
                 "aplicar": list(r.to_apply),
                 "paro": r.stopped,
+                # Only the pass has them: the file of a loop without one is as in T-07.
+                **({"parte": r.part, "pedro": list(r.pedro)} if r.part else {}),
             }
             for r in loop.rounds
         ],
@@ -427,6 +449,188 @@ def begin(
     return Progress(milestone, new.validation, new.state.value, new.step, commit)
 
 
+# ── Answering ───────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Answered(Progress):
+    """What a message of Pedro's did: what was applied and what was not."""
+
+    applied: tuple[spec_answers.Applied, ...] = ()
+    refused: tuple[spec_answers.Refused, ...] = ()
+    unparked: tuple[str, ...] = ()
+    reopened: tuple[str, ...] = ()
+    noticed: tuple[str, ...] = ()
+    waiting: tuple[str, ...] = ()
+    recorded: tuple[spec_answers_record.Entry, ...] = ()
+    withdrawn: bool = False
+    """Whether the approval of the milestone, now out of date, was removed."""
+
+
+def respond(
+    root: Path,
+    milestone: int | None,
+    text: str,
+    today: date | None = None,
+) -> Answered:
+    """Apply the answers of Pedro's message to the report, record each in «Decisiones
+    de Pedro» and link it in its tasks, and start the pass; one commit.
+
+    What is not understood or names an id that is not in the report is refused and
+    changes nothing; the rest goes ahead. If nothing can be applied, or the loop is not
+    at the report, :class:`LoopRefused` says why and nothing is written.
+    """
+    milestone = _milestone(root, milestone)
+    day = today or date.today()
+    loop = _read_state_checked(root, milestone)
+    _check_clean(root, milestone, loop)
+    if loop is None:
+        raise LoopRefused(
+            "estado", ["no hay ningún bucle: no hay un informe al que responder"]
+        )
+    if loop.step is not None:
+        raise LoopRefused(
+            "estado",
+            [
+                f"el bucle está en «{loop.step}», no en el informe: sigue con "
+                "«menairos spec bucle siguiente» y responde cuando llegue"
+            ],
+        )
+    report = _read_report(root, milestone)
+    answers, unclear = spec_answers.parse_message(text)
+    outcome = spec_answers.apply(report, answers)
+    refused = tuple(sorted((*unclear, *outcome.refused), key=lambda r: r.line or 0))
+    if not outcome.applied:
+        why = [str(r) for r in refused] or [
+            "el mensaje no trae ninguna respuesta: " + spec_answers.FORMS
+        ]
+        raise LoopRefused("respuestas", ["no se aplicó nada:", *why])
+    blocked = _pass_blocked(root, milestone, loop, outcome)
+    if blocked:
+        raise LoopRefused("estado", [blocked])
+    after = outcome.report
+    try:
+        recorded = spec_answers_record.plan(
+            root, milestone, outcome.applied, report, day
+        )
+    except spec_answers_record.RecordRefused as error:
+        raise LoopRefused("registro", error.problems) from None
+    items = tuple(_as_item(f) for f in after.findings if f.state == spec_report.OPEN)
+    first = Round(
+        State.PASS,
+        part=DECIDE,
+        review=items,
+        pedro=tuple(a.id for a in outcome.applied),
+    )
+    started = Loop(
+        milestone, loop.validation, State.PASS, CLASSIFY if items else APPLY, (first,)
+    )
+    after = replace(after, in_progress=True, updated=day.isoformat())
+    return _record_answers(
+        root, started, after, recorded, outcome, refused, loop.validation
+    )
+
+
+def _pass_blocked(
+    root: Path, milestone: int, loop: Loop, outcome: spec_answers.Outcome
+) -> str:
+    """Why the answers do not start a pass (the table of «El bucle»: in «cerrado»
+    only a revocation before publishing does), or ``""``."""
+    facts = Facts(
+        answer_changes=True,
+        pedro_pending=any(f.state in _OF_PEDRO for f in outcome.report.findings),
+        blocking=bool(spec_report.blocking(outcome.report)),
+        revokes=outcome.revokes,
+        published=_published(root, milestone),
+    )
+    try:
+        result = step(loop.state, Event.ANSWER, facts)
+    except StepRefused as error:
+        return str(error)
+    if result.to == State.PASS:
+        return ""
+    if facts.published:
+        return (
+            f"la especificación del hito {milestone} ya está publicada: lo que se "
+            "revoca ahora no cambia nada de lo publicado; se pide un cambio en el "
+            "hito siguiente"
+        )
+    return (
+        f"el bucle está en «{loop.state.value}»: ahí solo se revoca, antes de "
+        "publicar; las respuestas a otra cosa no cambian nada"
+    )
+
+
+def _published(root: Path, milestone: int) -> bool:
+    try:
+        return bool(spec_state.read(root).mark(milestone).published)
+    except spec_state.StateError:
+        return False
+
+
+def _record_answers(
+    root: Path,
+    loop: Loop,
+    report: Report,
+    recorded: spec_answers_record.Plan,
+    outcome: spec_answers.Outcome,
+    refused: tuple[spec_answers.Refused, ...],
+    validation: int,
+) -> Answered:
+    """Write the documents, check layer 1, withdraw the approval and commit it all
+    with the report and the state; if anything fails, the documents go back."""
+    milestone = loop.milestone
+    undo: list[tuple[Path, bytes | None]] = []
+    try:
+        for name, content in recorded.files:
+            undo.append(_write(root / name, content))
+        problems = _layer_1(root, milestone)
+        if problems:
+            raise LoopRefused(
+                "capa-1",
+                ["registrar las respuestas deja la capa 1 en rojo:", *problems],
+            )
+        marks = root / ".menairos" / "estado-spec.toml"
+        before = marks.read_bytes() if marks.is_file() else None
+        withdrawn = spec_report_files.withdraw_approval(root, milestone)
+        if withdrawn:
+            undo.append((marks, before))
+        paths = [*_loop_paths(milestone), *(name for name, _ in recorded.files)]
+        if withdrawn:
+            paths.append(".menairos/estado-spec.toml")
+        message = (
+            f"docs: respuestas de Pedro a la validación V{validation} del hito "
+            f"{milestone}"
+        )
+        commit = _save(root, loop, report, paths, message)
+    except BaseException:
+        # Whatever failed (a refusal, a full disk, an interrupt), the documents go back.
+        for file, content in reversed(undo):
+            if content is None:
+                file.unlink(missing_ok=True)
+            else:
+                file.write_bytes(content)
+        # What the failed commit had staged goes back too.
+        with contextlib.suppress(LoopRefused):
+            _git(root, "reset", "--quiet", "--", *(str(f) for f, _ in undo))
+        raise
+    return Answered(
+        milestone,
+        loop.validation,
+        loop.state.value,
+        loop.step,
+        commit,
+        applied=outcome.applied,
+        refused=refused,
+        unparked=outcome.unparked,
+        reopened=outcome.reopened,
+        noticed=outcome.noticed,
+        waiting=outcome.waiting,
+        recorded=recorded.entries,
+        withdrawn=withdrawn,
+    )
+
+
 def _title(root: Path, milestone: int) -> str:
     tasks = load_required(
         root, f"{spec_review.SPECS_DIR}/hito-{milestone}.tareas.yaml", "tareas"
@@ -563,7 +767,9 @@ def _review_items(
             )
     if problems:
         raise ReviewInvalid(problems)
-    previous = loop.previous
+    # In the pass nothing is fixed, so a piece is not «no-converge» for having been
+    # reopened by an answer.
+    previous = loop.previous if loop.state != State.PASS else None
     before = previous.pieces if previous else frozenset()
     big_before = previous.big if previous else frozenset()
     items: list[ReviewItem] = []
@@ -610,7 +816,7 @@ def _solver_findings(loop: Loop, report: Report) -> list[spec_solver.Finding]:
             chosen.append(
                 (review[name], written.change if written else review[name].change)
             )
-    return [
+    found = [
         spec_solver.Finding(
             item.id,
             None if item.case == "no" else item.case,
@@ -624,6 +830,26 @@ def _solver_findings(loop: Loop, report: Report) -> list[spec_solver.Finding]:
         )
         for item, change in chosen
     ]
+    if loop.step == APPLY:
+        # What Pedro decided: the solver writes it, and does not decide it again.
+        for name in loop.current.pedro:
+            written = report.find(name)
+            if written is not None:
+                found.append(_pedro_finding(written))
+    return found
+
+
+def _pedro_finding(finding: Finding) -> spec_solver.Finding:
+    return spec_solver.Finding(
+        finding.id,
+        None if finding.case == "no" else finding.case,
+        finding.document,
+        finding.heading,
+        finding.problem,
+        finding.change,
+        spec_solver.OPEN,
+        pedro_decision=finding.change,
+    )
 
 
 def record_answer(
@@ -662,7 +888,10 @@ def record_answer(
             stash = _set_aside(root, found.changed, f"respuesta de la {name}")
         raise LoopRefused("respuesta", refusal.problems, stash) from None
     if loop.step == CLASSIFY:
-        report, loop = _classified(root, loop, report, answer, today)
+        if loop.state == State.PASS and loop.current.part == DECIDE:
+            report, loop = _classified_pass(loop, report, answer, _head(root))
+        else:
+            report, loop = _classified(root, loop, report, answer, today)
         message = (
             f"docs: clasifica los hallazgos de la {name} (V{loop.validation}) del hito "
             f"{milestone}"
@@ -683,8 +912,15 @@ def record_answer(
             )
         raise LoopRefused(reason, problems, stash)
     report = _applied(report, answer, loop.current.review or ())
-    event = Event(loop.current.event or Event.CLEAN.value)
-    report, loop, _ = _advance(root, loop, report, event, bool(found.changed), today)
+    if loop.state == State.PASS:
+        start = loop.current.start or _head(root)
+        current = replace(loop.current, start=start)
+        loop = _to_changes(replace(loop, rounds=(*loop.rounds[:-1], current)))
+    else:
+        event = Event(loop.current.event or Event.CLEAN.value)
+        report, loop, _ = _advance(
+            root, loop, report, event, bool(found.changed), today
+        )
     message = f"docs: arreglos de la {name} (V{loop.validation}) del hito {milestone}"
     commit = _save(root, loop, report, _loop_paths(milestone), message, found.changed)
     return _progress(loop, commit)
@@ -752,6 +988,72 @@ def _classified(
         return report, replace(loop, step=APPLY)
     report, loop, _ = _advance(root, loop, report, event, False, today)
     return report, loop
+
+
+def _classified_pass(
+    loop: Loop, report: Report, answer: spec_solver.Answer, head: str
+) -> tuple[Report, Loop]:
+    """The pass, first part: what Pedro's answers reopened or unparked, decided by the
+    solver without touching anything. What is still held by a question of Pedro that
+    has no answer is parked again; the rest goes on to «aplicar» if it is to be
+    written, and to the review of the changes if nothing is."""
+    verdicts = {v.id: v for v in answer.verdicts}
+    review = loop.current.review or ()
+    questions = [
+        (f.id, piece(f.document, f.heading))
+        for f in report.findings
+        if f.state == spec_report.WITH_PEDRO
+    ]
+    questions += [
+        (item.id, item.piece)
+        for item in review
+        if verdicts[item.id].state == spec_solver.FOR_PEDRO
+    ]
+    findings = {f.id: f for f in report.findings}
+    to_apply: list[str] = []
+    for item in review:
+        verdict = verdicts[item.id]
+        found = findings[item.id]
+        depends = tuple(d for d in parked_on(item.piece, questions) if d != item.id)
+        if verdict.state == spec_solver.FOR_PEDRO:
+            fresh = _finding(found.validation, item, verdict)
+            findings[item.id] = apply_change(fresh, Change.IS_PEDRO).finding
+        elif depends:
+            parked = replace(found, depends_on=depends)
+            findings[item.id] = apply_change(parked, Change.DEPENDS).finding
+        elif verdict.state == spec_solver.DISCARDED:
+            written = replace(
+                found,
+                kind=verdict.cls,
+                change=verdict.decision,
+                support=verdict.support,
+            )
+            findings[item.id] = apply_change(
+                written,
+                Change.DECIDES,
+                to=spec_report.DISCARDED,
+                reason=verdict.decision,
+            ).finding
+        else:
+            to_apply.append(item.id)
+    report = replace(report, findings=tuple(findings[f.id] for f in report.findings))
+    current = replace(
+        loop.current, start=loop.current.start or head, to_apply=tuple(to_apply)
+    )
+    loop = replace(loop, rounds=(*loop.rounds[:-1], current))
+    if to_apply or current.pedro:
+        return report, replace(loop, step=APPLY)
+    return report, _to_changes(loop)
+
+
+def _to_changes(loop: Loop) -> Loop:
+    """The pass, second part: the review of what the first one changed."""
+    current = replace(loop.current, to_apply=())
+    return replace(
+        loop,
+        step=REVIEW,
+        rounds=(*loop.rounds[:-1], current, Round(State.PASS, part=CHANGES)),
+    )
 
 
 def _finding(
@@ -845,7 +1147,12 @@ def _advance(
     today: date | None,
 ) -> tuple[Report, Loop, State]:
     """The loop after the cell of ``event``: the next round, or the report."""
-    outcome = step(loop.state, event, Facts(changed=changed))
+    facts = Facts(changed=changed)
+    if loop.state == State.PASS:
+        # «Cerrado, si ningún hallazgo impide aprobar»: as it will be once it ends.
+        ended = finish_validation(report, today or date.today())
+        facts = Facts(blocking=bool(spec_report.blocking(ended)))
+    outcome = step(loop.state, event, facts)
     current = replace(
         loop.current, event=event.value, stopped=outcome.stopped, to_apply=()
     )
@@ -869,13 +1176,16 @@ def _advance(
 
 
 def _summary(report: Report, loop: Loop, stopped: bool) -> tuple[str, ...]:
-    names = [ROUND_NAMES[r.state] for r in loop.rounds]
-    line = f"- V{loop.validation}: {', '.join(names)}"
-    line += (
-        "; paró porque los bloqueantes que cuentan no bajaron."
-        if stopped
-        else "; sin paradas."
-    )
+    if loop.state == State.PASS:
+        line = f"- V{loop.validation}: pasada tras las respuestas de Pedro."
+    else:
+        names = [ROUND_NAMES[r.state] for r in loop.rounds]
+        line = f"- V{loop.validation}: {', '.join(names)}"
+        line += (
+            "; paró porque los bloqueantes que cuentan no bajaron."
+            if stopped
+            else "; sin paradas."
+        )
     kept = tuple(text for text in report.summary if text != "Sin datos todavía.")
     return (*kept, line) if kept else (line,)
 

@@ -109,6 +109,12 @@ Lo que marca el bucle en un hallazgo:
 - **`"tarea_grande": "partir"`:** es la segunda vuelta seguida: se parte, como `refuerza` o como
   `alcance-coste-autonomia` si cambia qué tareas son críticas.
 
+- **`"decision_de_pedro": "…"`:** en la pasada que sigue a sus respuestas. Pedro ya decidió ese
+  hallazgo (o revocó lo que habías decidido) y su decisión es el texto. Tú no decides nada: en
+  `Modo: aplicar` la escribes en los documentos con Edit y relees, y el `estado` es `resuelto`; si ya
+  está escrita o no hay nada que escribir, `descartado` con el motivo. Nunca `de-pedro`. La `clase` es
+  la que tenía el hallazgo, o la más cercana.
+
 En el bucle, la `recomendacion` empieza por la letra de una opción: «a), porque…».
 
 ## Qué devuelves

@@ -16,6 +16,16 @@ CLASES_DE_PEDRO = (
     "opciones",
     "duda",
 )
+ORDEN_DE_CLASES = (
+    "ya-cubierto",
+    "detalle",
+    "refuerza",
+    "contradiccion-interna",
+    "jurisprudencia",
+    "mejora",
+    *CLASES_DE_PEDRO,
+    "no-converge",
+)
 SECCIONES = ("Resumen", "De Pedro", "Resuelto", "Sin resolver")
 _SECCION_DE = {
     "abierto": "Sin resolver",
@@ -70,15 +80,38 @@ def hallazgo(
     ]
     if visto is not None:
         lineas.append(f"  **Revisión completa:** {visto}")
+    marcas = [
+        m
+        for m, vale in (("B3", caso == "B3"), ("sin revisión completa", visto == "no"))
+        if vale
+    ]
+    if decidido == "solucionador" and marcas:
+        lineas.append(f"  **Mirar:** {', '.join(marcas)}")
     lineas.append(f"  **Estado:** {final}")
     return "\n".join(lineas)
 
 
-def _estado(texto: str) -> str:
+def _campo(texto: str, etiqueta: str) -> str:
     for linea in texto.splitlines():
-        if linea.strip().startswith("**Estado:**"):
-            return linea.split("**Estado:**")[1].split(":")[0].strip()
+        if linea.strip().startswith(f"**{etiqueta}:**"):
+            return linea.split(f"**{etiqueta}:**", 1)[1].strip()
     return ""
+
+
+def _estado(texto: str) -> str:
+    return _campo(texto, "Estado").split(":")[0].strip()
+
+
+def agrupar(textos: list[str]) -> str:
+    """Lo resuelto, agrupado por clase como lo escribe la CLI (a mano, sin ella)."""
+    # Lo que no tiene una clase válida (un informe a medio escribir) va sin grupo.
+    sueltos = [t for t in textos if _campo(t, "Clase") not in ORDEN_DE_CLASES]
+    partes = ["\n".join(sueltos)] if sueltos else []
+    for clase in ORDEN_DE_CLASES:
+        suyos = [t for t in textos if _campo(t, "Clase") == clase]
+        if suyos:
+            partes.append(f"### {clase}\n\n" + "\n".join(suyos))
+    return "\n\n".join(partes)
 
 
 def informe2(
@@ -106,7 +139,8 @@ def informe2(
     ]
     for seccion in SECCIONES[1:]:
         suyos = [texto for donde, texto in puestos if donde == seccion]
-        partes += ["", f"## {seccion}", "", "\n".join(suyos) if suyos else "Ninguno."]
+        cuerpo = agrupar(suyos) if seccion == "Resuelto" else "\n".join(suyos)
+        partes += ["", f"## {seccion}", "", cuerpo or "Ninguno."]
     return "\n".join(partes) + "\n"
 
 

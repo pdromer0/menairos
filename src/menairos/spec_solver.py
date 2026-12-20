@@ -98,9 +98,11 @@ _FINDING_KEYS = (
 )
 NO_CONVERGE_KEY = "no_converge"
 BIG_KEY = "tarea_grande"
-_LOOP_KEYS = (NO_CONVERGE_KEY, BIG_KEY)
-"""What the loop adds to a finding (T-07): its piece had findings in the round
-before, or it marks a task as big."""
+PEDRO_KEY = "decision_de_pedro"
+_LOOP_KEYS = (NO_CONVERGE_KEY, BIG_KEY, PEDRO_KEY)
+"""What the loop adds to a finding (T-07, T-08): its piece had findings in the round
+before, it marks a task as big, or Pedro already decided it and the solver only writes
+what he decided."""
 BIG_MARKED = "marcada"
 """The reviewer marks the task as big for the first time: it is not split yet."""
 BIG_SPLIT = "partir"
@@ -173,6 +175,10 @@ class Finding:
     """Its piece had findings in the round before: it is ``no-converge``."""
     big: str | None = None
     """:data:`BIG_MARKED` or :data:`BIG_SPLIT` if it marks a task as big."""
+    pedro_decision: str | None = None
+    """What Pedro decided, in the pass after his answers: the solver writes it in the
+    documents (``resuelto``) or says there is nothing to write (``descartado``); it
+    never decides it again."""
 
     def as_json(self) -> dict[str, str | bool | None]:
         data: dict[str, str | bool | None] = {
@@ -188,6 +194,8 @@ class Finding:
             data[NO_CONVERGE_KEY] = True
         if self.big is not None:
             data[BIG_KEY] = self.big
+        if self.pedro_decision is not None:
+            data[PEDRO_KEY] = self.pedro_decision
         return data
 
 
@@ -222,6 +230,11 @@ def read_findings(text: str) -> tuple[Finding, ...]:
         if big is not None and big not in BIG_VALUES:
             listed = " o ".join(f"«{value}»" for value in BIG_VALUES)
             problems.append(f"{where}: «{BIG_KEY}» es {listed} (es {_shown(big)})")
+        decision = fields.get(PEDRO_KEY)
+        if PEDRO_KEY in fields and (
+            not isinstance(decision, str) or not decision.strip()
+        ):
+            problems.append(f"{where}: «{PEDRO_KEY}» es un texto que no está vacío")
         if number in seen:
             problems.append(f"{number}: el id está repetido")
         seen.add(number)
@@ -255,6 +268,9 @@ def read_findings(text: str) -> tuple[Finding, ...]:
                     str(state),
                     no_converge is True,
                     big if big in BIG_VALUES else None,
+                    decision
+                    if isinstance(decision, str) and decision.strip()
+                    else None,
                 )
             )
     if not items and not problems:
@@ -384,6 +400,12 @@ def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...
     return tuple(found)
 
 
+def decisions_heading(document: markdown.Document) -> markdown.Heading | None:
+    """The heading of the first «Decisiones de Pedro» of ``document``, if any: where
+    his answers are recorded (``spec_answers_record``)."""
+    return next((h for h in document.headings if _DECISIONS.fullmatch(h.anchor)), None)
+
+
 def decisions_sections(document: markdown.Document) -> tuple[tuple[str, str], ...]:
     """Every «Decisiones de Pedro» of ``document``, in order: the heading and the
     text (heading line included) of each section whose anchor matches.
@@ -480,9 +502,16 @@ def check_answer(
     if missing:
         problems.append(f"faltan hallazgos del encargo: {', '.join(missing)}")
     answer = Answer(tuple(verdicts))
-    if answer.accepted_improvements > MAX_IMPROVEMENTS:
+    # What Pedro decided is not an improvement the solver accepts.
+    accepted = sum(
+        v.cls == IMPROVEMENT
+        and v.state == RESOLVED
+        and by_id[v.id].pedro_decision is None
+        for v in verdicts
+    )
+    if accepted > MAX_IMPROVEMENTS:
         problems.append(
-            f"acepta {answer.accepted_improvements} mejoras («{IMPROVEMENT}» y "
+            f"acepta {accepted} mejoras («{IMPROVEMENT}» y "
             f"«{RESOLVED}»): como mucho {MAX_IMPROVEMENTS} por vuelta; las demás, "
             f"«{DISCARDED}» con su motivo"
         )
@@ -553,6 +582,13 @@ def _verdict(
 def _who_decides(verdict: Verdict, finding: Finding) -> list[str]:
     """Whether the verdict respects who decides the finding (hito-2.md)."""
     where, cls, state = verdict.id, verdict.cls, verdict.state
+    if finding.pedro_decision is not None:
+        if state == FOR_PEDRO:
+            return [
+                f"{where}: Pedro ya lo decidió: escribe lo que decidió («{RESOLVED}») "
+                f"o di que no hay nada que escribir («{DISCARDED}»), no «{state}»"
+            ]
+        return []
     if finding.state == UNRESOLVED:
         if state == FOR_PEDRO:
             return []

@@ -42,6 +42,7 @@ PERMITIDAS = {
     "Bash(menairos spec bucle revision *)",
     "Bash(menairos spec bucle codex *)",
     "Bash(menairos spec bucle solucion *)",
+    "Bash(menairos spec bucle responder *)",
     "Bash(menairos spec publicar --seco)",
     "Bash(menairos spec publicar --seco *)",
     "Bash(git status *)",
@@ -132,6 +133,7 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
         "menairos spec bucle revision --de FICHERO --json",
         "menairos spec bucle codex --json",
         "menairos spec bucle solucion --de FICHERO --json",
+        "menairos spec bucle responder --de FICHERO --json",
         "menairos spec aprobar",
         "menairos spec publicar --seco",
         "menairos spec publicar",
@@ -308,12 +310,34 @@ def test_los_commits_y_el_informe_son_de_la_cli() -> None:
     assert "no hagas commits del bucle" in siempre
 
 
-def test_el_informe_enseña_lo_de_pedro_y_no_aplica_sus_respuestas() -> None:
+def test_el_informe_enseña_lo_de_pedro_y_deja_que_la_cli_aplique_sus_respuestas() -> (
+    None
+):
     informe = _seccion("El informe")
     assert "**preguntas adelantadas**" in informe
     assert "no se aprueba ni se publica (E15)" in informe
-    assert "Sus respuestas no las apliques tú" in informe
+    assert "**Las aplica la CLI, no tú:**" in informe
+    assert "`menairos spec bucle responder --de FICHERO --json`" in informe
+    assert "`.cache/menairos/bucle/respuestas.md`" in informe
+    for forma in ("`V4-R-13: b`", "`V4-R-13: otra cosa: …`", "`revoco V4-R-12: …`"):
+        assert forma in informe, forma
     assert "**otra validación**, `menairos spec bucle empezar --json`" in informe
+
+
+def test_tras_las_respuestas_se_enseña_lo_que_da_la_cli_y_sigue_la_pasada() -> None:
+    informe = _seccion("El informe")
+    for campo in (
+        "rechazadas",
+        "registro",
+        "reabiertas",
+        "desbloqueadas",
+        "avisos",
+        "esperando",
+    ):
+        assert f"`{campo}`" in informe, campo
+    assert "sigue **la pasada**" in informe
+    assert "vuelve al informe sin arreglarlo" in informe
+    assert "Lo que Pedro no responde sigue siendo suyo" in informe
 
 
 def test_las_dos_rondas_y_el_cierre_ya_no_estan() -> None:
