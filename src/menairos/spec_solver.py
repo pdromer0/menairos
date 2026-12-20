@@ -339,12 +339,15 @@ def prepare(
         *(f"- {name}" for name in documents),
         "",
     ]
-    if documents != spec_review.documents(milestone, root):
+    read_only = [
+        name for name in spec_review.documents(milestone, root) if name not in documents
+    ]
+    if read_only:
         lines += [
-            "Este hito escribe sus cambios a docs/producto.md y docs/diseno.md como un "
-            f"diff, en {spec_review.changes_file(milestone)}: lee esos dos documentos, "
-            "pero lo que cambie en ellos va en ese fichero, con su formato (lo explica "
-            "su comentario).",
+            "Documentos que lees pero no cambias: este hito escribe sus cambios como "
+            f"un diff, en {spec_review.changes_file(milestone)}, con su formato (lo "
+            "explica su comentario):",
+            *(f"- {name}" for name in read_only),
             "",
         ]
     if preparation:

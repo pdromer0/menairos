@@ -1069,6 +1069,39 @@ def test_el_solucionador_no_edita_los_documentos_del_diff(
     assert any("no es un documento de la especificación" in p for p in cambios.problems)
 
 
+def _encargo_solucionador(raiz: Path) -> str:
+    from menairos import spec_solver
+
+    hallazgo = {
+        "id": "V1-R-01",
+        "bloqueante": None,
+        "documento": DISENO,
+        "seccion": "Datos",
+        "problema": "Falta algo.",
+        "cambio": "Añádelo.",
+        "estado": "abierto",
+    }
+    return spec_solver.prepare(raiz, json.dumps({"hallazgos": [hallazgo]}), 1).text
+
+
+def test_el_encargo_del_solucionador_lista_los_documentos_del_diff(
+    repo: Path,
+) -> None:
+    """Revisión de T-10: producto.md y diseno.md solo salían en la nota."""
+    encargo = _encargo_solucionador(repo)
+    assert (
+        "Documentos que lees pero no cambias: este hito escribe sus cambios como un "
+        "diff, en docs/specs/cambios-hito-1.md, con su formato (lo explica su "
+        "comentario):\n- docs/producto.md\n- docs/diseno.md\n"
+    ) in encargo
+
+
+def test_sin_diff_el_encargo_del_solucionador_no_cambia(sin_diff: Path) -> None:
+    encargo = _encargo_solucionador(sin_diff)
+    assert "Documentos que lees pero no cambias" not in encargo
+    assert "- docs/producto.md\n- docs/diseno.md\n" in encargo
+
+
 # ── Un hito empezado sin diff, como en la v3.1.1 ────────────────────────────
 
 
