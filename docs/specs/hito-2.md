@@ -844,3 +844,61 @@ sesiones a la vez, que el bucle no hace.
   rechaza hasta que Pedro la mueva a mano (T-05-D9, su respuesta al escalado).
 - Un hallazgo no admite una línea suelta que empiece por `**Etiqueta:**` ni listas dentro de un campo, salvo
   las opciones: el escritor no las genera, pero quien lo edite a mano lo verá en E15.
+
+### T-09 — /crear-spec con propuestas en bloque
+
+*Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
+
+**Qué se hizo**
+
+- **`plugin/skills/crear-spec/bloques.md`** (nuevo): tres bloques (producto, fases 1 a 3; técnico A, 4 a 6;
+  técnico B, 7 y 8), qué es de Pedro en cada uno, la lista (una por bloque, con opciones, la consecuencia de
+  cada una y la recomendación), el ciclo (borrador de todo el bloque, presentarlo con su OK, «Lista para
+  cerrar» y cierre una a una con `spec fase cerrar` y su commit), la tabla de estados de «Propuestas en
+  bloque» tal cual y cómo se reanuda a mitad de un bloque.
+- **`SKILL.md`:** un punto «En bloques» en «Siempre» que manda leer `bloques.md` antes de preguntar y lleva las
+  dos prohibiciones (no dar por decidido lo que Pedro no contesta; no cerrar con algo suyo pendiente: al
+  compactar solo se conserva el inicio de la skill), y la regla de tres preguntas por turno deja a salvo la
+  lista de un bloque.
+- **El modo MVP y `--siguiente`:** cada elemento del inventario, y cada decisión `corregir`, es una pregunta
+  de la lista. Las órdenes, los permisos y las fases no cambian; no se toca código ni la CLI.
+- `tests/test_crear_spec_bloques.py` (44 tests): el puntero y las prohibiciones, los bloques y las clases de
+  Pedro (se comparan con las de la CLI), la lista, las 12 celdas de la tabla de estados, el ciclo y la
+  reanudación.
+
+**Decisiones del diff**
+
+T-09-D1 (el texto va en `bloques.md`: `SKILL.md` está a 14 caracteres de su tope), D2 (tres bloques), D3
+(borradores en los propios documentos y `.menairos/pendiente-bloque.md` para lo pendiente), D4 (las cinco
+clases de Pedro de `diseno.md`) y D5 (`--mvp` y `--siguiente` con la misma lista).
+
+**Medidas**
+
+- N1 de los tests de `/crear-spec` (skill, MVP, `--siguiente`, reglas de contenido y el nuevo): 131 pasan, los
+  87 que ya había sin cambios.
+- `SKILL.md`: de 10 776 a 10 986 bytes de 11 000 de tope (el test cuenta caracteres, así que sobra algo más).
+- La duración de la N3 está en las Métricas del PR: el anexo va antes que ella.
+
+**Versiones incorrectas**
+
+1. Cambiar «No se puede: falta Pedro» por «Cerrada, con su commit» en la tabla: falla su celda.
+2. Mover las preguntas de producto al final de la fase 8: falla el test de la fase 3.
+3. Quitar de `SKILL.md` «ninguna fase se cierra con algo suyo pendiente»: falla el test de la prohibición.
+4. Quitar «todo respondido y los borradores con su OK»: falla el test del OK (hallazgo de la revisión).
+
+**Revisión**
+
+`/code-review medium`: 5 hallazgos. Corregidos 3: el bloque no se cierra sin el OK de Pedro a los
+borradores (contestar la lista no los aprueba), un cierre que sale con 1 se corrige o vuelve a `borrador`
+sin repetir lo respondido, y `Bloque:` y `Estado:` tienen valores cerrados (con un bloque `reabiertas`) y no
+se inventa texto cuando no hay de dónde deducirlo. Sin cambio 2: el commit de cada fase lleva
+`pendiente-bloque.md` y los borradores de las siguientes porque la skill solo puede hacer commit con
+`git add -A` (D3); ignorar el fichero pide cambiar el `.gitignore` de `spec nuevo`, y ampliar `git add` los
+permisos, que un test fija; y los tests que comparan frases son el estilo de los de las demás skills (los
+topes de tamaño ya los cubren los existentes).
+
+**Pendiente**
+
+- La prueba real del modelo (que el bloque produzca una lista única, no cierre con algo pendiente y se
+  reanude a mitad) es el paso 👁 de la demo: aquí solo hay tests sobre el texto.
+- Las marcas de hora de cada bloque que pide el tiempo de Pedro son de T-11 y la parte web, de T-18.
