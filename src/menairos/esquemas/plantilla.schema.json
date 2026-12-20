@@ -108,6 +108,14 @@
         "docker": {
           "description": "Versión de Docker.",
           "$ref": "#/$defs/version_herramienta"
+        },
+        "node": {
+          "description": "Versión de Node.js.",
+          "$ref": "#/$defs/version_herramienta"
+        },
+        "pre-commit": {
+          "description": "Versión de pre-commit, cuando el proyecto no la trae en sus dependencias.",
+          "$ref": "#/$defs/version_herramienta"
         }
       }
     },

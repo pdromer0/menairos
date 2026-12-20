@@ -32,6 +32,10 @@ class Tool:
     link: str | None = None
 
 
+PRE_COMMIT_INSTALL = "uv tool install pre-commit==4.7.0"
+"""The version Menairos itself uses (its ``uv.lock``): decision of Pedro in T-14 of
+the H2. It also replaces another one, newer or older."""
+
 TOOLS: Mapping[str, Tool] = {
     "git": Tool("sudo apt install git", "sudo apt install --only-upgrade git"),
     github.PROGRAM: Tool(
@@ -43,6 +47,8 @@ TOOLS: Mapping[str, Tool] = {
     "uv": Tool("curl -LsSf https://astral.sh/uv/install.sh | sh", "uv self update"),
     "codex": Tool("npm install -g @openai/codex", "codex update"),
     "docker": Tool(None, None, "https://docs.docker.com/desktop/features/wsl/"),
+    "node": Tool(None, None, "https://nodejs.org/en/download"),
+    "pre-commit": Tool(PRE_COMMIT_INSTALL, PRE_COMMIT_INSTALL),
 }
 """The tools a manifest can ask for (the schema's closed list), but Python,
 which is uv's and is looked for with ``uv python find``."""

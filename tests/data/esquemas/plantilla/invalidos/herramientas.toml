@@ -1,6 +1,6 @@
 # Inválido: una herramienta que no está en la lista y una versión con ~.
 # regla: herramientas
-# error: herramientas.node additionalProperties
+# error: herramientas.ruby additionalProperties
 # error: herramientas.uv pattern
 [plantilla]
 nombre = "base"
@@ -8,7 +8,7 @@ version = "1.0.0"
 tipo = "base"
 
 [herramientas]
-node = ">=20"
+ruby = ">=3"
 uv = "~0.13"
 
 [ordenes]

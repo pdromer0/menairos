@@ -160,7 +160,17 @@ SIN_DEFAULT: set[tuple[SchemaName, str]] = {
     ("plantilla", "instalacion"),
     *(
         ("plantilla", clave)
-        for clave in ("git", "gh", "claude", "uv", "python", "codex", "docker")
+        for clave in (
+            "git",
+            "gh",
+            "claude",
+            "uv",
+            "python",
+            "codex",
+            "docker",
+            "node",
+            "pre-commit",
+        )
     ),
     *(
         ("plantilla", clave)
