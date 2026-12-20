@@ -24,6 +24,7 @@ that are not the loop's, nothing runs (hito-2.md: «para y pregunta a Pedro»).
 Messages are in Spanish, because they are shown to the user.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -88,7 +89,7 @@ _HUNK = re.compile(
 _TASK_LINE = re.compile(
     r"[ \t]*-[ \t]+id:[ \t]*[\"']?(?P<id>T-[0-9]+[a-z]?)[\"']?[ \t]*$"
 )
-_OPTION_LETTER = re.compile(r"[a-z]\)[ \t]*")
+_OPTION_LETTER = re.compile(r"\A[a-z]\)[ \t]*")
 
 
 class LoopRefused(Exception):
@@ -376,17 +377,19 @@ def begin(
     milestone = _milestone(root, milestone)
     day = today or date.today()
     loop = read_state(root, milestone)
+    # A validation in course goes on with «siguiente», which also knows what a cut
+    # step left behind: that comes before the check of foreign changes.
+    if loop is not None and loop.step is not None:
+        raise LoopRefused(
+            "estado",
+            [
+                f"la validación V{loop.validation} sigue en la "
+                f"{ROUND_NAMES[loop.state]}: sigue con «menairos spec bucle "
+                "siguiente»"
+            ],
+        )
     _check_clean(root, milestone, None)
     if loop is not None:
-        if loop.step is not None:
-            raise LoopRefused(
-                "estado",
-                [
-                    f"la validación V{loop.validation} sigue en la "
-                    f"{ROUND_NAMES[loop.state]}: sigue con «menairos spec bucle "
-                    "siguiente»"
-                ],
-            )
         report = _read_report(root, milestone)
         pending = any(f.state in _OF_PEDRO for f in report.findings)
         try:
@@ -669,16 +672,18 @@ def record_answer(
         problems = _layer_1(root, milestone)
         reason = "capa-1"
     if problems:
-        stash = _set_aside(
-            root, found.changed, f"arreglo de la {name} (V{loop.validation})"
-        )
+        # Nothing changed, nothing to set aside: an older stash is not this one.
+        stash = None
+        if found.changed:
+            stash = _set_aside(
+                root, found.changed, f"arreglo de la {name} (V{loop.validation})"
+            )
         raise LoopRefused(reason, problems, stash)
-    report = _applied(report, answer)
+    report = _applied(report, answer, loop.current.review or ())
     event = Event(loop.current.event or Event.CLEAN.value)
     report, loop, _ = _advance(root, loop, report, event, bool(found.changed), today)
     message = f"docs: arreglos de la {name} (V{loop.validation}) del hito {milestone}"
-    paths = [*_loop_paths(milestone), *found.changed]
-    commit = _save(root, loop, report, paths, message)
+    commit = _save(root, loop, report, _loop_paths(milestone), message, found.changed)
     return _progress(loop, commit)
 
 
@@ -780,10 +785,14 @@ def _finding(
     )
 
 
-def _applied(report: Report, answer: spec_solver.Answer) -> Report:
+def _applied(
+    report: Report, answer: spec_solver.Answer, review: Iterable[ReviewItem]
+) -> Report:
     """The report with what the solver applied: resolved, discarded, or with Pedro if
-    it no longer saw it clear."""
+    it no longer saw it clear (rebuilt from the review, not from the report, so the
+    context of the step before does not stay)."""
     verdicts = {v.id: v for v in answer.verdicts}
+    items = {item.id: item for item in review}
     findings: list[Finding] = []
     for finding in report.findings:
         verdict = verdicts.get(finding.id)
@@ -791,7 +800,8 @@ def _applied(report: Report, answer: spec_solver.Answer) -> Report:
             findings.append(finding)
             continue
         if verdict.state == spec_solver.FOR_PEDRO:
-            fresh = _finding(finding.validation, _as_item(finding), verdict)
+            item = items.get(finding.id) or _as_item(finding)
+            fresh = _finding(finding.validation, item, verdict)
             findings.append(apply_change(fresh, Change.IS_PEDRO).finding)
             continue
         written = replace(
@@ -933,9 +943,20 @@ def _loop_paths(milestone: int) -> list[str]:
 
 
 def _save(
-    root: Path, loop: Loop, report: Report | None, paths: Sequence[str], message: str
+    root: Path,
+    loop: Loop,
+    report: Report | None,
+    paths: Sequence[str],
+    message: str,
+    changed: Sequence[str] = (),
 ) -> str:
-    """Write the report (checked) and the state, and commit ``paths``."""
+    """Write the report (checked) and the state, and commit ``paths`` (from the root)
+    and ``changed`` (from the top of the repository).
+
+    If git fails, the report and the state go back to what they were: what the loop
+    wrote and could not commit is not left behind as a foreign change.
+    """
+    written: list[tuple[Path, bytes | None]] = []
     if report is not None:
         text = spec_report.render(report)
         allowed = (
@@ -948,17 +969,32 @@ def _save(
                 "formato",
                 [f"el informe que iba a escribir no vale: {p}" for p in problems],
             )
-        spec_report_files.write_text(
-            root / spec_review.report_file(loop.milestone), text
-        )
+        written.append(_write(root / spec_review.report_file(loop.milestone), text))
     path = root / state_file(loop.milestone)
     path.parent.mkdir(parents=True, exist_ok=True)
-    spec_report_files.write_text(path, _state_json(loop))
-    top, prefix = _top(root)
-    names = sorted({prefix + p if not p.startswith(prefix) else p for p in paths})
-    _git(top, "add", "--all", "--", *names)
-    _git(top, "commit", "--quiet", "--message", message, "--", *names)
+    written.append(_write(path, _state_json(loop)))
+    try:
+        top, prefix = _top(root)
+        names = sorted({*(prefix + p for p in paths), *changed})
+        _git(top, "add", "--all", "--", *names)
+        _git(top, "commit", "--quiet", "--message", message, "--", *names)
+    except LoopRefused:
+        for file, before in reversed(written):
+            if before is None:
+                file.unlink(missing_ok=True)
+            else:
+                file.write_bytes(before)
+        with contextlib.suppress(LoopRefused):
+            _git(root, "reset", "--quiet", "--", *(str(f) for f, _ in written))
+        raise
     return _head(root)
+
+
+def _write(path: Path, text: str) -> tuple[Path, bytes | None]:
+    """Write ``text`` and say what ``path`` held before (``None`` if nothing)."""
+    before = path.read_bytes() if path.is_file() else None
+    spec_report_files.write_text(path, text)
+    return path, before
 
 
 def _head(root: Path) -> str:

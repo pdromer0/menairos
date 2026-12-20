@@ -254,6 +254,16 @@ def test_no_se_empieza_otra_con_un_bucle_en_curso(
     assert "sigue en la vuelta 1" in datos["errores"][0]
 
 
+def test_empezar_con_un_arreglo_cortado_dice_que_se_sigue_con_siguiente(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _hasta_aplicar(raiz, capsys)
+    arreglar(raiz, "A medias")
+    codigo, datos = orden(raiz, capsys, "empezar")
+    assert (codigo, datos["motivo"]) == (1, "estado")
+    assert "sigue con «menairos spec bucle siguiente»" in datos["errores"][0]
+
+
 # ── Los encargos ────────────────────────────────────────────────────────────
 
 
@@ -712,6 +722,60 @@ def test_un_arreglo_que_toca_otro_fichero_se_deshace_sin_perder_nada(
         raiz, "stash", "show", "--include-untracked", "--name-only", "stash@{0}"
     )
     assert set(guardados.split()) == {DOC, "notas.txt"}
+
+
+def test_con_la_capa_1_en_rojo_sin_cambios_no_se_nombra_un_stash_ajeno(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _hasta_aplicar(raiz, capsys)
+    # Un stash de antes, que no es del bucle, y la capa 1 rota en un commit.
+    (raiz / "notas.txt").write_text("mío\n", encoding="utf-8")
+    git(raiz, "stash", "push", "--include-untracked", "--message", "de Pedro")
+    tareas = raiz / TAREAS
+    tareas.write_text(
+        tareas.read_text(encoding="utf-8").replace('titulo: "Primer hito"\n', ""),
+        encoding="utf-8",
+    )
+    git(raiz, "commit", "--quiet", "--all", "--message", "rompe la capa 1")
+    codigo, datos = guardar(raiz, capsys, "solucion", respuesta(suyo("V1-R-01")))
+    assert (codigo, datos["motivo"], datos["guardado"]) == (1, "capa-1", None)
+    assert _stash(raiz) == ["On main: de Pedro"]
+
+
+def test_si_el_commit_falla_no_deja_el_estado_a_medias(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empezar(raiz, capsys)
+    orden(raiz, capsys, "siguiente")
+    antes = (raiz / ESTADO).read_bytes()
+    gancho = raiz / ".git" / "hooks" / "pre-commit"
+    gancho.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    gancho.chmod(0o755)
+    codigo, datos = guardar(raiz, capsys, "revision", revision([hallazgo(1)]))
+    assert (codigo, datos["motivo"]) == (2, "git")
+    assert (raiz / ESTADO).read_bytes() == antes
+    assert limpio(raiz)
+    gancho.unlink()
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["accion"]) == (0, "revisar")
+
+
+def test_una_opcion_con_un_parentesis_no_pierde_letras(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empezar(raiz, capsys)
+    orden(raiz, capsys, "siguiente")
+    guardar(raiz, capsys, "revision", revision([], [], [pregunta(1)]))
+    texto = "Mantener la API (como dice la sección) y avisar"
+    veredicto = de_pedro("V1-R-01")
+    veredicto["opciones"] = [
+        {"texto": texto, "consecuencia": "pasa una cosa"},
+        {"texto": "b) Otra", "consecuencia": "pasa otra"},
+    ]
+    codigo, datos = guardar(raiz, capsys, "solucion", respuesta(veredicto))
+    assert codigo == 0, datos
+    (encontrado,) = informe(raiz).findings
+    assert [o.text for o in encontrado.options] == [texto, "Otra"]
 
 
 def test_clasificar_no_puede_cambiar_nada(

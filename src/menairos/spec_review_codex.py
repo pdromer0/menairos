@@ -99,17 +99,17 @@ def review(root: Path, milestone: int | None = None) -> Saved:
 
 
 def review_with[T](
-    root: Path, encargo: str, keep: Callable[[str], T], invalid: type[Exception]
+    root: Path, brief: str, keep: Callable[[str], T], invalid: type[Exception]
 ) -> T:
-    """Ask Codex with the reviewer's prompt and ``encargo``, and keep its report
+    """Ask Codex with the reviewer's prompt and ``brief``, and keep its report
     with ``keep``; if ``keep`` raises ``invalid`` (with ``problems``), ask once more.
 
-    The loop of ``/validar-spec`` (T-07) uses it with its own encargo and its own way
+    The loop of ``/validar-spec`` (T-07) uses it with its own brief and its own way
     of saving. Raises :class:`CodexUnavailable` and :class:`CodexReportInvalid`.
     """
     root = root.resolve()
     _check_login(root)
-    instructions = f"{spec_review_rounds.prompt()}\n## Encargo\n\n{encargo}"
+    instructions = f"{spec_review_rounds.prompt()}\n## Encargo\n\n{brief}"
     with tempfile.TemporaryDirectory(prefix="menairos-revision-") as folder:
         first = _ask(root, Path(folder), instructions, 1)
         try:
