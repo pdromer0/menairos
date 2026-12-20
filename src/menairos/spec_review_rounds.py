@@ -255,17 +255,31 @@ def approve(
                 "ronda",
                 ["falta la segunda ronda: la primera dejó bloqueantes que repasar"],
             )
-    try:
-        merged = spec_changes.merge_into(root, milestone)
-    except spec_changes.ChangesError as error:
-        file = spec_changes.changes_file(milestone)
-        raise ReviewRefused(
-            "capa-1", [f"E18 {file}: {problem}" for problem in error.problems]
-        ) from None
     day = today or date.today()
     marked = spec_state.approve(state, milestone, day)
     new = marked != state
-    if new:
+    file = spec_changes.changes_file(milestone)
+    if not new and state.uses_diff(milestone):
+        late = spec_changes.pending(root, milestone)
+        if late:
+            raise ReviewRefused(
+                "capa-1",
+                [
+                    f"E18 {file}: el hito {milestone} ya está aprobado y "
+                    f"{', '.join(late)} siguen propuestos: lo que entra después de "
+                    "aprobar pasa por otra validación, o por reabrir una fase, que "
+                    "anulan la aprobación"
+                ],
+            )
+    # The approval goes in the same step as the merge: both or neither.
+    also = {spec_state.STATE_FILE: spec_state.dump(marked)} if new else {}
+    try:
+        merged = spec_changes.merge_into(root, milestone, also)
+    except spec_changes.ChangesError as error:
+        raise ReviewRefused(
+            "capa-1", [f"E18 {file}: {problem}" for problem in error.problems]
+        ) from None
+    if new and not merged:
         spec_state.write(root, marked)
     return Approval(
         milestone,

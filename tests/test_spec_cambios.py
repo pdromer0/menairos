@@ -330,8 +330,14 @@ def test_un_diff_mal_escrito_da_e18(raiz: Path, texto: str, dice: str) -> None:
 def test_la_seccion_de_destino_tiene_que_existir(raiz: Path) -> None:
     escribir_cambios(
         raiz,
-        cambio(1, "Modificado", f"{DISENO}#no-existe", antes=DATOS, despues=DATOS),
-        cambio(2, "Quitado", f"{PRODUCTO}#tampoco", antes=ALCANCE),
+        cambio(
+            1,
+            "Modificado",
+            f"{DISENO}#no-existe",
+            antes="## No existe\n\nAlgo.",
+            despues="## No existe\n\nOtra cosa.",
+        ),
+        cambio(2, "Quitado", f"{PRODUCTO}#tampoco", antes="## Tampoco"),
         cambio(
             3,
             "Añadido",
@@ -369,7 +375,25 @@ def test_un_anadido_va_mas_hondo_que_la_seccion_que_lo_contiene(raiz: Path) -> N
             despues="## Colas",
         ),
     )
-    assert any("va uno de nivel 3 o más" in e for e in e18(raiz))
+    assert any("va uno de nivel 3" in e for e in e18(raiz))
+
+
+@pytest.mark.parametrize(
+    ("dentro", "despues", "dice"),
+    [
+        (None, "### Suelta\n\nAl final.", "sin «Dentro de» va al final del documento"),
+        (f"{DISENO}#componentes", "#### Honda", "va uno de nivel 3"),
+    ],
+)
+def test_un_anadido_va_justo_un_nivel_por_debajo(
+    raiz: Path, dentro: str | None, despues: str, dice: str
+) -> None:
+    """Revisión de T-10: un añadido se colgaba de la última sección que encontrara."""
+    ancla = "suelta" if dentro is None else "honda"
+    escribir_cambios(
+        raiz, cambio(1, "Añadido", f"{DISENO}#{ancla}", dentro=dentro, despues=despues)
+    )
+    assert any(dice in e for e in e18(raiz)), e18(raiz)
 
 
 def test_un_modificado_no_cambia_el_nivel(raiz: Path) -> None:
@@ -398,6 +422,41 @@ def test_un_hito_sin_diff_con_el_fichero_da_e18(sin_diff: Path) -> None:
 
 def test_un_hito_sin_diff_y_sin_el_fichero_valida_como_antes(sin_diff: Path) -> None:
     assert validate_spec(sin_diff, 1).ok
+
+
+def test_un_cambio_de_nivel_1_no_se_pierde(raiz: Path) -> None:
+    """Revisión de T-10: un «# C2 · …» se saltaba sin aviso y nunca se fusionaba."""
+    escribir_cambios(raiz, modificar_datos(1), "# C2 · Quitado\n")
+    assert any("es de nivel 1" in e for e in e18(raiz))
+
+
+def test_un_antes_de_otra_seccion_es_un_error_y_no_un_conflicto(raiz: Path) -> None:
+    """Revisión de T-10: decía «está en conflicto» y pedía poner al día «Antes»."""
+    escribir_cambios(raiz, modificar_datos(antes="## Riesgos\n\nTexto de «Riesgos»."))
+    errores = e18(raiz)
+    assert any(
+        "el encabezado de «Antes» tiene el ancla «riesgos»" in e for e in errores
+    )
+    assert not any("conflicto" in e for e in errores)
+
+
+def test_una_seccion_repetida_se_cita_con_el_ancla_que_le_da_github(raiz: Path) -> None:
+    ruta = raiz / DISENO
+    ruta.write_text(leer(raiz, DISENO) + "\n## Datos\n\nOtros datos.\n", "utf-8")
+    escribir_cambios(
+        raiz,
+        cambio(
+            1,
+            "Modificado",
+            f"{DISENO}#datos-1",
+            antes="## Datos\n\nOtros datos.",
+            despues="## Datos\n\nLos segundos.",
+        ),
+    )
+    assert e18(raiz) == []
+    _aprobar(raiz)
+    assert leer(raiz, DISENO).endswith("## Datos\n\nLos segundos.\n")
+    assert "## Datos\n\nTexto de «Datos»." in leer(raiz, DISENO)
 
 
 # ── spec validar: los documentos como quedarían (E17) ───────────────────────
@@ -646,6 +705,57 @@ def test_si_falla_a_medias_los_documentos_quedan_como_estaban(
     assert spec_review_rounds.approve(raiz, 2, today=HOY).merged == ("C1", "C2")
 
 
+@pytest.mark.parametrize("falla", [1, 3])
+def test_la_aprobacion_y_la_fusion_van_juntas(
+    raiz: Path, monkeypatch: pytest.MonkeyPatch, falla: int
+) -> None:
+    """Revisión de T-10: si el estado no se escribía, quedaba fusionado sin aprobar."""
+    escribir_cambios(raiz, modificar_datos())
+    _aprobable(raiz)
+    antes = _arbol(raiz)
+    reemplazar = os.replace
+    llamadas: list[str] = []
+
+    def falla_una(origen: Path, destino: Path) -> None:
+        llamadas.append(Path(destino).name)
+        if len(llamadas) == falla:
+            raise OSError(13, "Permission denied")
+        reemplazar(origen, destino)
+
+    monkeypatch.setattr(spec_changes.os, "replace", falla_una)
+    with pytest.raises(ReviewRefused):
+        spec_review_rounds.approve(raiz, 2, today=HOY)
+    # diseno.md, el fichero de cambios y el estado, en ese orden.
+    assert (
+        llamadas[-1]
+        == ("diseno.md", "cambios-hito-2.md", "estado-spec.toml")[falla - 1]
+    )
+    assert _arbol(raiz) == antes
+
+
+def test_un_documento_sin_cambios_no_se_reescribe(raiz: Path) -> None:
+    """Revisión de T-10: la fusión normalizaba también los documentos sin cambios."""
+    ruta = raiz / PRODUCTO
+    ruta.write_bytes(leer(raiz, PRODUCTO).encode().rstrip(b"\n") + b"\n\n\n")
+    producto = ruta.read_bytes()
+    escribir_cambios(raiz, modificar_datos())
+    assert _aprobar(raiz).merged == ("C1",)
+    assert ruta.read_bytes() == producto
+
+
+def test_un_hito_ya_aprobado_no_fusiona_cambios_nuevos(raiz: Path) -> None:
+    """Revisión de T-10: lo propuesto después de aprobar entraba sin revisar."""
+    escribir_cambios(raiz, modificar_datos(1))
+    _aprobar(raiz)
+    nuevo = cambio(2, "Quitado", f"{PRODUCTO}#alcance", antes=ALCANCE)
+    (raiz / CAMBIOS).write_text(leer(raiz, CAMBIOS) + "\n" + nuevo, encoding="utf-8")
+    antes = _arbol(raiz)
+    with pytest.raises(ReviewRefused) as rechazo:
+        spec_review_rounds.approve(raiz, 2, today=HOY)
+    assert "ya está aprobado y C2 siguen propuestos" in rechazo.value.problems[0]
+    assert _arbol(raiz) == antes
+
+
 def test_fusionar_conserva_crlf_y_bom(raiz: Path) -> None:
     ruta = raiz / DISENO
     ruta.write_bytes(
@@ -744,6 +854,37 @@ def test_las_fases_tocadas_salen_de_la_seccion_y_de_las_que_la_contienen(
         modificar_datos(3, estado="fusionado"),
     )
     assert spec_phases.touched_phases(raiz, 2) == frozenset({3, 6})
+
+
+def test_un_cambio_que_contiene_la_seccion_de_una_fase_la_toca(raiz: Path) -> None:
+    """Revisión de T-10: solo se miraba hacia arriba, no lo que la sección contiene."""
+    ruta = raiz / DISENO
+    anexo = "## Anexo\n\n### Coste\n\nOtro coste."
+    ruta.write_text(leer(raiz, DISENO) + "\n" + anexo + "\n", encoding="utf-8")
+    escribir_cambios(raiz, cambio(1, "Quitado", f"{DISENO}#anexo", antes=anexo))
+    assert spec_phases.touched_phases(raiz, 2) == frozenset({4})
+
+
+def test_un_cambio_sobre_lo_que_anadio_otro_toca_su_fase(raiz: Path) -> None:
+    """Revisión de T-10: se buscaba la sección en el disco, sin los cambios de antes."""
+    escribir_cambios(
+        raiz,
+        cambio(
+            1,
+            "Añadido",
+            f"{DISENO}#caché",
+            dentro=f"{DISENO}#datos",
+            despues="### Caché",
+        ),
+        cambio(
+            2, "Añadido", f"{DISENO}#ttl", dentro=f"{DISENO}#caché", despues="#### TTL"
+        ),
+    )
+    (_, primero), (_, segundo) = spec_changes.touched(raiz, 2)
+    # Cada una, con las secciones que la contienen (hasta el título del documento).
+    assert primero[:2] == ("Caché", "Datos")
+    assert segundo[:3] == ("TTL", "Caché", "Datos")
+    assert [t for _, t, _ in spec_changes.sections(raiz, 2)] == ["Datos", "Caché"]
 
 
 def test_cerrar_una_fase_mira_sus_secciones_con_el_diff_fusionado(

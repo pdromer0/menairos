@@ -62,6 +62,8 @@ _LABEL = re.compile(r"\*\*(Antes|Después):\*\*[ \t]*")
 _FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 _TARGET = re.compile(r"(docs/[^#\s`]+)#([^#\s`]+)")
 _BOM = chr(0xFEFF)
+_TOP = 2
+"""The level of the sections of a document (``##``): the title is the only ``#``."""
 
 
 class ChangesError(Exception):
@@ -105,16 +107,32 @@ class Problem:
 
 
 @dataclass(frozen=True)
+class Target:
+    """Where a proposed change goes, seen just before it is applied (after the
+    changes before it): its document, the texts of the headings it touches (its
+    section, the ones that contain it and, if it replaces or removes it, the ones
+    inside) and the title and text of that section (for an addition, the one it
+    goes into), if it exists."""
+
+    change: str
+    document: str
+    headings: tuple[str, ...]
+    title: str = ""
+    text: str | None = None
+
+
+@dataclass(frozen=True)
 class Merge:
     """The documents as they would be with the proposed changes merged."""
 
     texts: Mapping[str, str]
-    """Every document read, merged (those without changes, as they are)."""
+    """Every document read: merged, or as it was if no change was applied to it."""
     changes_text: str
     """The changes file with the merged changes marked ``fusionado``."""
     merged: tuple[str, ...] = ()
     conflicts: tuple[str, ...] = ()
     problems: tuple[Problem, ...] = field(default=())
+    targets: tuple[Target, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -165,9 +183,19 @@ def parse(text: str) -> tuple[tuple[Change, ...], list[Problem]]:
     changes: list[Change] = []
     problems: list[Problem] = []
     seen: set[str] = set()
-    for heading in document.headings:
+    for position, heading in enumerate(document.headings):
         path = f"#{heading.anchor}" if heading.anchor else ""
+        if heading.level == 1 and position == 0:
+            continue  # the title of the file
         if heading.level == 1:
+            problems.append(
+                Problem(
+                    f"el encabezado «{heading.text}» (línea {heading.line}) es de "
+                    "nivel 1: solo lo es el título del fichero, y un cambio va "
+                    "con «##»",
+                    path,
+                )
+            )
             continue
         if heading.level > 2:
             problems.append(
@@ -288,13 +316,14 @@ def _change(
                 f"«{block}» empieza por el encabezado de la sección (#, ## …)"
             )
     after = blocks.get(AFTER)
-    if kind == ADDED and target is not None and after is not None:
-        heading = _heading(after)
-        if heading is not None and heading.anchor != anchor:
-            problems.append(
-                f"el encabezado de «{AFTER}» tiene el ancla «{heading.anchor}», y "
-                f"«{SECTION}» dice «{anchor}»"
-            )
+    own = blocks.get(AFTER) if kind == ADDED else blocks.get(BEFORE)
+    heading = _heading(own) if own is not None and target is not None else None
+    if heading is not None and not _same_anchor(heading.anchor, anchor, kind):
+        block = AFTER if kind == ADDED else BEFORE
+        problems.append(
+            f"el encabezado de «{block}» tiene el ancla «{heading.anchor}», y "
+            f"«{SECTION}» dice «{anchor}»"
+        )
     if problems:
         return None, problems
     change = Change(
@@ -314,6 +343,16 @@ def _change(
 
 def _listed() -> str:
     return " o ".join(DOCUMENTS)
+
+
+def _same_anchor(own: str, declared: str, kind: str) -> bool:
+    """Whether a heading whose anchor alone is ``own`` can be the section
+    ``declared``: the same anchor or, for an existing section, the one GitHub gives
+    a repeated heading (``datos-1``)."""
+    if own == declared:
+        return True
+    rest = declared.removeprefix(f"{own}-")
+    return kind != ADDED and rest != declared and rest.isdecimal() and rest.isascii()
 
 
 def _trimmed(lines: Sequence[str]) -> tuple[str, ...]:
@@ -382,6 +421,8 @@ def merge(texts: Mapping[str, str], changes_text: str) -> Merge:
     documents = {name: _Text.of(text) for name, text in texts.items()}
     merged: list[str] = []
     conflicts: list[str] = []
+    targets: list[Target] = []
+    applied: set[str] = set()
     for change in changes:
         if change.state != PROPOSED:
             continue
@@ -390,7 +431,9 @@ def merge(texts: Mapping[str, str], changes_text: str) -> Merge:
             problems.append(
                 Problem(f"{change.id}: no existe «{change.document}»", change.path)
             )
+            targets.append(Target(change.id, change.document, _own(change)))
             continue
+        targets.append(_target(current, change))
         why, conflict = _apply(current, change)
         if why:
             problems.append(Problem(f"{change.id}: {why}", change.path))
@@ -398,17 +441,53 @@ def merge(texts: Mapping[str, str], changes_text: str) -> Merge:
                 conflicts.append(change.id)
         else:
             merged.append(change.id)
+            applied.add(change.document)
     marked = _Text.of(changes_text)
     for change in changes:
         if change.id in merged:
             marked.lines[change.state_line - 1] = f"- **{STATE}:** {MERGED}"
     return Merge(
-        {name: text.text() for name, text in documents.items()},
+        {
+            name: text.text() if name in applied else texts[name]
+            for name, text in documents.items()
+        },
         marked.text(),
         tuple(merged),
         tuple(conflicts),
         tuple(problems),
+        tuple(targets),
     )
+
+
+def _own(change: Change) -> tuple[str, ...]:
+    """The text of the heading an addition brings, if it brings one."""
+    heading = _heading(change.after) if change.kind == ADDED and change.after else None
+    return (heading.text,) if heading is not None else ()
+
+
+def _target(text: _Text, change: Change) -> Target:
+    document = text.parsed()
+    anchor = change.inside if change.kind == ADDED else change.anchor
+    heading = document.find(anchor) if anchor else None
+    if heading is None:
+        return Target(change.id, change.document, _own(change))
+    start = heading.line - 1
+    end = start + 1 + len(document.section(heading))
+    inner = () if change.kind == ADDED else _inner(document, heading, end)
+    return Target(
+        change.id,
+        change.document,
+        (*_own(change), *_chain(document, heading), *inner),
+        heading.text,
+        "\n".join(text.lines[start : _block_end(text.lines, start, end)]),
+    )
+
+
+def _inner(
+    document: markdown.Document, heading: markdown.Heading, end: int
+) -> tuple[str, ...]:
+    """The texts of the headings inside the section of ``heading``."""
+    return tuple(h.text for h in document.headings if heading.line < h.line <= end)
 
 
 def states(texts: Mapping[str, str], changes_text: str) -> dict[str, str]:
@@ -468,15 +547,19 @@ def _add(text: _Text, document: markdown.Document, change: Change) -> str:
     assert new is not None
     lines = text.lines
     at = _block_end(lines, 0, len(lines))
+    if not change.inside and new.level != _TOP:
+        return (
+            f"el encabezado de «{AFTER}» es de nivel {new.level}: sin «{INSIDE}» va al "
+            f"final del documento, con «{'#' * _TOP}»"
+        )
     if change.inside:
         parent = document.find(change.inside)
         if parent is None:
             return f"«{INSIDE}» es «{change.document}#{change.inside}», que no existe"
-        if new.level <= parent.level:
+        if new.level != parent.level + 1:
             return (
                 f"el encabezado de «{AFTER}» es de nivel {new.level}: dentro de una "
-                f"sección de nivel {parent.level} va uno de nivel {parent.level + 1} "
-                "o más"
+                f"sección de nivel {parent.level} va uno de nivel {parent.level + 1}"
             )
         start = parent.line - 1
         at = _block_end(lines, start, start + 1 + len(document.section(parent)))
@@ -559,9 +642,13 @@ def check(root: Path, milestone: int) -> Checked:
     return Checked(True, (), result.texts)
 
 
-def merge_into(root: Path, milestone: int) -> tuple[str, ...]:
+def merge_into(
+    root: Path, milestone: int, also: Mapping[str, str] | None = None
+) -> tuple[str, ...]:
     """Merge the proposed changes of ``milestone`` into its documents, all or
-    nothing; the ids merged (none if the milestone has no diff). Raises
+    nothing; the ids merged (none if the milestone has no diff). If something is
+    merged, the files of ``also`` (path → text) are written in the same step, so
+    ``spec aprobar`` notes its approval with them or not at all. Raises
     :class:`ChangesError` if it cannot, with the documents as they were."""
     try:
         if not uses_diff(root, milestone):
@@ -579,56 +666,46 @@ def merge_into(root: Path, milestone: int) -> tuple[str, ...]:
         return ()
     files = {name: text for name, text in result.texts.items() if text != texts[name]}
     files[changes_file(milestone)] = result.changes_text
-    write_all(root, files)
+    write_all(root, {**files, **(also or {})})
     return result.merged
+
+
+def pending(root: Path, milestone: int) -> tuple[str, ...]:
+    """The ids of the changes of ``milestone`` still proposed (none without a diff
+    or a file that can be read)."""
+    read = _read_all(root, milestone)
+    if isinstance(read, Problem):
+        return ()
+    changes, _ = parse(read[1])
+    return tuple(c.id for c in changes if c.state == PROPOSED)
 
 
 def touched(root: Path, milestone: int) -> list[tuple[str, tuple[str, ...]]]:
     """Where the proposed changes of ``milestone`` go: (document, the texts of the
-    headings from its section up to the top), in order. A section that cannot be
-    found adds only what the change says of itself; an unreadable file, nothing."""
-    read = _read_all(root, milestone)
-    if isinstance(read, Problem):
-        return []
-    texts, changes_text = read
-    changes, _ = parse(changes_text)
-    found: list[tuple[str, tuple[str, ...]]] = []
-    for change in changes:
-        if change.state != PROPOSED:
-            continue
-        document = markdown.parse(texts.get(change.document, ""))
-        own: list[str] = []
-        if change.after is not None and (new := _heading(change.after)) is not None:
-            own.append(new.text)
-        anchor = change.inside if change.kind == ADDED else change.anchor
-        heading = document.find(anchor) if anchor else None
-        found.append((change.document, (*own, *_chain(document, heading))))
-    return found
+    headings they touch, :class:`Target`), in order and each one after the changes
+    before it. A section that cannot be found adds only what the change says of
+    itself; an unreadable file, nothing."""
+    return [(t.document, t.headings) for t in _targets(root, milestone)]
 
 
 def sections(root: Path, milestone: int) -> list[tuple[str, str, str]]:
-    """The sections the proposed changes of ``milestone`` go to, as they are now:
-    (document, title, text with its heading), in order. An addition gives the
-    section it goes into, if it says one; a section that does not exist, nothing."""
+    """The sections the proposed changes of ``milestone`` go to: (document, title,
+    text with its heading), in order, each one as the changes before it leave it.
+    An addition gives the section it goes into, if it says one; a section that does
+    not exist, nothing."""
+    return [
+        (t.document, t.title, t.text)
+        for t in _targets(root, milestone)
+        if t.text is not None
+    ]
+
+
+def _targets(root: Path, milestone: int) -> tuple[Target, ...]:
     read = _read_all(root, milestone)
     if isinstance(read, Problem):
-        return []
+        return ()
     texts, changes_text = read
-    changes, _ = parse(changes_text)
-    found: list[tuple[str, str, str]] = []
-    for change in changes:
-        anchor = change.inside if change.kind == ADDED else change.anchor
-        if change.state != PROPOSED or not anchor:
-            continue
-        text = _Text.of(texts.get(change.document, ""))
-        document = text.parsed()
-        heading = document.find(anchor)
-        if heading is None:
-            continue
-        start = heading.line - 1
-        end = _block_end(text.lines, start, start + 1 + len(document.section(heading)))
-        found.append((change.document, heading.text, "\n".join(text.lines[start:end])))
-    return found
+    return merge(texts, changes_text).targets
 
 
 def _chain(
