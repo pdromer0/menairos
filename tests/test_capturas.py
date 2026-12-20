@@ -341,7 +341,7 @@ def test_escribir_deja_justo_las_capturas_y_respeta_lo_demas(tmp_path: Path) -> 
 
 def test_cada_motivo_tiene_su_texto() -> None:
     usados = {"nombre", "no-regular", "grande", "sobran", "no-png", "bloque", "crc"}
-    usados |= {"cabecera", "dimensiones", "datos", "demasiadas", "sin-enlace"}
+    usados |= {"cabecera", "dimensiones", "datos", "demasiadas", "sin-enlace", "commit"}
     assert set(captures.REASONS) == usados
 
 

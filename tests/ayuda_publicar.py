@@ -238,6 +238,7 @@ class Escenario:
         """Una rama ``rama`` desde ``desde`` con un commit por fichero; su punta."""
         git(self.trabajo, "switch", "-q", "-C", rama, desde)
         for nombre in ficheros:
+            (self.trabajo / nombre).parent.mkdir(parents=True, exist_ok=True)
             (self.trabajo / nombre).write_text(f"{nombre}\n", encoding="utf-8")
             git(self.trabajo, "add", nombre)
             git(self.trabajo, "commit", "-q", "-m", f"feat: {nombre}")

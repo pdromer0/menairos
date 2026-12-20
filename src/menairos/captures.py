@@ -67,6 +67,7 @@ REASONS = {
     "datos": "los datos de la imagen no cuadran con su cabecera",
     "demasiadas": f"la carpeta tiene más de {MAX_ENTRIES} entradas",
     "sin-enlace": "el informe no la enlaza",
+    "commit": "no se pudo hacer el commit de las capturas: la rama sube sin ellas",
 }
 """Why a capture is rejected, by its code, in Spanish."""
 

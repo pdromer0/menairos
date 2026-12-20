@@ -17,6 +17,7 @@ runs nothing of the project:
 """
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,18 +57,28 @@ class Workspace:
     # ── Running git ─────────────────────────────────────────────────────
 
     def _git(
-        self, *args: str, network: bool = False, cwd: Path | None = None
+        self,
+        *args: str,
+        network: bool = False,
+        cwd: Path | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> Result:
         credential = GIT_CREDENTIAL if network else ()
         return self.system.run(
             ["git", *credential, *NO_HOOKS, *args],
             cwd or self.folder,
             NETWORK_TIMEOUT if network else TIMEOUT,
-            ISOLATED,
+            {**(env or {}), **ISOLATED},
         )
 
-    def _ok(self, *args: str, network: bool = False, cwd: Path | None = None) -> str:
-        done = self._git(*args, network=network, cwd=cwd)
+    def _ok(
+        self,
+        *args: str,
+        network: bool = False,
+        cwd: Path | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> str:
+        done = self._git(*args, network=network, cwd=cwd, env=env)
         if done.code != 0:
             raise GitFailure(f"git {args[0]} falló: {redact(done.tail())}")
         return done.out
@@ -159,6 +170,91 @@ class Workspace:
         """A file of a commit, or ``None`` if it is not there."""
         done = self._git("show", f"{commit}:{path}")
         return done.out if done.code == 0 else None
+
+    def changes(self, tip: str, *known: str) -> list[tuple[str, str, str]]:
+        """What each commit of ``tip`` that is in none of ``known`` writes.
+
+        One ``(mode, blob, path)`` per path a commit changes, against each of its
+        parents (``-m``: a merge too), without renames; a removed path has mode
+        ``000000``. Commit by commit, not the net change: a file added and then
+        removed travels in the push all the same.
+        """
+        out = self._ok(
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "-z",
+            "-m",
+            "--raw",
+            "--no-renames",
+            "--no-abbrev",
+            "--format=",
+            tip,
+            *(f"^{commit}" for commit in known),
+            "--",
+        )
+        found: list[tuple[str, str, str]] = []
+        tokens = iter(out.split("\0"))
+        for token in tokens:
+            meta = token.lstrip("\n")
+            if not meta.startswith(":"):
+                continue
+            fields = meta[1:].split()
+            path = next(tokens, "")
+            if len(fields) != 5 or not path:
+                raise GitFailure("git log dio una línea que no se entiende")
+            found.append((fields[1], fields[3], path))
+        return found
+
+    def tree(self, commit: str) -> dict[str, tuple[str, str]]:
+        """Each path of ``commit`` with its ``(mode, object)``."""
+        out = self._ok("-c", "core.quotePath=false", "ls-tree", "-r", "-z", commit)
+        found: dict[str, tuple[str, str]] = {}
+        for entry in out.split("\0"):
+            meta, tab, path = entry.partition("\t")
+            fields = meta.split()
+            if tab and len(fields) == 3:
+                found[path] = (fields[0], fields[2])
+        return found
+
+    def add_files(
+        self,
+        parent: str,
+        files: Mapping[str, bytes],
+        message: str,
+        identity: tuple[str, str],
+        scratch: Path,
+    ) -> str:
+        """A commit on ``parent`` that adds ``files``, kept in :data:`LOCAL_BRANCH`.
+
+        Deterministic: its author and committer are ``identity`` (name, email),
+        with the committer date of ``parent``, so the same files on the same
+        parent give the same commit. Raises :class:`GitFailure` if git fails.
+        """
+        index = {"GIT_INDEX_FILE": str(scratch / "indice")}
+        date = self._ok("log", "-1", "--format=%cd", "--date=raw", parent).strip()
+        self._ok("read-tree", parent, env=index)
+        blob = scratch / "fichero"
+        for path, data in files.items():
+            blob.write_bytes(data)
+            sha = self._ok("hash-object", "-w", "--no-filters", "--", str(blob))
+            entry = f"100644,{sha.strip()},{path}"
+            self._ok("update-index", "--add", "--cacheinfo", entry, env=index)
+        tree = self._ok("write-tree", env=index).strip()
+        name, email = identity
+        who = {
+            "GIT_AUTHOR_NAME": name,
+            "GIT_AUTHOR_EMAIL": email,
+            "GIT_AUTHOR_DATE": date,
+            "GIT_COMMITTER_NAME": name,
+            "GIT_COMMITTER_EMAIL": email,
+            "GIT_COMMITTER_DATE": date,
+        }
+        commit = self._ok(
+            "commit-tree", "--no-gpg-sign", tree, "-p", parent, "-m", message, env=who
+        ).strip()
+        self._ok("update-ref", LOCAL_BRANCH, commit)
+        return commit
 
     def changed(self, base: str, tip: str) -> list[str] | None:
         """The paths that change from ``base`` to ``tip``; ``None`` if git fails.

@@ -19,6 +19,7 @@ says why.
 """
 
 import json
+import re
 import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -81,6 +82,16 @@ class Outcome:
 def folder(milestone: int) -> str:
     """Where the captures of ``milestone`` go, next to its report."""
     return f"{SPECS_DIR}/hito-{milestone}/capturas"
+
+
+_LINK = re.compile(r"\]\(capturas/([^()\s]+)\)")
+
+
+def linked(report: str) -> frozenset[str]:
+    """The captures the report shows: each valid name in ``](capturas/NAME)``."""
+    return frozenset(
+        name for name in _LINK.findall(report) if captures.NAME.fullmatch(name)
+    )
 
 
 def e2e_command(config: Mapping[str, Any]) -> tuple[str, ...] | None:

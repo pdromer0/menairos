@@ -31,6 +31,9 @@ from menairos import cli, publisher
 from menairos.synchronization import closing_issue
 
 CIERRE = "chore/h1-cierre"
+INFORME = "docs/specs/hito-1/informe.md"
+CORRECCION = "docs/specs/hito-1/correccion.tareas.yaml"
+"""Lo que la rama de cierre puede tocar (T-16)."""
 RUN_URL = f"https://github.com/{REPO}/actions/runs/{EJECUCION}"
 
 
@@ -102,14 +105,14 @@ def _escrituras(doble: FakeGitHub) -> list[str]:
 
 def _rama_de_cierre(esc: Escenario, *ficheros: str) -> str:
     """La rama de cierre desde ``main``, con su bundle; su punta."""
-    punta = esc.commit(esc.main, *(ficheros or ("informe.md",)), rama=CIERRE)
+    punta = esc.commit(esc.main, *(ficheros or (INFORME,)), rama=CIERRE)
     esc.bundle(f"refs/heads/{CIERRE}")
     return punta
 
 
 def _pr_de_cierre(esc: Escenario) -> tuple[str, int]:
     """La rama de cierre en GitHub con su PR abierto; su cabeza y su número."""
-    cabeza = esc.commit(esc.main, "informe.md", rama=CIERRE)
+    cabeza = esc.commit(esc.main, INFORME, rama=CIERRE)
     esc.sube(CIERRE, cabeza)
     cuerpo = ac.pull_body(
         salida_cierre()["pr"]["cuerpo"], SEGUIMIENTO, "2026-12-05T12:00:00Z"
@@ -254,7 +257,7 @@ def test_cerrar_con_una_rama_desde_un_main_mas_viejo_que_el_esperado(
 ) -> None:
     viejo = esc.main
     esc.main = esc.avanza_main()
-    esc.commit(viejo, "informe.md", rama=CIERRE)
+    esc.commit(viejo, INFORME, rama=CIERRE)
     esc.bundle(f"refs/heads/{CIERRE}")
     esc.escribe(salida_cierre())
     codigo, informe, _ = _publica(esc, capsys)
@@ -266,7 +269,7 @@ def test_cerrar_con_un_main_esperado_que_no_esta_en_main(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
     esc.main = esc.commit(esc.main, "fuera.txt", rama="otra")
-    esc.commit(esc.main, "informe.md", rama=CIERRE)
+    esc.commit(esc.main, INFORME, rama=CIERRE)
     esc.bundle(f"refs/heads/{CIERRE}")
     esc.escribe(salida_cierre())
     codigo, informe, _ = _publica(esc, capsys)
@@ -287,7 +290,7 @@ def test_cerrar_sin_commits_propios(
 def test_cerrar_con_la_rama_de_cierre_ya_en_github_con_otra_punta(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    otra = esc.commit(esc.main, "otro-informe.md", rama="previa")
+    otra = esc.commit(esc.main, "docs/specs/hito-1/otro.md", rama="previa")
     esc.sube(CIERRE, otra)
     _rama_de_cierre(esc)
     esc.escribe(salida_cierre())
@@ -341,7 +344,7 @@ def test_corregir_avanza_solo_la_rama_de_cierre(
     tarea = esc.commit(esc.main, "a.txt")
     esc.sube(RAMA, tarea)
     cabeza, numero = _pr_de_cierre(esc)
-    punta = esc.commit(cabeza, "veredicto.md", rama=CIERRE)
+    punta = esc.commit(cabeza, CORRECCION, rama=CIERRE)
     esc.bundle(f"refs/heads/{CIERRE}")
     esc.escribe(salida_cierre("corregir"))
     codigo, _, _ = _publica(esc, capsys, "corregir", cabeza=cabeza)
@@ -417,7 +420,7 @@ def test_una_salida_con_el_issue_de_una_tarea_es_de_otra_ejecucion(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
     cabeza, numero = _pr_de_cierre(esc)
-    esc.commit(cabeza, "veredicto.md", rama=CIERRE)
+    esc.commit(cabeza, CORRECCION, rama=CIERRE)
     esc.bundle(f"refs/heads/{CIERRE}")
     esc.escribe(salida_cierre("corregir", issue=ISSUE))
     codigo, informe, _ = _publica(esc, capsys, "corregir", cabeza=cabeza)
