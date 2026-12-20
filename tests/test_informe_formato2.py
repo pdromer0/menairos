@@ -59,14 +59,15 @@ def test_un_informe_correcto_se_lee_entero_con_todos_sus_campos() -> None:
         "2026-12-19",
     )
     assert leido.summary == ("Una validación, sin más.",)
-    # En el orden del fichero: primero las secciones, y en cada una, como vienen.
+    # En el orden del fichero: primero las secciones, y en cada una, como vienen (lo
+    # resuelto, agrupado por clase: «ya-cubierto» va antes que «detalle»).
     assert [
         (f.id, f.kind, f.case, f.state, f.decided_by, f.seen) for f in leido.findings
     ] == [
         ("V1-R-04", "riesgo", "B3", "de-pedro", "sin-decidir", None),
         ("V1-R-05", "refuerza", "no", "aparcado", "sin-decidir", None),
-        ("V1-R-02", "detalle", "no", "resuelto", "solucionador", False),
         ("V1-R-03", "ya-cubierto", "no", "descartado", "solucionador", False),
+        ("V1-R-02", "detalle", "no", "resuelto", "solucionador", False),
         ("V1-R-01", "refuerza", "B1", "abierto", "sin-decidir", None),
         ("V1-R-06", "refuerza", "B2", "sin-resolver", "sin-decidir", None),
     ]
