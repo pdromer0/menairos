@@ -460,7 +460,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec nuevo NOMBRE [--mvp RUTA]` | Crea la carpeta de la especificación con `git init`, el esqueleto y el estado | La lanza `/crear-spec` |
 | `menairos spec estado` | Fases cerradas, abiertas y «a revisar» | Para ver por dónde vas |
 | `menairos spec fase cerrar N` / `reabrir N` | Cierra una fase comprobándola, o la reabre | Las lanza `/crear-spec` |
-| `menairos spec validar` | Capa 1: errores E01–E16 y avisos, sin modelo | Tras tocar la especificación a mano |
+| `menairos spec validar` | Capa 1: errores E01–E17 y avisos, sin modelo | Tras tocar la especificación a mano |
 | `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2. Desde la 3.2.0, también el encargo de `solucionador-spec` (`solucionador`), la comprobación de su respuesta (`respuesta`) y la de que solo cambió la especificación (`cambios`) | Las lanza `/validar-spec` |
 | `menairos spec aprobar` | Marca el hito aprobado | Las lanza `/validar-spec` |
 | `menairos spec publicar [--seco]` | Milestone, issues, dependencias y etiquetas; idempotente | Con `--seco`, para ver qué publicaría |
@@ -538,6 +538,8 @@ Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves,
 | El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Se desactiva solo a los 60 días sin actividad |
 | `spec validar` da E16: «línea N, tarea T-xx: YAML toma «#…» por un comentario» | Un `#` sin comillas, tras un espacio, corta el texto de una tarea de `hito-N.tareas.yaml`: YAML lo toma por un comentario y lo quita (como D05 en los ficheros de decisiones) | Pon el texto entre comillas |
 | `spec validar` (y la N3) se ponen en rojo tras actualizar la CLI con un informe de revisión antiguo | E15 cubre también las paradas: una parada `abierto` bloquea | Respóndela o descártala en el informe y apunta su respuesta en «Decisiones de Pedro» |
+| `spec validar` da E17: «línea N, columna C (…): la celda de la tabla de estados no dice nada» | Una tabla de `producto.md`, `diseno.md` o `hito-N.md` cuya primera cabecera empieza por «Estado» tiene una celda vacía o con solo un guion | Escribe qué pasa y a qué estado va, o «igual» o «no ocurre». Una tabla que no es de estados no se mira: cambia su primera cabecera |
+| E15 dice que un hallazgo «sigue abierto», «espera la respuesta de Pedro» o «es un bloqueante … sin resolver» (informe de formato 2) | Impiden aprobar y publicar los hallazgos `abierto`, `de-pedro` y `aparcado` y los bloqueantes `sin-resolver`; una mejora `sin-resolver` no. Un bloqueante `sin-resolver` de una validación anterior deja de impedirlo si la última acabó sin bloqueantes sin resolver, salvo un B3 | Responde o revoca el hallazgo; con un B3 sin resolver, solo lo cierras tú |
 
 ## Problemas conocidos y lo que viene
 

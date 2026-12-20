@@ -1,0 +1,58 @@
+# Registro de decisiones de T-09 (/crear-spec con propuestas en bloque). Formato: decisiones.schema.json.
+# Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió durante la
+# implementación sin estar en el plan, con decidido_por: agente.
+tarea: T-09
+decisiones:
+  - id: T-09-D1
+    decision: 'El texto de los bloques va en un fichero nuevo, plugin/skills/crear-spec/bloques.md; SKILL.md lleva solo el puntero y las dos prohibiciones (no dar por decidido lo que Pedro no contesta, no cerrar con algo suyo pendiente)'
+    motivo: 'SKILL.md está a 14 caracteres de su tope de 11 000 (el test de «cabe tras compactar») y solo admite cuatro secciones de segundo nivel; es el mismo patrón que reglas.md (T-04-D2) y siguiente.md. Las prohibiciones se quedan en SKILL.md porque al compactar solo se conserva su inicio'
+    alternativas:
+      - Meter el ciclo del bloque en SKILL.md y subir el tope (pierde la garantía de que cabe tras compactar)
+      - Una sección de segundo nivel nueva en SKILL.md (rompe el test de secciones)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, de impacto bajo y la especificación no dice dónde va el texto dentro de /crear-spec
+
+  - id: T-09-D2
+    decision: 'Hay tres bloques: producto (fases 1 a 3), técnico A (4 a 6) y técnico B (7 y 8); con --siguiente solo el B, y una fase reabierta o «a revisar» va antes, como bloque propio'
+    motivo: 'La especificación habla de «tandas técnicas» sin decir cuántas ni cuáles. Cada tanda junta fases que dependen unas de otras (el stack decide la arquitectura y los entornos; los hitos deciden las tareas) y deja a Pedro dos listas técnicas como mucho'
+    alternativas:
+      - Una sola tanda técnica de 4 a 8 (una lista enorme y la fase 7 y 8 dependerían de respuestas que aún no se han visto)
+      - Una lista por fase técnica (cinco interrupciones, contra el sentido de «en bloque»)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un texto que se cambia en una línea, no contradice la especificación («una sola lista por tanda») y el criterio 2 se cumple con cualquier reparto de 4 a 8 en tandas
+
+  - id: T-09-D3
+    decision: 'Los borradores se escriben en los propios documentos, sin commit, y el estado de lo pendiente va en .menairos/pendiente-bloque.md (Bloque, Estado borrador o lista, y cada pregunta con su Respuesta); la CLI no lo lee y se borra al cerrar la última fase del bloque'
+    motivo: 'La skill solo puede hacer commit con «git add -A», así que el commit de cada fase arrastra los borradores de las siguientes; a cambio no hay que mover texto de un fichero de borrador a su sitio. El fichero da lo que la CLI no sabe (qué se ha respondido), y es lo que permite reanudar a mitad de un bloque preguntando solo lo que falta'
+    alternativas:
+      - Un fichero de borrador aparte, con el texto de cada fase, que se pasa a su sitio al cerrarla (commits limpios, pero la fase 4 toca cinco ficheros y duplica el trabajo)
+      - Permitir «git add RUTA» en la skill (amplía sus permisos y un test los fija)
+      - Cambiar la CLI para guardar el estado del bloque (T-09 no cambia código y T-11 mide el bloque más adelante)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, no toca permisos ni la CLI y deja dicho en el texto que el commit lleva borradores (el de la fase 1 trae los de la 2 y la 3); la especificación fija la tabla de estados, no dónde se guarda
+
+  - id: T-09-D4
+    decision: 'En las fases técnicas es de Pedro lo que cae en las cinco clases suyas de diseno.md (contradice-pedro, alcance-coste-autonomia, riesgo, opciones, duda); lo demás lo decide y escribe el agente, y ante la duda es de Pedro'
+    motivo: 'La especificación manda redactar «con la lista de clases de diseno.md»; son las mismas que usa el solucionador en /validar-spec, y un test compara los nombres con los de la CLI (PEDRO_CLASSES) para que no se separen'
+    alternativas:
+      - Una lista propia de /crear-spec (dos criterios distintos para lo mismo)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es lo que dice la especificación y es reversible
+
+  - id: T-09-D5
+    decision: 'Con --siguiente cada decisión «corregir» va como una pregunta más de la lista del bloque técnico B, y con --mvp cada elemento del inventario es una pregunta; reabrir una fase se sigue preguntando antes de empezar el bloque'
+    motivo: 'Es lo que pide el criterio 4 (misma forma) sin cambiar lo que ya hacían: las decisiones son las mismas, solo llegan juntas. Reabrir una fase cambia qué fases hay en el bloque, así que se decide antes'
+    alternativas:
+      - Dejar el modo MVP y --siguiente con una pregunta por turno (contra el criterio 4)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, de impacto bajo y los tests de hoy de los dos modos siguen pasando

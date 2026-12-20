@@ -2,7 +2,7 @@
 
 Lo lees con `--siguiente` y, tras un `/clear` o en otra sesión, siempre que `hito_actual` de
 `menairos spec estado --json` no sea null. Aquí cambia solo lo que dice este texto: las reglas de
-«Siempre», el ciclo de «Cada fase» y «Volver atrás» de `SKILL.md` siguen valiendo, y los pasos 1 a 4
+«Siempre» (con `bloques.md`), el ciclo de «Cada fase» y «Volver atrás» de `SKILL.md` siguen valiendo, y los pasos 1 a 4
 de «Empezar o reanudar» se sustituyen por los de abajo y por «Qué lees». `N` es el hito cerrado y `N+1` el que se
 especifica (`siguiente` del JSON, o `hito_actual`). Solo se recorren las fases 7 y 8 y las que Pedro
 reabra o queden «a revisar».
@@ -62,8 +62,8 @@ Escribe `hito-N+1.md` y `hito-N+1.tareas.yaml` como en «Cada fase»: los ids em
 ramas son `feat/h{N+1}-…` y los enlaces van a `hito-N+1.md`. `spec fase cerrar 8` valida este hito.
 Su commit nombra el hito: `docs: fase 8 · Hito N+1 y tareas` (el número, no «Primer hito»).
 
-**Cada decisión `corregir`** (`corregir` del JSON; su texto está en el informe) se la enseñas a
-Pedro, una a una, y decide: **tarea de este hito** o **se queda en Backlog**.
+**Cada decisión `corregir`** (`corregir` del JSON; su texto está en el informe) va en la lista del
+bloque (`bloques.md`), con su pregunta propia, y Pedro decide: **tarea de este hito** o **se queda en Backlog**.
 - Si entra, pídele el número de su issue de Backlog (`#M`; tú no lees GitHub) y acaba el `titulo` de
   la tarea con ` (Corrige T-05-D1, #M)`, o con ` (Corrige T-05-D1)` si no hay número ni repo.
 - Si no, se queda en Backlog: dilo y sigue.
