@@ -725,7 +725,7 @@ Skills, agentes y plantillas no son documentos para esta selección, aunque sean
 - `uv run --frozen menairos contexto 136 --json` terminó con código 1 por HTTP 403 al leer
   `issues/136/dependencies/blocked_by`: «GitHub repository access forbidden». Se continuó con la
   salida de código 0 aportada por Pedro. No demuestra que la clasificación local cause el 403.
-- La instalación previa en esta máquina usó caches escribibles en /workspace; no se publicaron
+- La instalación previa en esta máquina usó cachés escribibles en /workspace; no se publicaron
   credenciales ni se escribieron ajustes reales de GitHub durante las pruebas.
 
 **Decisiones del diff**
@@ -750,8 +750,13 @@ con formato, lint y tipos correctos; 529,353 s en total (pytest: 496,46 s).
 N2 documental real, tras un cambio solo en este anexo: 15.014 s, salida 0, 50 tests lectores
 aprobados y spec validar sin errores (dos avisos A07 esperados por los módulos sin efecto).
 No ejecutó formato, lint, tipos ni el resto de tests: cumple el límite de menos de 60 s.
-N3 final pendiente al redactar esta entrada; su medida se incorpora al terminar, sin reutilizar
-las del onboarding.
+N3 final, una ejecución sobre el commit 520cd9b (todo el código en commits):
+inicio 2026-12-20T19:36:25Z, fin 2026-12-20T19:46:21Z; duración monotónica 595.418 s
+(9 min 55,418 s), salida 0. Formato, lint y tipos verdes; pytest: 8668 aprobados y 29 externos
+omitidos en 559,37 s; spec validar: ningún error y los dos avisos A07 esperados. Terminó en esta
+sesión de Codex sin alcanzar un límite; no establece un máximo general de la plataforma.
+Este resultado y sus horas se añaden después en un commit solo documental, comprobado con N2
+(documentos) y N1 dirigida; no se repite N3 ni se atribuye al código una ejecución distinta.
 La duración observada aquí no establece un máximo general de Codex: esa parte queda en abiertas.md.
 
 **Pendiente**

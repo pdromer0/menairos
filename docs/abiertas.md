@@ -16,21 +16,21 @@
 
 ## Verificaciones del hito 0
 
-### ¿Cabe una N3 en el tiempo máximo de Codex, y qué hace el script con un `proyecto.repo` entre comillas?
+### ¿Cuál es el tiempo máximo general de Codex para una N3?
 
-**Justificación:** en **Codex no se encontró en la documentación cómo ampliar el tiempo máximo** de
-los comandos: hay que ver si cabe una N3, y eso no se ve desde una sesión de Claude. El script
-tampoco reconoce el clon si `proyecto.repo` va entre comillas simples: avisa y deja `uv sync` para la
-sesión. Además, `menairos contexto` ve la nube de Codex como sesión local (`CLAUDE_CODE_REMOTE` solo
-está en la de Claude); Actions ya la reconoce por `GITHUB_ACTIONS` (T-06). Lo de Claude Code
-está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con la tarea del H2 que haga
-Codex en la nube.
+**Justificación:** no se ha establecido un máximo general de duración de comandos en Codex ni cómo
+ampliarlo. T-02 demostró que la N3 de este repo termina en esta sesión de la nube; eso no determina
+un límite universal. La duda general sigue abierta.
 
-**Evidencia de T-02 en esta nube (2026-12-20):** el buscador literal coincide con comillas dobles y
-no con simples; la detección de sesión devuelve `local`. `contexto 136 --json` recibió HTTP 403 al
-leer las dependencias del issue, y Pedro aportó su salida válida. No se ha establecido una relación
-causal entre ambos hechos. El anexo de T-02 recoge la duración final de N3; sigue abierta la duda
-sobre un máximo general de Codex, que una ejecución terminada no permite determinar.
+**Evidencia de T-02 (2026-12-20):** N3 en 595.418 s (9 min 55,418 s), salida 0;
+inicio 2026-12-20T19:36:25Z y fin 2026-12-20T19:46:21Z. No se reutiliza la medida del onboarding.
+La parte de comportamiento del script y detección sí quedó comprobada: el buscador coincide con
+comillas dobles y no con simples; la detección devuelve `local` en esta nube. Se documenta en el
+anexo de T-02, sin corregir esos comportamientos en esta tarea.
+
+`contexto 136 --json` recibió HTTP 403 al leer las dependencias del issue, y Pedro aportó su salida
+válida. No se ha establecido que la clasificación local cause ese 403. Solo permanece abierta aquí
+la pregunta sobre el máximo general, no las observaciones que ya se comprobaron.
 
 ### ¿Qué responde GitHub en un repo privado sin plan de pago?
 
