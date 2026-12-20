@@ -1147,6 +1147,22 @@ subcarpeta; un parámetro en español, y faltaba esta entrada. Tocan menos de 10
   Informe (E15 impide aprobar). Siguen pendientes los dos hallazgos de T-05 que T-06 dejó para T-07 y
   T-08 (`blocking` con una validación `En curso` y E17 con una celda `` `-` ``): el bucle no los toca.
 
+**Ajustes de la revisión (ronda 1)**
+
+- **Hallazgos 3 y T-07-D4:** un arreglo cortado ya no se aparta solo; con algo sin commit, el bucle
+  para y pregunta, como pide «El bucle». Si puede ser de un paso cortado (`aplicar` o los ficheros del
+  bucle, con su `.tmp` o un estado ilegible), lo dice y da la orden de `git stash` desde la raíz.
+- **1:** la skill pide `siguiente` antes de la capa 1. **2:** los ficheros del bucle sin su commit
+  tienen su propio mensaje y su orden para retomar desde el último commit.
+- **8 y T-07-D14:** las respuestas van a `.cache/menairos/bucle/`, con permiso `Edit` y `Write`; la
+  CLI no cuenta esa carpeta. Que Claude Code no pregunte se comprueba en T-21.
+- **4:** el test de las `GIT_*` lanza de verdad el bucle con un `GIT_DIR` ajeno. **5 y 6:** el
+  revisor cita la tarea grande por su id y sabe que una revisión de cambios no lista documentos.
+  **7:** T-07-D6 dice qué preguntas aparcan.
+- `/code-review medium` dio 7 más, todos corregidos con su test: el permiso `Write`, leer antes de
+  pisar, las rutas de la orden de `stash` con la raíz en una subcarpeta, el `.tmp`, el estado
+  ilegible, la carpeta exenta demasiado amplia y una variable muerta.
+
 **Pendiente**
 
 La prueba con un revisor y un solucionador reales es la de T-21.
