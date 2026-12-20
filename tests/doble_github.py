@@ -428,6 +428,8 @@ class FakeGitHub:
         self.limit = limit
         self.calls: list[Call] = []
         self.sleeps: list[float] = []
+        self.variables: dict[str, str] = {}
+        self.secret_names: set[str] = set()
         self.labels: list[dict[str, Any]] = []
         self.milestones: list[dict[str, Any]] = []
         self.issues: dict[int, dict[str, Any]] = {}
@@ -967,6 +969,39 @@ class FakeGitHub:
             return Response(failure.status, failure.headers, failure.body)
         return self._answer(call)
 
+    def _list_variables(self, call: Call) -> Response:
+        rows = [{"name": n, "value": v} for n, v in self.variables.items()]
+        response = self._page(call, rows)
+        return Response(
+            200,
+            response.headers,
+            {"total_count": len(rows), "variables": response.data},
+        )
+
+    def _list_secrets(self, call: Call) -> Response:
+        rows = [{"name": n} for n in sorted(self.secret_names)]
+        response = self._page(call, rows)
+        return Response(
+            200, response.headers, {"total_count": len(rows), "secrets": response.data}
+        )
+
+    def _get_variable(self, call: Call, name: str) -> Response:
+        if name not in self.variables:
+            return Response(
+                404,
+                {},
+                {"message": "Not Found", "documentation_url": "…", "status": "404"},
+            )
+        return Response(200, {}, {"name": name, "value": self.variables[name]})
+
+    def _create_variable(self, call: Call) -> Response:
+        self.variables[call.body["name"]] = call.body["value"]
+        return Response(201, {}, {})
+
+    def _patch_variable(self, call: Call, name: str) -> Response:
+        self.variables[name] = call.body["value"]
+        return Response(204, {}, None)
+
     def _normalize(self, path: str) -> str:
         for double in (self, *self.other_repos):
             prefix = f"repositories/{double.repo_id}/"
@@ -999,6 +1034,15 @@ class FakeGitHub:
 
     def _routes(self) -> list[tuple[str, dict[str, Callable[..., Response]]]]:
         return [
+            (
+                "actions/variables",
+                {"GET": self._list_variables, "POST": self._create_variable},
+            ),
+            (
+                "actions/variables/([^/]+)",
+                {"GET": self._get_variable, "PATCH": self._patch_variable},
+            ),
+            ("actions/secrets", {"GET": self._list_secrets}),
             ("labels", {"GET": self._list_labels, "POST": self._create_label}),
             ("labels/([^/]+)", {"GET": self._get_label}),
             (

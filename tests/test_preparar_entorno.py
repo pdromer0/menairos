@@ -298,3 +298,17 @@ def test_no_repite_una_escritura_dudosa_ni_rodea_un_error() -> None:
     texto = _texto()
     assert "No repitas una escritura de resultado dudoso" in texto
     assert "dilo y para; no lo rodees" in texto
+
+
+def test_la_app_y_sus_tres_requisitos_se_piden_antes_del_ruleset() -> None:
+    texto = SKILL.read_text(encoding="utf-8")
+    antes = texto.split("**Antes del ruleset, la App.**", 1)[1]
+    previo = antes.split("Después, `menairos entorno github`", 1)[0]
+    for nombre in (
+        "MENAIROS_APP_PRIVATE_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "MENAIROS_APP_CLIENT_ID",
+    ):
+        assert nombre in previo
+    assert "Nunca pidas sus valores en el chat" in previo
+    assert "Invalid integration ids" in previo

@@ -36,6 +36,7 @@ from typing import Any
 
 from menairos import labels as catalog
 from menairos import spec_changes, spec_state, task_files
+from menairos.environment.core import automatic_in_actions
 from menairos.github import ForbiddenRequest, GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_new import PLACEHOLDER_OWNER
@@ -65,7 +66,8 @@ class Publication:
     """What ``spec publicar`` did (or, with ``dry_run``, would do).
 
     Every element of ``created``, ``updated``, ``removed`` and ``unchanged`` has
-    a ``tipo`` (``etiqueta``, ``milestone``, ``issue`` or ``dependencia``);
+    a ``tipo`` (``etiqueta``, ``milestone``, ``issue``, ``variable`` or
+    ``dependencia``);
     warnings and errors have a ``codigo`` and a ``mensaje``.
     """
 
@@ -147,6 +149,7 @@ def publish_spec(
         validation.tasks_file,
         publication,
         others=[task["id"] for f in files if f.correction for task in f.tasks],
+        pause=automatic_in_actions(config),
     )
     publisher.run()
     if publication.ok and not dry_run:
@@ -303,12 +306,15 @@ class _Publisher:
         tasks_file: str,
         publication: Publication,
         others: Iterable[str] = (),
+        pause: bool = False,
     ) -> None:
         self.client = client
         # The tasks of the milestone's other file (its N.1, or the milestone's own
         # when publishing the N.1): their issues are neither this file's nor
         # orphans, and their relations are not touched (T-19).
         self.others = frozenset(others)
+        self.pause = pause
+        self.started = False
         self.repo = repo
         self.base = f"repos/{repo}"
         self.milestone = milestone
@@ -344,7 +350,9 @@ class _Publisher:
         try:
             self._check_limits()
             self._read()
-            self._apply(*self._plan())
+            plan = self._plan()
+            self._pause_before_publication()
+            self._apply(*plan)
         except _Stop:
             return
         except (GitHubError, ForbiddenRequest) as error:
@@ -439,6 +447,61 @@ class _Publisher:
                     f"{self.base}/issues/{found.number}/dependencies/blocked_by"
                 )
         self._possible_duplicates(issues)
+        if self.pause:
+            owned = [
+                i
+                for i in issues
+                if any(
+                    m.milestone == self.milestone
+                    for m in find_markers(i.get("body") or "")
+                )
+            ]
+            self.started = any(
+                i["state"] == "closed"
+                or any(label["name"] == "en-curso" for label in i["labels"])
+                for i in owned
+            )
+            if not self.started and self.milestone_number is not None:
+                branches = {t["rama"] for t in self.tasks}
+                self.started = any(
+                    p["head"]["ref"] in branches
+                    or any(
+                        m.milestone == self.milestone
+                        for m in find_markers(p.get("body") or "")
+                    )
+                    for p in self.client.get_all(f"{self.base}/pulls", {"state": "all"})
+                )
+
+    def _pause_before_publication(self) -> None:
+        """Pause a first publication; every failure precedes publication writes."""
+        if not self.pause or self.started:
+            return
+        path = f"{self.base}/actions/variables/MENAIROS_PAUSA"
+        try:
+            current = self.client.get(path)
+        except GitHubError as error:
+            if error.status != 404:
+                raise
+            current = None  # T-01: GET of an absent variable answers 404.
+        if current is not None and current.get("value") == "1":
+            return
+        body = {"name": "MENAIROS_PAUSA", "value": "1"}
+        self._send(
+            "poner MENAIROS_PAUSA antes de publicar",
+            "POST" if current is None else "PATCH",
+            f"{self.base}/actions/variables" if current is None else path,
+            body,
+        )
+        target = self.out.created if current is None else self.out.updated
+        target.append({"tipo": "variable", "nombre": "MENAIROS_PAUSA"})
+        self.out.warnings.append(
+            notice(
+                "pausa",
+                "Se pone MENAIROS_PAUSA=1 antes de publicar"
+                if not self.dry_run
+                else "Se pondría MENAIROS_PAUSA=1 antes de publicar (--seco)",
+            )
+        )
 
     def _find_milestone(self, milestones: Sequence[Mapping[str, Any]]) -> None:
         wanted = self.milestone_title.casefold()
