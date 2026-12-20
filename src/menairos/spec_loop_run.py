@@ -603,7 +603,8 @@ def _record_answers(
             f"{milestone}"
         )
         commit = _save(root, loop, report, paths, message)
-    except LoopRefused:
+    except BaseException:
+        # Whatever failed (a refusal, a full disk, an interrupt), the documents go back.
         for file, content in reversed(undo):
             if content is None:
                 file.unlink(missing_ok=True)

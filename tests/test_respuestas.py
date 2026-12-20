@@ -29,7 +29,7 @@ from ayuda_bucle import (
 from ayuda_informe2 import hallazgo as hallazgo_informe
 from ayuda_stacks import git
 
-from menairos import spec_state
+from menairos import spec_report_files, spec_state
 from menairos.cli import main
 from menairos.spec_validation import validate_spec
 
@@ -296,6 +296,28 @@ def test_si_el_commit_falla_los_documentos_vuelven_a_como_estaban(
     gancho.unlink()
     codigo, _ = responder(raiz, capsys, "V1-R-01: a")
     assert codigo == 0
+
+
+def test_si_falla_una_escritura_los_documentos_vuelven_a_como_estaban(
+    raiz: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    en_informe(raiz, [PREGUNTA])
+    antes = {nombre: (raiz / nombre).read_bytes() for nombre in (DOC, TAREAS, INFORME)}
+
+    def sin_disco(*_: object) -> bool:
+        raise OSError(28, "sin espacio")
+
+    # Tras escribir `hito-1.md` y las tareas, y antes del commit.
+    monkeypatch.setattr(spec_report_files, "withdraw_approval", sin_disco)
+    mensaje = raiz.parent / "respuestas.txt"
+    mensaje.write_text("V1-R-01: a", encoding="utf-8")
+    codigo = main(
+        ["spec", "bucle", "responder", "--de", str(mensaje), "--raiz", str(raiz)]
+    )
+    assert codigo == 2
+    assert "sin espacio" in capsys.readouterr().err
+    assert {n: (raiz / n).read_bytes() for n in antes} == antes
+    assert limpio(raiz)
 
 
 def test_si_el_registro_deja_la_capa_1_en_rojo_no_se_escribe_nada(
