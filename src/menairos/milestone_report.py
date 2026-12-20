@@ -34,7 +34,14 @@ from typing import Any
 
 from menairos import closing_adjustments as ca
 from menairos import closing_checks as cc
-from menairos import closing_n1, closing_proposals, guardrails, markdown
+from menairos import (
+    closing_n1,
+    closing_proposals,
+    guardrails,
+    markdown,
+    spec_metrics,
+    spec_report_files,
+)
 from menairos.app_comments import Trip, programs_text
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
@@ -174,6 +181,9 @@ class MilestoneReport:
     """The trip of the milestone (``hito-sesiones``), if it was reached."""
     adjustments: tuple[ca.Adjustment, ...] = ()
     """The proposed adjustments of ``menairos.toml``: the script of T-19."""
+    spec_metrics: tuple[tuple[str, str], ...] = ()
+    """The metrics of the specification as ``(label, value)``, from the summary of the
+    report of ``/validar-spec`` (T-11); empty only in a report built by hand."""
 
     @property
     def ok(self) -> bool:
@@ -273,7 +283,18 @@ def build_report(
         usage,
         tuple(trips),
         adjustments,
+        _spec_metrics(root, milestone),
     )
+
+
+def _spec_metrics(root: Path, milestone: int) -> tuple[tuple[str, str], ...]:
+    """The metrics of the specification, from the summary of the report of
+    ``/validar-spec`` (format 2). A milestone without one, or with one that does not
+    follow the format, has none: ``sin dato`` in each line, and no error (T-11)."""
+    found = spec_report_files.read_format2(root, milestone)
+    if found is None or found[1]:
+        return tuple((label, spec_metrics.NO_DATA) for label in spec_metrics.LABELS)
+    return spec_metrics.read_summary(found[0].summary)
 
 
 def write_report(root: Path, report: MilestoneReport) -> Path:
@@ -565,6 +586,7 @@ def render_report(report: MilestoneReport) -> str:
         *_decisions_section(report.decisions),
         *_checks_section(report.checks),
         *_metrics_section(report.metrics),
+        *_spec_metrics_section(report.milestone, report.spec_metrics),
         *_consumption_section(report.consumption, report.trips),
         *_annex_section(report.annex),
         *_modules_section(report.modules),
@@ -670,6 +692,29 @@ def _metrics_section(metrics: Metrics) -> list[str]:
                 f"{pull.changes_requested} | {'sí' if pull.adjusted else 'no'} |"
             )
     return [*out, ""]
+
+
+SPEC_METRICS_SECTION = "Métricas de la especificación"
+
+
+def _spec_metrics_section(
+    milestone: int, metrics: Sequence[tuple[str, str]]
+) -> list[str]:
+    """The metrics of ``/crear-spec`` and ``/validar-spec``, copied from the summary of
+    the report of ``/validar-spec`` (T-11). Each line is read and written again: what
+    the summary says is never copied as it is."""
+    metrics = metrics or tuple((n, spec_metrics.NO_DATA) for n in spec_metrics.LABELS)
+    return [
+        f"## {SPEC_METRICS_SECTION}",
+        "",
+        f"Salen del Resumen de `docs/specs/revision-hito-{milestone}.md`. El tiempo "
+        "de Pedro se mide con marcas de hora y es una cota superior; se corrige en "
+        "ese informe. Sin un informe de formato 2, todo sale como "
+        f"«{spec_metrics.NO_DATA}».",
+        "",
+        *(f"- **{label}:** {value}" for label, value in metrics),
+        "",
+    ]
 
 
 CONSUMPTION_SECTION = "Consumo y guardarraíles"

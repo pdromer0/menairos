@@ -164,7 +164,7 @@ src/menairos/plantillas/      dentro del paquete, para que viajen con la CLI ins
 ├── stacks/      una carpeta por plantilla: plantilla.toml y ficheros/ (con el sufijo .plantilla)
 │   ├── base/        pre-commit, gitleaks, .gitignore, CI fino, AGENTS.md, CLAUDE.md, scripts N1–N3
 │   ├── python-uv/   pyproject (ruff, pytest, pyright, timeout), sus partes de N1 y N3
-│   └── typescript-node/   (H2) package.json con los scripts del contrato, sus partes de N1 y N3
+│   └── typescript-node/   package.json y su bloqueo, Biome, Vite, Vitest y Playwright, sus partes de N1 y N3
 └── extras/
     └── servicios/   compose.yaml, N3 de integración (módulo opcional; en el H2, si se verifica)
 ```
@@ -193,6 +193,12 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   - Los navegadores bajan de `cdn.playwright.dev`, en la versión del fichero de bloqueo. Su instalador es
     código de un paquete, así que corre encerrado en *bubblewrap*: sin `sudo`, sin los *sockets* del
     disco (el de Docker), sin variables y escribiendo solo en su carpeta. Comparte la red del runner.
+- **La sesión usa el Node de `.node-version`** (decisión de Pedro, T-14): `menairos sesion instalar` lo toma
+  de la caché del runner, sin bajar nada, y lo copia a `/usr/local/lib/menairos/node`, de root, porque Bash
+  puede escribir en `/opt`. Si el runner no lo guarda, la sesión no empieza.
+- **Lo que publica, borra o ejecuta paquetes sin fijar no está permitido en ninguna plantilla**, y en
+  `typescript-node` está denegado, también con las abreviaturas de npm y con `uv run`. Añadir una
+  dependencia pregunta. Excepción conocida: `uv run --with` en `python-uv` (anexo de T-14).
 - **Invariante:** la sesión de un proyecto solo Python hace lo mismo que antes del H2.
 - **El contrato de `typescript-node` son cinco scripts del `package.json`**, no herramientas concretas:
 
@@ -204,8 +210,9 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   | `build` | Que la aplicación se construye | N3 |
   | `test:e2e` | La aplicación en un navegador | N3 |
 
-  El gestor de paquetes y las herramientas los elige la tarea que construye la plantilla, con fuentes y
-  fecha. La plantilla fija el lenguaje; el framework lo elige la especificación de cada proyecto, en la
+  El gestor de paquetes y las herramientas están en el ADR 0036, con fuentes y fecha. La N3 falla, y dice
+  cuál, si uno de los cinco falta o está vacío (npm da por bueno un script vacío). El código va en `web/`
+  y el `package.json`, en la raíz. La plantilla fija el lenguaje; el framework lo elige la especificación de cada proyecto, en la
   fase 4 y con un ADR, a partir de una recomendación por defecto.
 - **Un repo puede llevar `python-uv` y `typescript-node` a la vez:** cada fichero tiene una sola dueña,
   la N3 ejecuta la parte de las dos y `--comprobar` mira cada fichero con la suya.
@@ -601,6 +608,28 @@ decidido al principio por el solucionador revocó. Salen del Resumen del informe
 **El tiempo de Pedro** se mide con marcas de hora (decisión suya, 2026-12-19): la CLI anota cuándo se le
 presenta cada bloque, en `/crear-spec` y en `/validar-spec`, y cuándo responde, y los suma. Es una cota
 superior, porque cuenta sus pausas, y él puede corregirla en el informe.
+
+**Cómo se escribe (T-11).**
+
+- **Las marcas** van en `.menairos/metricas-hito-N.json`, con el resto de los ficheros del bucle:
+  `tramos` (origen, bloque, presentado, respondido) y `revocados` (los que Pedro revocó y había
+  decidido el solucionador: tras revocar, el informe solo dice que lo decidió Pedro, y sin esto no se
+  podría calcular el porcentaje). Presentar un bloque que ya espera su respuesta no abre otro tramo;
+  un tramo sin respuesta no suma y el informe lo dice. En `/validar-spec` las anota el propio bucle
+  (abre el tramo `informe-V<n>` al llegar al informe y lo cierra `spec bucle responder`); en
+  `/crear-spec`, `menairos spec tiempo presentar|responder BLOQUE`.
+- **El Resumen** lleva, tras las líneas del bucle (`- V1: …`), seis líneas con etiqueta, que la CLI
+  reescribe cada vez que guarda el informe: **Tiempo de Pedro**, **Vueltas**, **Pasadas**,
+  **Hallazgos** (por clase), **Hallazgos que le llegaron a Pedro** y **Revocado por Pedro**. Las vueltas
+  y las pasadas salen de las líneas del bucle. Le llegan los de una clase suya, los de `de-pedro` y lo que
+  decidió él sin haberlo revocado. El revocado es `revocados` entre lo que decide ahora el solucionador
+  y lo revocado (`1 de 3 (33 %)`, `sin dato` si no hay denominador).
+- **Pedro corrige su tiempo** cambiando su línea por `N min (corregido por Pedro; medido: M min)`: la
+  CLI la conserva, sigue poniendo al día lo medido y no la pisa. Una línea que no entiende, la deja como
+  está.
+- **`menairos informe N`** lee cada una de las seis líneas y las vuelve a escribir en la sección
+  «Métricas de la especificación» del informe del hito; nunca copia el texto tal cual. Sin informe de
+  formato 2 (o con uno que no cumple el formato), cada línea sale como `sin dato`, sin error.
 
 ### Etiquetas de GitHub
 

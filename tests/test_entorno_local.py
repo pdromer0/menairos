@@ -206,6 +206,38 @@ def test_docker_solo_si_una_plantilla_lo_pide(tmp_path: Path) -> None:
     assert estados(informe)[("local", "docker")] == "ok"
 
 
+def test_node_y_pre_commit_dicen_como_se_instalan(tmp_path: Path) -> None:
+    """T-14 del H2: Node, con su página; pre-commit, en la versión exacta."""
+    sistema = preparado(tmp_path)
+    plantillas = tmp_path / "plantillas"
+    manifiesto = (
+        manifiesto_lenguaje("x")
+        + '\n[herramientas]\nnode = "26"\npre-commit = "4.7.0"\n'
+    )
+    plantilla(plantillas, "x", manifiesto, partes("x"))
+    raiz = proyecto(sistema, "con-node", plantillas=("base", "x"))
+    roots = (stacks.PACKAGE_ROOT, plantillas)
+    orden = "uv tool install pre-commit==4.7.0"
+
+    informe = _local(sistema, raiz, roots=roots)
+    node = paso(informe, "local", "node")
+    assert (node.state, node.order) == ("manual", None)
+    assert node.detail.endswith("; instrucciones: https://nodejs.org/en/download")
+    assert paso(informe, "local", "pre-commit").order == orden
+
+    sistema.install("node", "v22.23.5")
+    sistema.install("pre-commit", "pre-commit 4.8.0")
+    informe = _local(sistema, raiz, roots=roots)
+    assert paso(informe, "local", "node").detail.startswith("tiene 22.23.5")
+    otra = paso(informe, "local", "pre-commit")
+    assert (otra.state, otra.order) == ("manual", orden)
+
+    sistema.install("node", "v26.15.1")
+    sistema.install("pre-commit", "pre-commit 4.7.0")
+    vistos = estados(_local(sistema, raiz, roots=roots))
+    assert vistos[("local", "node")] == vistos[("local", "pre-commit")] == "ok"
+
+
 def test_una_plantilla_que_no_existe_es_un_error(tmp_path: Path) -> None:
     sistema = preparado(tmp_path)
     raiz = proyecto(sistema, plantillas=("base", "no-existe"))

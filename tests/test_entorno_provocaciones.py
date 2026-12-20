@@ -84,6 +84,8 @@ def test_cada_fallo_cambia_el_texto_y_cae_dentro_de_lo_que_mira_su_herramienta(
     assert fallo is not None
     assert fallo.bad != fallo.good
     assert not fallo.path.startswith(("/", "../")) and ".." not in fallo.path.split("/")
+    if clave[0] != "python-uv":
+        return  # las de typescript-node, en test_typescript_node.py
     if clave[1] in ("formato", "tipos"):
         assert fallo.path.startswith("src/")  # el include de pyright
     if clave[1] == "test-que-falla":

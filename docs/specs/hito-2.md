@@ -1072,6 +1072,93 @@ ADR elige otro gestor, se añade en `session_install.py`.
 
 **Decisiones del diff:** T-12-D1 a D7, de Pedro; D8 a D11, del agente.
 
+### T-14 — Plantilla typescript-node
+
+*Hecha el 2026-12-20.* En local, con Claude Code (Opus 5.5 `high`), en modo manual; plan aprobado por
+Pedro con P1 a P7, revisado antes por `revisor-plan` (un bloqueante, cinco importantes y menores, corregidos
+en el plan).
+
+**Qué se hizo**
+
+- **`plantillas/stacks/typescript-node/`:** los cinco scripts con Biome, TypeScript, Vitest, Vite y Playwright
+  (ADR 0036), su bloqueo de 99 entradas, N1, N3, CI, hooks, permisos y un `web/` mínimo sin framework. La N3
+  mira que cada script tenga texto: npm sale con 0 si está vacío.
+- **`menairos sesion instalar` usa el Node de `.node-version`**, copiado de la caché del runner a la carpeta de
+  root. `sesion.yml` no cambia.
+- **`node` y `pre-commit`** son herramientas que una plantilla puede pedir; pre-commit, la 4.7.0 exacta.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. El ADR | [0036](../decisiones/0036-plantilla-typescript-node.md) |
+| 2. Un proyecto nuevo pasa los cinco | Local: `menairos entorno repo` y su N1 y N3 (5,2 s). CI: [E2](https://github.com/pdromer0/menairos-prueba/actions/runs/50672237002), los pasos del CI generado sin cambiar ninguno |
+| 3. La N3 dice qué script | `test_typescript_node.py`: los cinco, si fallan, faltan o están vacíos |
+| 4. Permisos | Todas las abreviaturas de npm 11.21.3 en 5 formas: 210 denegadas y 325 que preguntan; la misma regla en todas las plantillas |
+| 5. Las comprobaciones | `menairos entorno comprobaciones` en `chore/t14-sonda`: los seis fallos y los tres de `base` (41 s) |
+| 6. El CI | Solo Python (copia congelada de la v3.1.1), solo TypeScript y los dos |
+| 7. Sin Node ni red | N3 sin Node en el `PATH` y sin red (`unshare -cn`): 8750 pasan y 35 se saltan |
+
+**Las pruebas que necesitan Node y red**, fuera de la N3 (6 tests, unos 45 s con el navegador ya bajado):
+
+```bash
+MENAIROS_PRUEBAS_NODE=1 uv run pytest -m node
+```
+
+**Pruebas reales** (rama `chore/t14-sonda` de `menairos-prueba`, que se queda; ninguna sesión con modelo)
+
+- [E4](https://github.com/pdromer0/menairos-prueba/actions/runs/50672239537), con los pasos de `sesion.yml`: el Node
+  pasa de 22.23.5 a 26.13.1 (npm 11.20.0) en el paso siguiente. La copia (230 MB) es de root y no se puede
+  plantar nada en ella. La N3 pasa sin red, con el navegador.
+
+**Versiones incorrectas:** 130, todas detectadas. Otra, quitar `uv run *pnpx *`, no cambiaba nada porque ya la cubre
+`uv run *npx *`: se quitó la regla.
+
+**Revisión:** `/code-review high`, 7 hallazgos. Corregidos: `npm link`, que baja un paquete sin fijar, y `uninstall` y
+`dedupe`, que cambian el bloqueo; `web/.env.local`, que git no ignoraba; y el aviso de que el hook de pre-commit
+se instala a mano. Dos son de T-15 y T-19, abajo. Otros dos quedan para Pedro, porque cambian `entorno repo`:
+
+- **Los ficheros de ejemplo se reclaman siempre:** si un proyecto borra `web/index.html` o `saludo.ts`, `--comprobar`
+  no vuelve a verde y `entorno repo` los escribe otra vez. Ya pasa con los de `python-uv`, pero con un
+  framework pasará en todos.
+- **Un repo con su propio `package.json` y sin bloqueo** recibe el de la plantilla, que no casa: sale el conflicto
+  de `package.json`, y `npm ci` falla con su mensaje.
+
+**Límites**
+
+- `politica` retiene todos los PR de un proyecto así hasta T-17, y `entorno repo` no instala las dependencias ni
+  el navegador hasta T-19.
+- Si se borra `package-lock.json` con `node_modules/` al lado, npm lo rehace sin huellas y la instalación lo
+  rechaza. Lo dice el `AGENTS.md` de la plantilla.
+- Las reglas de permisos frenan un descuido: `node_modules/.bin/…` o un script de `package.json` las esquivan.
+
+**Para T-15:** `entorno comprobaciones` prepara y lanza todo con el *runner* de la primera plantilla del stack: con
+dos lenguajes, las de TypeScript salen en rojo. El CI ya sale para los dos.
+
+**Para T-16:** sin navegador, el mensaje de Playwright propone `npx`, denegado. Falta probar la sesión con modelo.
+
+**Para T-17:** git ya ignora `*.local`; falta el ejemplo sin valores. `.npmrc` y `.node-version` tienen que ser rutas
+protegidas, y falta el lector de `package-lock.json`.
+
+**Para T-19:** falta la entrada de `typescript-node` en `PREPARE` (dependencias, navegador y hook de pre-commit) y en
+`DEPENDENCY_FILES` de `/sincronizar`. Hasta entonces, `pre-commit install` es a mano, y sin él ningún commit
+local pasa por gitleaks.
+
+**Issue para después del H2** (lo abre Pedro; etiqueta `tipo:idea`). Título: «Cerrar `uv run --with` en
+`python-uv`: ejecuta paquetes sin fijar».
+
+> **Idea.** Que la plantilla `python-uv` deniegue lo que ejecuta o publica paquetes que no están en `uv.lock`:
+> `uv run` con `--with`, `--with-requirements` o `--with-editable`, `uvx`, `uv tool run` y `uv publish`.
+>
+> **Motivación.** `Bash(uv run *)` permite hoy `uv run --with PAQUETE …`, que baja y ejecuta un paquete sin fijar
+> sin preguntar a nadie. `typescript-node` ya deniega lo equivalente (`npx`, `npm exec`). En la sesión automática
+> lo frena la falta de red; en local, nada. Un proyecto solo Python no cambia en el H2.
+>
+> **Alternativas.** Cambiar `Bash(uv run *)` por una lista de órdenes (pytest, ruff, pyright, menairos): más
+> estricto, pero cada proyecto tendría que ampliarla. Dejarlo como está y anotarlo como límite.
+
+**Decisiones del diff:** T-14-D1 a D9, de Pedro; D10 a D13, del agente.
+
 ### T-09 — /crear-spec con propuestas en bloque
 
 *Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*
@@ -1444,3 +1531,66 @@ correcciones pasan de 100 líneas de `src/`, así que hubo una segunda revisión
   criterio 5. Seguir la letra es quitar una condición en `spec_state.reopen`.
 - `/code-review medium` de la ronda: 3 hallazgos menores; se corrigió uno (`pending` lee solo el
   fichero de cambios), y los otros dos no cambian lo que hace la CLI.
+
+### T-11 — Métricas de la especificación en el informe del hito
+
+*Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`). Ni crítica ni delicada: sin revisor
+del plan y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- **Las marcas** (`spec_metrics.py`). `.menairos/metricas-hito-N.json`, un fichero por hito y versionado:
+  `tramos` (origen, bloque, presentado, respondido) y `revocados`. El reloj es `spec_metrics.now()`, que
+  los tests sustituyen. Presentar un bloque que espera su respuesta no abre otro tramo; un tramo sin
+  respuesta no suma y se dice; sin marcas, `sin dato`; los minutos son el entero más cercano.
+- **`/validar-spec` lo anota solo.** `_save` abre el tramo `informe-V<n>` en el commit en que el bucle
+  llega al informe y `spec bucle responder` lo cierra (solo el de su validación) en el suyo, junto con
+  lo que Pedro revocó de lo que había decidido el solucionador. El fichero va en esos commits.
+- **`/crear-spec`:** `menairos spec tiempo presentar|responder BLOQUE` (producto, tecnico-a, tecnico-b,
+  reabiertas), sin commit: el de cada fase lo recoge. `bloques.md` y su `allowed-tools` lo usan.
+- **El Resumen** lleva, tras las líneas del bucle, seis líneas con etiqueta que la CLI reescribe cada
+  vez que guarda el informe: tiempo de Pedro, vueltas, pasadas, hallazgos por clase, cuántos le
+  llegaron y revocado (`sin dato` sin denominador, 100 % si revocó su única decisión). Vueltas y
+  pasadas salen de las líneas del bucle que ya había, así que valen también para informes existentes.
+- **Pedro corrige su tiempo** cambiando su línea por `N min (corregido por Pedro; medido: M min)`: la CLI
+  la conserva, pone al día lo medido y lo deja dicho. Lo que no entiende, no lo toca.
+- **`menairos informe N`** gana «Métricas de la especificación», tras «Métricas»: lee las seis líneas y
+  las escribe de nuevo (nunca las copia tal cual; un valor que no es texto llano sale `ilegible`). Sin
+  informe de formato 2, o roto, las seis salen `sin dato`, sin error.
+- Documentado en `diseno.md` («Métricas de la especificación»), el manual y las skills de
+  `/crear-spec` y `/validar-spec`.
+- Tests: 60 en `test_metricas_spec.py` (reloj falso, el Resumen, la corrección, `spec tiempo`, el bucle
+  entero y el revocado), 5 en `test_informe.py` y los cambios de tres que miraban la última línea del
+  Resumen o la lista de secciones y de permisos.
+
+**Decisiones**
+
+T-11-D1 a D6, todas del agente. Para mirar: **D4** (lo revocado se guarda en las marcas y no en un campo
+nuevo del hallazgo, que cambiaría el contrato del formato 2) y **D1** (un fichero por hito, en
+`.menairos/`, y no el estado del bucle, que nace después de `/crear-spec`).
+
+**Versiones incorrectas**
+
+18, y todas hacen fallar su test: contar un tramo sin respuesta, la pasada como vuelta, el denominador
+sin los revocados, 0 de 0 como 0 %, pisar la corrección de Pedro, tomar por suya la línea medida,
+responder sin cerrar el tramo, un bucle que no presenta el informe, leer un informe roto, contar lo
+revocado como llegado, abrir otro tramo al presentar de nuevo, no sanear el valor, redondear hacia
+abajo, cerrar los tramos de otra validación, un revocado que el informe no tiene, `tramos` que no es una
+lista, responder sin presentar y 0 en vez de `sin dato`.
+
+**Revisión**
+
+`/code-review medium` dio 5 hallazgos: 3 se corrigieron con su test (responder cerraba los tramos de
+otras validaciones; `tramos` que no era una lista se aceptaba; un revocado que el informe no tiene
+contaba). Dos no cambian nada: un segundo tramo del mismo informe solo se abre al volver a él tras una
+pasada, que es una presentación nueva; y un fichero de marcas sin commit sí para el bucle (`ajenos`),
+lo que fija ahora un test.
+
+**Límites**
+
+- El tiempo es una cota superior: cuenta las pausas de Pedro, y presentar el informe se anota al llegar
+  a él, unos segundos antes de que la skill se lo enseñe.
+- Si la skill no lanza `spec tiempo`, el bloque no se mide: sale `sin dato` o menos tiempo. La parte web
+  de las marcas es de T-18.
+- Un hito especificado antes de T-11 no tiene marcas ni `revocados`: su tiempo sale `sin dato` y su
+  porcentaje revocado, 0 de lo que decidió el solucionador.

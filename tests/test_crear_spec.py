@@ -34,6 +34,7 @@ PERMITIDAS = {
     "Bash(menairos spec estado)",
     "Bash(menairos spec estado *)",
     "Bash(menairos spec fase *)",
+    "Bash(menairos spec tiempo *)",  # las marcas de hora del tiempo de Pedro (T-11)
     "Bash(menairos spec secretos *)",
     "Bash(menairos spec siguiente)",
     "Bash(menairos spec siguiente *)",

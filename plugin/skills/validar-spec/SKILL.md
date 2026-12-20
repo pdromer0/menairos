@@ -93,7 +93,10 @@ tú. Con `estado`, el bucle no está en ese paso: vuelve a `siguiente`.
    preguntas de Pedro, cada una con su contexto, sus opciones con su consecuencia y la
    recomendación; lo resuelto por clase (con lo que `Mirar` marca), lo aparcado, con la pregunta de
    la que depende, y lo que quedó sin resolver. Las paradas son **preguntas adelantadas**:
-   mientras una siga sin respuesta, no se aprueba ni se publica (E15).
+   mientras una siga sin respuesta, no se aprueba ni se publica (E15). El resumen trae las
+   métricas, con su tiempo medido por marcas de hora que anota la CLI (cota superior: cuenta sus
+   pausas). Si no cuadra, puede cambiar esa línea por «N min (corregido por Pedro; medido: M min)»:
+   la CLI la respeta y lo deja dicho.
 2. Sus respuestas, todas en un mensaje, de tres formas: `V4-R-13: b`, `V4-R-13: otra cosa: …` y
    `revoco V4-R-12: …`. **Las aplica la CLI, no tú:** escribe su mensaje tal cual, sin
    interpretarlo, en `.cache/menairos/bucle/respuestas.md` y ejecuta

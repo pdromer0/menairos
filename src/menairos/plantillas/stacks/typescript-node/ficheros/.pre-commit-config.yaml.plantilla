@@ -1,0 +1,21 @@
+repos:
+  - repo: local
+    hooks:
+      - id: biome-format
+        name: biome format
+        entry: npm run --silent format --
+        language: system
+        files: &web ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$
+        types: [text]
+      - id: biome-check
+        name: biome check
+        entry: npm run --silent lint -- --no-errors-on-unmatched
+        language: system
+        files: *web
+        types: [text]
+      - id: tsc
+        name: tsc
+        entry: npm run --silent typecheck
+        language: system
+        files: \.(ts|tsx|mts|cts)$|^(tsconfig|package(-lock)?)\.json$
+        pass_filenames: false

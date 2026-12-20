@@ -1159,7 +1159,7 @@ def test_cli_falta_un_fichero_sale_con_2(
         (
             ["spec", "nada"],
             "orden no válida: 'nada' (se admite: 'validar', 'publicar', 'nuevo', "
-            "'secretos', 'estado', 'fase', 'revision', 'bucle', 'aprobar', "
+            "'secretos', 'estado', 'fase', 'tiempo', 'revision', 'bucle', 'aprobar', "
             "'siguiente')",
         ),
         (
@@ -1286,7 +1286,7 @@ def test_e13_plantilla_que_no_existe(tmp_path: Path) -> None:
     ]
     assert informe.errors[0].message == (
         "la plantilla «rust» no existe en esta versión de Menairos; las que hay: "
-        "base, python-uv"
+        "base, python-uv, typescript-node"
     )
 
 

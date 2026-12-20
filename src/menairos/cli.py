@@ -44,6 +44,7 @@ from menairos import (
     session_version,
     spec_changes,
     spec_loop_run,
+    spec_metrics,
     spec_new,
     spec_next,
     spec_phases,
@@ -483,6 +484,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(reabrir)
     reabrir.set_defaults(run=_fase_reabrir)
+    _time_parsers(spec_commands)
     _revision_parsers(spec_commands)
     _loop_parsers(spec_commands)
     aprobar: _Parser = spec_commands.add_parser(
@@ -1646,6 +1648,57 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hook.set_defaults(run=_hook)
     return parser
+
+
+def _time_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
+    """``spec tiempo``: the marks of Pedro's time in ``/crear-spec`` (H2, T-11)."""
+    tiempo: _Parser = spec_commands.add_parser(
+        "tiempo",
+        help="anota cuándo se presenta un bloque a Pedro y cuándo responde",
+        description=(
+            "Escribe .menairos/metricas-hito-N.json, de donde sale el tiempo de Pedro "
+            "del informe (cota superior: cuenta sus pausas). /validar-spec lo anota "
+            "sola; esto es para los bloques de /crear-spec. No hace commits: el de la "
+            "fase lo recoge."
+        ),
+    )
+    actions = tiempo.add_subparsers(
+        title="órdenes", dest="accion", metavar="ORDEN", required=True
+    )
+    fields = "ok, hito, bloque, nuevo, minutos, motivo y errores"
+    for name, run, text in (
+        (
+            "presentar",
+            _tiempo_presentar,
+            "Anota que el bloque se presenta a Pedro ahora. Si ya estaba presentado "
+            "y sin respuesta, no abre otro tramo.",
+        ),
+        (
+            "responder",
+            _tiempo_responder,
+            "Anota que Pedro responde al bloque ahora y cierra su tramo. Un bloque "
+            "sin respuesta no suma. Sale con 1 si el bloque no estaba presentado.",
+        ),
+    ):
+        action: _Parser = actions.add_parser(
+            name,
+            help=f"{name} un bloque de /crear-spec",
+            description=(
+                f"{text} Sale con 0, 1 si no se anota y 2 si no se puede ejecutar."
+            ),
+        )
+        action.add_argument_group("argumentos").add_argument(
+            "bloque",
+            choices=spec_metrics.BLOCKS,
+            metavar="BLOQUE",
+            help="el bloque: " + ", ".join(spec_metrics.BLOCKS),
+        )
+        _spec_options(
+            action,
+            f"salida en JSON: {fields}",
+            "número del hito (por defecto, el que se especifica)",
+        )
+        action.set_defaults(run=run)
 
 
 def _revision_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
@@ -3672,6 +3725,85 @@ def _spec_estado(args: argparse.Namespace) -> int:
     else:
         _print_state(state, sys.stdout, milestone)
     return 0
+
+
+def _tiempo_presentar(args: argparse.Namespace) -> int:
+    return _tiempo(args, "presentar")
+
+
+def _tiempo_responder(args: argparse.Namespace) -> int:
+    return _tiempo(args, "responder")
+
+
+def _tiempo(args: argparse.Namespace, action: str) -> int:
+    """``spec tiempo presentar`` and ``responder``: note one mark, and say it."""
+    name = f"spec tiempo {action}"
+    try:
+        milestone = _time_milestone(args)
+    except UsageError as error:
+        print(f"menairos {name}: error: {error}", file=sys.stderr)
+        return 2
+    try:
+        if action == "presentar":
+            ledger, new = spec_metrics.present(
+                args.raiz, milestone, spec_metrics.CREATE, args.bloque
+            )
+        else:
+            ledger = spec_metrics.answered(
+                args.raiz, milestone, spec_metrics.CREATE, args.bloque
+            )
+            new = True
+    except (UsageError, StateError, spec_metrics.MetricsError) as error:
+        print(f"menairos {name}: error: {error}", file=sys.stderr)
+        return 2
+    except spec_metrics.MetricsRefused as refusal:
+        _print_time(args, name, milestone, None, False, str(refusal))
+        return 1
+    _print_time(args, name, milestone, ledger, new, None)
+    return 0
+
+
+def _time_milestone(args: argparse.Namespace) -> int:
+    """The milestone being specified, unless ``--hito`` says another."""
+    if args.hito is not None:
+        return args.hito
+    try:
+        return spec_state.read(args.raiz).specifying
+    except StateError:
+        return latest_milestone(args.raiz)
+
+
+def _print_time(
+    args: argparse.Namespace,
+    name: str,
+    milestone: int,
+    ledger: spec_metrics.Ledger | None,
+    new: bool,
+    problem: str | None,
+) -> None:
+    minutes = None if ledger is None else ledger.minutes
+    if args.json:
+        data = {
+            "ok": problem is None,
+            "hito": milestone,
+            "bloque": args.bloque,
+            "nuevo": new,
+            "minutos": minutes,
+            "motivo": None if problem is None else "sin-presentar",
+            "errores": [] if problem is None else [problem],
+        }
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    elif problem is not None:
+        print(f"menairos {name}: {problem}", file=sys.stderr)
+    elif args.accion == "presentar":
+        done = "anotado" if new else "ya estaba presentado: no se abre otro tramo"
+        print(f"Bloque «{args.bloque}» del hito {milestone}: {done}.")
+    else:
+        total = "sin dato" if minutes is None else f"{minutes} min"
+        print(
+            f"Bloque «{args.bloque}» del hito {milestone}: respuesta anotada. "
+            f"Tiempo de Pedro hasta ahora: {total}."
+        )
 
 
 def _marked_milestone(root: Path, state: State) -> int | None:

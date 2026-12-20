@@ -129,7 +129,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 ### /preparar-entorno
 
 - **Para qué:** dejar el proyecto listo para trabajar, en cinco capas: local, repo, GitHub, nube y Actions.
-- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero; crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y los workflows finos de Actions (fijados al commit de la etiqueta de la versión de `menairos.toml`), y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
+- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero; crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y los workflows finos de Actions (fijados al commit de la etiqueta de la versión de `menairos.toml`), y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera, y con `typescript-node` también uno de lint, uno del build y un test de navegador; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
 - **Qué te pide:** permiso antes de cada escritura en GitHub (el de publicar incluye el PR de la marca); resolver cada conflicto con un fichero tuyo, uno a uno; y unos pasos manuales (unos 15 minutos) que la API no deja hacer. Al final, `--comprobar` tiene que salir en verde.
 
 ### /implementar N
@@ -290,7 +290,13 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   qué plantilla falló; el intento cuenta como fallido. Con npm, los scripts de instalación de los
   paquetes no se ejecutan, y no valen un `npm-shrinkwrap.json` (tampoco dentro de un paquete), una
   dependencia de git ni un paquete sin huella `sha512` o que salga de otro sitio que el registro o el
-  propio repo.
+  propio repo. La versión de Node es la de `.node-version`: pon solo la principal (`26`), porque una
+  exacta para la sesión el día que el runner deje de guardarla.
+- **Un proyecto con `typescript-node` necesita en tu máquina** Node 26 y `uv tool install
+  pre-commit==4.7.0`; `menairos entorno local` lo comprueba. Las dependencias y el navegador, por ahora, a
+  mano: `npm ci --ignore-scripts` y `node_modules/.bin/playwright install chromium-headless-shell`. **Y
+  `pre-commit install`**: `menairos entorno repo` aún no lo hace en estos proyectos, y sin él ningún commit
+  pasa por gitleaks.
 - **El del día:** al lanzar la sesión que lleva el día al 80 % de `sesiones_dia`, el orquestador o
   el repaso avisan una vez en el seguimiento. Revisar y corregir no pasan por ahí: su cruce se
   avisa en la siguiente evaluación con tarea que lanzar.
@@ -467,6 +473,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec nuevo NOMBRE [--mvp RUTA]` | Crea la carpeta de la especificación con `git init`, el esqueleto y el estado | La lanza `/crear-spec` |
 | `menairos spec estado` | Fases cerradas, abiertas y «a revisar» | Para ver por dónde vas |
 | `menairos spec fase cerrar N` / `reabrir N` | Cierra una fase comprobándola, o la reabre | Las lanza `/crear-spec` |
+| `menairos spec tiempo presentar producto` / `responder producto` | Anota cuándo se presenta un bloque de `/crear-spec` (`producto`, `tecnico-a`, `tecnico-b`, `reabiertas`) y cuándo respondes: de ahí sale tu tiempo en el informe. `/validar-spec` lo anota sola | Las lanza `/crear-spec` |
 | `menairos spec validar` | Capa 1: errores E01–E18 y avisos, sin modelo | Tras tocar la especificación a mano |
 | `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2. Desde la 3.2.0, también el encargo de `solucionador-spec` (`solucionador`), la comprobación de su respuesta (`respuesta`) y la de que solo cambió la especificación (`cambios`) | Las lanza `/validar-spec` |
 | `menairos spec aprobar` | Marca el hito aprobado. Desde la 3.2.0, antes fusiona los cambios como diff del hito en `producto.md` y `diseno.md`, todos o ninguno | Las lanza `/validar-spec` |
@@ -483,9 +490,9 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos politica PR --repo R` | Decide el check `politica` de un PR de la App; con `--aplicar`, lo escribe con el token de la App (lo hace el workflow) | Para ver por qué un PR está retenido |
 | `menairos fusion PR --repo R` | Decide qué hace el job de fusión con un PR de la App: fusionar, actualizar la rama, corregir, escalar o nada (con el motivo); con `--aplicar`, lo hace con el token de la App (lo hace el workflow) | Para ver por qué un PR de la App no se fusiona |
 | `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
-| `menairos entorno comprobaciones` | Las seis comprobaciones deliberadas | Tras cambiar el CI o pre-commit |
+| `menairos entorno comprobaciones` | Las comprobaciones deliberadas de cada plantilla | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
-| `menairos informe N` | Escribe el informe del hito y ejecuta las ✅. En Actions, la sesión de `cerrar` lo hace por partes: `--recoger` (lo de GitHub, antes de la sesión), `--comprobacion Vk` (una ✅), `--datos` (el informe sin red) y `--aplicar-marcas` (tu «Request changes») | La lanza `/cerrar-hito` |
+| `menairos informe N` | Escribe el informe del hito y ejecuta las ✅. En Actions, la sesión de `cerrar` lo hace por partes: `--recoger` (lo de GitHub, antes de la sesión), `--comprobacion Vk` (una ✅), `--datos` (el informe sin red) y `--aplicar-marcas` (tu «Request changes»). Desde la 3.2.0, copia al informe las métricas de la especificación del Resumen de `revision-hito-N.md` (tu tiempo, vueltas, pasadas, hallazgos, cuántos te llegaron y el % revocado); un hito sin informe de formato 2 sale como «sin dato». Puedes corregir tu tiempo en ese Resumen: `N min (corregido por Pedro; medido: M min)` | La lanza `/cerrar-hito` |
 | `menairos sesion cerrar --issue N` / `--hito N` | Decide si se lanza `cerrar` y, con `--aplicar`, escribe su marca (lo hace el workflow) | Para ver por qué no arranca el cierre |
 | `menairos cierre N --seco` / `--aprobar` | Ensayo y cierre real del hito; en automático, también publica el N.1 y lanza el orquestador | `--aprobar` siempre con tu confirmación |
 
@@ -505,7 +512,7 @@ Explican por qué Menairos se comporta como lo hace. Las más importantes tienen
 | **Escrituras peligrosas acotadas:** solo dos `DELETE` permitidos (quitar un «blocked by» y la etiqueta `en-curso`); nunca push forzado, ni a `main`, ni para borrar una rama; la única fusión automática es la de `cierre --aprobar`, con tu confirmación | Un agente no puede borrar ni fusionar por su cuenta. Las reglas `ask` y `deny` de `.claude/settings.json` lo refuerzan |
 | **Repo público por defecto**, sin nada personal: gitleaks en pre-commit, protección de push y ruleset en `main` | Con GitHub Free, los rulesets solo funcionan en repos públicos |
 | **Fusión solo por squash y con todos los checks en verde.** Las fusiones manuales, siempre encadenadas: `gh pr checks … --watch && … && gh pr merge` | CodeQL arranca unos 20 s después de `ci`: sin esperarlo, un PR puede entrar con una alerta |
-| **Plantillas por stack con un contrato común** (órdenes de lint, tipos y tests, scripts N1/N2/N3, CI, permisos), componibles y sin sobrescribir nunca | `/implementar` no depende del lenguaje. Hoy hay `base` y `python-uv` |
+| **Plantillas por stack con un contrato común** (órdenes de lint, tipos y tests, scripts N1/N2/N3, CI, permisos), componibles y sin sobrescribir nunca | `/implementar` no depende del lenguaje. Hoy hay `base`, `python-uv` y `typescript-node` |
 | **Una sesión nueva por tarea**, con el contexto justo que prepara `menairos contexto`, que solo pasa al modelo lo tuyo y lo de la App | Menos tokens y menos superficie para instrucciones inyectadas en un repo público |
 | **Modelo según el papel:** Opus `high` en las tareas críticas, la especificación y la revisión del plan; Sonnet `high` en las normales; Codex como revisor de la especificación | La calidad la pone el proceso (plan revisado, versiones incorrectas, `/code-review`, pruebas reales), no el esfuerzo máximo |
 | **CLI y plugin, la misma versión**, con versionado semántico: mayor si cambia un contrato (YAML de tareas, plantillas, `menairos.toml`) | Cada proyecto fija su versión en `menairos.toml` |
