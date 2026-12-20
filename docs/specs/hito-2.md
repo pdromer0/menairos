@@ -914,7 +914,7 @@ ronda y ningún bloqueante.*
 
 - `plugin/agents/solucionador-spec.md`: tiene las doce clases (quién decide cada una, qué hace y un
   ejemplo inventado con el id del piloto), las cinco reglas de contenido con su texto y el formato de la
-  respuesta. Sus herramientas son Read, Grep, Glob, Edit y Bash, y Bash solo sirve para la capa 1.
+  respuesta. Sus herramientas eran Read, Grep, Glob, Edit y Bash; desde la revisión, sin Bash (D11).
 - `modelos.solucionador_spec` en el esquema, con Opus por defecto; está también en el ejemplo de `diseno.md`.
 - `src/menairos/spec_solver.py` y tres órdenes bajo `menairos spec revision`:
   - `solucionador --hallazgos F`: arma el encargo con los hallazgos, la especificación por ruta, la
@@ -968,15 +968,31 @@ correcciones tocan unas 130 líneas de `src/`, así que hubo una segunda revisi�
 **Límites**
 
 - `cambios` no ve los ficheros ignorados: un cambio en `.cache/` o en `.env` pasa.
-- La red solo la frena el agente por sus instrucciones: Bash podría salir a ella.
 - Vaciar un documento de la especificación es una edición: lo tiene que ver la capa 1 o el revisor.
+- Renumerar el encabezado de «Decisiones de Pedro» cuenta como tocarlas: el bucle para de más.
 
 **Para T-07**
 
 - Lanzar el subagente con el `modelo` del encargo.
+- Pasar la capa 1, sin contar E15, al recibir su respuesta (D11): en rojo, se deshace y para.
 - Hacer el commit del informe antes del solucionador y pasar ese SHA a `--desde`.
 - Si el revisor marca `no-converge`, ampliar el JSON de entrada con lo que toca.
 - `/validar-spec` aún no usa nada de esto.
+
+**Ajustes de la revisión (ronda 1)**
+
+- **D1 (escalada):** Pedro eligió la opción A (D11). El solucionador va sin Bash (Read, Grep, Glob y Edit),
+  el encargo no le da ninguna orden y la capa 1 la pasa el bucle; `hito-2.md#solucionador` y `diseno.md` lo
+  dicen.
+- **Conflicto con `main`:** se fusionó `main` en la rama (T-05 y T-09); esta entrada va detrás de las suyas.
+- Las doce clases salen de `spec_report` (T-05), y el id de un hallazgo es el del informe (`V2-R-07`, D13).
+- El solucionador no toca las «Decisiones de Pedro» (D12): lo dicen sus instrucciones, el encargo y la
+  especificación, y `cambios` compara todas esas secciones con las de `--desde`, en el árbol y el índice.
+- `/code-review high` de los ajustes: 5 hallazgos. Corregidos 2: `cambios` miraba solo la primera sección de
+  decisiones, y no veía un cambio en un documento que no es UTF-8. Sin cambio 1: renumerar su encabezado
+  cuenta como tocarlas (para de más). Los otros 2 son del código de T-05 que llega de `main`
+  (`blocking` con una validación `En curso` y E17 con una celda `` `-` ``): quedan para T-07 y T-08.
+- Versiones incorrectas: 22, las 8 nuevas y 14 de las anteriores, repetidas tras la fusión; todas fallan.
 
 **Pendiente**
 
