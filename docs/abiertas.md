@@ -8,7 +8,7 @@
 > `/validar-spec` y la denegación de `aprobado-pedro`) y con la especificación del H2 (2026-12-19:
 > salen el *sandbox* de Codex, el cron del repaso, el CI que valida la especificación, la versión
 > instalada y el permiso «Actions»; su resultado, en «Preguntas cerradas con el primer piloto» de
-> `specs/hito-2.md`).
+> `specs/hito-2.md`) y con la verificación web en su T-03 (2026-12-20: Docker no entra en el H2).
 > Formato (lo comprueba `menairos spec validar`, E11): cada punto abierto es un encabezado `###` y
 > lleva una línea **Justificación:** que dice por qué sigue abierto y dónde se cierra. Cuando un
 > punto se resuelve, se borra de aquí y su resultado va al anexo de la tarea y, si es una decisión,
@@ -144,9 +144,10 @@ especificación. Se miden en la demo del H2 y se ajustan con su cierre y con el 
 
 ### ¿Funciona Docker en las sesiones en la nube de Claude Code y de Codex?
 
-**Justificación:** sin verificar. No bloquea el H2: los servicios, si entran, son para el CI, la sesión
-de Actions y el portátil de Pedro. Se decide cuando una tarea a mano de un proyecto con servicios se
-quiera hacer en la nube.
+**Justificación:** sin verificar. No bloquea el H2: Docker no entra en él, porque la sesión de Actions
+no llega por `localhost` a un servicio de otro paso (anexo de T-03). Se decide si el módulo de servicios
+entra (`hitos.md`, «Más adelante») y una tarea a mano de un proyecto con servicios se quiere hacer en la
+nube.
 
 ## Supuestos
 
