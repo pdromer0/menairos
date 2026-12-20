@@ -49,8 +49,8 @@ decisiones:
     por_que_no_escalo: Es un detalle de cómo se aplica el formato, reversible y probado
 
   - id: T-10-D5
-    decision: 'spec validar gana un error nuevo, E18, para el diff: su formato, la sección de destino (existe; en un añadido, no existe y su ancla es la de su encabezado), los conflictos, un hito con diff sin el fichero y un hito sin diff con el fichero. Con el diff sin errores, E17 mira producto.md y diseno.md como quedarían fusionados'
-    motivo: 'El criterio pide que validar compruebe el formato, los destinos y los documentos fusionados con sus tablas. Un fichero en un hito sin diff no se fusionaría nunca y Pedro creería que sus cambios entran: es mejor pararlo que ignorarlo. Con errores en el diff no hay documento fusionado fiable, así que E17 lee el disco y E18 dice qué falla'
+    decision: 'spec validar gana un error nuevo, E18, para el diff: su formato, la sección de destino (existe; en un añadido, no existe y su ancla es la de su encabezado), los conflictos, un hito con diff sin el fichero y un hito sin diff con el fichero. Con el diff sin errores, E09 (las anclas de las tareas) y E17 miran producto.md y diseno.md como quedarían fusionados'
+    motivo: 'El criterio pide que validar compruebe el formato, los destinos y los documentos fusionados con sus tablas. E09 también: si mirara el disco, una tarea que cita una sección que añade el diff no dejaría cerrar la fase 8, revisar ni aprobar, y la fusión solo llega al aprobar (revisión de T-10, ronda 1). Un fichero en un hito sin diff no se fusionaría nunca y Pedro creería que sus cambios entran: es mejor pararlo que ignorarlo. Con errores en el diff no hay documento fusionado fiable, así que E17 lee el disco y E18 dice qué falla'
     alternativas:
       - Meterlo en un código que ya existe (E17 o E10) (mezcla causas y mensajes)
       - Ignorar el fichero en un hito sin diff (lo que Pedro escribió ahí se perdería sin avisar)
@@ -69,7 +69,7 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
-    por_que_no_escalo: Cumple «una fase que el diff no toca no vuelve a a revisar» y, ante la duda, marca más, no menos
+    por_que_no_escalo: 'Cumple «una fase que el diff no toca no vuelve a a revisar» para las fases cuyos documentos puede tocar el diff y, ante la duda, marca más, no menos. La revisión (ronda 1) la ve razonable, pero contraria a la letra del criterio. La ronda de corrección no la escala, porque un escalado no sube sus correcciones, y la deja marcada para Pedro en el PR. Si Pedro elige la letra, el cambio es quitar «number not in DIFF_PHASES» en spec_state.reopen'
 
   - id: T-10-D7
     decision: 'spec aprobar fusiona después de todas sus comprobaciones y antes de anotar la aprobación: escribe cada documento y el fichero de cambios a un temporal, los reemplaza uno a uno y, si un reemplazo falla, vuelve a escribir los ya reemplazados desde memoria. Un conflicto, o un fallo, es un rechazo capa-1 con su E18, y la aprobación no se anota. Repetir es seguro: ya no quedan propuestos'
@@ -103,3 +103,15 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Son campos nuevos que no cambian los que había y una comprobación que solo actúa con diff
+
+  - id: T-10-D10
+    decision: 'spec publicar no publica un hito cuyo diff tiene cambios propuestos (E18, sin escribir nada en GitHub): no se ha aprobado, o se añadieron después de aprobarlo. spec validar no lo da por error'
+    motivo: 'Un propuesto que entra después de aprobar no se fusionaría nunca, y se publicarían tareas sobre un diseño que no está en los documentos (revisión de T-10, ronda 1). En spec validar sería un error de la capa 1, y bloquearía la otra validación o el bucle, que anulan la aprobación y son la salida'
+    alternativas:
+      - Un error de spec validar (atasca la validación que tendría que arreglarlo)
+      - Un aviso nuevo de spec validar (un código más en el catálogo para algo que solo importa al publicar)
+      - Fusionar al publicar (la especificación lo pide al aprobar, y sin revisar lo que entró después)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Solo actúa en un hito con diff y propuestos, que ningún proyecto tiene aún, y para antes de escribir en GitHub
