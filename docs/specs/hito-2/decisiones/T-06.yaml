@@ -125,7 +125,7 @@ decisiones:
     respuesta: https://github.com/pdromer0/menairos/issues/140#issuecomment-7883297208
 
   - id: T-06-D12
-    decision: 'El solucionador no toca las secciones «Decisiones de Pedro»: lo dicen sus instrucciones, el encargo, hito-2.md#solucionador y diseno.md, y spec revision cambios compara la sección de cada documento cambiado (la de decisiones_section, por su ancla) en --desde con la del árbol y la del índice. Cambiarla, añadirla o quitar su encabezado sale en fuera'
+    decision: 'El solucionador no toca las secciones «Decisiones de Pedro»: lo dicen sus instrucciones, el encargo, hito-2.md#solucionador y diseno.md, y spec revision cambios compara todas las secciones de cada documento cambiado cuya ancla es la de las decisiones (no solo la primera, que es la que lleva el encargo) en --desde con las del árbol y las del índice. Cambiar una, añadirla, quitar su encabezado o renumerarlo, o cambiar un documento que no es UTF-8, sale en fuera: parar de más es el lado seguro'
     motivo: 'La revisión del PR (ronda 1) vio que nada se lo impedía: hito-N.md es un documento editable. Comparar solo esa sección, con la misma regla que el encargo, deja pasar los arreglos del resto del documento'
     alternativas:
       - 'Solo en las instrucciones, sin comprobarlo con el diff'

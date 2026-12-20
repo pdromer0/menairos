@@ -309,24 +309,25 @@ def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...
             document = markdown.read(path)
         except (OSError, UnicodeDecodeError) as error:
             raise UsageError(f"no se puede leer «{name}»: {error}") from None
-        section = decisions_section(document)
-        if section is not None:
-            heading, text = section
+        sections = decisions_sections(document)
+        if sections:
+            heading, text = sections[0]
             found.append((f"{name} § {heading}", text))
     return tuple(found)
 
 
-def decisions_section(document: markdown.Document) -> tuple[str, str] | None:
-    """The heading and the text (heading line included) of the «Decisiones de
-    Pedro» of ``document``, as :func:`previous_decisions` takes it; ``None`` if
-    it has none."""
-    heading = next(
-        (h for h in document.headings if _DECISIONS.fullmatch(h.anchor)), None
-    )
-    if heading is None:
-        return None
-    lines = [document.lines[heading.line - 1], *document.section(heading)]
-    return heading.text, "\n".join(line.text for line in lines).strip("\n")
+def decisions_sections(document: markdown.Document) -> tuple[tuple[str, str], ...]:
+    """Every «Decisiones de Pedro» of ``document``, in order: the heading and the
+    text (heading line included) of each section whose anchor matches.
+    :func:`previous_decisions` takes the first; :func:`changes` compares them
+    all."""
+    found: list[tuple[str, str]] = []
+    for heading in document.headings:
+        if _DECISIONS.fullmatch(heading.anchor):
+            lines = [document.lines[heading.line - 1], *document.section(heading)]
+            text = "\n".join(line.text for line in lines).strip("\n")
+            found.append((heading.text, text))
+    return tuple(found)
 
 
 # ── What it returns ─────────────────────────────────────────────────────────
@@ -663,14 +664,10 @@ def changes(root: Path, since: str, milestone: int | None = None) -> Changes:
     )
 
 
-_UNREADABLE = "\0"
-"""What :func:`_decisions_of` gives for bytes that are not UTF-8: no section is
-equal to it."""
-
-
 def _decisions_touched(top: Path, sha: str, path: str) -> bool:
     """Whether the «Decisiones de Pedro» of ``path`` changed since ``sha``: in the
-    working tree or in the index. Adding or removing the section counts."""
+    working tree or in the index. Adding or removing a section counts, and so does
+    any change to a file that is not UTF-8 (its sections cannot be read)."""
     before = _decisions_of(_git(top, "cat-file", "blob", f"{sha}:{path}"))
     try:
         now = (top / path).read_bytes()
@@ -680,13 +677,14 @@ def _decisions_touched(top: Path, sha: str, path: str) -> bool:
     return any(_decisions_of(data) != before for data in (now, staged))
 
 
-def _decisions_of(data: bytes) -> str | None:
+def _decisions_of(data: bytes) -> tuple[str, ...] | bytes:
+    """The texts of every «Decisiones de Pedro» of ``data``, or ``data`` itself if
+    it is not UTF-8."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return _UNREADABLE
-    section = decisions_section(markdown.parse(text))
-    return None if section is None else section[1]
+        return data
+    return tuple(text for _, text in decisions_sections(markdown.parse(text)))
 
 
 def _environment() -> dict[str, str]:

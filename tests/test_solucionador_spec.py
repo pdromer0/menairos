@@ -1261,3 +1261,30 @@ def test_cambiar_las_decisiones_solo_en_el_indice_o_en_un_commit_no_vale(
     git(raiz, "commit", "--quiet", "--message", "arreglo")
     codigo, datos = _cambios(raiz, capsys, "HEAD~1")
     assert (codigo, datos["errores"]) == (1, [_ERROR_DECISIONES])
+
+
+def test_una_segunda_seccion_de_decisiones_tambien_cuenta(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No solo la primera: añadir otra o cambiar la segunda sale en fuera."""
+    hito = _con_decisiones(raiz)
+    with hito.open("a", encoding="utf-8") as fichero:
+        fichero.write("\n## Decisiones de Pedro (vuelta 2)\n\n- **P9.** Inventada.\n")
+    codigo, datos = _cambios(raiz, capsys)
+    assert (codigo, datos["errores"]) == (1, [_ERROR_DECISIONES])
+    git(raiz, "add", "docs/specs/hito-1.md")
+    git(raiz, "commit", "--quiet", "--message", "dos secciones")
+    _cambia_texto(hito, "- **P9.** Inventada.", "- **P9.** Cambiada.")
+    codigo, datos = _cambios(raiz, capsys)
+    assert (codigo, datos["errores"]) == (1, [_ERROR_DECISIONES])
+
+
+def test_un_documento_que_no_es_utf8_cuenta_si_cambia(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hito = raiz / "docs" / "specs" / "hito-1.md"
+    hito.write_bytes(b"# Hito 1\n\n## Decisiones de Pedro\n\n- Una \xe9poca.\n")
+    _repo(raiz)
+    hito.write_bytes(b"# Hito 1\n\n## Decisiones de Pedro\n\n- Otra \xe9poca.\n")
+    codigo, datos = _cambios(raiz, capsys)
+    assert (codigo, datos["errores"]) == (1, [_ERROR_DECISIONES])
