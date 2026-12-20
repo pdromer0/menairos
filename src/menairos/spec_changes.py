@@ -673,10 +673,11 @@ def merge_into(
 def pending(root: Path, milestone: int) -> tuple[str, ...]:
     """The ids of the changes of ``milestone`` still proposed (none without a diff
     or a file that can be read)."""
-    read = _read_all(root, milestone)
-    if isinstance(read, Problem):
+    try:
+        text = (root / changes_file(milestone)).read_bytes().decode("utf-8")
+    except OSError, UnicodeDecodeError:
         return ()
-    changes, _ = parse(read[1])
+    changes, _ = parse(text)
     return tuple(c.id for c in changes if c.state == PROPOSED)
 
 
