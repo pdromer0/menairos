@@ -9,9 +9,15 @@ the files ``docs/specs/hito-N+1-*.md`` that exist (the preparation of the
 milestone, written before it is specified) so that ``/crear-spec --siguiente``
 reads them as input.
 
+From the H2, the milestone it opens writes what changes in ``producto.md`` and
+``diseno.md`` as a diff (:mod:`menairos.spec_changes`): the state notes
+``diff_desde`` and the empty ``docs/specs/cambios-hito-N+1.md`` is written. A
+milestone that was already open keeps going without it.
+
 It is idempotent: with the state already about N+1 it reopens nothing and only
-writes the documents of N+1 that went missing. It never overwrites a file,
-writes the state last (a cut run is repeated), and makes no commit. Reading the
+writes the documents of N+1 that went missing (the diff too, if it uses one). It
+never overwrites a file, writes the state last (a cut run is repeated), and makes
+no commit. Reading the
 report does not touch the lessons about the method: they go to the repository of
 Menairos, not to the next milestone.
 
@@ -23,7 +29,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
-from menairos import spec_state, templates
+from menairos import spec_changes, spec_state, templates
 from menairos.closing_report import read_outlook
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -164,9 +170,12 @@ def open_next(
     if refusal:
         return _with_errors(seen, refusal)
 
-    opened = spec_state.begin(state, following, f"especificar el hito {following}")
+    opened = spec_state.with_diff(
+        spec_state.begin(state, following, f"especificar el hito {following}"),
+        following,
+    )
     try:
-        files = _skeleton(root, config, following, today or date.today())
+        files = _skeleton(root, config, opened, following, today or date.today())
         spec_state.write(root, opened)
     except spec_state.StateError as error:
         raise UsageError(str(error)) from None
@@ -199,7 +208,9 @@ def _completed(
     ``write_state``, the state that names it, last."""
     assert seen.following is not None and seen.state is not None
     try:
-        files = _skeleton(root, config, seen.following, today or date.today())
+        files = _skeleton(
+            root, config, seen.state, seen.following, today or date.today()
+        )
         if write_state:
             spec_state.write(root, seen.state)
     except spec_state.StateError as error:
@@ -279,10 +290,14 @@ def _read(path: Path) -> str:
 
 
 def _skeleton(
-    root: Path, config: dict[str, object], milestone: int, today: date
+    root: Path,
+    config: dict[str, object],
+    state: spec_state.State,
+    milestone: int,
+    today: date,
 ) -> tuple[str, ...]:
-    """Write the document and the tasks of ``milestone`` from the templates, unless
-    they exist; the files written."""
+    """Write the document and the tasks of ``milestone`` from the templates, and its
+    diff if it uses one, unless they exist; the files written."""
     shown = templates.values(
         config,
         {
@@ -310,4 +325,11 @@ def _skeleton(
                 f"no se puede escribir «{name}»: {error.strerror}"
             ) from None
         written.append(name)
+    if state.uses_diff(milestone):
+        try:
+            changes = spec_changes.create(root, config, milestone, today)
+        except spec_changes.ChangesError as error:
+            raise UsageError(str(error)) from None
+        if changes is not None:
+            written.append(changes)
     return tuple(written)

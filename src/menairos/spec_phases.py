@@ -5,6 +5,10 @@ when a phase closes. That check is deterministic and small: the sections of the
 phase must exist and say something (a template comment does not count), and
 phases 4, 6 and 8 add the rule of the file they also write.
 
+In a milestone that writes its changes as a diff (:mod:`menairos.spec_changes`), the
+sections of ``producto.md`` and ``diseno.md`` are checked as they would be with the
+diff merged, and :func:`touched_phases` says which phases the diff touches.
+
 Messages are in Spanish, because they are shown to the user.
 """
 
@@ -13,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from menairos import markdown, spec_state
+from menairos import markdown, spec_changes, spec_state
 from menairos.schemas import apply_defaults
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -95,8 +99,14 @@ def check_phase(root: Path, phase: int, milestone: int = FIRST_MILESTONE) -> lis
     writes and validates its document and its tasks.
     """
     problems: list[str] = []
+    merged: Mapping[str, str] = {}
+    if any(s.file in spec_changes.DOCUMENTS for s in sections_of(phase, milestone)):
+        checked = spec_changes.check(root, milestone)
+        file = spec_changes.changes_file(milestone)
+        problems += [f"{file}: {p.message}" for p in checked.problems]
+        merged = checked.merged or {}
     for sections in sections_of(phase, milestone):
-        problems += _check_sections(root, sections)
+        problems += _check_sections(root, sections, merged.get(sections.file))
     if phase in (4, 6):
         problems += _check_config(root, with_stack=phase == 4)
     if phase == 6:
@@ -130,8 +140,27 @@ def has_content(lines: tuple[markdown.Line, ...]) -> bool:
     return bool(_COMMENT.sub("", text).strip())
 
 
-def _check_sections(root: Path, sections: Sections) -> list[str]:
-    document = read_markdown(root / sections.file)
+def touched_phases(root: Path, milestone: int) -> frozenset[int]:
+    """The phases whose sections the proposed changes of ``milestone`` touch: a
+    change touches a phase when its section, or one that contains it, is one of the
+    headings that phase writes in that document."""
+    found: set[int] = set()
+    for document, chain in spec_changes.touched(root, milestone):
+        for number in spec_state.DIFF_PHASES:
+            for sections in SECTIONS[number]:
+                if sections.file == document and set(chain) & set(sections.headings):
+                    found.add(number)
+    return frozenset(found)
+
+
+def _check_sections(
+    root: Path, sections: Sections, merged: str | None = None
+) -> list[str]:
+    document = (
+        read_markdown(root / sections.file)
+        if merged is None
+        else markdown.parse(merged)
+    )
     if isinstance(document, str):
         return [f"{sections.file}: {document}"]
     problems: list[str] = []

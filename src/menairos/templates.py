@@ -39,6 +39,7 @@ DOC_TEMPLATES: tuple[str, ...] = (
     "hitos.md",
     "hito-N.md",
     "hito-N.tareas.yaml",
+    "cambios-hito-N.md",
     "abiertas.md",
     "adr.md",
     "decisiones-tarea.yaml",

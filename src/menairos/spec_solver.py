@@ -324,7 +324,7 @@ def prepare(
         raise ReviewRefused("capa-1", found)
     config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
     choice, warning = cap_effort(model_choice(config["modelos"][MODEL_KEY]), MODEL_KEY)
-    documents = spec_review.documents(milestone)
+    documents = editable(root, milestone)
     decisions = previous_decisions(root, milestone)
     preparation = spec_next.preparation_files(root, milestone)
     if mode is not None and mode not in MODES:
@@ -339,6 +339,17 @@ def prepare(
         *(f"- {name}" for name in documents),
         "",
     ]
+    read_only = [
+        name for name in spec_review.documents(milestone, root) if name not in documents
+    ]
+    if read_only:
+        lines += [
+            "Documentos que lees pero no cambias: este hito escribe sus cambios como "
+            f"un diff, en {spec_review.changes_file(milestone)}, con su formato (lo "
+            "explica su comentario):",
+            *(f"- {name}" for name in read_only),
+            "",
+        ]
     if preparation:
         lines += [
             "Preparación del hito (léela; no la cambies):",
@@ -743,6 +754,16 @@ _GIT_DIFF = (
 _DELETED, _ADDED = "D", "A"
 
 
+def editable(root: Path, milestone: int) -> tuple[str, ...]:
+    """The documents the solver may change: those of the review, except
+    ``producto.md`` and ``diseno.md`` in a milestone that changes them as a diff
+    (their changes go to the diff)."""
+    names = spec_review.documents(milestone, root)
+    if spec_review.changes_file(milestone) not in names:
+        return names
+    return tuple(n for n in names if n not in ("docs/producto.md", "docs/diseno.md"))
+
+
 def changes(root: Path, since: str, milestone: int | None = None) -> Changes:
     """What changed since commit ``since``: in the index, in the working tree and
     the untracked files that are not ignored.
@@ -782,7 +803,7 @@ def changes(root: Path, since: str, milestone: int | None = None) -> Changes:
     for name in untracked.split(b"\0"):
         if name:
             statuses.setdefault(name.decode("utf-8", "replace"), set()).add(_ADDED)
-    allowed = {prefix + name for name in spec_review.documents(milestone)}
+    allowed = {prefix + name for name in editable(root, milestone)}
     outside: list[str] = []
     problems: list[str] = []
     for path in sorted(statuses):

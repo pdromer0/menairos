@@ -8,6 +8,7 @@ lo haría Pedro, con sus espacios. Datos sintéticos.
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -194,7 +195,11 @@ def test_crea_el_documento_y_las_tareas_del_hito_2_desde_las_plantillas(
     assert datos["ficheros"] == [
         "docs/specs/hito-2.md",
         "docs/specs/hito-2.tareas.yaml",
+        "docs/specs/cambios-hito-2.md",
     ]
+    assert datos["cambios"] == "docs/specs/cambios-hito-2.md"
+    cambios = (cerrado / "docs/specs/cambios-hito-2.md").read_text(encoding="utf-8")
+    assert cambios.startswith("# Cambios del hito 2\n")
     documento = (cerrado / "docs/specs/hito-2.md").read_text(encoding="utf-8")
     assert documento.startswith(f"# Hito 2 — {spec_next.MILESTONE_TITLE}\n")
     tareas = (cerrado / "docs/specs/hito-2.tareas.yaml").read_text(encoding="utf-8")
@@ -213,6 +218,7 @@ def test_no_toca_lo_del_hito_1_ni_hace_commits(
     assert set(despues) - set(antes) == {
         "docs/specs/hito-2.md",
         "docs/specs/hito-2.tareas.yaml",
+        "docs/specs/cambios-hito-2.md",
     }
     assert not (cerrado / ".git").exists()  # el proyecto de prueba no usa git
 
@@ -339,6 +345,7 @@ def test_leer_la_preparacion_no_escribe_nada_mas(
     assert set(despues) - set(antes) == {
         "docs/specs/hito-2.md",
         "docs/specs/hito-2.tareas.yaml",
+        "docs/specs/cambios-hito-2.md",
     }
 
 
@@ -412,6 +419,20 @@ def test_repetirla_vuelve_a_crear_un_documento_que_falta_sin_tocar_el_estado(
     assert "Creado docs/specs/hito-2.md." in fuera and "reabierta" not in fuera
 
 
+def test_repetirla_en_un_hito_abierto_sin_diff_no_lo_empieza(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    """T-10 (V2-R-21): un hito que se abrió sin diff (con la v3.1.1) sigue sin él."""
+    _siguiente(capsys, cerrado)
+    estado = spec_state.read(cerrado)
+    spec_state.write(cerrado, replace(estado, diff_from=None))
+    (cerrado / "docs/specs/cambios-hito-2.md").unlink()
+    codigo, datos, _ = _siguiente(capsys, cerrado)
+    assert (codigo, datos["cambiado"], datos["cambios"]) == (0, False, None)
+    assert spec_state.read(cerrado).diff_from is None
+    assert not (cerrado / "docs/specs/cambios-hito-2.md").exists()
+
+
 def test_repetir_en_texto_dice_que_ya_estaba_abierto(
     capsys: pytest.CaptureFixture[str], cerrado: Path
 ) -> None:
@@ -462,7 +483,10 @@ def test_si_fallan_los_ficheros_el_estado_no_se_escribe_y_repetir_lo_completa(
     monkeypatch.setattr(templates, "render", renderizar)
     codigo, datos, _ = _siguiente(capsys, cerrado)
     assert (codigo, datos["cambiado"]) == (0, True)
-    assert datos["ficheros"] == ["docs/specs/hito-2.tareas.yaml"]
+    assert datos["ficheros"] == [
+        "docs/specs/hito-2.tareas.yaml",
+        "docs/specs/cambios-hito-2.md",
+    ]
     assert spec_state.read(cerrado).milestone == 2
 
 
@@ -556,10 +580,12 @@ def test_reabrir_la_5_en_el_hito_2_no_pierde_la_aprobacion_del_hito_1(
     codigo, fuera, _ = _cli(
         capsys, cerrado, "spec", "fase", "reabrir", "5", "--motivo", "otra arquitectura"
     )
-    assert codigo == 0 and "A revisar: 6, 8." in fuera
+    # El hito 2 usa el diff (T-10) y el diff, vacío, no toca la 6.
+    assert codigo == 0 and "A revisar: 8." in fuera
     assert "anulada" not in fuera
     estado = spec_state.read(cerrado)
     assert (estado.current, estado.milestone) == (5, 2)
+    assert estado.phases[6].state == spec_state.CLOSED
     assert estado.numbers(spec_state.PENDING) == (5, 7)
     assert estado.phases[8].because == (5, 7)
     assert estado.mark(1).approved == "2026-12-01"
@@ -802,7 +828,10 @@ def test_no_sobrescribe_un_documento_que_ya_existe(
         "# Hito 2 — Escrito a mano\n", encoding="utf-8"
     )
     _, datos, _ = _siguiente(capsys, cerrado)
-    assert datos["ficheros"] == ["docs/specs/hito-2.tareas.yaml"]
+    assert datos["ficheros"] == [
+        "docs/specs/hito-2.tareas.yaml",
+        "docs/specs/cambios-hito-2.md",
+    ]
     assert (cerrado / "docs/specs/hito-2.md").read_text(encoding="utf-8") == (
         "# Hito 2 — Escrito a mano\n"
     )

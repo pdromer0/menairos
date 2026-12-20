@@ -1,6 +1,7 @@
 """``menairos spec publicar``: publish a milestone's tasks to GitHub (hito-0.md 2.4).
 
-:func:`publish_spec` checks the specification with ``spec validar``, reads
+:func:`publish_spec` checks the specification with ``spec validar`` (and, in a
+milestone with a diff, that ``spec aprobar`` merged all its changes: E18), reads
 GitHub (labels, milestones, issues and their «blocked by» relations), works out
 everything it has to do and then writes it, in this order: labels, milestone,
 issues and dependencies. With ``dry_run`` it only reads.
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import labels as catalog
-from menairos import spec_state, task_files
+from menairos import spec_changes, spec_state, task_files
 from menairos.github import ForbiddenRequest, GitHub, GitHubError, reread
 from menairos.schemas import apply_defaults, load_document
 from menairos.spec_new import PLACEHOLDER_OWNER
@@ -123,6 +124,11 @@ def publish_spec(
     publication.warnings += [_finding(f) for f in validation.warnings]
     if not validation.ok:
         publication.errors += [_finding(f) for f in validation.errors]
+        return publication
+    # Without E18, only a milestone with a diff has the file.
+    late = spec_changes.pending(root, validation.milestone)
+    if late:
+        publication.errors.append(_unmerged(validation.milestone, late))
         return publication
 
     config = apply_defaults("menairos", load_document(root / CONFIG_FILE))
@@ -220,6 +226,18 @@ def _note_published(root: Path, publication: Publication) -> None:
             f"{publication.milestone} está publicado: falta su commit",
         )
     )
+
+
+def _unmerged(milestone: int, ids: Sequence[str]) -> Item:
+    """E18: changes of the diff still proposed, which ``spec aprobar`` did not merge."""
+    file = spec_changes.changes_file(milestone)
+    message = (
+        f"{', '.join(ids)} siguen propuestos: no han entrado en producto.md ni "
+        "diseno.md, y se fusionan al aprobar. Apruébalo con «menairos spec aprobar»; "
+        "si ya está aprobado, lo que entra después pasa por otra validación, o por "
+        "reabrir una fase, que anulan la aprobación"
+    )
+    return _finding(Finding("E18", message, file, ""))
 
 
 def _finding(finding: Finding) -> Item:

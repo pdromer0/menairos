@@ -40,6 +40,14 @@ about, at the top (a key ``hito`` would clash with the tables ``[hito.N]``)::
 
 Without it the phases are about the first milestone (:data:`FIRST_MILESTONE`).
 
+From the H2, ``spec siguiente`` also writes the first milestone it opened with the
+changes as a diff (``docs/specs/cambios-hito-N.md``, :mod:`menairos.spec_changes`)::
+
+    diff_desde = 3
+
+That milestone and the later ones use the diff; one opened before it never does, also
+if one of its phases is reopened (hito-2.md «Cambios como diff»).
+
 A phase is ``pendiente``, ``cerrada`` or ``a_revisar``. The current phase is the
 first one that is not ``cerrada`` (9 when the eight are). Only the CLI writes the
 file; it reads it back with the same checks, so a hand edit that breaks a rule is
@@ -67,6 +75,9 @@ DONE = LAST + 1
 """``fase_actual`` once the eight phases are closed."""
 FIRST_MILESTONE = 1
 """The milestone the phases are about while the state has no ``hito_actual``."""
+DIFF_PHASES = (1, 2, 3, 4, 5, 6)
+"""The phases that write in ``producto.md`` and ``diseno.md``: the only ones a diff
+can touch (the 7 and the 8 write ``hitos.md`` and ``hito-N.md``)."""
 BEFORE_STATE = "anteriores al estado"
 """The summary of the phases closed before the project had a state file."""
 
@@ -176,6 +187,12 @@ class State:
     mvp: Mvp | None = None
     marks: Mapping[int, Mark] = field(default_factory=dict[int, Mark])
     milestone: int | None = None
+    diff_from: int | None = None
+    """``diff_desde``: the first milestone opened with the changes as a diff."""
+
+    def uses_diff(self, milestone: int) -> bool:
+        """Whether ``milestone`` writes its changes to the documents as a diff."""
+        return self.diff_from is not None and milestone >= self.diff_from
 
     @property
     def specifying(self) -> int:
@@ -227,10 +244,15 @@ def begin(state: State, milestone: int, reason: str) -> State:
     return reopen(moved, 7, reason)
 
 
-def close(state: State, phase: int, summary: str) -> State:
+def close(
+    state: State, phase: int, summary: str, touched: frozenset[int] | None = None
+) -> State:
     """``phase`` closed with ``summary``; it has to be the current one.
 
-    A phase to review is closed the same way, which clears its mark.
+    A phase to review is closed the same way, which clears its mark. With
+    ``touched`` (the milestone uses a diff: the phases its changes touch), the
+    dependents of ``phase`` that the diff touches go to review now, because the diff
+    is written after reopening.
     """
     _known(phase)
     text = _clean(summary, "el resumen")
@@ -241,14 +263,25 @@ def close(state: State, phase: int, summary: str) -> State:
             f"no se puede cerrar la fase {phase}: la actual es la {state.current} "
             f"({NAMES[state.current]})"
         )
-    return _with(state, Phase(phase, CLOSED, text))
+    closed = _with(state, Phase(phase, CLOSED, text))
+    if touched is None:
+        return closed
+    phases = dict(closed.phases)
+    for number in dependents(phase):
+        if number in DIFF_PHASES and number in touched:
+            _to_review(phases, number, phase)
+    return replace(closed, phases=phases)
 
 
-def reopen(state: State, phase: int, reason: str = "") -> State:
+def reopen(
+    state: State, phase: int, reason: str = "", touched: frozenset[int] | None = None
+) -> State:
     """``phase`` back to pending and the closed phases that depend on it to review.
 
     Only the named phase is reopened. A dependent that was pending stays pending;
-    one already to review keeps its mark and adds this phase to ``por``.
+    one already to review keeps its mark and adds this phase to ``por``. With
+    ``touched`` (the milestone uses a diff), a dependent among :data:`DIFF_PHASES`
+    goes to review only if the diff touches it.
     """
     _known(phase)
     current = state.phases[phase]
@@ -258,17 +291,31 @@ def reopen(state: State, phase: int, reason: str = "") -> State:
     phases = dict(state.phases)
     phases[phase] = Phase(phase, PENDING, previous_summary=current.summary, reason=note)
     for number in dependents(phase):
-        other = phases[number]
-        if other.state == CLOSED:
-            phases[number] = replace(other, state=TO_REVIEW, because=(phase,))
-        elif other.state == TO_REVIEW:
-            because = tuple(sorted({*other.because, phase}))
-            phases[number] = replace(other, because=because)
+        if touched is None or number not in DIFF_PHASES or number in touched:
+            _to_review(phases, number, phase)
     reopened = replace(state, phases=phases)
     for number in state.marks:
         if number >= state.specifying:
             reopened = withdraw(reopened, number)
     return reopened
+
+
+def _to_review(phases: dict[int, Phase], number: int, cause: int) -> None:
+    """``number`` to review because of ``cause``: a closed phase gets the mark, one
+    already to review adds the cause and a pending one stays pending."""
+    other = phases[number]
+    if other.state == CLOSED:
+        phases[number] = replace(other, state=TO_REVIEW, because=(cause,))
+    elif other.state == TO_REVIEW:
+        because = tuple(sorted({*other.because, cause}))
+        phases[number] = replace(other, because=because)
+
+
+def with_diff(state: State, milestone: int) -> State:
+    """``state`` with the diff from ``milestone`` on; one already set stays."""
+    if state.diff_from is not None:
+        return state
+    return replace(state, diff_from=milestone)
 
 
 def withdraw(state: State, milestone: int) -> State:
@@ -465,6 +512,7 @@ def parse(data: Mapping[str, Any]) -> State:
         "mvp",
         "hito",
         "hito_actual",
+        "diff_desde",
     }
     if unknown:
         raise StateError(f"clave desconocida: {_names(unknown)}")
@@ -482,6 +530,7 @@ def parse(data: Mapping[str, Any]) -> State:
         _mvp(data["mvp"]) if "mvp" in data else None,
         _marks(data["hito"]) if "hito" in data else {},
         _milestone(data["hito_actual"]) if "hito_actual" in data else None,
+        _milestone(data["diff_desde"], "diff_desde") if "diff_desde" in data else None,
     )
     given = data.get("fase_actual")
     if given != state.current or isinstance(given, bool):
@@ -492,11 +541,9 @@ def parse(data: Mapping[str, Any]) -> State:
     return state
 
 
-def _milestone(raw: object) -> int:
+def _milestone(raw: object, key: str = "hito_actual") -> int:
     if type(raw) is not int or raw < 1:
-        raise StateError(
-            "«hito_actual» tiene que ser un número de hito entero, 1 o más"
-        )
+        raise StateError(f"«{key}» tiene que ser un número de hito entero, 1 o más")
     return raw
 
 
@@ -635,6 +682,8 @@ def dump(state: State) -> str:
     ]
     if state.milestone is not None:
         lines.append(f"hito_actual = {state.milestone}")
+    if state.diff_from is not None:
+        lines.append(f"diff_desde = {state.diff_from}")
     if state.mvp is not None:
         lines += [
             "",

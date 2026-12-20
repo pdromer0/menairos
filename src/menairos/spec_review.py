@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from menairos import markdown
+from menairos import markdown, spec_state
 
 SPECS_DIR = "docs/specs"
 BLOCKERS = "Bloqueantes"
@@ -111,9 +111,15 @@ def report_file(milestone: int) -> str:
     return f"{SPECS_DIR}/revision-hito-{milestone}.md"
 
 
-def documents(milestone: int) -> tuple[str, ...]:
-    """What the reviewer gets, and nothing else (hito-0.md 4.3, step 3)."""
-    return (
+def documents(milestone: int, root: Path | None = None) -> tuple[str, ...]:
+    """What the reviewer gets, and nothing else (hito-0.md 4.3, step 3).
+
+    With ``root``, a milestone that writes its changes to ``producto.md`` and
+    ``diseno.md`` as a diff adds its ``docs/specs/cambios-hito-N.md`` (hito-2.md
+    «Cambios como diff»); a state that cannot be read adds nothing (``spec validar``
+    says why).
+    """
+    names = (
         "docs/producto.md",
         "docs/diseno.md",
         "docs/hitos.md",
@@ -121,6 +127,21 @@ def documents(milestone: int) -> tuple[str, ...]:
         f"{SPECS_DIR}/hito-{milestone}.tareas.yaml",
         "docs/abiertas.md",
     )
+    if root is None or not _uses_diff(root, milestone):
+        return names
+    return (*names, changes_file(milestone))
+
+
+def changes_file(milestone: int) -> str:
+    """The diff of ``milestone`` (:mod:`menairos.spec_changes`), from the root."""
+    return f"{SPECS_DIR}/cambios-hito-{milestone}.md"
+
+
+def _uses_diff(root: Path, milestone: int) -> bool:
+    try:
+        return spec_state.exists(root) and spec_state.read(root).uses_diff(milestone)
+    except spec_state.StateError:
+        return False
 
 
 def parse(
@@ -168,7 +189,7 @@ def read_report(root: Path, milestone: int) -> tuple[Review, list[str]]:
         return Review(()), ["no se puede leer: no está en UTF-8"]
     except OSError as error:
         return Review(()), [f"no se puede leer: {error.strerror}"]
-    return parse(text, (*documents(milestone), file), title=True)
+    return parse(text, (*documents(milestone, root), file), title=True)
 
 
 def open_blockers(review: Review) -> tuple[Item, ...]:

@@ -40,6 +40,7 @@ from menairos import (
     markdown,
     spec_answers,
     spec_answers_record,
+    spec_changes,
     spec_report,
     spec_report_files,
     spec_review,
@@ -653,8 +654,9 @@ def review_brief(root: Path, milestone: int, loop: Loop, report: Report) -> str:
     if loop.state in COMPLETE:
         lines += [
             "Revisión completa. Documentos (lee solo estos):",
-            *(f"- {name}" for name in spec_review.documents(milestone)),
+            *(f"- {name}" for name in spec_review.documents(milestone, root)),
             f"Empieza los ids en {spec_review.finding_id(first)}.",
+            *_changes_lines(root, milestone),
         ]
         return "\n".join(lines) + "\n"
     diff = _diff(root, milestone, loop)
@@ -672,7 +674,50 @@ def review_brief(root: Path, milestone: int, loop: Loop, report: Report) -> str:
     ]
     for document, title, text in _touched(root, milestone, loop):
         lines += ["", f"### `{document}` § {title}", "", *_fenced(text, "")]
+    targets = _targets(root, milestone)
+    if targets:
+        lines += [
+            "",
+            "## Secciones que toca el diff",
+            "",
+            "Como están ahora en su documento, antes de fusionar el diff:",
+        ]
+        for document, title, text in targets:
+            lines += ["", f"### `{document}` § {title}", "", *_fenced(text, "")]
     return "\n".join(lines) + "\n"
+
+
+def _changes_lines(root: Path, milestone: int) -> list[str]:
+    """What a complete review is told of the diff of the milestone, if it has one:
+    that it rules over the two documents, and the sections it touches."""
+    file = spec_review.changes_file(milestone)
+    if file not in spec_review.documents(milestone, root):
+        return []
+    lines = [
+        "",
+        f"Este hito escribe sus cambios a producto.md y diseno.md como un diff, en "
+        f"{file}: hasta que se fusiona, manda sobre esos documentos. Revisa el diff y "
+        "las secciones que toca, y lee los dos documentos como quedarían con él.",
+    ]
+    targets = _targets(root, milestone)
+    if targets:
+        lines.append("Secciones que toca el diff:")
+        lines += [f"- `{document}` § {title}" for document, title, _ in targets]
+    return lines
+
+
+def _targets(root: Path, milestone: int) -> list[tuple[str, str, str]]:
+    """The sections the proposed changes of the diff go to (for an addition, the
+    one it goes into): document, title and text as they are now, once each."""
+    if spec_review.changes_file(milestone) not in spec_review.documents(
+        milestone, root
+    ):
+        return []
+    found: list[tuple[str, str, str]] = []
+    for document, title, text in spec_changes.sections(root, milestone):
+        if (document, title, text) not in found:
+            found.append((document, title, text))
+    return found
 
 
 def save_review(
@@ -690,7 +735,7 @@ def save_review(
     milestone = _milestone(root, milestone)
     loop = _at(root, milestone, (REVIEW,))
     report = _read_report(root, milestone)
-    items = () if _empty else _review_items(milestone, loop, report, text)
+    items = () if _empty else _review_items(root, milestone, loop, report, text)
     head = _head(root)
     current = replace(
         loop.current, start=head, review=items, counting=None if items else 0
@@ -738,12 +783,12 @@ def review_with_codex(
 
 
 def _review_items(
-    milestone: int, loop: Loop, report: Report, text: str
+    root: Path, milestone: int, loop: Loop, report: Report, text: str
 ) -> tuple[ReviewItem, ...]:
     """The findings of a review, with their ids in the report and what the loop adds
     (``no-converge``, a task marked big)."""
     returned, problems = spec_review.parse(
-        text, spec_review.documents(milestone), title=False
+        text, spec_review.documents(milestone, root), title=False
     )
     first = report.next_number(loop.validation)
     for item in returned.items:
@@ -1273,7 +1318,7 @@ def _save(
     if report is not None:
         text = spec_report.render(report)
         allowed = (
-            *spec_review.documents(loop.milestone),
+            *spec_review.documents(loop.milestone, root),
             spec_review.report_file(loop.milestone),
         )
         _, problems = spec_report.parse(text, allowed)
@@ -1385,7 +1430,7 @@ def _check_clean(root: Path, milestone: int, loop: Loop | None) -> None:
         f"hay cambios sin commit que no son del bucle: {listed}. Pregunta a Pedro qué "
         "hacer con ellos (commit, guardarlos aparte o descartarlos) antes de seguir"
     ]
-    documents = {prefix + name for name in spec_review.documents(milestone)}
+    documents = {prefix + name for name in spec_review.documents(milestone, root)}
     own = {prefix + name for name in _loop_paths(milestone)}
     # What a write cut before its os.replace leaves (spec_report_files.write_text).
     own |= {f"{name}.tmp" for name in own}
@@ -1438,7 +1483,7 @@ def _diff(root: Path, milestone: int, loop: Loop) -> str:
             "estado", ["falta la vuelta anterior: no hay diff que revisar"]
         )
     top, prefix = _top(root)
-    names = [prefix + name for name in spec_review.documents(milestone)]
+    names = [prefix + name for name in spec_review.documents(milestone, root)]
     return _git(top, *_DIFF, "-U3", previous.start, _head(root), "--", *names)
 
 
@@ -1452,7 +1497,7 @@ def _touched(root: Path, milestone: int, loop: Loop) -> list[tuple[str, str, str
     assert previous is not None and previous.start is not None
     top, prefix = _top(root)
     found: list[tuple[str, str, str]] = []
-    for name in spec_review.documents(milestone):
+    for name in spec_review.documents(milestone, root):
         hunks = _git(
             top, *_DIFF, "-U0", previous.start, _head(root), "--", prefix + name
         )
