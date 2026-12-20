@@ -2,7 +2,7 @@
 name: validar-spec
 description: Valida la especificación de un hito con la capa 1 sin modelo y el bucle de revisor (Claude o Codex) y solucionador con contexto limpio, que corre sin preguntar a Pedro hasta un único informe; después, la aprobación de Pedro y la publicación.
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Edit(.cache/menairos/bucle/**) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
+allowed-tools: Bash(menairos spec validar) Bash(menairos spec validar *) Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec bucle siguiente *) Bash(menairos spec bucle empezar *) Bash(menairos spec bucle revision *) Bash(menairos spec bucle codex *) Bash(menairos spec bucle solucion *) Edit(./.cache/menairos/bucle/**) Write(./.cache/menairos/bucle/**) Bash(menairos spec publicar --seco) Bash(menairos spec publicar --seco *) Bash(git status *) Bash(git diff *) Bash(git log *)
 ---
 
 Argumentos: $ARGUMENTS
@@ -62,6 +62,8 @@ es una fase de `/crear-spec` a revisar.
 
 Repite hasta que `accion` sea `informe` o `cerrado`. Cada orden se pide con `--json`; si `ok` es
 false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuentan`) y sus `avisos`.
+Antes de escribir en `.cache/menairos/bucle/` un fichero que ya existe y no has leído en esta
+sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
 
 1. **`revisar`**, según `revisor`:
    - **`claude`:** lanza el subagente `menairos:revisor-spec` (Opus, solo lectura) y pásale como

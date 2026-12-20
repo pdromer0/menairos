@@ -252,13 +252,16 @@ def test_siguiente_va_antes_de_la_capa_1() -> None:
 
 def test_las_respuestas_van_a_la_carpeta_de_trabajo_con_permiso() -> None:
     """Escribirlas no pide permiso, y el bucle no las cuenta como cambio."""
-    carpeta = f"{spec_loop_run.SCRATCH}bucle/"
+    carpeta = spec_loop_run.SCRATCH
     permitidas = _partes()[0]["allowed-tools"].split()
-    assert f"Edit({carpeta}**)" in permitidas
+    # Como los permisos de la sesión de revisión (session_settings.REVIEW_ALLOW).
+    for herramienta in ("Edit", "Write"):
+        assert f"{herramienta}(./{carpeta}**)" in permitidas, herramienta
     bucle = _seccion("El bucle")
     for fichero in ("revision.md", "solucion.md"):
         assert f"`{carpeta}{fichero}`" in bucle, fichero
     assert "fuera del repo" not in bucle
+    assert "léelo con `Read`: `Write` no pisa lo que no ha leído" in bucle
 
 
 def test_hasta_el_informe_solo_se_pregunta_por_codex_o_cambios_ajenos() -> None:

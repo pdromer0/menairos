@@ -36,7 +36,7 @@ decisiones:
     por_que_no_escalo: 'No borra nada: lo deshecho sigue en git stash list'
 
   - id: T-07-D4
-    decision: 'Con cambios sin commit al empezar o al reanudar, la CLI para siempre con el motivo ajenos y los lista, sin apartar nada por su cuenta. Si pueden ser lo que dejó un paso cortado (un arreglo a medias de aplicar, o los ficheros del bucle escritos antes de su commit), lo dice y da la orden de git stash que, si Pedro confirma que no son suyos, retoma desde el último commit y repite el paso. La carpeta de trabajo .cache/menairos/ no cuenta'
+    decision: 'Con cambios sin commit al empezar o al reanudar, la CLI para siempre con el motivo ajenos y los lista, sin apartar nada por su cuenta. Si pueden ser lo que dejó un paso cortado (un arreglo a medias de aplicar, o los ficheros del bucle escritos antes de su commit), lo dice y da la orden de git stash que, si Pedro confirma que no son suyos, retoma desde el último commit y repite el paso (también con un estado ilegible o el .tmp de una escritura cortada). La carpeta de trabajo .cache/menairos/bucle/ no cuenta'
     motivo: 'Lo pide «El bucle»: «Si hay alguno sin commit al empezar o al reanudar, para y pregunta a Pedro». La CLI no puede distinguir un arreglo a medias del solucionador de una edición de Pedro en el mismo documento. En la ronda 1 de la revisión del PR se quitó la excepción que apartaba sola el arreglo cortado (hallazgo 3 y T-07-D4 marcada)'
     alternativas:
       - 'Apartar con git stash, sin preguntar, lo que deja un aplicar cortado si solo son documentos de la especificación (la primera versión: aparta también un cambio de Pedro, en contra de la especificación)'
@@ -127,7 +127,7 @@ decisiones:
     por_que_no_escalo: 'No cambia el formato; T-08 puede moverlo a su propio campo'
 
   - id: T-07-D14
-    decision: 'La skill escribe lo que devuelven el revisor y el solucionador en .cache/menairos/bucle/ (revision.md y solucion.md), con permiso Edit(.cache/menairos/bucle/**) en allowed-tools. La CLI no cuenta .cache/menairos/ como cambio ajeno ni como cambio del solucionador, aunque el proyecto no la ignore'
+    decision: 'La skill escribe lo que devuelven el revisor y el solucionador en .cache/menairos/bucle/ (revision.md y solucion.md), con permiso Edit y Write sobre ./.cache/menairos/bucle/** en allowed-tools, como la sesión de revisión, y lee antes con Read el fichero que ya existe. La CLI no cuenta .cache/menairos/bucle/ como cambio ajeno ni como cambio del solucionador, aunque el proyecto no la ignore'
     motivo: 'Escribir fuera del repo pedía permiso en cada paso, en contra de llevar el bucle sin preguntar a Pedro hasta el informe (hallazgo 8 de la revisión del PR). .cache/ es la carpeta de trabajo de Menairos y la plantilla base la ignora'
     alternativas:
       - 'Seguir escribiendo fuera del repo (una petición de permiso por paso)'

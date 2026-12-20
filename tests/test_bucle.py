@@ -39,16 +39,21 @@ def raiz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     raiz = proyecto(tmp_path / "mi ejemplo")
     for fase in range(1, 9):
         rellenar(raiz, fase)
-    git(raiz, "init", "--quiet", "--initial-branch=main")
+    _repo(raiz)
+    return raiz
+
+
+def _repo(carpeta: Path) -> None:
+    """``carpeta``, un repo de git con todo en un commit."""
+    git(carpeta, "init", "--quiet", "--initial-branch=main")
     for clave, valor in (
         ("user.name", "Prueba"),
         ("user.email", "prueba@example.invalid"),
         ("commit.gpgsign", "false"),
     ):
-        git(raiz, "config", clave, valor)
-    git(raiz, "add", "--all")
-    git(raiz, "commit", "--quiet", "--message", "inicio")
-    return raiz
+        git(carpeta, "config", clave, valor)
+    git(carpeta, "add", "--all")
+    git(carpeta, "commit", "--quiet", "--message", "inicio")
 
 
 # ── Ayudas ──────────────────────────────────────────────────────────────────
@@ -889,11 +894,57 @@ def test_los_ficheros_del_bucle_sin_su_commit_paran_y_dicen_como_retomar(
     assert (codigo, datos["accion"]) == (0, "revisar")
 
 
+@pytest.mark.parametrize("que", ["ilegible", "temporal"])
+def test_un_estado_cortado_a_medias_tambien_dice_como_retomar(
+    raiz: Path, capsys: pytest.CaptureFixture[str], que: str
+) -> None:
+    """Un corte que deja el estado a medio escribir, o su `.tmp` antes de
+    `os.replace`, es del propio bucle."""
+    empezar(raiz, capsys)
+    if que == "ilegible":
+        (raiz / ESTADO).write_text('{"version": 1, "hit', encoding="utf-8")
+        apartar = ESTADO
+    else:
+        apartar = f"{ESTADO}.tmp"
+        (raiz / apartar).write_text("{}", encoding="utf-8")
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["motivo"]) == (1, "ajenos")
+    assert f"«git stash push --include-untracked -- {apartar}»" in datos["errores"][1]
+    git(raiz, "stash", "push", "--include-untracked", "--", apartar)
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["accion"]) == (0, "revisar")
+
+
+def test_con_la_raiz_en_una_subcarpeta_la_orden_de_apartar_vale_desde_la_raiz(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    monkeypatch.setenv("HOME", str(casa))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(casa))
+    repo = tmp_path / "repo"
+    raiz = proyecto(repo / "mi proyecto")
+    for fase in range(1, 9):
+        rellenar(raiz, fase)
+    # `guardar` deja las respuestas junto a la raíz, que aquí está dentro del repo.
+    (repo / ".gitignore").write_text("/*.txt\n", encoding="utf-8")
+    _repo(repo)
+    _hasta_aplicar(raiz, capsys)
+    arreglar(raiz, "A medias")
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["motivo"]) == (1, "ajenos")
+    assert "mi proyecto/docs/specs/hito-1.md" in datos["errores"][0]
+    assert f"«git stash push --include-untracked -- {DOC}»" in datos["errores"][1]
+    git(raiz, "stash", "push", "--include-untracked", "--", DOC)
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["accion"]) == (0, "aplicar")
+
+
 def test_la_carpeta_de_trabajo_no_es_un_cambio_ajeno_ni_del_solucionador(
     raiz: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """La skill escribe ahí las respuestas, aunque el proyecto no la ignore."""
-    trabajo = raiz / spec_loop_run.SCRATCH / "bucle"
+    trabajo = raiz / spec_loop_run.SCRATCH
     trabajo.mkdir(parents=True)
     (trabajo / "respuesta.md").write_text("lo que devolvió\n", encoding="utf-8")
     assert not limpio(raiz)

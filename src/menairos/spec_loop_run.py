@@ -28,6 +28,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import subprocess
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -81,8 +82,8 @@ STEPS = (REVIEW, CLASSIFY, APPLY)
 BEGIN = "empezar"
 """The action when there is no loop yet."""
 TIMEOUT = 120
-SCRATCH = ".cache/menairos/"
-"""Menairos' own scratch folder, from the root: the skill writes there what the
+SCRATCH = ".cache/menairos/bucle/"
+"""The loop's scratch folder, from the root: the skill writes there what the
 reviewer and the solver answer. It is not a change of the loop nor a foreign one."""
 _QUESTION = re.compile(r"¿[^?\w]*\w[^?]*\?")
 _CASE = re.compile(r"\((?P<case>B[1-4])\)")
@@ -319,11 +320,10 @@ def next_action(
     solver. Raises :class:`LoopRefused` and :class:`UsageError`.
     """
     milestone = _milestone(root, milestone)
-    loop = read_state(root, milestone)
+    loop = _read_state_checked(root, milestone)
     _check_clean(root, milestone, loop)
     if loop is None:
         return Action(milestone, BEGIN)
-    warnings: tuple[str, ...] = ()
     if loop.step is None:
         return Action(milestone, loop.state.value, loop.validation, loop.state.value)
     report = _read_report(root, milestone)
@@ -333,7 +333,7 @@ def next_action(
             save_review(root, milestone, "", today, _empty=True)
             again = next_action(root, milestone, today)
             nothing = f"la {name} no tenía cambios que revisar: se guardó sin revisor"
-            return replace(again, warnings=(*warnings, nothing, *again.warnings))
+            return replace(again, warnings=(nothing, *again.warnings))
         reviewer = _config(root)["revisores"]["spec"]
         brief = review_brief(root, milestone, loop, report)
         return Action(
@@ -344,7 +344,6 @@ def next_action(
             name,
             reviewer,
             brief,
-            warnings=warnings,
         )
     findings = _solver_findings(loop, report)
     payload = json.dumps(
@@ -363,7 +362,7 @@ def next_action(
         None,
         brief.text,
         brief.model,
-        (*warnings, *brief.warnings),
+        tuple(brief.warnings),
     )
 
 
@@ -380,9 +379,9 @@ def begin(
     format 2), the loop is in round 1 and both are committed."""
     milestone = _milestone(root, milestone)
     day = today or date.today()
-    loop = read_state(root, milestone)
-    # A validation in course goes on with «siguiente», which also knows what a cut
-    # step left behind: that comes before the check of foreign changes.
+    loop = _read_state_checked(root, milestone)
+    # A validation in course goes on with «siguiente», which also says what a cut
+    # step may have left behind: that comes before the check of foreign changes.
     if loop is not None and loop.step is not None:
         raise LoopRefused(
             "estado",
@@ -1051,6 +1050,16 @@ def _uncommitted(root: Path) -> list[str]:
     return sorted(set(paths))
 
 
+def _read_state_checked(root: Path, milestone: int) -> Loop | None:
+    """:func:`read_state`; if the file cannot be read, uncommitted changes (a cut
+    write of the state, for one) are said first."""
+    try:
+        return read_state(root, milestone)
+    except LoopRefused:
+        _check_clean(root, milestone, None)
+        raise
+
+
 def _check_clean(root: Path, milestone: int, loop: Loop | None) -> None:
     """Stop with uncommitted changes (the scratch folder apart) and ask Pedro, as
     «El bucle» says: the loop never sets them aside by itself. When they may be what
@@ -1068,7 +1077,11 @@ def _check_clean(root: Path, milestone: int, loop: Loop | None) -> None:
     ]
     documents = {prefix + name for name in spec_review.documents(milestone)}
     own = {prefix + name for name in _loop_paths(milestone)}
-    aside = f"«git stash push --include-untracked -- {' '.join(paths)}»"
+    # What a write cut before its os.replace leaves (spec_report_files.write_text).
+    own |= {f"{name}.tmp" for name in own}
+    # Both hints list only paths under the root, from where the skill runs.
+    quoted = " ".join(shlex.quote(p.removeprefix(prefix)) for p in paths)
+    aside = f"«git stash push --include-untracked -- {quoted}»"
     if loop is not None and loop.step == APPLY and set(paths) <= documents:
         name = ROUND_NAMES[loop.state]
         problems.append(
@@ -1076,7 +1089,7 @@ def _check_clean(root: Path, milestone: int, loop: Loop | None) -> None:
             "arreglo a medias del solucionador o cambios de Pedro. Si son del "
             f"solucionador, apartarlos con {aside} hace que se repita"
         )
-    elif loop is not None and own & set(paths) and set(paths) <= own | documents:
+    elif own & set(paths) and set(paths) <= own | documents:
         problems.append(
             "llevan los ficheros del propio bucle: la sesión se cortó entre "
             "escribirlos y su commit. Si nadie los editó, apartarlos con "
