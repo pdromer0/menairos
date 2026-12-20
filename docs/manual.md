@@ -473,6 +473,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos spec nuevo NOMBRE [--mvp RUTA]` | Crea la carpeta de la especificación con `git init`, el esqueleto y el estado | La lanza `/crear-spec` |
 | `menairos spec estado` | Fases cerradas, abiertas y «a revisar» | Para ver por dónde vas |
 | `menairos spec fase cerrar N` / `reabrir N` | Cierra una fase comprobándola, o la reabre | Las lanza `/crear-spec` |
+| `menairos spec tiempo presentar producto` / `responder producto` | Anota cuándo se presenta un bloque de `/crear-spec` (`producto`, `tecnico-a`, `tecnico-b`, `reabiertas`) y cuándo respondes: de ahí sale tu tiempo en el informe. `/validar-spec` lo anota sola | Las lanza `/crear-spec` |
 | `menairos spec validar` | Capa 1: errores E01–E18 y avisos, sin modelo | Tras tocar la especificación a mano |
 | `menairos spec revision …` | Prepara, lanza (Codex) y guarda la revisión de la capa 2. Desde la 3.2.0, también el encargo de `solucionador-spec` (`solucionador`), la comprobación de su respuesta (`respuesta`) y la de que solo cambió la especificación (`cambios`) | Las lanza `/validar-spec` |
 | `menairos spec aprobar` | Marca el hito aprobado. Desde la 3.2.0, antes fusiona los cambios como diff del hito en `producto.md` y `diseno.md`, todos o ninguno | Las lanza `/validar-spec` |
@@ -491,7 +492,7 @@ Las skills las usan por debajo; tú las lanzas para comprobar algo o repetir un 
 | `menairos entorno actions [--ref REF]` | Genera los workflows finos con el commit de la etiqueta de la versión; con una `-dev`, el de `REF`, el que ya tienen o, si faltan, la cabeza de `main`. Un fino que falta solo se exige con `modo.defecto = "automatico"` (y `entornos.automatico = "actions"`); si no, «no aplica» | Tras cambiar la versión de `menairos.toml` |
 | `menairos entorno comprobaciones` | Las comprobaciones deliberadas de cada plantilla | Tras cambiar el CI o pre-commit |
 | `menairos sincronizar [PR] [--seco]` | Lo de `/sincronizar` | Tras cada fusión |
-| `menairos informe N` | Escribe el informe del hito y ejecuta las ✅. En Actions, la sesión de `cerrar` lo hace por partes: `--recoger` (lo de GitHub, antes de la sesión), `--comprobacion Vk` (una ✅), `--datos` (el informe sin red) y `--aplicar-marcas` (tu «Request changes») | La lanza `/cerrar-hito` |
+| `menairos informe N` | Escribe el informe del hito y ejecuta las ✅. En Actions, la sesión de `cerrar` lo hace por partes: `--recoger` (lo de GitHub, antes de la sesión), `--comprobacion Vk` (una ✅), `--datos` (el informe sin red) y `--aplicar-marcas` (tu «Request changes»). Desde la 3.2.0, copia al informe las métricas de la especificación del Resumen de `revision-hito-N.md` (tu tiempo, vueltas, pasadas, hallazgos, cuántos te llegaron y el % revocado); un hito sin informe de formato 2 sale como «sin dato». Puedes corregir tu tiempo en ese Resumen: `N min (corregido por Pedro; medido: M min)` | La lanza `/cerrar-hito` |
 | `menairos sesion cerrar --issue N` / `--hito N` | Decide si se lanza `cerrar` y, con `--aplicar`, escribe su marca (lo hace el workflow) | Para ver por qué no arranca el cierre |
 | `menairos cierre N --seco` / `--aprobar` | Ensayo y cierre real del hito; en automático, también publica el N.1 y lanza el orquestador | `--aprobar` siempre con tu confirmación |
 

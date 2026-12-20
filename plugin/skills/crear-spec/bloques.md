@@ -47,7 +47,12 @@ pendiente**, ni de la propia fase ni de otra del bloque. Si no hay nada pendient
    que dijo Pedro no se deduce nada, el borrador es lo poco que sí y la lista, casi todo preguntas: nunca
    texto inventado.
 2. **Presenta** los borradores en pocas líneas por fase, con su OK o sus cambios, y la lista. Con
-   respuestas parciales, aplícalas, sigue en `borrador` y pregunta solo lo que falta.
+   respuestas parciales, aplícalas, sigue en `borrador` y pregunta solo lo que falta. **Marca la hora**
+   (tiempo de Pedro del informe del hito): justo antes de enseñárselo,
+   `menairos spec tiempo presentar BLOQUE`, y en cuanto conteste, antes de aplicar nada,
+   `menairos spec tiempo responder BLOQUE`. `BLOQUE` es `producto`, `tecnico-a`, `tecnico-b` o
+   `reabiertas` (el `Bloque:` del fichero). Si le vuelves a preguntar lo que falta, otra vez
+   `presentar`. Si una orden sale con 1, sigue: la hora no es lo que decide.
 3. **Lista para cerrar** (`Estado: lista`): todo respondido y los borradores con su OK, o nada
    pendiente desde el principio (los borradores se le enseñan igual y se cierran con su OK).
 4. **Cierra una a una, en orden,** como en «Cada fase»: `menairos spec fase cerrar N --resumen …` y su

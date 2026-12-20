@@ -205,9 +205,11 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
     assert {
         "menairos spec estado --json",
         "menairos spec fase cerrar N --resumen …",
+        "menairos spec tiempo presentar BLOQUE",
+        "menairos spec tiempo responder BLOQUE",
     } <= set(ordenes)
     for orden in ordenes:
-        sustituidas = {"N": "1", "…": "x"}
+        sustituidas = {"N": "1", "…": "x", "BLOQUE": "producto"}
         palabras = [sustituidas.get(p, p) for p in shlex.split(orden)[1:]]
         build_parser().parse_args(palabras)  # una falsa sale con 2
 

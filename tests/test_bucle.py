@@ -226,9 +226,11 @@ def test_el_caso_peor_llega_al_informe_tras_cuatro_vueltas_y_una_revision_corta(
     assert estados(raiz)["V1-R-08"] == "sin-resolver"
     report = informe(raiz)
     assert not report.in_progress
-    assert report.summary[-1] == (
+    # Las líneas del bucle van primero y las seis de métricas (T-11), al final.
+    assert report.summary[0] == (
         "- V1: vuelta 1, vuelta 2, vuelta 3, vuelta final, revisión corta; sin paradas."
     )
+    assert "- **Vueltas:** 5" in report.summary
     codigo, datos = orden(raiz, capsys, "siguiente")
     assert (codigo, datos["accion"]) == (0, "informe")
     assert limpio(raiz)
@@ -282,7 +284,7 @@ def test_si_los_bloqueantes_no_bajan_para_y_no_aplica_nada(
     assert estados(raiz) == {"V1-R-01": "resuelto", "V1-R-02": "sin-resolver"}
     assert (
         informe(raiz)
-        .summary[-1]
+        .summary[0]
         .endswith("paró porque los bloqueantes que cuentan no bajaron.")
     )
     assert estado_bucle(raiz)["vueltas"][1]["paro"] is True
