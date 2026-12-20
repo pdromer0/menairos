@@ -36,15 +36,15 @@ decisiones:
     por_que_no_escalo: 'No borra nada: lo deshecho sigue en git stash list'
 
   - id: T-07-D4
-    decision: 'Con cambios sin commit que no son del bucle al empezar o al reanudar, la CLI para con el motivo ajenos y los lista. Excepción: si el paso cortado era aplicar y todo lo cambiado son documentos de la especificación, es el trabajo del solucionador cortado; se guarda con git stash («arreglo cortado») y el paso se repite'
-    motivo: 'La especificación dice que con cambios ajenos se para y se pregunta. Un arreglo a medias no es ajeno: repetirlo desde limpio es lo que pide «se retoma en la misma vuelta desde el último commit», y el stash lo conserva'
+    decision: 'Con cambios sin commit al empezar o al reanudar, la CLI para siempre con el motivo ajenos y los lista, sin apartar nada por su cuenta. Si pueden ser lo que dejó un paso cortado (un arreglo a medias de aplicar, o los ficheros del bucle escritos antes de su commit), lo dice y da la orden de git stash que, si Pedro confirma que no son suyos, retoma desde el último commit y repite el paso. La carpeta de trabajo .cache/menairos/ no cuenta'
+    motivo: 'Lo pide «El bucle»: «Si hay alguno sin commit al empezar o al reanudar, para y pregunta a Pedro». La CLI no puede distinguir un arreglo a medias del solucionador de una edición de Pedro en el mismo documento. En la ronda 1 de la revisión del PR se quitó la excepción que apartaba sola el arreglo cortado (hallazgo 3 y T-07-D4 marcada)'
     alternativas:
-      - 'Parar también con el arreglo cortado (Pedro tendría que limpiar a mano un trabajo del propio bucle)'
+      - 'Apartar con git stash, sin preguntar, lo que deja un aplicar cortado si solo son documentos de la especificación (la primera versión: aparta también un cambio de Pedro, en contra de la especificación)'
       - 'Seguir con lo que dejó el solucionador (un arreglo a medias entraría en el commit)'
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
-    por_que_no_escalo: 'Solo se aplica a documentos de la especificación en el paso aplicar y no pierde nada'
+    por_que_no_escalo: 'Sigue la especificación al pie de la letra; solo cuesta una pregunta a Pedro tras un corte, y no aparta ni pierde nada'
 
   - id: T-07-D5
     decision: 'Los bloqueantes que cuentan son los que el solucionador no pasa a Pedro y no quedan aparcados: también cuenta uno que descarta'
@@ -57,7 +57,7 @@ decisiones:
     por_que_no_escalo: 'Es lo que dice la especificación; cambiarlo es una línea de la CLI'
 
   - id: T-07-D6
-    decision: 'Aparcar: un hallazgo que decide el solucionador y toca el mismo documento y sección (sin distinguir mayúsculas ni espacios; en el YAML de tareas, la tarea) que una pregunta de Pedro sin responder, de esta vuelta o de una anterior de la misma validación, queda aparcado con «Depende de» esas preguntas. Una pregunta de Pedro sobre la misma pieza no se aparca'
+    decision: 'Aparcar: un hallazgo que decide el solucionador y toca el mismo documento y sección (sin distinguir mayúsculas ni espacios; en el YAML de tareas, la tarea) que una pregunta de Pedro sin responder (las del informe que siguen de-pedro, de esta validación o de una anterior), queda aparcado con «Depende de» esas preguntas. Una pregunta de Pedro sobre la misma pieza no se aparca'
     motivo: 'La pieza es «un componente, pantalla o flujo con su propia sección»; el documento y la sección del hallazgo son lo único que lo identifica sin modelo'
     alternativas:
       - 'Que el solucionador diga de qué pregunta depende (otra regla que comprobar y otra forma de equivocarse)'
@@ -125,6 +125,17 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: 'No cambia el formato; T-08 puede moverlo a su propio campo'
+
+  - id: T-07-D14
+    decision: 'La skill escribe lo que devuelven el revisor y el solucionador en .cache/menairos/bucle/ (revision.md y solucion.md), con permiso Edit(.cache/menairos/bucle/**) en allowed-tools. La CLI no cuenta .cache/menairos/ como cambio ajeno ni como cambio del solucionador, aunque el proyecto no la ignore'
+    motivo: 'Escribir fuera del repo pedía permiso en cada paso, en contra de llevar el bucle sin preguntar a Pedro hasta el informe (hallazgo 8 de la revisión del PR). .cache/ es la carpeta de trabajo de Menairos y la plantilla base la ignora'
+    alternativas:
+      - 'Seguir escribiendo fuera del repo (una petición de permiso por paso)'
+      - 'Pasar la respuesta por la entrada estándar (el texto del modelo iría dentro de una orden de shell)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo cambia dónde va un fichero temporal y quita una pregunta; si el permiso no basta en Claude Code, vuelve la petición de antes. Se comprueba en la prueba real de T-21'
 
   - id: T-07-D13
     decision: 'En el informe, la skill enseña a Pedro sus preguntas, lo aparcado y lo sin resolver, y para: no aplica sus respuestas'
