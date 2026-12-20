@@ -41,6 +41,7 @@ from menairos import (
     spec_answers,
     spec_answers_record,
     spec_changes,
+    spec_metrics,
     spec_report,
     spec_report_files,
     spec_review,
@@ -527,8 +528,20 @@ def respond(
         milestone, loop.validation, State.PASS, CLASSIFY if items else APPLY, (first,)
     )
     after = replace(after, in_progress=True, updated=day.isoformat())
+    try:
+        held = spec_metrics.read(root, milestone)
+    except spec_metrics.MetricsError as error:
+        raise LoopRefused("formato", [str(error)]) from None
+    # Pedro answers: his span closes, and what he revoked of the solver's is noted.
+    marks = held.answer(spec_metrics.VALIDATE, None, spec_metrics.now()).revoke(
+        a.id
+        for a in outcome.applied
+        if a.kind == spec_answers.REVOKE
+        and (old := report.find(a.id)) is not None
+        and old.decided_by == spec_report.SOLVER
+    )
     return _record_answers(
-        root, started, after, recorded, outcome, refused, loop.validation
+        root, started, after, recorded, outcome, refused, loop.validation, marks
     )
 
 
@@ -577,6 +590,7 @@ def _record_answers(
     outcome: spec_answers.Outcome,
     refused: tuple[spec_answers.Refused, ...],
     validation: int,
+    marks: spec_metrics.Ledger,
 ) -> Answered:
     """Write the documents, check layer 1, withdraw the approval and commit it all
     with the report and the state; if anything fails, the documents go back."""
@@ -591,11 +605,11 @@ def _record_answers(
                 "capa-1",
                 ["registrar las respuestas deja la capa 1 en rojo:", *problems],
             )
-        marks = root / ".menairos" / "estado-spec.toml"
-        before = marks.read_bytes() if marks.is_file() else None
+        approval = root / ".menairos" / "estado-spec.toml"
+        before = approval.read_bytes() if approval.is_file() else None
         withdrawn = spec_report_files.withdraw_approval(root, milestone)
         if withdrawn:
-            undo.append((marks, before))
+            undo.append((approval, before))
         paths = [*_loop_paths(milestone), *(name for name, _ in recorded.files)]
         if withdrawn:
             paths.append(".menairos/estado-spec.toml")
@@ -603,7 +617,7 @@ def _record_answers(
             f"docs: respuestas de Pedro a la validación V{validation} del hito "
             f"{milestone}"
         )
-        commit = _save(root, loop, report, paths, message)
+        commit = _save(root, loop, report, paths, message, marks=marks)
     except BaseException:
         # Whatever failed (a refusal, a full disk, an interrupt), the documents go back.
         for file, content in reversed(undo):
@@ -1307,15 +1321,30 @@ def _save(
     paths: Sequence[str],
     message: str,
     changed: Sequence[str] = (),
+    marks: spec_metrics.Ledger | None = None,
 ) -> str:
     """Write the report (checked) and the state, and commit ``paths`` (from the root)
     and ``changed`` (from the top of the repository).
+
+    The marks of Pedro's time (``marks``, or what the file holds) go with them: reaching
+    the report opens the span of its block, and the metrics of the report are written
+    again from them (T-11).
 
     If git fails, the report and the state go back to what they were: what the loop
     wrote and could not commit is not left behind as a foreign change.
     """
     written: list[tuple[Path, bytes | None]] = []
+    try:
+        held = spec_metrics.read(root, loop.milestone)
+    except spec_metrics.MetricsError as error:
+        raise LoopRefused("formato", [str(error)]) from None
+    ledger = held if marks is None else marks
+    if loop.step is None and loop.state == State.REPORT:
+        block = f"informe-V{loop.validation}"
+        ledger = ledger.present(spec_metrics.VALIDATE, block, spec_metrics.now())
+    paths = list(paths)
     if report is not None:
+        report = spec_metrics.refresh(report, ledger)
         text = spec_report.render(report)
         allowed = (
             *spec_review.documents(loop.milestone, root),
@@ -1328,6 +1357,9 @@ def _save(
                 [f"el informe que iba a escribir no vale: {p}" for p in problems],
             )
         written.append(_write(root / spec_review.report_file(loop.milestone), text))
+    if ledger != held:
+        written.append(_write_marks(root, loop.milestone, ledger))
+        paths.append(spec_metrics.file(loop.milestone))
     path = root / state_file(loop.milestone)
     path.parent.mkdir(parents=True, exist_ok=True)
     written.append(_write(path, _state_json(loop)))
@@ -1346,6 +1378,14 @@ def _save(
             _git(root, "reset", "--quiet", "--", *(str(f) for f, _ in written))
         raise
     return _head(root)
+
+
+def _write_marks(
+    root: Path, milestone: int, ledger: spec_metrics.Ledger
+) -> tuple[Path, bytes | None]:
+    path = root / spec_metrics.file(milestone)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return _write(path, spec_metrics.dump(ledger))
 
 
 def _write(path: Path, text: str) -> tuple[Path, bytes | None]:
@@ -1432,6 +1472,7 @@ def _check_clean(root: Path, milestone: int, loop: Loop | None) -> None:
     ]
     documents = {prefix + name for name in spec_review.documents(milestone, root)}
     own = {prefix + name for name in _loop_paths(milestone)}
+    own.add(prefix + spec_metrics.file(milestone))
     # What a write cut before its os.replace leaves (spec_report_files.write_text).
     own |= {f"{name}.tmp" for name in own}
     # Both hints list only paths under the root, from where the skill runs.
