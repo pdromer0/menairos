@@ -140,6 +140,11 @@
           "$ref": "#/$defs/modelo",
           "default": "opus"
         },
+        "solucionador_spec": {
+          "description": "Modelo del subagente solucionador-spec de /validar-spec (H2).",
+          "$ref": "#/$defs/modelo",
+          "default": "opus"
+        },
         "informe": {
           "description": "Modelo del informe del hito.",
           "$ref": "#/$defs/modelo",

@@ -1,0 +1,15 @@
+# Inválido: un modelo de solucionador-spec que no existe (H2, T-06).
+# regla: modelos.*
+# error: modelos.solucionador_spec.modelo enum
+[menairos]
+version = "3.0.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[modelos]
+solucionador_spec = { modelo = "gpt" }

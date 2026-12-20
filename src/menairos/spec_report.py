@@ -30,7 +30,13 @@ text of a finding as it was read until a change touches it::
       **Depende de:** ninguno           or ids: V2-R-01, V2-R-02
       **Decidido por:** solucionador    pedro, or sin-decidir while it is open
       **Revisión completa:** no         only if the solucionador decided it
+      **Mirar:** B3, sin revisión completa   what Pedro may want to revoke (see below)
       **Estado:** resuelto              descartado: motivo
+
+«Resuelto» is written grouped by class, each group under a ``### clase`` heading (the
+reader accepts it ungrouped too). What the solver decided carries ``**Mirar:**`` when
+Pedro should look at it, in case he wants to revoke it: a B3, or a decision that no
+complete review has seen since (:func:`look_at`).
 
 A notice is a plain list item, not bold, only in De Pedro: «- V2-R-05 dependía de
 V2-R-03, revocado» (``diseno.md``: what Pedro decided and depended on a revoked finding
@@ -125,12 +131,15 @@ _NUMBER = r"(?:0[1-9]|[1-9][0-9]+)"
 _BARE_ID = rf"V[1-9][0-9]*-R-{_NUMBER}"
 _ID = rf"V(?P<v>[1-9][0-9]*)-R-(?P<n>{_NUMBER})"
 _ID_ONLY = re.compile(_ID)
+FINDING_ID = re.compile(_BARE_ID)
+"""The id of a finding (``V2-R-07``), as the report writes it: use ``fullmatch``."""
 ANOTHER = "otro hallazgo"
 _NOTICE = re.compile(
     rf"[-*+][ \t]+(?P<id>{_BARE_ID})[ \t]+dependía de[ \t]+"
     rf"(?P<other>{_BARE_ID}|{ANOTHER}),[ \t]+revocado[ \t]*"
 )
 _ITEM = re.compile(r"[-*+][ \t]+(.*)")
+_GROUP = re.compile(r"###[ \t]+(?P<kind>\S.*?)[ \t]*")
 _HEAD = re.compile(
     rf"\*\*{_ID}\*\*[ \t]*·[ \t]*`(?P<document>[^`]+)`[ \t]*§[ \t]*(?P<section>.+)"
 )
@@ -155,6 +164,7 @@ L_SUPPORT = "Apoyo"
 L_DEPENDS = "Depende de"
 L_DECIDED = "Decidido por"
 L_SEEN = "Revisión completa"
+L_LOOK = "Mirar"
 L_STATE = "Estado"
 REQUIRED = (
     L_CLASS,
@@ -166,7 +176,7 @@ REQUIRED = (
     L_DECIDED,
     L_STATE,
 )
-OPTIONAL = (L_OPTIONS, L_RECOMMENDATION, L_SEEN)
+OPTIONAL = (L_OPTIONS, L_RECOMMENDATION, L_SEEN, L_LOOK)
 
 
 @dataclass(frozen=True)
@@ -358,15 +368,27 @@ def _section(
     """The findings of one section; its notices go to ``notices`` (only De Pedro has
     them)."""
     blocks: list[tuple[int, list[markdown.Line]]] = []
+    groups: dict[int, str] = {}
+    """The class heading a block is under, by the number of its first line."""
     loose: list[tuple[int, str]] = []
     none = 0
     noticed = 0
+    group = ""
     current: list[markdown.Line] | None = None
     for line in lines:
         notice = _NOTICE.fullmatch(line.text) if section == FOR_PEDRO else None
+        heading = _GROUP.fullmatch(line.text) if section == RESOLVED else None
         if line.in_code:
             current = None
             loose.append((line.number, line.text))
+        elif heading:
+            current = None
+            group = heading["kind"]
+            if group not in CLASSES:
+                problems.append(
+                    f"«{section}», línea {line.number}: «{_shown(group)}» no es una "
+                    "clase: cada grupo lleva el nombre de una de las doce"
+                )
         elif notice:
             current = None
             noticed += 1
@@ -379,6 +401,7 @@ def _section(
         elif _ITEM.fullmatch(line.text):
             current = [line]
             blocks.append((line.number, current))
+            groups[line.number] = group
         elif not line.text.strip():
             current = None
         elif current is not None and line.text[0] in " \t":
@@ -408,6 +431,11 @@ def _section(
             problems.append(
                 f"«{section}», línea {number}: {item.id} está «{item.state}», que "
                 f"va en «{item.section}»"
+            )
+        if groups[number] in CLASSES and item.kind != groups[number]:
+            problems.append(
+                f"«{section}», línea {number}: {item.id} es «{item.kind}» y está en "
+                f"el grupo «{groups[number]}»"
             )
         found.append(item)
     return found
@@ -715,9 +743,51 @@ def render(report: Report) -> str:
         if not found and not notices:
             lines.append(NONE)
         lines += (f"- {notice}" for notice in notices)
+        if section == RESOLVED:
+            lines += _grouped(found)
+            continue
         for finding in found:
-            lines += finding.raw if finding.raw is not None else _lines(finding)
+            lines += _written(finding)
     return "\n".join(lines) + "\n"
+
+
+def _written(finding: Finding) -> list[str]:
+    """Its lines as read, unless they lack a mark (:func:`look_at`) it has to carry or
+    carry one it no longer needs."""
+    raw = finding.raw
+    if raw is not None and _has_mark(raw) == bool(look_at(finding)):
+        return list(raw)
+    return _lines(finding)
+
+
+def _has_mark(raw: Sequence[str]) -> bool:
+    return any(line.strip().startswith(f"**{L_LOOK}:**") for line in raw)
+
+
+def _grouped(found: Sequence[Finding]) -> list[str]:
+    """What is resolved, grouped by class in the order of :data:`CLASSES`."""
+    lines: list[str] = []
+    for kind in CLASSES:
+        group = [f for f in found if f.kind == kind]
+        if group:
+            if lines:
+                lines.append("")
+            lines += [f"### {kind}", ""]
+            for finding in group:
+                lines += _written(finding)
+    return lines
+
+
+def look_at(finding: Finding) -> str:
+    """What Pedro should look at in a finding the solver decided, to revoke it if he
+    wants: a B3, and a decision no complete review has seen since. ``""`` if there is
+    nothing to say (also for what Pedro decided)."""
+    if finding.decided_by != SOLVER:
+        return ""
+    marks = [DATA_LOSS] if finding.case == DATA_LOSS else []
+    if finding.seen is False:
+        marks.append("sin revisión completa")
+    return ", ".join(marks)
 
 
 def _lines(finding: Finding) -> list[str]:
@@ -749,6 +819,8 @@ def _lines(finding: Finding) -> list[str]:
     ]
     if finding.seen is not None:
         lines.append(f"  **{L_SEEN}:** {YES if finding.seen else NO}")
+    if look_at(finding):
+        lines.append(f"  **{L_LOOK}:** {look_at(finding)}")
     lines.append(f"  **{L_STATE}:** {state}")
     return lines
 

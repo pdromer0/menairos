@@ -1,7 +1,8 @@
 """Tests de las reglas de contenido de la especificación (T-04, hito 2).
 
-Las cinco reglas tienen que decir lo mismo para quien redacta (`/crear-spec`) y
-para quien revisa (el agente `revisor-spec` de Claude y el prompt que lleva Codex);
+Las cinco reglas tienen que decir lo mismo para quien redacta (`/crear-spec`), para
+quien revisa (el agente `revisor-spec` de Claude y el prompt que lleva Codex) y,
+desde T-06, para quien arregla (el agente `solucionador-spec`);
 el encargo del revisor pide el caso de cada bloqueante; y las plantillas de un
 proyecto nuevo explican dónde va cada cosa y cómo es una tabla de estados.
 """
@@ -21,6 +22,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 REGLAS_CREAR_SPEC = RAIZ / "plugin" / "skills" / "crear-spec" / "reglas.md"
 SKILL_CREAR_SPEC = REGLAS_CREAR_SPEC.with_name("SKILL.md")
 AGENTE = RAIZ / "plugin" / "agents" / "revisor-spec.md"
+SOLUCIONADOR = RAIZ / "plugin" / "agents" / "solucionador-spec.md"
 PROMPT_CLI = RAIZ / "src" / "menairos" / "plantillas" / "revisor" / "revisor-spec.md"
 PLANTILLAS = RAIZ / "src" / "menairos" / "plantillas" / "docs"
 
@@ -35,6 +37,7 @@ SITIOS = {
     "reglas de /crear-spec": REGLAS_CREAR_SPEC,
     "agente revisor-spec (Claude)": AGENTE,
     "prompt de la CLI (Codex)": PROMPT_CLI,
+    "agente solucionador-spec (quien arregla, T-06)": SOLUCIONADOR,
 }
 
 
@@ -139,6 +142,19 @@ def test_el_prompt_pide_no_exigir_el_como_ni_dejar_tablas_sin_hacer() -> None:
     assert (
         "Tarea «grande»:** si alguna lo es, dilo en un hallazgo de «Mejoras»" in texto
     )
+
+
+@pytest.mark.parametrize("ruta", [AGENTE, PROMPT_CLI], ids=["claude", "codex"])
+def test_el_revisor_sabe_que_una_revision_de_cambios_no_lista_documentos(
+    ruta: Path,
+) -> None:
+    """T-07: el encargo de una vuelta de cambios no lista documentos, y una tarea
+    grande se cita por su propio id, no por uno fijo."""
+    texto = _normalizado(ruta.read_text(encoding="utf-8"))
+    assert "la ronda o la vuelta" in texto
+    assert "una revisión de cambios no los lista" in texto
+    assert "§ T-02 (su tarea)" not in texto
+    assert "con el id de esa tarea tras «§»" in texto
 
 
 def test_un_informe_con_el_caso_del_bloqueante_se_guarda_y_se_lee(

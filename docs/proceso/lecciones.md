@@ -285,8 +285,8 @@ tareas a las que afecta.
   regla de convergencia, el ciclo de validar y arreglar no acaba. En la 3.ª validación del H1, la
   ronda 2 dejó 2 bloqueantes que nacían de los arreglos de la propia validación, y se usó la vía b′:
   una revisión independiente (`revisor-spec`, contexto limpio) solo del diff de los arreglos de la
-  ronda 2, en lugar de una cuarta validación. La regla está desde el parche 3.1.1 en `/validar-spec`
-  (`cierre.md`).
+  ronda 2, en lugar de una cuarta validación. La regla estuvo desde el parche 3.1.1 en `/validar-spec`
+  (`cierre.md`); desde el H2 la lleva el bucle, con vueltas de cambios y la revisión corta (T-07).
   *Origen:* 3.ª validación del H1 (decisión de Pedro, 2026-12-05). *Afecta a:* `/validar-spec`.
 
 - **Los nombres de los proyectos anteriores no entran en el repo**: se citan como «el método v2»

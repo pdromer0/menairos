@@ -98,7 +98,8 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | Orden | Para qué | Usado por |
 | --- | --- | --- |
 | `menairos spec validar` | Capa 1 de `/validar-spec`: esquemas, dependencias sin ciclos, enlaces a secciones, `abiertas.md`, ADRs de stack, validación funcional, plantilla del stack | `/validar-spec`, CI |
-| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe. En el H2, las vueltas del bucle, el encargo del solucionador, las respuestas de Pedro y sus marcas de hora | `/validar-spec` |
+| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe en sus dos rondas (formato anterior), y el encargo del solucionador. En el H2, las respuestas de Pedro y sus marcas de hora | `/validar-spec` |
+| `menairos spec bucle …` | El bucle de la capa 2 (H2): qué toca, los encargos del revisor y del solucionador, las vueltas según su tabla, un commit por paso y el informe | `/validar-spec` |
 | `menairos spec aprobar` | Anota el OK de Pedro a la especificación revisada | `/validar-spec` |
 | `menairos spec siguiente` | Abre la especificación del hito N+1 tras cerrar el N: reabre la fase 7, anota `hito_actual` y crea sus documentos | `/crear-spec --siguiente` |
 | `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente. En el H2, también la pausa, en la primera publicación del hito (ver «Workflows reutilizables») | `/validar-spec` (tras el OK), `/preparar-entorno` |
@@ -132,8 +133,8 @@ fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le 
 | Pieza | Recibe | Entrega | No puede |
 | --- | --- | --- | --- |
 | Revisor (Codex, o `revisor-spec`) | La especificación entera o, en una vuelta de cambios, el diff y las secciones que toca; las reglas de contenido | Hallazgos con su id | Escribir nada |
-| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos, con la capa 1 en verde (sin contar lo pendiente del informe en curso) | Tocar otra cosa que los documentos de la especificación; usar git, GitHub o la red |
-| La sesión de `/validar-spec` | Lo de los dos | El informe, los commits y las preguntas a Pedro | Decidir un hallazgo |
+| `solucionador-spec` (Opus `high`, contexto limpio) | Los hallazgos, la especificación, las decisiones anteriores y la preparación del hito | Por cada hallazgo, su clase, la decisión y en qué se apoya; y el arreglo ya escrito en los documentos | Tocar otra cosa que los documentos de la especificación, o sus secciones «Decisiones de Pedro»; ejecutar órdenes; usar git, GitHub o la red |
+| La sesión de `/validar-spec` | Lo de los dos | El informe, los commits, la capa 1 tras cada arreglo (sin contar lo pendiente del informe en curso) y las preguntas a Pedro | Decidir un hallazgo |
 
 - **Qué decide el solucionador y qué llega a Pedro** es una lista cerrada de doce clases:
 
@@ -333,6 +334,7 @@ automatico = "actions"           # actions | tareas-programadas
 crear_spec = "opus"              # esfuerzo máximo high: la CLI rebaja xhigh y max y avisa (T-16)
 revisor_plan = "opus"
 revisor_pr = "opus"
+solucionador_spec = "opus"       # el de solucionador-spec en /validar-spec (H2)
 informe = "sonnet"
 
 [modelos.plan]                   # critica: también para las tareas delicadas

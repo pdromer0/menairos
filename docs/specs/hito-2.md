@@ -172,9 +172,11 @@ preparación. Para cada hallazgo:
 - primero mira si ya lo respondió una decisión de Pedro, de este hito o de los anteriores;
 - si es de Pedro, escribe el contexto en dos líneas, las opciones con su consecuencia y una recomendación, y
   no toca nada;
-- si lo decide él, aplica el arreglo, relee lo que ha escrito y pasa la capa 1, sin contar lo que sigue
-  pendiente en el informe en curso («El bucle»);
+- si lo decide él, aplica el arreglo y relee lo que ha escrito;
 - ante la duda, es de Pedro.
+
+Sus herramientas no ejecutan órdenes ni salen a la red, y no toca las secciones «Decisiones de Pedro». La capa 1
+la pasa el bucle al recibir su respuesta, sin contar lo que sigue pendiente en el informe en curso («El bucle»).
 
 **Reforzar una regla de Pedro lo decide él; cambiarla, Pedro.** Vale también para un bloqueante B3. Solo el B3 que
 queda `sin-resolver` lo cierra siempre Pedro. Partir una tarea grande es suyo, salvo que
@@ -1053,3 +1055,242 @@ topes de tamaño ya los cubren los existentes).
 - La prueba real del modelo (que el bloque produzca una lista única, no cierre con algo pendiente y se
   reanude a mitad) es el paso 👁 de la demo: aquí solo hay tests sobre el texto.
 - Las marcas de hora de cada bloque que pide el tiempo de Pedro son de T-11 y la parte web, de T-18.
+
+### T-06 — Subagente solucionador-spec
+
+*Hecha el 2026-12-19, en una sesión automática (Opus, `high`). Tarea crítica: revisor del plan, una
+ronda y ningún bloqueante.*
+
+**Qué se hizo**
+
+- `plugin/agents/solucionador-spec.md`: tiene las doce clases (quién decide cada una, qué hace y un
+  ejemplo inventado con el id del piloto), las cinco reglas de contenido con su texto y el formato de la
+  respuesta. Sus herramientas eran Read, Grep, Glob, Edit y Bash; desde la revisión, sin Bash (D11).
+- `modelos.solucionador_spec` en el esquema, con Opus por defecto; está también en el ejemplo de `diseno.md`.
+- `src/menairos/spec_solver.py` y tres órdenes bajo `menairos spec revision`:
+  - `solucionador --hallazgos F`: arma el encargo con los hallazgos, la especificación por ruta, la
+    preparación del hito por ruta y las decisiones anteriores de Pedro como texto (entre marcas con
+    su hash). Lleva también el modelo. Si la capa 1 falla, quitando E15, no lo prepara.
+  - `respuesta --de F --hallazgos F`: comprueba el JSON del solucionador.
+  - `cambios --desde SHA`: comprueba con git que solo cambiaron documentos de la especificación.
+- `tests/test_solucionador_spec.py` (131 tests). Entre ellos están los doce hallazgos sintéticos, uno
+  por clase, con sus respuestas simuladas: los de Pedro no se resuelven.
+
+**Decisiones del diff**
+
+T-06-D1 a D10, todas del agente. Para mirar: **D1** (Bash se queda: la capa 1 es una orden, y las
+instrucciones prohíben git, GitHub, la red y redirigir a ficheros), **D4** (un `sin-resolver` va siempre a
+Pedro, sea B3 o no) y **D5** (una tabla de estados que falta es `refuerza`: no cuenta en el tope de
+cinco mejoras). Las demás: D2 y D3 (JSON propio y estricto de entrada y de salida), D6 (de dónde salen
+las decisiones y la preparación), D7 (el modelo va en el encargo), D8 (`cambios`), D9 (los ejemplos) y
+D10 (`no-converge` con `toca`, 2 a 6 opciones y el contexto en 2 líneas).
+
+**Versiones incorrectas**
+
+24 (de la 1 a la 23, más la 6b), y todas hacen fallar su test. Entre ellas: quitar una clase, cambiar
+quién decide `refuerza`, añadir WebFetch, quitar «git» de lo prohibido, cambiar el modelo por defecto,
+sacar del encargo la preparación o meter un documento de más, aceptar una clase de Pedro, un
+`sin-resolver`, seis mejoras o un `apoyo` en blanco, no ver ficheros nuevos, renombrados, el índice o un
+documento borrado, `--desde` con HEAD por defecto, el ancla exacta, la marca sin hash y la valla
+`JSON` en mayúsculas.
+
+**Revisión**
+
+`/code-review high` dio 8 hallazgos. Se corrigieron 7:
+- `--desde` es obligatorio, porque con HEAD un commit del solucionador escondía sus cambios.
+- Un documento borrado o creado no vale.
+- git usa la configuración del usuario.
+- El ancla de las decisiones admite número y sufijo.
+- Las marcas llevan su hash.
+- La valla `json` acepta más variantes.
+- Los cambios sin commit de antes se resuelven por documentación: `--desde` es el commit de antes del
+  solucionador, con todo en commits.
+
+Quedó 1 sin cambio: los nombres en español de los manejadores, como los demás de `spec revision`. Las
+correcciones tocan unas 130 líneas de `src/`, así que hubo una segunda revisión ligera
+(`/code-review low` del commit de correcciones): sin hallazgos.
+
+**Medidas**
+
+- N3 en la sesión automática: **pasa** en 5 min 25 s (7 805 tests pasan y 35 se saltan). Las salidas a
+  `files.pythonhosted.org` que niega el *sandbox* son de los tests que se saltan.
+- El anexo se escribió después de la N3, en un commit que solo toca este fichero.
+
+**Límites**
+
+- `cambios` no ve los ficheros ignorados: un cambio en `.cache/` o en `.env` pasa.
+- Vaciar un documento de la especificación es una edición: lo tiene que ver la capa 1 o el revisor.
+- Renumerar el encabezado de «Decisiones de Pedro» cuenta como tocarlas: el bucle para de más.
+
+**Para T-07**
+
+- Lanzar el subagente con el `modelo` del encargo.
+- Pasar la capa 1, sin contar E15, al recibir su respuesta (D11): en rojo, se deshace y para.
+- Hacer el commit del informe antes del solucionador y pasar ese SHA a `--desde`.
+- Si el revisor marca `no-converge`, ampliar el JSON de entrada con lo que toca.
+- `/validar-spec` aún no usa nada de esto.
+
+**Ajustes de la revisión (ronda 1)**
+
+- **D1 (escalada):** Pedro eligió la opción A (D11). El solucionador va sin Bash (Read, Grep, Glob y Edit),
+  el encargo no le da ninguna orden y la capa 1 la pasa el bucle; `hito-2.md#solucionador` y `diseno.md` lo
+  dicen.
+- **Conflicto con `main`:** se fusionó `main` en la rama (T-05 y T-09); esta entrada va detrás de las suyas.
+- Las doce clases salen de `spec_report` (T-05), y el id de un hallazgo es el del informe (`V2-R-07`, D13).
+- El solucionador no toca las «Decisiones de Pedro» (D12): lo dicen sus instrucciones, el encargo y la
+  especificación, y `cambios` compara todas esas secciones con las de `--desde`, en el árbol y el índice.
+- `/code-review high` de los ajustes: 5 hallazgos. Corregidos 2: `cambios` miraba solo la primera sección de
+  decisiones, y no veía un cambio en un documento que no es UTF-8. Sin cambio 1: renumerar su encabezado
+  cuenta como tocarlas (para de más). Los otros 2 son del código de T-05 que llega de `main`
+  (`blocking` con una validación `En curso` y E17 con una celda `` `-` ``): quedan para T-07 y T-08.
+- Versiones incorrectas: 22, las 8 nuevas y 14 de las anteriores, repetidas tras la fusión; todas fallan.
+
+**Pendiente**
+
+La prueba de verdad, con un revisor y una especificación reales, es la de T-21.
+
+### T-07 — El bucle de /validar-spec
+
+*Hecha el 2026-12-20, en una sesión automática (Opus, `high`). Delicada, no crítica: sin revisor del plan
+y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- `src/menairos/spec_loop.py`: la tabla «El bucle», pura (8 estados × 6 eventos). Cada celda da su
+  resultado o se rechaza con «No ocurre» o «No se mira». Incluye qué celda aplica arreglos, la columna de
+  una revisión (cuenta los bloqueantes y mira si bajan), las piezas, la marca «(grande)» y el aparcado.
+- `src/menairos/spec_loop_run.py` y `menairos spec bucle` (`empezar`, `siguiente`, `revision`, `codex` y
+  `solucion`): llevan el bucle con su estado en `.menairos/bucle-hito-N.json` y un commit por paso.
+  - El encargo de la vuelta 1 y de la final lleva toda la especificación. El de una vuelta de cambios o
+    de la corta lleva el diff de la vuelta anterior y las secciones (o tareas) que toca.
+  - Un arreglo que deja la capa 1 en rojo (sin E15) o toca otra cosa se guarda con `git stash` y el
+    bucle para; al reanudar, se repite.
+  - Con cambios ajenos sin commit, para.
+- `spec_solver`: dos modos (`clasificar`, `aplicar`) y las marcas `no_converge` y `tarea_grande`. En el
+  bucle, la recomendación empieza por la letra de una opción.
+- `/validar-spec` se reescribe sobre el bucle. Solo pregunta a Pedro si Codex no está o hay cambios
+  ajenos. `cierre.md` y las dos rondas desaparecen. El revisor aprende la «Revisión de cambios» y la
+  marca «(grande)»; el solucionador, sus modos.
+- Tests: `test_bucle_tabla.py` (100, uno por celda contra el texto de la tabla) y `test_bucle.py` (44, en
+  un repo de prueba y sin modelo). Recorren el caso peor (4 vueltas y la corta) y prueban el aparcado
+  con dos preguntas sobre la misma pieza, `no-converge`, la tarea grande, deshacer, reanudar en cada
+  paso, los cambios ajenos y Codex con su doble. Se reescribió `test_validar_spec.py`.
+
+**Decisiones del diff**
+
+T-07-D1 a D13, todas del agente. Para mirar:
+
+- **D1:** el solucionador va en dos pasos por vuelta (clasifica sin tocar nada, la CLI elige la celda y
+  después aplica). Cuesta una llamada más por cada vuelta que arregla.
+- **D11:** `spec bucle codex` va sin pedir permiso: los documentos salen a OpenAI sin otra pregunta,
+  porque Codex es el revisor elegido en `menairos.toml`.
+
+Las demás: D2 (estado y commits de la CLI), D3 (deshacer con `stash`), D4 (cambios ajenos y arreglo
+cortado), D5 (un bloqueante descartado cuenta), D6 (aparcado por documento y sección), D7 (`no-converge`
+lo marca la CLI), D8 («(grande)»), D9 (qué celdas aplican), D10 (una vuelta de cambios sin diff no llama al
+revisor), D12 (el contexto va en «Qué pasa») y D13 (en el informe, la skill para sin aplicar respuestas).
+
+**Versiones incorrectas**
+
+12, y todas hacen fallar su test: una celda cambiada, «no bajan» con `>`, contar los aparcados, aparcar
+una pregunta de Pedro, no marcar `no-converge`, aplicar cuando no bajan, todos los documentos en una
+vuelta de cambios, no deshacer con la capa 1 en rojo o contar E15, repetir la revisión guardada,
+deshacer con `checkout`, partir una tarea grande la primera vez y citar `cierre.md` en la skill.
+
+**Revisión**
+
+`/code-review medium` dio 8 hallazgos y se corrigieron los 8 (los de código, con un test que falla sin
+la corrección): una opción con «x)» en medio perdía letras; si el commit fallaba, el estado quedaba como
+cambio ajeno; con la capa 1 en rojo sin cambios se nombraba un `stash` ajeno; `empezar` con un arreglo
+cortado no mandaba a `siguiente`; un contexto duplicado; las rutas del commit con la raíz en una
+subcarpeta; un parámetro en español, y faltaba esta entrada. Tocan menos de 100 líneas de `src/`.
+
+**Límites**
+
+- Si falla el commit de `empezar`, el informe nuevo queda sin commit y la siguiente orden para por cambios
+  ajenos.
+- Responder, revocar y la Pasada son de T-08: hasta entonces, un hito con preguntas de Pedro se queda en
+  Informe (E15 impide aprobar). Siguen pendientes los dos hallazgos de T-05 que T-06 dejó para T-07 y
+  T-08 (`blocking` con una validación `En curso` y E17 con una celda `` `-` ``): el bucle no los toca.
+
+**Ajustes de la revisión (ronda 1)**
+
+- **Hallazgos 3 y T-07-D4:** un arreglo cortado ya no se aparta solo; con algo sin commit, el bucle
+  para y pregunta, como pide «El bucle». Si puede ser de un paso cortado (`aplicar` o los ficheros del
+  bucle, con su `.tmp` o un estado ilegible), lo dice y da la orden de `git stash` desde la raíz.
+- **1:** la skill pide `siguiente` antes de la capa 1. **2:** los ficheros del bucle sin su commit
+  tienen su propio mensaje y su orden para retomar desde el último commit.
+- **8 y T-07-D14:** las respuestas van a `.cache/menairos/bucle/`, con permiso `Edit` y `Write`; la
+  CLI no cuenta esa carpeta. Que Claude Code no pregunte se comprueba en T-21.
+- **4:** el test de las `GIT_*` lanza de verdad el bucle con un `GIT_DIR` ajeno. **5 y 6:** el
+  revisor cita la tarea grande por su id y sabe que una revisión de cambios no lista documentos.
+  **7:** T-07-D6 dice qué preguntas aparcan.
+- `/code-review medium` dio 7 más, todos corregidos con su test: el permiso `Write`, leer antes de
+  pisar, las rutas de la orden de `stash` con la raíz en una subcarpeta, el `.tmp`, el estado
+  ilegible, la carpeta exenta demasiado amplia y una variable muerta.
+
+**Pendiente**
+
+La prueba con un revisor y un solucionador reales es la de T-21.
+
+### T-08 — Informe único, respuestas en bloque y revocación
+
+*Hecha el 2026-12-20, en una sesión automática (Sonnet, `high`). Delicada, no crítica: sin revisor del
+plan y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- **El informe.** `spec_report.py`: `Resuelto` se agrupa con un `###` por clase, en el orden de las 12, y
+  cada hallazgo que decidió el solucionador lleva una línea `Mirar` si es de B3 o ninguna revisión
+  completa lo ha visto. Sigue siendo el formato 2 (la sección y la línea son opcionales).
+- **Las respuestas.** `spec_answers.py` lee el mensaje (`V4-R-13: b`, `V4-R-13: otra cosa: …`,
+  `revoco V4-R-12: …`) y aplica cada una con la tabla de estados. Una mala, de un id desconocido o
+  repetida se rechaza con su línea y no cambia nada; las demás se aplican.
+  - Revocar cierra el hallazgo con lo que decide Pedro y reabre lo que decidió el solucionador y
+    dependía de él. Lo que Pedro había decidido no se reabre: va a `De Pedro` con «dependía de <id>,
+    revocado». Un B3 `sin-resolver` que dependía de él sigue esperando.
+  - Responder una pregunta desbloquea lo aparcado bajo ella, salvo que otra siga sin respuesta.
+- **El registro.** `spec_answers_record.py` escribe cada respuesta en «Decisiones de Pedro» de
+  `hito-N.md` (la sección se crea antes de «Anexo») y enlaza su ancla en la `especificacion` de las
+  tareas afectadas, en lista entre corchetes o con un elemento por línea. Con otra forma, rechaza todo
+  sin escribir nada. Se conservan los finales de línea.
+- **La orden.** `menairos spec bucle responder --de FICHERO`: un solo commit con el informe, el estado,
+  los dos documentos y, si la había, la marca de aprobación retirada. Si algo falla, todo vuelve a como
+  estaba. Todas las respuestas aplicadas empiezan la pasada.
+- **La pasada** (`spec_loop_run.py`, estado `pasada`): primero decide lo desbloqueado o reabierto
+  (`clasificar` y `aplicar`) y escribe lo que Pedro eligió; después revisa solo el diff desde el commit de
+  las respuestas. Con un bloqueante nuevo vuelve al informe sin arreglarlo; sin cambios, no llama al
+  revisor. El solucionador lleva `decision_de_pedro` y nunca devuelve a Pedro lo ya decidido.
+- `/validar-spec` envía el mensaje de Pedro a `responder`, le enseña lo rechazado, el registro y los
+  avisos, y sigue con la pasada. Lo que Pedro no responde sigue siendo suyo: no se aprueba ni se publica.
+- Tests (100): `test_informe_agrupado`, `test_respuestas_analisis`, `test_respuestas_registro`,
+  `test_respuestas` y `test_pasada` (en un repo de prueba y sin modelo) y `test_solucionador_decision_de_pedro`.
+  Los ayudantes de `test_bucle` pasan a `ayuda_bucle.py`, que usan también los nuevos.
+
+**Decisiones del diff**
+
+T-08-D1 a D8, todas del agente. Para mirar: **D6**, la pasada revisa solo el diff desde el commit de las
+respuestas (cambia qué se revisa tras responder). La D5 es la más conservadora: toda respuesta aplicada
+empieza la pasada, aunque el solucionador acabe descartándola, porque la CLI no sabe si cambia algo.
+
+**Versiones incorrectas**
+
+14, y todas hacen fallar su test: una línea mala que corta las demás, un id desconocido aplicado a otro
+hallazgo, no reabrir lo del solucionador, reabrir lo de Pedro o un B3 `sin-resolver`, cerrar lo revocado
+como del solucionador, enlazar dos veces (ningún test la veía: se añadió uno por forma de lista), la
+pasada que empieza por revisar, que revisa todo o que arregla un bloqueante nuevo, una pregunta de Pedro
+que no impide aprobar, no agrupar ni marcar, responder a un aparcado y no desbloquear lo que esperaba.
+
+**Revisión**
+
+`/code-review medium` dio 6 hallazgos: 3 se corrigieron con su test (si una escritura falla al registrar,
+los documentos solo volvían a como estaban con un rechazo y no con un `OSError`; la comparación de
+enlaces por subcadena; una marca `Mirar` que ya no hace falta se copiaba de las líneas leídas) y 3 no eran
+fallos (`especificacion` es obligatoria y E08 la lee; la clase se valida al leer; una tarea con otra forma
+se rechaza a propósito, como dice T-08-D4). Las correcciones son de menos de 100 líneas de `src/`.
+
+**Límites**
+
+- Una tarea cuyo `id` no va en la línea `- id:` hace que se rechace el registro entero, con su mensaje.
+- Un `OSError` al registrar sale por el manejador de T-07, que lo nombra como «el fichero».
+- La prueba con un revisor y un solucionador reales es la de T-21.
