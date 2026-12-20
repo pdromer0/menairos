@@ -26,6 +26,12 @@ está en la de Claude); Actions ya la reconoce por `GITHUB_ACTIONS` (T-06). Lo d
 está comprobado (anexo de T-22, «Pruebas de hecho cuando»). Se cierra con la tarea del H2 que haga
 Codex en la nube.
 
+**Evidencia de T-02 en esta nube (2026-12-20):** el buscador literal coincide con comillas dobles y
+no con simples; la detección de sesión devuelve `local`. `contexto 136 --json` recibió HTTP 403 al
+leer las dependencias del issue, y Pedro aportó su salida válida. No se ha establecido una relación
+causal entre ambos hechos. El anexo de T-02 recoge la duración final de N3; sigue abierta la duda
+sobre un máximo general de Codex, que una ejecución terminada no permite determinar.
+
 ### ¿Qué responde GitHub en un repo privado sin plan de pago?
 
 **Justificación:** T-12 sigue la documentación y lo prueba con el doble, porque no hay un repo así:

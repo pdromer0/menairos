@@ -1,0 +1,112 @@
+# Plan aprobado: 2026-12-20T19:02:04Z. Datos del piloto aportados por Pedro.
+tarea: T-02
+decisiones:
+- id: T-02-D1
+  decision: Limitar las bajadas a max(candidato, ceil(3 * actual / 4), valor por defecto), con diez muestras
+    del papel; las subidas no exigen ese mínimo
+  motivo: Conservar margen y no rebajar los valores por defecto; no contar métricas ausentes
+  alternativas:
+  - Descartar todo candidato que supere el 25 % de bajada
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D2
+  decision: Exigir diez tareas con sesiones para bajar sesiones_por_tarea
+  motivo: Cada muestra de esa magnitud es una tarea; respuesta expresa de Pedro
+  alternativas:
+  - Contar diez sesiones aunque pertenezcan a una sola tarea
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D3
+  decision: Aplicar la tabla de seis celdas de la pausa antes de escribir la publicación; --seco solo
+    la anuncia
+  motivo: Una publicación inicial no debe lanzar tareas antes del OK de Pedro; el 404 del doble reproduce
+    T-01
+  alternativas:
+  - Poner la pausa después de crear la primera tarea
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D4
+  decision: Diagnosticar App sin instalar solo ante 422 Invalid integration ids al crear o cambiar el
+    ruleset; detener los pasos posteriores
+  motivo: Es la respuesta observada por Pedro en el piloto; no usar una API de instalaciones ni presumir
+    permisos
+  alternativas:
+  - Consultar instalaciones de la App
+  - Tratar cualquier 422 como App ausente
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D5
+  decision: Pedir la App antes del ruleset en la skill y comprobar los dos secretos y la variable por
+    nombre solo en automático en Actions
+  motivo: Los valores de secretos nunca se leen ni se muestran
+  alternativas:
+  - Exigir credenciales también en manual
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D6
+  decision: Avisar de las dos claves de módulos sin efecto sin eliminarlas del esquema; el informe las
+    muestra sin efecto
+  motivo: No presentar un valor configurado como una desactivación que no ocurre
+  alternativas:
+  - Eliminar las claves antes de una versión mayor
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D7
+  decision: Sin plantillas.txt el hook termina silenciosamente; los tests del repo admiten solo una fase
+    8 sin cierre previo
+  motivo: Evitar fallos durante la preparación sin ocultar una especificación ya cerrada y rota ni cambiar
+    spec validar
+  alternativas:
+  - Eximir toda fase pendiente aunque se haya reabierto
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D8
+  decision: Usar la diferencia entre árboles verdes para N2 documental; skills, agentes y plantillas siguen
+    por N1
+  motivo: Contar también cambios confirmados, nuevos y borrados; no sellar un fallo
+  alternativas:
+  - Comparar solo con HEAD
+  - Considerar documental todo Markdown
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D9
+  decision: Registrar tiempos UTC y observaciones de esta nube, sin etiquetas, push ni PR por API; la
+    duda del máximo general sigue abierta
+  motivo: Pedro crea el PR; el 403 de contexto y la clasificación local son observaciones independientes
+  alternativas:
+  - Inferir un máximo universal de una N3 terminada
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: pedro
+- id: T-02-D10
+  decision: Declarar los lectores documentales en scripts/comprobaciones-documentos.txt; sin lista el
+    script conserva N1 y una lista vacía no concede un verde
+  motivo: Una plantilla no puede adivinar los tests de documentación de cada proyecto; la lista del propio
+    repo incluye spec validar
+  alternativas:
+  - Seleccionar tests por el nombre del archivo
+  - No comprobar nada si no hay lectores declarados
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: agente
+  por_que_no_escalo: Elección reversible de implementación que conserva el comportamiento anterior sin
+    ampliar permisos ni cambiar el contrato aprobado
+- id: T-02-D11
+  decision: Avisar de las claves inertes solo cuando estén escritas explícitamente y con cualquier valor
+  motivo: No llenar de avisos proyectos que no las usan; un valor activo tampoco convierte la clave en
+    efectiva
+  alternativas:
+  - Avisar por los valores por defecto aun sin claves explícitas
+  reversibilidad: reversible
+  impacto: bajo
+  decidido_por: agente
+  por_que_no_escalo: Elección reversible de implementación que conserva el comportamiento anterior sin
+    ampliar permisos ni cambiar el contrato aprobado
