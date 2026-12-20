@@ -17,6 +17,8 @@
 - ``externa`` (marcador, T-20): las pruebas externas de ``tests/demo/test_h1_*.py``
   se saltan salvo con ``MENAIROS_PRUEBAS_EXTERNAS=1`` y, solo a ellas, se les quitan
   las barreras de ``gh`` y de la máquina real.
+- ``node`` (marcador, T-14 del H2): las pruebas que necesitan Node y la red se saltan
+  salvo con ``MENAIROS_PRUEBAS_NODE=1``: la N3 pasa en una máquina sin ellos.
 - ``_sesion_local`` (autouse): sin ``CLAUDE_CODE_REMOTE`` ni ``GITHUB_ACTIONS``, los
   tests pasan igual en una sesión en la nube y en la CI de Actions.
 - ``doble_sistema``: un ``FakeSystem`` con base + python-uv en orden, que
@@ -38,18 +40,23 @@ from menairos.session_place import ACTIONS_VARIABLE, CLOUD_VARIABLE
 
 EXTERNAS = "MENAIROS_PRUEBAS_EXTERNAS"
 """Con ``1``, las pruebas marcadas ``externa`` se ejecutan (con GitHub real)."""
+CON_NODE = "MENAIROS_PRUEBAS_NODE"
+"""Con ``1``, las pruebas marcadas ``node`` se ejecutan (con Node y la red)."""
+A_MANO = {
+    "externa": (EXTERNAS, "prueba externa: se lanza con {}=1 y sus credenciales"),
+    "node": (CON_NODE, "prueba con Node: se lanza con {}=1, Node 26 y red"),
+}
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Salta las pruebas ``externa`` salvo con ``MENAIROS_PRUEBAS_EXTERNAS=1``."""
-    if os.environ.get(EXTERNAS) == "1":
-        return
-    saltar = pytest.mark.skip(
-        reason=f"prueba externa: se lanza con {EXTERNAS}=1 y sus credenciales"
-    )
-    for item in items:
-        if item.get_closest_marker("externa"):
-            item.add_marker(saltar)
+    """Salta las pruebas ``externa`` y ``node`` salvo con su variable a ``1``."""
+    for marca, (variable, motivo) in A_MANO.items():
+        if os.environ.get(variable) == "1":
+            continue
+        saltar = pytest.mark.skip(reason=motivo.format(variable))
+        for item in items:
+            if item.get_closest_marker(marca):
+                item.add_marker(saltar)
 
 
 def _es_externa(request: pytest.FixtureRequest) -> bool:

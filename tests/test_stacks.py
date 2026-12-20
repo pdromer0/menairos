@@ -32,6 +32,7 @@ from menairos.schemas import load_document, load_text
 from menairos.stacks import Contract, Owner, StackError
 
 CARPETA = RAIZ / "src" / "menairos" / "plantillas" / "stacks"
+LAS_QUE_HAY = "base, python-uv, typescript-node"
 
 
 def _error(funcion, *argumentos, **opciones) -> str:  # type: ignore[no-untyped-def]
@@ -48,11 +49,11 @@ def _base_y(tmp_path: Path) -> tuple[Traversable, ...]:
 # ── Las plantillas del paquete ──────────────────────────────────────────────
 
 
-def test_las_plantillas_del_paquete_son_base_y_python_uv() -> None:
-    assert stacks.available() == ("base", "python-uv")
+def test_las_plantillas_del_paquete() -> None:
+    assert stacks.available() == ("base", "python-uv", "typescript-node")
 
 
-@pytest.mark.parametrize("nombre", ["base", "python-uv"])
+@pytest.mark.parametrize("nombre", stacks.available())
 def test_cada_plantilla_del_paquete_se_carga(nombre: str) -> None:
     plantilla_cargada = stacks.load(nombre)
     assert plantilla_cargada.name == nombre
@@ -471,6 +472,15 @@ def test_los_dominios_de_documentacion_de_cada_plantilla() -> None:
     """python-uv declara los suyos; base, ninguno (el valor por defecto, T-06)."""
     assert stacks.load("base").doc_domains == ()
     assert stacks.load("python-uv").doc_domains == ("docs.python.org", "docs.astral.sh")
+    # Los seis que aprobó Pedro en T-14 (P7): cada uno abre la red de la sesión.
+    assert stacks.load("typescript-node").doc_domains == (
+        "www.typescriptlang.org",
+        "vite.dev",
+        "vitest.dev",
+        "playwright.dev",
+        "biomejs.dev",
+        "developer.mozilla.org",
+    )
 
 
 def test_la_instalacion_de_cada_plantilla_del_paquete() -> None:
@@ -478,6 +488,9 @@ def test_la_instalacion_de_cada_plantilla_del_paquete() -> None:
     assert stacks.load("base").install is None
     assert stacks.load("python-uv").install == stacks.Install(
         "uv", ("pypi.org", "files.pythonhosted.org"), ()
+    )
+    assert stacks.load("typescript-node").install == stacks.Install(
+        "npm", ("registry.npmjs.org",), ("chromium-headless-shell",)
     )
 
 
@@ -546,7 +559,7 @@ def test_los_registros_y_los_navegadores_son_los_del_gestor(
 
 
 def test_las_versiones_de_los_manifiestos_llevan_su_fecha() -> None:
-    for nombre in ("base", "python-uv"):
+    for nombre in stacks.available():
         texto = (CARPETA / nombre / stacks.MANIFEST).read_text("utf-8")
         cabecera = texto.split("[herramientas]")[0].rsplit("\n\n", 1)[-1]
         assert "comprobadas" in cabecera.lower() and "2026-" in cabecera, nombre
@@ -692,7 +705,7 @@ def test_el_mismo_nombre_en_dos_raices_es_un_error(tmp_path: Path) -> None:
 
 def test_una_plantilla_que_no_existe() -> None:
     mensaje = _error(stacks.load, "rust")
-    assert mensaje == "la plantilla «rust» no existe; las que hay: base, python-uv"
+    assert mensaje == f"la plantilla «rust» no existe; las que hay: {LAS_QUE_HAY}"
 
 
 # ── Orden y stack ───────────────────────────────────────────────────────────
@@ -715,8 +728,8 @@ def test_el_orden_respeta_requiere(escritas: list[str], aplicadas: list[str]) ->
 def test_una_plantilla_del_stack_que_no_existe() -> None:
     mensaje = _error(stacks.resolve, {"stack": {"plantillas": ["base", "rust", "go"]}})
     assert mensaje.splitlines() == [
-        "la plantilla «rust» no existe; las que hay: base, python-uv",
-        "la plantilla «go» no existe; las que hay: base, python-uv",
+        f"la plantilla «rust» no existe; las que hay: {LAS_QUE_HAY}",
+        f"la plantilla «go» no existe; las que hay: {LAS_QUE_HAY}",
     ]
 
 

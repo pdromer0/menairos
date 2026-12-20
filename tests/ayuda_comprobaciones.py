@@ -112,6 +112,8 @@ def herramientas_falsas(
         sistema.respond(argv, lanzar)
 
     for plantilla, nombre in FAULTS:
+        if plantilla not in ("base", "python-uv"):
+            continue  # el proyecto de estos tests; las demás repiten nombres
         fallo = fault_for(plantilla, nombre)
         assert fallo is not None
         herramienta(nombre, fallo.path)

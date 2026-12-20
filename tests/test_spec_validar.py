@@ -1280,7 +1280,7 @@ def test_e13_plantilla_que_no_existe(tmp_path: Path) -> None:
     ]
     assert informe.errors[0].message == (
         "la plantilla «rust» no existe en esta versión de Menairos; las que hay: "
-        "base, python-uv"
+        "base, python-uv, typescript-node"
     )
 
 

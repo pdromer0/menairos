@@ -1,0 +1,164 @@
+# Plantilla de stack de TypeScript con Node y npm, para el front (hito-2.md, T-14; ADR 0036).
+
+# La documentación que la sesión de Actions puede leer con WebFetch, además de pypi.org. Cada
+# dominio abre también la red de Bash hacia él: solo documentación. Falta a propósito nodejs.org, que
+# sirve programas; el del framework lo añade cada proyecto (sesion.dominios_documentacion).
+dominios_documentacion = [
+    "www.typescriptlang.org",
+    "vite.dev",
+    "vitest.dev",
+    "playwright.dev",
+    "biomejs.dev",
+    "developer.mozilla.org",
+]
+
+[plantilla]
+nombre = "typescript-node"
+version = "1.0.0"
+tipo = "lenguaje"
+requiere = ["base"]
+
+# Comprobadas el 2026-12-20 (node --version; ADR 0036). Node va con la de .node-version; pre-commit, con
+# la exacta que usa Menairos, porque el proyecto no tiene uv run.
+[herramientas]
+node = "26"
+pre-commit = "4.7.0"
+
+# Lo que es de esta plantilla. Ni .json, ni .css, ni .html: la extensión gana a la carpeta, y se
+# llevaría los ficheros de otra plantilla (tests/data/x.json). Dentro de web/ son suyos.
+[propiedad]
+extensiones = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]
+carpetas = ["web/"]
+
+# Lo que se instala antes de la sesión de Actions, con package-lock.json y sin los scripts de los
+# paquetes (hito-2.md, T-12). El navegador es el de @playwright/test.
+[instalacion]
+gestor = "npm"
+registros = ["registry.npmjs.org"]
+navegadores = ["chromium-headless-shell"]
+
+# El contrato son cinco scripts de package.json (diseno.md): lint, typecheck, test, build y test:e2e.
+# Las partes de la N1 y la N3 son scripts/stack/typescript-node/n1.sh y n3.sh. «format» es un script
+# auxiliar: solo da formato, sin quitar un import que aún no se usa.
+[ordenes]
+formato = "npm run format"
+formato_fichero = "npm run format -- {fichero}"
+lint = "npm run lint"
+tipos = "npm run typecheck"
+tests_area = "npm run test -- {rutas}"
+
+# Denegado: lo que publica, borra o ejecuta paquetes que no están en package-lock.json. npm admite
+# abreviaturas («npm pu» es publish; «npm cr», create; «npm x», exec), así que cada regla lleva la más
+# corta, en tres formas: sola, con opciones delante y con «uv run», que python-uv permite. Van
+# ancladas al principio: con «*» delante, un mensaje de commit con «npm puede» quedaría denegado.
+# Preguntar: lo que añade o actualiza dependencias, que cambia el fichero de bloqueo.
+# Como las de base, frenan un descuido; no son una frontera de seguridad.
+[permisos]
+denegar = [
+    "Bash(npm pu*)",
+    "Bash(npm -* pu*)",
+    "Bash(uv run *npm* pu*)",
+    "Bash(npm stag*)",
+    "Bash(npm -* stag*)",
+    "Bash(uv run *npm* stag*)",
+    "Bash(npm dist*)",
+    "Bash(npm -* dist*)",
+    "Bash(uv run *npm* dist*)",
+    "Bash(npm unp*)",
+    "Bash(npm -* unp*)",
+    "Bash(uv run *npm* unp*)",
+    "Bash(npm dep*)",
+    "Bash(npm -* dep*)",
+    "Bash(uv run *npm* dep*)",
+    "Bash(npm exe*)",
+    "Bash(npm -* exe*)",
+    "Bash(uv run *npm* exe*)",
+    "Bash(npm x *)",
+    "Bash(npm -* x *)",
+    "Bash(uv run *npm* x *)",
+    "Bash(npm ini*)",
+    "Bash(npm -* ini*)",
+    "Bash(uv run *npm* ini*)",
+    "Bash(npm inn*)",
+    "Bash(npm -* inn*)",
+    "Bash(uv run *npm* inn*)",
+    "Bash(npm cr*)",
+    "Bash(npm -* cr*)",
+    "Bash(uv run *npm* cr*)",
+    "Bash(npx *)",
+    "Bash(uv run *npx *)",
+    "Bash(pnpx *)",
+    "Bash(uv run *pnpx *)",
+    "Bash(bunx *)",
+    "Bash(uv run *bunx *)",
+    "Bash(pnpm *)",
+    "Bash(uv run *pnpm *)",
+    "Bash(yarn *)",
+    "Bash(uv run *yarn *)",
+    "Bash(bun *)",
+    "Bash(uv run *bun *)",
+    "Bash(corepack *)",
+    "Bash(uv run *corepack *)",
+]
+preguntar = [
+    "Bash(npm i*)",
+    "Bash(npm -* i*)",
+    "Bash(uv run *npm* i*)",
+    "Bash(npm add *)",
+    "Bash(npm -* add *)",
+    "Bash(uv run *npm* add *)",
+    "Bash(npm up*)",
+    "Bash(npm -* up*)",
+    "Bash(uv run *npm* up*)",
+    "Bash(npm u *)",
+    "Bash(npm -* u *)",
+    "Bash(uv run *npm* u *)",
+    "Bash(npm ud*)",
+    "Bash(npm -* ud*)",
+    "Bash(uv run *npm* ud*)",
+    "Bash(npm audit fix*)",
+    "Bash(npm -* audit fix*)",
+    "Bash(uv run *npm* audit fix*)",
+]
+permitir = ["Bash(npm run *)", "Bash(npm ci --ignore-scripts)"]
+
+[ficheros]
+fusionables = [".gitignore", ".pre-commit-config.yaml", ".github/workflows/ci.yml", "AGENTS.md"]
+
+# Comprobaciones deliberadas (hito-0.md 3.6). Los mensajes se comprobaron provocando cada fallo en un
+# proyecto generado (2026-12-20). Las de la N3 exigen además una señal propia del fallo provocado.
+[[comprobaciones]]
+nombre = "formato"
+provoca = "un fichero TypeScript mal formateado"
+salta = "pre-commit"
+mensaje = "hook id: biome-format"
+
+[[comprobaciones]]
+nombre = "lint"
+provoca = "una comparación con == en web/src/"
+salta = "pre-commit"
+mensaje = "hook id: biome-check"
+
+[[comprobaciones]]
+nombre = "tipos"
+provoca = "un error de tipos en web/src/"
+salta = "pre-commit"
+mensaje = "hook id: tsc"
+
+[[comprobaciones]]
+nombre = "test-que-falla"
+provoca = "un test que falla"
+salta = "n3"
+mensaje = "FALLO  npm run test"
+
+[[comprobaciones]]
+nombre = "build"
+provoca = "un error que solo sale al construir"
+salta = "n3"
+mensaje = "FALLO  npm run build"
+
+[[comprobaciones]]
+nombre = "e2e"
+provoca = "un test de navegador que falla"
+salta = "n3"
+mensaje = "FALLO  npm run test:e2e"

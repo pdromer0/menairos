@@ -1,0 +1,20 @@
+## TypeScript (typescript-node)
+
+```bash
+npm ci --ignore-scripts                  # instala las dependencias del fichero de bloqueo
+npm run test -- web/src/x.test.ts        # los tests de un fichero
+npm run format                           # formatea
+npm run lint -- --write                  # arregla lo que se puede arreglar solo
+npm run dev                              # servidor de desarrollo
+```
+
+- El código va en `web/src/`, con sus tests al lado (`x.test.ts`, sin navegador); los de navegador, en
+  `web/e2e/` (`x.spec.ts`), que solo ejecuta la N3.
+- **Los cinco scripts de `package.json` son un contrato** (`lint`, `typecheck`, `test`, `build` y
+  `test:e2e`): lo que hace cada uno se puede cambiar, pero la N3 falla si falta uno o está vacío.
+- Los tests de navegador necesitan el de Playwright:
+  `node_modules/.bin/playwright install chromium-headless-shell`.
+- Las dependencias se añaden con `npm install --save-exact`, que fija la versión en
+  `package-lock.json`; nunca a mano. No borres ese fichero para rehacerlo: con `node_modules/` al lado,
+  npm lo escribe sin las huellas, y la instalación lo rechaza. Añadir una pide permiso, y la sesión automática no puede: se
+  pide. Nunca `npx` ni otro gestor de paquetes: ejecutan paquetes que no están en el fichero de bloqueo.
