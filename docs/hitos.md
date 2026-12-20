@@ -187,14 +187,14 @@ Cuatro tramos, unas 21 tareas:
 
 | Tramo | Contenido | Casos de uso | Depende de |
 | --- | --- | --- | --- |
-| **H2.1 Base** | Arreglos heredados del piloto: topes de turnos y runs que no quedan en rojo con la tarea entregada (#131), ajustes del cierre con muestra mínima (#132), órdenes denegadas (#133), métricas del PR escritas por el publicador, pausa al publicar, la App antes del ruleset, secretos del automático, dominios de documentación y módulos sin efecto. La verificación web (servicios por `localhost`, navegadores sin red y registro de npm), que decide si Docker entra. Las reglas de contenido de la especificación | CU-03, CU-04, CU-07, CU-10 | — |
+| **H2.1 Base** | Arreglos heredados del piloto: topes de turnos y runs que no quedan en rojo con la tarea entregada (#131), ajustes del cierre con muestra mínima (#132), órdenes denegadas (#133), métricas del PR escritas por el publicador, pausa al publicar, la App antes del ruleset, secretos del automático, dominios de documentación y módulos sin efecto. La verificación web (servicios por `localhost`, navegadores sin red y registro de npm), con la que Docker no entra en el H2 (T-03). Las reglas de contenido de la especificación | CU-03, CU-04, CU-07, CU-10 | — |
 | **H2.2 Especificación** | Capa 1 con tablas de estados e informe de revisión en dos formatos; `solucionador-spec`; el bucle de `/validar-spec`; informe único, respuestas en bloque y revocación; `/crear-spec` con propuestas en bloque; cambios como diff; métricas de la especificación | CU-01, CU-03, CU-13 | H2.1 |
-| **H2.3 Web** | La sesión automática para cualquier stack; plugins de terceros fijados a un commit; plantilla `typescript-node`; repos con dos lenguajes; comprobación con navegador y capturas; seguridad web; `/crear-spec` para web; `/preparar-entorno` con Node y navegadores; servicios con Docker, solo si la verificación sale bien | CU-01, CU-04, CU-07 | H2.1 y, para `/crear-spec` web, H2.2 |
+| **H2.3 Web** | La sesión automática para cualquier stack; plugins de terceros fijados a un commit; plantilla `typescript-node`; repos con dos lenguajes; comprobación con navegador y capturas; seguridad web; `/crear-spec` para web; `/preparar-entorno` con Node y navegadores | CU-01, CU-04, CU-07 | H2.1 y, para `/crear-spec` web, H2.2 |
 | **H2.4 Demo y cierre** | La demo en un repo nuevo y la versión v3.2.0 | — | H2.2 y H2.3 |
 
 **Construcción mixta.** A mano van los arreglos heredados, la verificación web, la sesión para
 cualquier stack, la plantilla `typescript-node`, el navegador, la seguridad web, los plugins de
-terceros, Docker y la demo: tocan los workflows, el *sandbox* o `politica`, o necesitan el registro de
+terceros y la demo: tocan los workflows, el *sandbox* o `politica`, o necesitan el registro de
 npm. El resto va en automático, con la v3.1.1 publicada. Los PR a mano no pasan por `revision` ni
 `politica`: los fusiona Pedro con `ci` y CodeQL en verde.
 
@@ -230,14 +230,12 @@ TypeScript y back en Python:
 7. 👁 Pedro quita la pausa y lanza el orquestador.
 8. ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en
    la sesión.
-9. ✅ Solo si la verificación de Docker salió bien: el back usa una base de datos con Docker en el CI y
-   en la sesión.
+9. ✅ No aplica: Docker no entró (T-03). El back usa SQLite y el acta del paso lo dice.
 10. ✅ Ningún run en rojo por turnos con la tarea entregada, las denegaciones con su orden y las métricas
     completas.
 11. ✅ `frontend-design` llega a la sesión, fijado a su commit.
 12. ✅ El informe de cierre trae las métricas de la especificación y capturas de la web.
-13. 👁 Pedro abre la web en su máquina, tras arrancar los servicios si Docker entra, y funciona como dicen
-    las capturas. Después cierra el hito de la demo con `--aprobar`.
+13. 👁 Pedro abre la web en su máquina y funciona como dicen las capturas. Después cierra el hito de la demo con `--aprobar`.
 
 ✅ lo comprueba el agente antes; 👁 lo juzga Pedro.
 
@@ -249,7 +247,7 @@ Cada pieza entra con su disparador, como un módulo:
 | --- | --- |
 | Otras plantillas de stack, con `/preparar-entorno --plantilla-nueva` (CU-11) | Un proyecto necesita un stack distinto de `python-uv` y `typescript-node` |
 | Puesta en producción y entrega continua (fase 2 de la web) | El piloto web cumple sus criterios |
-| Servicios con Docker (`extras/servicios`), si la verificación del H2 sale mal | Un proyecto web necesita algo más que SQLite |
+| Servicios con Docker (`extras/servicios`): la verificación del H2 los dejó fuera (T-03) | Un proyecto web necesita algo más que SQLite |
 | Adoptar proyectos que ya existen: entenderlos, auditarlos y mejorarlos, también ajenos con un fork | Es otra fase de Menairos, después del H2; los cambios como diff son su base |
 | `/actualizar-menairos` (CU-12) | El procedimiento del manual no basta para pasar un proyecto de una versión a otra |
 | Codex como revisor bloqueante | La verificación del H0 lo permite y la cuota de Claude lo pide |
@@ -300,8 +298,8 @@ paralelismo 2…) sigue pendiente.
 
 Tras publicar la v3.2.0, un producto web real se especifica con el bucle y se construye en automático.
 
-**Requisitos del producto:** útil para Pedro; pequeño (hito 1 de 5 a 8 tareas); front y back, y base de
-datos si Docker entra; sin datos personales (repo público); con algo de criterio de producto. Se elige
+**Requisitos del producto:** útil para Pedro; pequeño (hito 1 de 5 a 8 tareas); front y back, con la base
+de datos en SQLite (Docker no entró, T-03); sin datos personales (repo público); con algo de criterio de producto. Se elige
 al llegar al piloto (decisión de Pedro, 2026-12-19); los candidatos, en el tema 8 de la preparación.
 
 **Umbrales en borrador**, que se confirman entonces:

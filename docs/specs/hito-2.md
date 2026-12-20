@@ -690,6 +690,91 @@ Leer una variable de Actions que no existe da **404**, con `{"message": "Not Fou
 Nada de la tarea. La v3.1.1 rechaza `sesion.dominios_documentacion`: `menairos.toml` de este repo no la
 lleva hasta la versión siguiente.
 
+### T-03 — Verificación web: localhost, navegadores, npm y servicios
+
+*Hecha el 2026-12-20.* En local, con Claude Code (Sonnet 5.5 `high`), en modo didáctico; plan aprobado
+por Pedro, con P1 a P3 y una condición (parar si una sesión de hoy podía usar el socket de Docker), y P4
+decidida por Pedro con la evidencia delante.
+
+**Docker no entra en el H2:** la sesión no llega por `localhost` a un servicio que arrancó un paso sin
+modelo, así que los datos van en SQLite y Pedro cierra T-20 como no planificada.
+
+**Qué se hizo.** Respuestas (todos los runs: Claude Code 2.1.337 e imagen `ubuntu-24.04` 20261129.29.1)
+
+| Pregunta | Respuesta | Run en `menairos-prueba` |
+| --- | --- | --- |
+| ¿Llega por `localhost` a un servicio de otro paso? | **No** (P1) | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
+| ¿Queda fuera de su alcance el socket de Docker, con los servicios en marcha? | **Sí** | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974); sin servicios, [A](https://github.com/pdromer0/menairos-prueba/actions/runs/50549422758) |
+| ¿Llega a un servidor propio y lo abre un navegador ya instalado, sin red? | **Sí**, con los de Playwright (P4) | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974); el del runner, [B](https://github.com/pdromer0/menairos-prueba/actions/runs/50550250133) |
+| ¿Qué puede leer del registro de npm? | Hoy, nada (403). Al abrirlo, metadatos y paquetes, y pasa un `POST` | [B](https://github.com/pdromer0/menairos-prueba/actions/runs/50550250133) y [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
+| ¿Hace falta? | **No**: `npm ci` antes de la sesión y `npm test` en ella, con el registro cerrado | [C](https://github.com/pdromer0/menairos-prueba/actions/runs/50550665974) |
+
+**Cómo se probó**
+
+- En la rama `chore/t03-sonda` de `menairos-prueba`, que se queda como evidencia. A y B llaman a
+  `sesion.yml` de la v3.1.1 (`ccd5e4d`) sin cambios. C copia su job `sesion`, porque no admite un paso de
+  servicios; un script comprobó que la copia solo añade pasos y escribe las entradas a mano. Cuatro
+  sesiones con modelo (C son dos).
+- Cada prueba tiene un control fuera del *sandbox*: si el control falla, el resultado no vale.
+- Servicios: Postgres y un servidor HTTP con Docker Compose, imágenes fijadas por su huella, en
+  `127.0.0.1`. npm se llamó con `uv run npm`: la sesión no permite `npm`.
+
+**El registro de npm, abierto:** `GET /react/latest` y `GET /semver/-/semver-7.7.3.tgz` dan 200, y el
+`POST` de `npm audit` (no escribe nada), también: el filtro es por dominio, no por método.
+
+**Los servicios**, desde la sesión:
+
+| A `127.0.0.1:5432` | Ajustes de hoy | Con el puerto permitido |
+| --- | --- | --- |
+| Cliente normal (`psycopg`) o TCP directo | `Connection refused` | `Connection refused` |
+| Por el *proxy* (`CONNECT` o SOCKS5) | denegado | llega |
+| `psycopg` con un reenviador en la misma orden | no llega | `SELECT 1` correcto |
+
+- El *sandbox* tiene su propia red: su `localhost` no es el del runner. El HTTP del 8000 da lo mismo. Un
+  puerto sin declarar (8999) y `localhost` por nombre no llegan nunca.
+- **Ajustes que hubo que cambiar** (solo en «C ajustada»; con los de hoy, ninguno):
+  `sandbox.network.allowedDomains = ["127.0.0.1:5432", "127.0.0.1:8000"]` para los servicios, y
+  `WebFetch(domain:registry.npmjs.org)` en `permissions.allow` para leer npm.
+
+**El socket de Docker**
+
+- Fuera: se crea un socket Unix, `GET /_ping` contesta `200 OK` y el demonio es el 28.0.4.
+- En la sesión, con y sin servicios: `socket(AF_UNIX)` da `EPERM` en sus tres tipos y `docker version`,
+  `socket: operation not permitted`. `socketpair()` sigue permitido, pero un par de datagramas no
+  conecta con Docker (`ECONNREFUSED`).
+
+**El navegador**
+
+- El Chrome (158) y el Chromium del runner **no arrancan**: `process_singleton_posix.cc`, `socket()
+  failed: Operation not permitted`. Necesitan el socket Unix que el filtro niega.
+- El *headless shell* (161) y el Firefox (162) de Playwright 1.66.1 cargan la página de un servidor de la
+  misma orden y ejecutan su JavaScript.
+- Un servidor arrancado por una orden no se alcanza desde la siguiente (`Connection refused`).
+
+**Medidas:** 4 sesiones con modelo de las 8 permitidas. La duración de la N3, en el PR.
+
+**Versiones incorrectas** (a las sondas, en local): sin servidor escuchando, ruta de socket inexistente y
+sonda fuera del *sandbox* dan «no válido»; un servidor que solo acepta la conexión da «no llega». El
+plan daba por bueno el Chrome del runner: fue su única predicción fallida.
+
+**Revisión:** `/code-review medium`, 4 hallazgos, corregidos: la nota sobre `npm`, qué navegadores se
+probaron, qué se leyó del registro y los apartados de esta entrada.
+
+**Límites:** se probó Playwright para Python, no `@playwright/test`. Sin probar: el Chromium completo,
+WebKit, el modo con ventana y las capturas de pantalla. La sonda solo tenía una dependencia de npm.
+
+**Para T-12:** los navegadores se instalan antes de la sesión (`playwright install --with-deps`); valen
+el *headless shell* y Firefox, no `channel: "chrome"`. `test:e2e` arranca su servidor en la misma orden.
+El registro de npm sigue cerrado y las dependencias se instalan antes. `npm` no está entre las órdenes
+permitidas, pero `uv run npm` pasa: lo que contiene es el *sandbox* y su red, no esa regla.
+
+**Para T-21:** los datos van en SQLite y el acta de servicios es «no aplica».
+
+**Decisiones del diff:** T-03-D1 a D5 y D7, de Pedro; D6, D8 y D9, del agente.
+
+**Pendiente:** Pedro cierra T-20 como no planificada. Si Docker vuelve (`hitos.md`, «Más adelante»),
+hacen falta el puerto en `allowedDomains` y un reenviador dentro de cada orden que use el servicio.
+
 ### T-04 — Reglas de contenido de la especificación
 
 *Hecha el 2026-12-19, en una sesión automática (Sonnet, `high`), sin revisor del plan porque la tarea no es crítica.*

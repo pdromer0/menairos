@@ -201,8 +201,8 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   fase 4 y con un ADR, a partir de una recomendación por defecto.
 - **Un repo puede llevar `python-uv` y `typescript-node` a la vez:** cada fichero tiene una sola dueña,
   la N3 ejecuta la parte de las dos y `--comprobar` mira cada fichero con la suya.
-- **Docker** (`extras/servicios`) entra solo si la verificación sale bien. Los servicios los arranca un
-  paso sin modelo y la sesión los usa por `localhost`. **El agente nunca lanza Docker ni ve su socket.**
+- **Docker** (`extras/servicios`) no entra en el H2: la sesión no llega por `localhost` a un servicio que
+  arrancó un paso sin modelo (anexo de T-03). **El agente nunca lanza Docker ni ve su socket.**
 
 ### Workflows reutilizables **[aceptada]**
 
@@ -652,11 +652,13 @@ modo automático, mientras estén en vista previa.
 | --- | --- | --- | --- |
 | Local | Las instala `/preparar-entorno`, que comprueba Node | Los instala `/preparar-entorno` | SQLite. Si Docker entra, los servicios los arranca Pedro |
 | CI | Las instala el job `ci` | Los instala el job `ci` | SQLite. Si Docker entra, los arranca el propio job |
-| Sesión automática | Un paso sin modelo, antes de la sesión | El mismo paso | SQLite. Si Docker entra, los arranca ese paso y la sesión llega por `localhost` |
+| Sesión automática | Un paso sin modelo, antes de la sesión | El mismo paso | SQLite: la sesión no llega por `localhost` a un servicio de otro paso |
 | Nube de Claude Code | El script de entorno | Sin verificar | SQLite. Docker, sin verificar (`abiertas.md`) |
 
-Las tres incógnitas de la sesión automática (`localhost` desde el *sandbox*, navegadores sin red y
-registro de npm) las verifica la primera tarea web antes de que se construya nada encima.
+Las tres incógnitas de la sesión automática, verificadas en T-03 (`specs/hito-2.md`, anexo): por
+`localhost` no se llega a un servicio de otro paso; sin red, el *headless shell* y el Firefox de Playwright,
+instalados antes, abren un servidor de la misma orden (el Chrome del runner no arranca); y el registro de
+npm sigue cerrado.
 
 ### El propio repo de Menairos en el H2
 
