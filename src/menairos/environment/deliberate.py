@@ -12,10 +12,14 @@ passes first with the right version, otherwise a hook that was already red would
 look like it had caught the fault. The N3 has none (it would run twice, in full):
 its output has to name the provoked test instead. A green hook does not say what
 it checked: this is how it is made to say it.
+
+With two language templates (T-15 of the H2), the copy is prepared with the
+runner of each one, and each check is provoked with its own template's runner.
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from menairos.environment import provocations
@@ -61,16 +65,16 @@ def local_steps(
     pending = [(t, c) for t in stack for c in t.checks if c.caught_by in LOCAL]
     if not pending:
         return [], []
-    names = [check.name for _, check in pending]
+    names = step_names(pending)
     make = maker(LAYER, "worktree")
-    runner = next((RUNNERS[t.name] for t in stack if t.name in RUNNERS), None)
-    if runner is None:
+    runners = {t.name: RUNNERS[t.name] for t in stack if t.name in RUNNERS}
+    if not runners:
         return [
             make("error", "no sé preparar ninguna plantilla de lenguaje del stack")
         ], names
     try:
         with temporary_worktree(root, system, parent) as copy:
-            steps, not_run = _in_copy(root, system, copy, runner, pending, say)
+            steps, not_run = _in_copy(root, system, copy, runners, pending, say)
     except NoCommit:
         detail = "el proyecto no tiene ningún commit: no hay nada que copiar"
         return [maker(LAYER, name)("manual", detail, RERUN_REPO) for name in names], []
@@ -83,31 +87,54 @@ def local_steps(
     return steps, not_run
 
 
+def step_names(pending: Sequence[Pending]) -> list[str]:
+    """The name of each check's step: a name two templates share carries its own.
+
+    With two languages, «formato» would be there twice and say nothing of which
+    template failed; with one, the names stay as they were.
+    """
+    count = Counter(check.name for _, check in pending)
+    return [
+        f"{check.name} ({template.name})" if count[check.name] > 1 else check.name
+        for template, check in pending
+    ]
+
+
 def _in_copy(
     root: Path,
     system: System,
     copy: Copy,
-    runner: Runner,
+    runners: Mapping[str, Runner],
     pending: Sequence[Pending],
     say: Callable[[str], None],
 ) -> tuple[list[Step], list[str]]:
+    """Prepare the copy with every runner, in stack order; then provoke each check.
+
+    Each check of a language template goes with its template's runner, and the
+    ones of base (the fake key) with the first one.
+    """
     make = maker(LAYER, "worktree")
+    names = step_names(pending)
     changed = uncommitted(root, system)
     say("comprobaciones: preparando la copia temporal (la primera vez tarda)…")
-    done = system.run(list(runner.prepare), copy.path, PREPARE_TIMEOUT, copy.env)
-    if done.code != 0:
-        step = make(
-            "error", f"{' '.join(runner.prepare)} falló en la copia:\n{_tail(done)}"
-        )
-        return [step], [check.name for _, check in pending]
+    for runner in runners.values():
+        done = system.run(list(runner.prepare), copy.path, PREPARE_TIMEOUT, copy.env)
+        if done.code != 0:
+            step = make(
+                "error",
+                f"{' '.join(runner.prepare)} falló en la copia:\n{_tail(done)}",
+            )
+            return [step], names
     head = make("ok", "copia temporal de HEAD; el proyecto no se toca")
     if changed:
         head.warnings.append(
             f"hay {len(changed)} cambios sin commit: se prueba lo que está en HEAD"
         )
     steps = [head]
-    for template, check in pending:
-        steps.append(_check(system, copy, runner, template, check, say))
+    first = next(iter(runners.values()))
+    for (template, check), name in zip(pending, names, strict=True):
+        runner = runners.get(template.name, first)
+        steps.append(_check(system, copy, runner, template, check, name, say))
     return steps, []
 
 
@@ -117,9 +144,10 @@ def _check(
     runner: Runner,
     template: Template,
     check: Check,
+    name: str,
     say: Callable[[str], None],
 ) -> Step:
-    make = maker(LAYER, check.name)
+    make = maker(LAYER, name)
     fault = provocations.fault_for(template.name, check.name)
     if fault is None:
         return make(
@@ -131,10 +159,10 @@ def _check(
     pre_commit = check.caught_by == "pre-commit"
     command = [*runner.pre_commit, fault.path] if pre_commit else [N3]
     timeout = PRE_COMMIT_TIMEOUT if pre_commit else N3_TIMEOUT
-    say(f"comprobaciones: provocando «{check.name}» ({check.provokes})…")
+    say(f"comprobaciones: provocando «{name}» ({check.provokes})…")
     try:
         step = _provoke(
-            system, copy, check, fault, command, timeout, pre_commit, hidden
+            system, copy, check, name, fault, command, timeout, pre_commit, hidden
         )
     except CopyError as error:
         step = make("error", provocations.hide(str(error), hidden))
@@ -149,6 +177,7 @@ def _provoke(
     system: System,
     copy: Copy,
     check: Check,
+    name: str,
     fault: Fault,
     command: Sequence[str],
     timeout: float,
@@ -156,7 +185,7 @@ def _provoke(
     hidden: Sequence[str],
 ) -> Step:
     """Launch ``command`` with the right file (if ``control``) and the wrong one."""
-    make = maker(LAYER, check.name)
+    make = maker(LAYER, name)
     if control:
         before = _launch(system, copy, fault, fault.good, command, timeout)
         if before.code != 0:
