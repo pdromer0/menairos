@@ -2,8 +2,8 @@
 
 La semilla vive en ``tests/demo/datos/menairos-demo-h1`` y se superpone al esqueleto de
 ``menairos spec nuevo``. Aquí se comprueba que valida, que cubre los cuatro casos de la
-demo y que, con el consumo de un mini-hito de ese tamaño, el cierre propone dos ajustes
-de umbrales (R-21): ni de política ni de ``[modelos]``. Datos sintéticos y literales.
+demo y que, con el consumo de un mini-hito de ese tamaño, el cierre no baja los topes
+por carecer de diez muestras (H2). Datos sintéticos y literales.
 """
 
 import re
@@ -135,21 +135,18 @@ def _sesiones(*datos: tuple[str, str, int, int]) -> list[SessionRow]:
     ]
 
 
-def test_cinco_sesiones_de_implementacion_dan_dos_ajustes_a_la_baja(
+def test_cinco_sesiones_de_implementacion_no_bajan_los_topes(
     raiz: Path,
 ) -> None:
-    # up(30) - 25 = 11 turnos y up(12) + 15 - 20 = 10 minutos (100 y 90 de serie).
+    # Los candidatos siguen siendo 11 turnos y 10 minutos, pero faltan muestras.
     hecho = _propone(raiz, *_sesiones(*IMPLEMENTACION, *REVISION))
-    assert hecho == [
-        ("guardarrailes.max_turnos.implementacion", 11, False),
-        ("guardarrailes.timeout_min.implementacion", 10, False),
-    ]
+    assert hecho == []
 
 
 def test_con_cuatro_sesiones_de_implementacion_no_baja_ningun_umbral(
     raiz: Path,
 ) -> None:
-    # Versión incorrecta: sin el quinto dato no se propone nada (P7, MIN_DOWN = 5).
+    # Cuatro tampoco alcanzan el mínimo de diez muestras.
     assert _propone(raiz, *_sesiones(*IMPLEMENTACION[:4], *REVISION)) == []
 
 

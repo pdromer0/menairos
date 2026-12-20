@@ -48,7 +48,13 @@ puede.
       plantillas y `uv.lock` tienen que estar en un commit de `main` antes de publicar.
       **Si ya está publicado** y `main` está protegida, no commitees en `main`: propón una rama
       `chore/entorno-menairos` y un PR por REST, y espera su OK en cada paso (rama, push, PR).
-   3. `menairos entorno github`: crea el repo y sube `main`, y aplica los ajustes. Si falla a medias,
+   3. **Antes del ruleset, la App.** Si el proyecto usa automático en Actions, pide a Pedro
+      instalar `menairos-agente` en el repo y configurar los secretos `MENAIROS_APP_PRIVATE_KEY`
+      y `CLAUDE_CODE_OAUTH_TOKEN` y la variable `MENAIROS_APP_CLIENT_ID` en los ajustes de Actions.
+      Nunca pidas sus valores en el chat. La CLI comprueba sus nombres; GitHub confirma si acepta
+      los checks ligados a la App. Un 422 «Invalid integration ids» para sin continuar: Pedro
+      instala la App y repite. Cualquier otro error conserva su tratamiento normal.
+      Después, `menairos entorno github`: crea el repo y sube `main`, y aplica los ajustes. Si falla a medias,
       repítela sola: lo que falte lo completa.
    4. `menairos entorno nube`: escribe `scripts/entorno-nube.sh`. Dile a Pedro que aún no está en un
       commit y propón el mismo commit que en 2.

@@ -2839,6 +2839,8 @@ def _describe(item: Item, *, removed: bool = False) -> str:
         return f"etiqueta     {item['nombre']}"
     if kind == "milestone":
         return f"milestone    {_number(item['numero'])} {item['titulo']}"
+    if kind == "variable":
+        return f"variable     {item['nombre']}"
     if kind == "issue":
         line = f"issue        {_number(item['numero'])} {item['titulo']}"
         if item.get("cambios"):

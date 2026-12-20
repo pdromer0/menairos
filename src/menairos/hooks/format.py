@@ -25,6 +25,8 @@ def on_format(ctx: Context) -> Result:
     path = ctx.tool_input.get("file_path")
     if not isinstance(path, str) or not path:
         return Result()
+    if not (ctx.root / "scripts/stack/plantillas.txt").is_file():
+        return Result()
     if ctx.actions:
         return notice(IN_ACTIONS)
     try:

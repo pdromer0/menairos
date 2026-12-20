@@ -16,13 +16,17 @@ not read (:data:`menairos.attempts.ATTEMPTS`)."""
 ROUNDS = 2
 """Rounds of correction at most: ``escalado.rondas_pr`` is not read
 (:data:`menairos.pr_rounds.ROUNDS`)."""
+INERT_MODULES = frozenset({"orquestador", "auto_merge"})
+
 PLAN_ROUNDS = 2
 """Reviews of a plan at most: ``escalado.rondas_plan`` is not read. The
 ``implementar`` skill stops at the second rejection and ``salida.json`` takes
 ``ronda`` 1 or 2."""
 
 
-def inert_keys(config: Mapping[str, Any]) -> list[tuple[str, str]]:
+def inert_keys(
+    config: Mapping[str, Any], explicit_modules: Mapping[str, Any] | None = None
+) -> list[tuple[str, str]]:
     """``(key, message)`` of each key of ``config`` that says what the code
     does not do. ``config`` is valid and has its defaults applied; a key written
     with the value the code already follows is not listed.
@@ -53,4 +57,13 @@ def inert_keys(config: Mapping[str, Any]) -> list[tuple[str, str]]:
         if value != fixed:
             message = f"escalado.{key} = {value} no tiene efecto: {what.format(fixed)}"
             found.append((f"escalado.{key}", message))
+    for name in sorted(INERT_MODULES):
+        if name in (explicit_modules or {}):
+            key = f"modulos.{name}"
+            found.append(
+                (
+                    key,
+                    f"{key} no tiene efecto: lo determina el modo",
+                )
+            )
     return found

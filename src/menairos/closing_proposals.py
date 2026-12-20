@@ -32,8 +32,8 @@ marked «no aplicable en el piloto» and cannot be accepted.
   closing's), counted as :func:`menairos.guardrails.task` does.
 
 A threshold is proposed **up** whenever the value is higher than the current
-one, and **down** only with 5 sessions with data or more of the roles that feed
-it (5 tasks with sessions, for ``sesiones_por_tarea``): decision of Pedro, P7.
+one, and **down** only with 10 sessions with data or more of the roles that feed
+it (10 tasks with sessions, for ``sesiones_por_tarea``): decision of Pedro, P7.
 
 **Models** (``modelos.implementacion.normal``): ``S`` are the tasks of the
 milestone that are neither critical nor delicate whose first ``implementar``
@@ -56,7 +56,7 @@ from typing import Any
 from menairos import closing_adjustments as ca
 from menairos.closing_data import Consumption, SessionRow
 from menairos.models import model_choice
-from menairos.schemas import load_document
+from menairos.schemas import apply_defaults, load_document
 from menairos.session_output import CLOSING_TASK
 from menairos.session_settings import SESSION_MARGIN_MIN
 from menairos.spec_validation import SPECS_DIR, milestones_with_tasks
@@ -67,8 +67,8 @@ MIN_DECISIONS = 10
 """R-21: the policy, with 10 marked decisions or more."""
 MIN_TASKS = 5
 """R-21: ``[modelos]``, with 5 tasks or more."""
-MIN_DOWN = 5
-"""P7: a threshold goes down only with 5 sessions with data or more."""
+MIN_DOWN = 10
+"""P7: a threshold goes down only with 10 sessions with data or more."""
 ACCEPTED_SHARE = 80
 """The share of accepted decisions, in percent, for the policy."""
 ACCEPTED_VERDICTS = ("aceptada", "elevar-a-adr")
@@ -182,12 +182,22 @@ def thresholds(
     guardrails = config["guardarrailes"]
     turns, minutes = guardrails["max_turnos"], guardrails["timeout_min"]
     found: list[_Candidate] = []
+    defaults = apply_defaults("menairos", {})["guardarrailes"]
 
     def check(key: str, values: Sequence[int], count: int, current: int) -> None:
         if not values:
             return
         value = max(values)
-        if value > current or (value < current and count >= MIN_DOWN):
+        if value < current:
+            if count < MIN_DOWN:
+                return
+            floor = defaults
+            for part in key.split("."):
+                floor = floor[part]
+            value = max(value, (3 * current + 3) // 4, floor)
+            if value >= current:
+                return
+        if value != current and (value > current or count >= MIN_DOWN):
             found.append(_Candidate(f"guardarrailes.{key}", value))
 
     implementing = [

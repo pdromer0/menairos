@@ -127,6 +127,8 @@ def github_layer(
     ]
     names = [name for name, _ in first]
     names += [setting.name for setting in github_settings.SETTINGS]
+    if automatic_in_actions(remote.config):
+        names.append("credenciales del automático")
     names.append(github_settings.APP)
     layer = Layer(LAYER)
     for name, run in first:
@@ -144,8 +146,22 @@ def github_layer(
     )
     for setting in github_settings.SETTINGS:
         layer.steps.append(github_settings.run_setting(setting, target))
-        if layer.steps[-1].state == "error":
+        if layer.steps[-1].state == "error" or (
+            setting.name == "ruleset"
+            and layer.steps[-1].detail.startswith(github_settings.APP_MISSING)
+        ):
             layer.not_run = names[len(layer.steps) :]
+            return layer
+    if target.automatic:
+        step = github_settings.run_setting(
+            github_settings.Setting(
+                "credenciales del automático", github_settings.automatic_credentials
+            ),
+            target,
+        )
+        layer.steps.append(step)
+        if step.state == "error":
+            layer.not_run = [github_settings.APP]
             return layer
     layer.steps.append(github_settings.app_step(remote.repo))
     return layer
