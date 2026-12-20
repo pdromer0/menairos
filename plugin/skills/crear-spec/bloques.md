@@ -41,15 +41,19 @@ pendiente**, ni de la propia fase ni de otra del bloque. Si no hay nada pendient
 ## El ciclo de un bloque
 
 1. **Borrador.** Redacta todas las fases del bloque en sus documentos, sin cerrar ninguna ni hacer
-   commit, y crea `.menairos/pendiente-bloque.md`: `Bloque:` (producto, técnico A o B), `Estado:`
-   (`borrador` o `lista`) y, por pregunta, su texto, sus opciones y `Respuesta:` (vacía hasta que
-   conteste). Tú puedes escribir ese fichero; la CLI no lo lee.
-2. **Presenta** los borradores en pocas líneas por fase y la lista. Con respuestas parciales, aplícalas,
-   sigue en `borrador` y pregunta solo lo que falta.
-3. **Lista para cerrar** (`Estado: lista`): todo respondido, o nada pendiente desde el principio.
+   commit, y crea `.menairos/pendiente-bloque.md`: `Bloque:` (`producto`, `técnico A`, `técnico B` o
+   `reabiertas`), `Estado:` (`borrador` o `lista`) y, por pregunta, su texto, sus opciones y
+   `Respuesta:` (vacía hasta que conteste). Tú puedes escribir ese fichero; la CLI no lo lee. Si de lo
+   que dijo Pedro no se deduce nada, el borrador es lo poco que sí y la lista, casi todo preguntas: nunca
+   texto inventado.
+2. **Presenta** los borradores en pocas líneas por fase, con su OK o sus cambios, y la lista. Con
+   respuestas parciales, aplícalas, sigue en `borrador` y pregunta solo lo que falta.
+3. **Lista para cerrar** (`Estado: lista`): todo respondido y los borradores con su OK, o nada
+   pendiente desde el principio (los borradores se le enseñan igual y se cierran con su OK).
 4. **Cierra una a una, en orden,** como en «Cada fase»: `menairos spec fase cerrar N --resumen …` y su
-   commit. Si sale con 1 y el arreglo es decisión suya, vuelve a `borrador` con una pregunta nueva. Al
-   cerrar la última del bloque, borra el fichero antes de su commit.
+   commit. Si sale con 1, corrígelo y repite; si el arreglo es decisión suya, vuelve a `borrador` con una
+   pregunta nueva. `Estado:` sigue en `lista` mientras queden fases por cerrar. Al cerrar la última del
+   bloque, borra el fichero antes de su commit.
 
 | Estado de una fase del bloque | Pedro responde a una parte | Pedro responde a todo el bloque | Se cierra | Se reanuda la sesión |
 | --- | --- | --- | --- | --- |

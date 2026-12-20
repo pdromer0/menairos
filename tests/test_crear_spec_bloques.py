@@ -212,9 +212,28 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
         build_parser().parse_args(palabras)  # una falsa sale con 2
 
 
-def test_si_el_cierre_sale_con_1_y_es_decision_suya_vuelve_a_borrador() -> None:
+def test_si_el_cierre_sale_con_1_se_corrige_o_vuelve_a_borrador() -> None:
     ciclo = _seccion("El ciclo de un bloque")
-    assert "Si sale con 1 y el arreglo es decisión suya, vuelve a `borrador`" in ciclo
+    assert "Si sale con 1, corrígelo y repite" in ciclo
+    assert "si el arreglo es decisión suya, vuelve a `borrador`" in ciclo
+    assert "`Estado:` sigue en `lista` mientras queden fases por cerrar" in ciclo
+
+
+def test_no_se_cierra_sin_el_ok_de_pedro_a_los_borradores() -> None:
+    """Contestar la lista no es aprobar lo que redactó el agente."""
+    ciclo = _seccion("El ciclo de un bloque")
+    assert "los borradores en pocas líneas por fase, con su OK o sus cambios" in ciclo
+    assert "todo respondido y los borradores con su OK" in ciclo
+    assert "los borradores se le enseñan igual y se cierran con su OK" in ciclo
+
+
+def test_el_fichero_del_bloque_tiene_valores_cerrados_y_no_inventa_texto() -> None:
+    ciclo = _seccion("El ciclo de un bloque")
+    assert "`Bloque:` (`producto`, `técnico A`, `técnico B` o `reabiertas`)" in ciclo
+    assert "`Estado:` (`borrador` o `lista`)" in ciclo
+    assert "nunca texto inventado" in ciclo
+    nombres = {n.lower() for n in _bloques_por_nombre()}
+    assert {"producto", "técnico a", "técnico b"} <= nombres
 
 
 def test_el_fichero_del_bloque_se_borra_al_cerrar_la_ultima_fase() -> None:
@@ -281,7 +300,7 @@ def test_cada_celda_de_la_tabla_de_estados(fila: int, columna: int, texto: str) 
 
 def test_un_bloque_sin_nada_pendiente_pasa_directo_a_lista_para_cerrar() -> None:
     ciclo = _seccion("El ciclo de un bloque")
-    assert "todo respondido, o nada pendiente desde el principio" in ciclo
+    assert "o nada pendiente desde el principio" in ciclo
     assert "`Estado:` (`borrador` o `lista`)" in ciclo
 
 
