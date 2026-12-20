@@ -121,3 +121,13 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: 'Extiende lo aprobado y se quita borrando una línea; con una urgencia de seguridad, npm deja saltársela en esa orden'
+
+  - id: T-14-D13
+    decision: 'También se deniega npm link, y preguntan uninstall, dedupe, shrinkwrap y audit fix con opciones en medio'
+    motivo: 'npm link baja un paquete que no está en el bloqueo, y los otros lo cambian (hallazgo de la revisión)'
+    alternativas:
+      - Dejar solo las órdenes del plan
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Cumple lo que pide T-14-D4 sin sus huecos, y no deniega ninguna orden que se use en el ciclo'

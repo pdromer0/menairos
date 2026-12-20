@@ -48,10 +48,10 @@ tipos = "npm run typecheck"
 tests_area = "npm run test -- {rutas}"
 
 # Denegado: lo que publica, borra o ejecuta paquetes que no están en package-lock.json. npm admite
-# abreviaturas («npm pu» es publish; «npm cr», create; «npm x», exec), así que cada regla lleva la más
+# abreviaturas («npm pu» es publish; «npm cr», create; «npm ln a», link, que baja «a»), así que cada regla lleva la más
 # corta, en tres formas: sola, con opciones delante y con «uv run», que python-uv permite. Van
 # ancladas al principio: con «*» delante, un mensaje de commit con «npm puede» quedaría denegado.
-# Preguntar: lo que añade o actualiza dependencias, que cambia el fichero de bloqueo.
+# Preguntar: lo que añade, actualiza o quita dependencias, que cambia el fichero de bloqueo.
 # Como las de base, frenan un descuido; no son una frontera de seguridad.
 [permisos]
 denegar = [
@@ -85,10 +85,15 @@ denegar = [
     "Bash(npm cr*)",
     "Bash(npm -* cr*)",
     "Bash(uv run *npm* cr*)",
+    "Bash(npm lin*)",
+    "Bash(npm -* lin*)",
+    "Bash(uv run *npm* lin*)",
+    "Bash(npm ln*)",
+    "Bash(npm -* ln*)",
+    "Bash(uv run *npm* ln*)",
     "Bash(npx *)",
     "Bash(uv run *npx *)",
     "Bash(pnpx *)",
-    "Bash(uv run *pnpx *)",
     "Bash(bunx *)",
     "Bash(uv run *bunx *)",
     "Bash(pnpm *)",
@@ -116,9 +121,36 @@ preguntar = [
     "Bash(npm ud*)",
     "Bash(npm -* ud*)",
     "Bash(uv run *npm* ud*)",
-    "Bash(npm audit fix*)",
-    "Bash(npm -* audit fix*)",
-    "Bash(uv run *npm* audit fix*)",
+    "Bash(npm aud* fix*)",
+    "Bash(npm -* aud* fix*)",
+    "Bash(uv run *npm* aud* fix*)",
+    "Bash(npm r *)",
+    "Bash(npm -* r *)",
+    "Bash(uv run *npm* r *)",
+    "Bash(npm rem*)",
+    "Bash(npm -* rem*)",
+    "Bash(uv run *npm* rem*)",
+    "Bash(npm rm*)",
+    "Bash(npm -* rm*)",
+    "Bash(uv run *npm* rm*)",
+    "Bash(npm un *)",
+    "Bash(npm -* un *)",
+    "Bash(uv run *npm* un *)",
+    "Bash(npm uni*)",
+    "Bash(npm -* uni*)",
+    "Bash(uv run *npm* uni*)",
+    "Bash(npm unl*)",
+    "Bash(npm -* unl*)",
+    "Bash(uv run *npm* unl*)",
+    "Bash(npm dd*)",
+    "Bash(npm -* dd*)",
+    "Bash(uv run *npm* dd*)",
+    "Bash(npm ded*)",
+    "Bash(npm -* ded*)",
+    "Bash(uv run *npm* ded*)",
+    "Bash(npm shr*)",
+    "Bash(npm -* shr*)",
+    "Bash(uv run *npm* shr*)",
 ]
 permitir = ["Bash(npm run *)", "Bash(npm ci --ignore-scripts)"]
 

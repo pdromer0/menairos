@@ -294,7 +294,9 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   exacta para la sesión el día que el runner deje de guardarla.
 - **Un proyecto con `typescript-node` necesita en tu máquina** Node 26 y `uv tool install
   pre-commit==4.7.0`; `menairos entorno local` lo comprueba. Las dependencias y el navegador, por ahora, a
-  mano: `npm ci --ignore-scripts` y `node_modules/.bin/playwright install chromium-headless-shell`.
+  mano: `npm ci --ignore-scripts` y `node_modules/.bin/playwright install chromium-headless-shell`. **Y
+  `pre-commit install`**: `menairos entorno repo` aún no lo hace en estos proyectos, y sin él ningún commit
+  pasa por gitleaks.
 - **El del día:** al lanzar la sesión que lleva el día al 80 % de `sesiones_dia`, el orquestador o
   el repaso avisan una vez en el seguimiento. Revisar y corregir no pasan por ahí: su cruce se
   avisa en la siguiente evaluación con tarea que lanzar.

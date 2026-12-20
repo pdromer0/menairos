@@ -280,6 +280,11 @@ def test_los_scripts_de_los_paquetes_van_desactivados() -> None:
     assert "npm ci --ignore-scripts" in TS.files["AGENTS.md"]
 
 
+def test_git_ignora_los_secretos_locales_de_vite() -> None:
+    """Vite lee ``web/.env.local``, y el ``.env`` de base no lo cubre."""
+    assert "*.local" in _compuesto(NOMBRE)[".gitignore"].text.splitlines()
+
+
 def test_node_es_la_misma_en_todas_partes() -> None:
     """Solo «26»: una versión exacta pararía la sesión si el runner no la guarda."""
     pedida = TS.files[".node-version"].strip()
@@ -303,9 +308,12 @@ NPM: dict[str, list[str]] = json.loads(
 )
 PROHIBIDAS = (
     *("publish", "stage", "dist-tag", "unpublish", "deprecate"),  # publicar y borrar
-    *("exec", "init"),  # ejecutar lo que no está en el bloqueo
+    *("exec", "init", "link"),  # ejecutar o traer lo que no está en el bloqueo
 )
-CAMBIAN_EL_BLOQUEO = ("install", "install-test", "update")
+CAMBIAN_EL_BLOQUEO = (
+    *("install", "install-test", "update"),
+    *("uninstall", "dedupe", "shrinkwrap"),
+)
 OTROS_PROGRAMAS = ("npx", "pnpx", "bunx", "pnpm", "yarn", "bun", "corepack")
 FORMAS = (
     "npm {} a",
@@ -328,8 +336,8 @@ def _formas(ordenes: Iterable[str]) -> list[str]:
 def test_publicar_borrar_y_ejecutar_sin_fijar_esta_denegado() -> None:
     """Con todas las abreviaturas y alias de npm: ``npm pu`` es ``publish``."""
     todas = _formas(PROHIBIDAS)
-    assert len(todas) == 195
-    assert {"npm cr a", "npm x a", "uv run npm pu a", "npm distTag a"} <= set(todas)
+    assert len(todas) == 210
+    assert {"npm cr a", "npm ln a", "uv run npm pu a", "npm distTag a"} <= set(todas)
     assert [orden for orden in todas if not _casa(TS.deny, orden)] == []
 
 
@@ -342,9 +350,11 @@ def test_los_otros_gestores_estan_denegados(programa: str, forma: str) -> None:
 def test_cambiar_las_dependencias_pregunta() -> None:
     """Decisión de Pedro (P3). ``ask`` gana a ``allow``, también a ``uv run``."""
     todas = _formas(CAMBIAN_EL_BLOQUEO)
-    assert len(todas) == 165
+    assert len(todas) == 325
     assert [orden for orden in todas if not _casa(TS.ask, orden)] == []
-    assert _casa(TS.ask, "npm audit fix --force")
+    for orden in ("audit fix --force", "audit --omit=dev fix", "audi fix"):
+        for forma in FORMAS:
+            assert _casa(TS.ask, forma.format(orden)), orden
 
 
 @pytest.mark.parametrize(
