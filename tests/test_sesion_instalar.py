@@ -609,6 +609,17 @@ def test_un_paquete_empaquetado_necesita_quien_lo_empaquete(
     assert (problemas == []) is vale
 
 
+def test_la_carpeta_de_un_workspace_no_empaqueta_nada() -> None:
+    """No sale de ningún .tgz: npm bajaría ese paquete, y sin huella."""
+    tabla: dict[str, dict[str, Any]] = {
+        "packages/b": {"version": "1.0.0", "bundleDependencies": ["a"]},
+        "packages/b/node_modules/a": {"version": "1.0.0", "inBundle": True},
+    }
+    assert session_install.lock_problems(tabla, REGISTRO) == [
+        "«packages/b/node_modules/a», no dice de dónde sale (resolved)"
+    ]
+
+
 def test_el_runner_no_obedece_lo_que_escriben_los_programas(
     raiz: Path, programas: Path
 ) -> None:
