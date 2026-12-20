@@ -496,6 +496,57 @@ def test_e17_no_se_queja_de_una_tabla_que_el_diff_arregla(raiz: Path) -> None:
     assert validate_spec(raiz, 2).ok
 
 
+# ── spec validar: los enlaces de las tareas al documento fusionado (E09) ─────
+
+
+def _citar(raiz: Path, enlace: str) -> None:
+    """La tarea del hito 2 cita también ``enlace``."""
+    ruta = raiz / "docs/specs/hito-2.tareas.yaml"
+    texto = leer(raiz, "docs/specs/hito-2.tareas.yaml").replace(
+        '["hito-2.md#objetivo"]', f'["hito-2.md#objetivo", "{enlace}"]'
+    )
+    ruta.write_text(texto, encoding="utf-8")
+
+
+def _e09(raiz: Path) -> list[str]:
+    return [e.message for e in validate_spec(raiz, 2).errors if e.code == "E09"]
+
+
+def test_una_tarea_puede_citar_la_seccion_que_anade_el_diff(raiz: Path) -> None:
+    """Revisión de T-10: E09 miraba el disco y el hito no se podía aprobar."""
+    _citar(raiz, "../diseno.md#colas")
+    [error] = _e09(raiz)
+    assert error.startswith("el ancla «#colas» no existe en «../diseno.md»")
+    escribir_cambios(
+        raiz,
+        cambio(
+            1,
+            "Añadido",
+            f"{DISENO}#colas",
+            dentro=f"{DISENO}#componentes",
+            despues="### Colas\n\nUna cola.",
+        ),
+    )
+    assert validate_spec(raiz, 2).ok
+    assert "Colas" not in leer(raiz, DISENO)  # el disco no cambia
+
+
+def test_una_tarea_no_puede_citar_la_seccion_que_quita_el_diff(raiz: Path) -> None:
+    _citar(raiz, "../producto.md#alcance")
+    assert validate_spec(raiz, 2).ok
+    escribir_cambios(raiz, cambio(1, "Quitado", f"{PRODUCTO}#alcance", antes=ALCANCE))
+    [error] = _e09(raiz)
+    assert error.startswith("el ancla «#alcance» no existe en «../producto.md»")
+
+
+def test_con_errores_en_el_diff_e09_mira_el_disco(raiz: Path) -> None:
+    _citar(raiz, "../producto.md#alcance")
+    escribir_cambios(
+        raiz, cambio(1, "Quitado", f"{PRODUCTO}#alcance", antes="## Alcance\n\nOtro.")
+    )
+    assert e18(raiz) and not _e09(raiz)
+
+
 # ── La tabla de estados del cambio (diseno.md), una celda por test ───────────
 
 

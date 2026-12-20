@@ -10,7 +10,7 @@ E16 reads the tasks file as text: a plain value cut short by ``<space>#``.
 E17 reads the state tables of ``producto.md``, ``diseno.md`` and ``hito-N.md``
 (:mod:`menairos.spec_tables`). E18 reads ``docs/specs/cambios-hito-N.md``, the changes
 to ``producto.md`` and ``diseno.md`` as a diff (:mod:`menairos.spec_changes`): in a
-milestone that uses it, E17 reads those two documents as they would be merged.
+milestone that uses it, E09 and E17 read those two documents as they would be merged.
 
 A missing input is a :class:`UsageError` (exit code 2 in the CLI); a file that
 exists but cannot be read is an error of the check that needed it. If E01 or
@@ -157,9 +157,11 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     config_eff = apply_defaults("menairos", config) if config_ok else None
     tasks_eff = apply_defaults("tareas", tasks) if tasks_ok else None
     skipped: tuple[str, ...] = ()
+    changes = spec_changes.check(root, milestone)
+    merged = changes.merged or {}
     if tasks_eff is not None and config_ok:
         errors += _graph_checks(tasks_eff["tareas"], tasks_file)
-        errors += _link_checks(root, tasks_eff["tareas"], tasks_file)
+        errors += _link_checks(root, tasks_eff["tareas"], tasks_file, merged)
     else:
         skipped = DATA_CHECKS
     errors += _inline_comments(root, tasks_file)
@@ -168,9 +170,8 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     errors += stack_adr(root)
     errors += _mvp_inventory(root)
     errors += _open_in_review(root, milestone)
-    changes = spec_changes.check(root, milestone)
     errors += _changes(changes, milestone)
-    errors += _state_tables(root, milestone, changes.merged or {})
+    errors += _state_tables(root, milestone, merged)
     if config_eff is not None:
         errors += stack_templates(config_eff)
     else:
@@ -431,11 +432,19 @@ def _join(items: Sequence[str]) -> str:
 
 
 def _link_checks(
-    root: Path, tasks: Sequence[Mapping[str, Any]], file: str
+    root: Path,
+    tasks: Sequence[Mapping[str, Any]],
+    file: str,
+    merged: Mapping[str, str],
 ) -> list[Finding]:
+    """E08 and E09. ``merged`` has the documents as they would be with the diff of
+    the milestone merged (path → text): a task can cite what the diff adds, and not
+    what it removes."""
     base = (root / file).parent
     real_root = root.resolve()
-    cache: dict[Path, markdown.Document | str] = {}
+    cache: dict[Path, markdown.Document | str] = {
+        (root / name).resolve(): markdown.parse(text) for name, text in merged.items()
+    }
     found: list[Finding] = []
     for i, task in enumerate(tasks):
         for j, link in enumerate(task["especificacion"]):
