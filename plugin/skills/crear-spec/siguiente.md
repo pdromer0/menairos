@@ -26,6 +26,8 @@ reabra o queden «a revisar».
      sigues.
    - Con `cambiado`, haz el commit `git add -A` y `git commit -m "docs: abre el hito N+1"`. Repetir la
      orden es seguro: sin `cambiado`, no hay nada que guardar.
+   - Con `cambios` (no null), el hito escribe lo que cambia en `docs/producto.md` y `docs/diseno.md` como
+     un diff, en ese fichero: lee «Cambios como diff».
 4. `menairos spec estado --json` y sigue por `fase_actual`.
 
 ## Qué lees
@@ -38,6 +40,17 @@ fase en curso, `docs/producto.md`, `docs/diseno.md` y `docs/specs/hito-N+1.md` (
 de las fases cerradas. Si `git status` muestra cambios sin commit, son de una fase cortada: léelos y
 pregunta si los da por buenos. Un documento largo se lo das a un subagente de solo lectura. **Las lecciones del método no entran en este hito**: van a Menairos.
 
+## Cambios como diff
+
+Si `cambios` de `spec siguiente --json` o de `spec estado --json` no es null, **no edites
+`docs/producto.md` ni `docs/diseno.md`**: cada cambio a ellos va en ese fichero, con el formato que explica
+su comentario (añadido, modificado o quitado, con la sección entera). `spec validar` lo comprueba (E18) y mira
+los documentos como quedarían; `spec aprobar` lo fusiona todo o nada. Un cambio en conflicto (su sección
+cambió) se arregla poniendo al día su «Antes». Lo `fusionado` no se edita: lo nuevo es otro cambio. Al reabrir
+una fase, solo quedan «a revisar» las de la 1 a la 6 cuyas secciones toca el diff (también al cerrar la
+reabierta), y la 7 y la 8 como siempre. Si `cambios` es null, el hito empezó sin diff: escribe en los
+documentos, como antes.
+
 ## Antes de la fase 7: ¿cambia el stack, la arquitectura o los entornos?
 
 Con el informe y `abiertas.md` delante, mira si algo pide cambiar el **stack** (fase 4), la
@@ -46,7 +59,8 @@ Con el informe y `abiertas.md` delante, mira si algo pide cambiar el **stack** (
 enséñaselo a Pedro con lo que dice el informe y pregúntale si reabre esa fase. **Solo con su OK**:
 `menairos spec fase reabrir N --motivo "…"` y el commit `docs: reabre la fase N`. Después se sigue por
 la fase actual: la reabierta, las que quedan «a revisar» (con Pedro; si siguen valiendo, se cierran
-igual) y, por fin, la 7 y la 8. Reabrir la 4 marca de la 5 a la 8; la 5, de la 6 a la 8; la 6, la 8.
+igual) y, por fin, la 7 y la 8. Reabrir la 4 marca de la 5 a la 8; la 5, de la 6 a la 8; la 6, la 8 (con
+diff, solo las que toca: «Cambios como diff»).
 No reabras nada por tu cuenta.
 
 ## Fase 7

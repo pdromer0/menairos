@@ -578,6 +578,13 @@ con la sección a la que va.
 Hasta que se fusiona, manda el diff sobre el documento, y el bucle revisa el diff y lo que toca. Una
 fase que el diff no toca no se reconfirma.
 
+- **El hito que empieza con diff** lo apunta el estado de `/crear-spec`: el que abre `spec siguiente` y los
+  posteriores. Uno abierto antes sigue sin diff, aunque se reabra una fase.
+- **Cada cambio** dice su sección de destino por su documento y su ancla, y lleva la sección entera: un
+  modificado y un quitado, la de ahora («Antes»); un añadido y un modificado, la nueva («Después»). El
+  conflicto no se escribe: es un propuesto cuyo «Antes» ya no es el texto de su sección. Un fusionado se queda
+  en el fichero como historial.
+
 ### Métricas de la especificación (H2)
 
 Tiempo de Pedro, vueltas y pasadas, hallazgos por clase, cuántos le llegaron y qué porcentaje de lo
