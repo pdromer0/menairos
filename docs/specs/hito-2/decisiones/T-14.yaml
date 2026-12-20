@@ -1,0 +1,123 @@
+# Registro de decisiones de T-14 (la plantilla typescript-node). Formato: decisiones.schema.json. Lo
+# que está en el plan aprobado va con decidido_por: pedro; lo que el agente decidió al implementarlo
+# sin estar en el plan, con decidido_por: agente.
+tarea: T-14
+decisiones:
+  - id: T-14-D1
+    decision: 'La plantilla usa Node 26, npm, TypeScript 7.0.2, Biome, Vite, Vitest y Playwright, y recomienda React con React Router en modo SPA (ADR 0036). Ninguna versión con menos de 7 días publicada'
+    motivo: 'Node 26 es la LTS activa y npm es lo que instala T-12; typescript-eslint no admite TypeScript 7; el framework sale estático y encaja con un back en Python'
+    alternativas:
+      - Node 22 o 24, en mantenimiento
+      - pnpm, que obliga a rehacer la instalación de T-12
+      - ESLint con TypeScript 6
+      - Next.js, SvelteKit, Nuxt o Astro
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D2
+    decision: 'La sesión automática recibe el Node de .node-version desde la caché del runner: menairos sesion instalar lo copia a la carpeta de root de Menairos y lo pone en el PATH de los pasos siguientes. Si el runner no lo guarda, la sesión no empieza (P1)'
+    motivo: 'No baja nada ni cambia sesion.yml, y un proyecto Python sigue igual. La caché está en /opt, donde Bash puede escribir, y un programa plantado en el PATH correría fuera del sandbox (T-06-D20 del H1)'
+    alternativas:
+      - Quedarse en Node 22, el del runner, sin soporte desde el 2027-04-30
+      - Un paso setup-node en sesion.yml, que cambia los pasos de un proyecto Python
+      - Poner en el PATH la carpeta de la caché, sin copiarla
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D3
+    decision: 'pre-commit es una herramienta del sistema de la plantilla, en la versión exacta que usa Menairos (4.7.0); un test la compara con su uv.lock (P2)'
+    motivo: Un proyecto solo TypeScript no tiene uv run pre-commit, y una versión suelta cambiaría sin que nadie lo decida
+    alternativas:
+      - Pedir una versión mínima
+      - Un gestor de hooks de npm
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D4
+    decision: 'Se deniegan publicar, borrar y ejecutar paquetes sin fijar, con todas las abreviaturas de npm y con uv run, y los otros gestores (pnpm, yarn, bun y corepack); añadir o actualizar dependencias pregunta (P3)'
+    motivo: 'npm entiende «npm pu» como publish y «npm cr» como create. Sin preguntar, en modo auto una dependencia nueva podría entrar sin pasar por Pedro'
+    alternativas:
+      - Denegar solo los nombres completos
+      - No decir nada de npm install, que el modo auto podría aprobar
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D5
+    decision: 'Cómo se prepara cada plantilla sigue en tablas del código, no en el manifiesto: T-12-D6 manda sobre T-11-D1 del hito 0 (P4)'
+    motivo: Así ninguna plantilla escribe la orden que instala sus paquetes
+    alternativas:
+      - 'Pasar la preparación a una orden del manifiesto con la segunda plantilla de lenguaje, como decía T-11-D1'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D6
+    decision: El proyecto inicial sale sin framework (P5)
+    motivo: 'diseno.md deja el framework a la especificación de cada proyecto. A cambio, añadirlo pasa por una persona: la sesión automática no instala dependencias nuevas'
+    alternativas:
+      - Traer ya React y React Router
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D7
+    decision: 'Seis dominios de documentación: www.typescriptlang.org, vite.dev, vitest.dev, playwright.dev, biomejs.dev y developer.mozilla.org (P7)'
+    motivo: 'Cada uno abre la red de Bash hacia él: solo documentación de lo que trae la plantilla. nodejs.org queda fuera porque sirve programas'
+    alternativas:
+      - Añadir nodejs.org y los de los frameworks
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D8
+    decision: 'El código va en web/ y package.json en la raíz. Son suyas las extensiones de TypeScript y JavaScript, y no .json, .css ni .html'
+    motivo: 'src/ y tests/ son de python-uv y T-12 busca el bloqueo en la raíz; la extensión gana a la carpeta, así que .json se llevaría los datos de los tests de Python'
+    alternativas:
+      - Usar src/, como es costumbre en la web
+      - Todo el proyecto de npm dentro de web/
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-14-D9
+    decision: 'La N1 y la N3 miran que cada script exista y tenga texto antes de lanzarlo'
+    motivo: npm sale con 0 con un script vacío, y la N3 lo daría por bueno
+    alternativas:
+      - Fiarse del código de salida de npm
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-14-D10
+    decision: 'El script auxiliar format solo da formato (biome format), y lo que arregla el lint se pide aparte con npm run lint -- --write'
+    motivo: 'Lo lanza el hook tras cada edición: con biome check --write, un import que aún no se usa desaparecería a medias'
+    alternativas:
+      - biome check --write en el hook
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un script de la plantilla que cada proyecto puede cambiar, y hace lo mismo que el de python-uv
+
+  - id: T-14-D11
+    decision: 'La provocación del build es un vite.config.js que solo falla al construir, y no un import roto en index.html'
+    motivo: 'Vite lo lee antes que el .ts de la plantilla y con cualquier framework; React Router no tiene index.html, y ahí la comprobación diría que no saltó'
+    alternativas:
+      - Romper web/index.html
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo cambia cómo se provoca el fallo en la copia temporal; lo que se exige es lo aprobado'
+
+  - id: T-14-D12
+    decision: '.npmrc lleva min-release-age=7, además de ignore-scripts, engine-strict y save-exact'
+    motivo: 'Mantiene al añadir dependencias la regla de los 7 días con la que se generó el bloqueo, sin que nadie tenga que acordarse'
+    alternativas:
+      - Aplicar la regla solo al bloqueo inicial
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Extiende lo aprobado y se quita borrando una línea; con una urgencia de seguridad, npm deja saltársela en esa orden'
