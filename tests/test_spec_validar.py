@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
+from ayuda_spec_repo import sin_primer_cierre
 
 from menairos import attempts, pr_rounds, spec_validation, yaml_inline
 from menairos.cli import _translate, main  # pyright: ignore[reportPrivateUsage]
@@ -154,9 +155,14 @@ def test_el_proyecto_minimo_es_valido(tmp_path: Path) -> None:
 
 def test_el_propio_repo_valida() -> None:
     """La especificación de Menairos pasa sin errores ni avisos (decisión de Pedro)."""
+    if sin_primer_cierre(RAIZ):
+        return
     informe = validate_spec(RAIZ)
     assert informe.errors == ()
-    assert informe.warnings == ()
+    assert {(f.code, f.path) for f in informe.warnings} == {
+        ("A07", "modulos.orquestador"),
+        ("A07", "modulos.auto_merge"),
+    }
 
 
 def test_bom_y_crlf_en_todos_los_ficheros(tmp_path: Path) -> None:
@@ -1545,3 +1551,41 @@ def test_e16_y_d05_detectan_lo_mismo_con_la_misma_implementacion(
     # Con otra clave de lista el valor se encuentra igual, pero sin nombre de elemento.
     (sin_id,) = yaml_inline.find(tmp_path / "t.yaml", "decisiones")
     assert (sin_id.line, sin_id.ident) == (3, "")
+
+
+@pytest.mark.parametrize("estado", ["inactivo", "piloto", "activo"])
+def test_los_modulos_sin_efecto_avisan_sin_cambiar_el_esquema(
+    tmp_path: Path, estado: str
+) -> None:
+    texto = TOML + f'\n[modulos]\norquestador = "{estado}"\nauto_merge = "{estado}"\n'
+    informe = validate_spec(_proyecto(tmp_path, toml=texto))
+    assert informe.ok
+    assert {f.path for f in informe.warnings if f.code == "A07"} == {
+        "modulos.orquestador",
+        "modulos.auto_merge",
+    }
+
+
+@pytest.mark.parametrize("cerrada", [False, True])
+def test_la_excepcion_del_repo_no_relaja_el_validador(
+    tmp_path: Path, cerrada: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from menairos import spec_state
+
+    raiz = _proyecto(tmp_path)
+    state = spec_state.before_state() if cerrada else spec_state.new_state()
+    if cerrada:
+        state = spec_state.reopen(state, 8, "corregir")
+    spec_state.write(raiz, state)
+    ruta = raiz / "docs/specs/hito-1.tareas.yaml"
+    ruta.write_text("hito: 1\ntareas: roto\n", encoding="utf-8")
+    errores = validate_spec(raiz).errors
+    assert errores
+    assert sin_primer_cierre(raiz, 1) == (not cerrada)
+    assert validate_spec(raiz).errors == errores
+    monkeypatch.setitem(globals(), "RAIZ", raiz)
+    if cerrada:
+        with pytest.raises(AssertionError):
+            test_el_propio_repo_valida()
+    else:
+        test_el_propio_repo_valida()

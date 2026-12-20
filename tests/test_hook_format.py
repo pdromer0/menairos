@@ -132,4 +132,14 @@ def test_con_el_stack_roto_sale_con_1_y_no_bloquea(raiz: Path) -> None:
 def test_con_menairos_toml_invalido_sale_con_1(tmp_path: Path) -> None:
     carpeta = proyecto(tmp_path / "p", TOML + "\n[desconocida]\nx = 1\n")
     git(carpeta, "status")
+    (carpeta / "scripts/stack").mkdir(parents=True, exist_ok=True)
+    (carpeta / "scripts/stack/plantillas.txt").touch()
     assert _editar(carpeta, "src/a.py").code == 1
+
+
+def test_sin_lista_de_plantillas_no_hace_nada(raiz: Path) -> None:
+    (raiz / "scripts/stack/plantillas.txt").unlink()
+    (raiz / "menairos.toml").write_text("no es TOML")
+    resultado = _editar(raiz, "a.py")
+    assert (resultado.code, resultado.out, resultado.err) == (0, "", "")
+    assert _llamadas(raiz) == []

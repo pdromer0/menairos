@@ -182,7 +182,7 @@ def validate_spec(root: Path, milestone: int | None = None) -> Report:
     if config_eff is not None:
         warnings += _config_coherence(config_eff)
         warnings += _effort_over_max(config_eff)
-        warnings += _without_effect(config_eff)
+        warnings += _without_effect(config_eff, config.get("modulos", {}))
     if config_eff is not None and tasks_eff is not None:
         warnings += _area_with_parallelism(tasks["tareas"], config_eff, tasks_file)
         warnings += _codex_outside_manual(tasks_eff["tareas"], config_eff, tasks_file)
@@ -911,9 +911,11 @@ def _effort_over_max(config: Mapping[str, Any]) -> Iterator[Finding]:
             yield Finding("A06", message, CONFIG_FILE, where)
 
 
-def _without_effect(config: Mapping[str, Any]) -> Iterator[Finding]:
+def _without_effect(
+    config: Mapping[str, Any], explicit_modules: Mapping[str, Any]
+) -> Iterator[Finding]:
     """A07: a key of menairos.toml that has no effect (T-15)."""
-    for key, message in inert_keys(config):
+    for key, message in inert_keys(config, explicit_modules):
         yield Finding("A07", message, CONFIG_FILE, key)
 
 

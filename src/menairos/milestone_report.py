@@ -42,6 +42,7 @@ from menairos.closing_data import NO_CONSUMPTION, Collected, Consumption, collec
 from menairos.decision_validation import validate_decisions
 from menairos.environment import core
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
+from menairos.inert_keys import INERT_MODULES
 from menairos.milestone_metrics import Metrics
 from menairos.schemas import apply_defaults, is_marked
 from menairos.spec_validation import (
@@ -536,7 +537,11 @@ def _wanted(label: str) -> bool:
 
 def _modules(config: Mapping[str, Any]) -> tuple[ModuleRow, ...]:
     return tuple(
-        ModuleRow(name, state, TRIGGERS.get(name, NO_TRIGGER))
+        ModuleRow(
+            name,
+            "sin efecto" if name in INERT_MODULES else state,
+            TRIGGERS.get(name, NO_TRIGGER),
+        )
         for name, state in config["modulos"].items()
     )
 
