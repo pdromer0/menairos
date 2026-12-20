@@ -70,6 +70,8 @@ class Item:
     """``abierto``, ``resuelto`` or ``descartado: motivo``."""
     lines: tuple[str, ...]
     """Its lines as written, to keep them when a round is added."""
+    problem: str = ""
+    """What goes before «**Cambio:**»: what is wrong and what shows it."""
 
     @property
     def id(self) -> str:
@@ -289,6 +291,7 @@ def _finding(section: str, text: str, written: tuple[str, ...]) -> Item | str:
         change,
         state,
         written,
+        problem.strip(),
     )
 
 

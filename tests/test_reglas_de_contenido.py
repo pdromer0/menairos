@@ -144,6 +144,19 @@ def test_el_prompt_pide_no_exigir_el_como_ni_dejar_tablas_sin_hacer() -> None:
     )
 
 
+@pytest.mark.parametrize("ruta", [AGENTE, PROMPT_CLI], ids=["claude", "codex"])
+def test_el_revisor_sabe_que_una_revision_de_cambios_no_lista_documentos(
+    ruta: Path,
+) -> None:
+    """T-07: el encargo de una vuelta de cambios no lista documentos, y una tarea
+    grande se cita por su propio id, no por uno fijo."""
+    texto = _normalizado(ruta.read_text(encoding="utf-8"))
+    assert "la ronda o la vuelta" in texto
+    assert "una revisión de cambios no los lista" in texto
+    assert "§ T-02 (su tarea)" not in texto
+    assert "con el id de esa tarea tras «§»" in texto
+
+
 def test_un_informe_con_el_caso_del_bloqueante_se_guarda_y_se_lee(
     raiz: Path, tmp_path: Path
 ) -> None:

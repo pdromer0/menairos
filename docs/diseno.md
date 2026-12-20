@@ -98,7 +98,8 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | Orden | Para qué | Usado por |
 | --- | --- | --- |
 | `menairos spec validar` | Capa 1 de `/validar-spec`: esquemas, dependencias sin ciclos, enlaces a secciones, `abiertas.md`, ADRs de stack, validación funcional, plantilla del stack | `/validar-spec`, CI |
-| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe. En el H2, las vueltas del bucle, el encargo del solucionador, las respuestas de Pedro y sus marcas de hora | `/validar-spec` |
+| `menairos spec revision …` | El encargo del revisor de la capa 2, la revisión con Codex y el informe en sus dos rondas (formato anterior), y el encargo del solucionador. En el H2, las respuestas de Pedro y sus marcas de hora | `/validar-spec` |
+| `menairos spec bucle …` | El bucle de la capa 2 (H2): qué toca, los encargos del revisor y del solucionador, las vueltas según su tabla, un commit por paso y el informe | `/validar-spec` |
 | `menairos spec aprobar` | Anota el OK de Pedro a la especificación revisada | `/validar-spec` |
 | `menairos spec siguiente` | Abre la especificación del hito N+1 tras cerrar el N: reabre la fase 7, anota `hito_actual` y crea sus documentos | `/crear-spec --siguiente` |
 | `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente. En el H2, también la pausa, en la primera publicación del hito (ver «Workflows reutilizables») | `/validar-spec` (tras el OK), `/preparar-entorno` |

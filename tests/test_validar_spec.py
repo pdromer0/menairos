@@ -1,8 +1,8 @@
-"""Tests del texto de /validar-spec (T-18).
+"""Tests del texto de /validar-spec (T-18; el bucle, T-07).
 
 Comprueban su contrato: los campos del formato de Claude Code, las órdenes y los
-campos de la CLI que cita, el orden de 4.3 y lo que prohíbe. No comprueban que el
-modelo lo siga: eso es la prueba real (anexo de T-18).
+campos de la CLI que cita, el orden de 4.3 y del bucle y lo que prohíbe. No
+comprueban que el modelo lo siga: eso es la prueba real (anexo de T-18).
 """
 
 import json
@@ -14,9 +14,11 @@ from typing import Any
 import pytest
 import yaml
 from ayuda_spec import proyecto, rellenar
+from ayuda_stacks import git
 
-from menairos import markdown, spec_review
-from menairos.cli import build_parser, main
+from menairos import spec_loop_run
+from menairos.cli import _LOOP_REFUSALS, build_parser, main
+from menairos.spec_loop import State
 
 RAIZ = Path(__file__).resolve().parents[1]
 SKILL = RAIZ / "plugin" / "skills" / "validar-spec" / "SKILL.md"
@@ -26,15 +28,20 @@ OTRAS = RAIZ / "plugin" / "skills"
 # (code.claude.com/docs/en/skills). El tope en caracteres es un margen.
 TOPE = 10_000
 
-# Lo que la skill puede dejar sin pedir permiso: leer, el encargo y guardar el
-# informe. Nunca Codex (envía documentos fuera), aprobar, publicar ni commits.
+# Lo que la skill puede hacer sin pedir permiso: leer, el bucle (que hace sus
+# propios commits) y publicar en seco. El bucle corre sin preguntar a Pedro hasta
+# el informe (T-07), también con Codex si es el revisor de `menairos.toml`. Nunca
+# aprobar, publicar ni commits a mano.
 PERMITIDAS = {
     "Bash(menairos spec validar)",
     "Bash(menairos spec validar *)",
     "Bash(menairos spec estado)",
     "Bash(menairos spec estado *)",
-    "Bash(menairos spec revision preparar *)",
-    "Bash(menairos spec revision guardar *)",
+    "Bash(menairos spec bucle siguiente *)",
+    "Bash(menairos spec bucle empezar *)",
+    "Bash(menairos spec bucle revision *)",
+    "Bash(menairos spec bucle codex *)",
+    "Bash(menairos spec bucle solucion *)",
     "Bash(menairos spec publicar --seco)",
     "Bash(menairos spec publicar --seco *)",
     "Bash(git status *)",
@@ -86,9 +93,12 @@ def test_campos_de_la_skill() -> None:
     }
 
 
-def test_sin_permiso_no_van_codex_aprobar_publicar_ni_commits() -> None:
+def test_sin_permiso_no_van_aprobar_publicar_ni_commits() -> None:
     permitidas = set(re.findall(r"Bash\([^)]*\)", _partes()[0]["allowed-tools"]))
     assert permitidas == PERMITIDAS
+    for orden in permitidas:
+        assert "aprobar" not in orden and "commit" not in orden, orden
+        assert not orden.startswith("Bash(menairos spec publicar)"), orden
 
 
 def test_la_skill_cabe_tras_compactar_y_tiene_sus_secciones() -> None:
@@ -98,9 +108,8 @@ def test_la_skill_cabe_tras_compactar_y_tiene_sus_secciones() -> None:
         "Siempre",
         "Empezar o reanudar",
         "Capa 1",
-        "Capa 2",
-        "Aplicar los hallazgos",
-        "Segunda ronda",
+        "El bucle",
+        "El informe",
         "Aprobar y publicar",
     ]
 
@@ -118,51 +127,112 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
     ordenes = _ordenes()
     assert {
         "menairos spec validar --json",
-        "menairos spec revision preparar --json",
-        "menairos spec revision guardar --de FICHERO",
-        "menairos spec revision codex",
+        "menairos spec bucle siguiente --json",
+        "menairos spec bucle empezar --json",
+        "menairos spec bucle revision --de FICHERO --json",
+        "menairos spec bucle codex --json",
+        "menairos spec bucle solucion --de FICHERO --json",
         "menairos spec aprobar",
         "menairos spec publicar --seco",
         "menairos spec publicar",
     } <= set(ordenes)
     for orden in ordenes:
-        if orden in {"menairos spec", "menairos spec estado"}:  # solo se nombran
+        # Solo se nombran.
+        if orden in {"menairos spec", "menairos spec estado", "menairos spec bucle"}:
             continue
         build_parser().parse_args(shlex.split(orden)[1:])  # una falsa sale con 2
 
 
+def _bucle(raiz: Path, capsys: pytest.CaptureFixture[str], *orden: str) -> Any:
+    main(["spec", "bucle", *orden, "--json", "--raiz", str(raiz)])
+    return json.loads(capsys.readouterr().out)
+
+
 def test_los_campos_del_json_que_cita_existen(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    monkeypatch.setenv("HOME", str(casa))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(casa))
     raiz = proyecto(tmp_path / "ejemplo")
     for fase in range(1, 9):
         rellenar(raiz, fase)
-    assert main(["spec", "revision", "preparar", "--json", "--raiz", str(raiz)]) == 0
-    datos = json.loads(capsys.readouterr().out)
-    for campo in ("ok", "revisor", "encargo", "errores", "motivo"):
-        assert f"`{campo}`" in _texto(), campo
+    git(raiz, "init", "--quiet", "--initial-branch=main")
+    for clave, valor in (
+        ("user.name", "Prueba"),
+        ("user.email", "prueba@example.invalid"),
+        ("commit.gpgsign", "false"),
+    ):
+        git(raiz, "config", clave, valor)
+    git(raiz, "add", "--all")
+    git(raiz, "commit", "--quiet", "--message", "inicio")
+    empezar = _bucle(raiz, capsys, "siguiente")
+    progreso = _bucle(raiz, capsys, "empezar")
+    revisar = _bucle(raiz, capsys, "siguiente")
+    respuesta = tmp_path / "respuesta.json"
+    respuesta.write_text('{"hallazgos": []}', encoding="utf-8")
+    # En «revisar», la respuesta del solucionador no toca: el bucle la rechaza.
+    rechazo = _bucle(raiz, capsys, "solucion", "--de", str(respuesta))
+    assert (empezar["accion"], revisar["accion"]) == ("empezar", "revisar")
+    assert rechazo["ok"] is False
+    texto = _texto()
+    campos = {
+        "accion": revisar,
+        "ok": revisar,
+        "errores": rechazo,
+        "motivo": rechazo,
+        "guardado": rechazo,
+        "revisor": revisar,
+        "encargo": revisar,
+        "modelo": revisar,
+        "avisos": revisar,
+        "evento": progreso,
+        "cuentan": progreso,
+    }
+    for campo, datos in campos.items():
+        assert f"`{campo}`" in texto, campo
         assert campo in datos, campo
 
 
+def test_las_acciones_de_la_tabla_son_las_de_la_cli() -> None:
+    reanudar = _seccion("Empezar o reanudar")
+    tabla = reanudar.split("| --- | --- |", 1)[1]
+    acciones = re.findall(r"\| (`[^|]+`) \|", tabla)
+    citadas = {a for fila in acciones for a in re.findall(r"`([^`]+)`", fila)}
+    assert citadas == {
+        spec_loop_run.BEGIN,
+        spec_loop_run.REVIEW,
+        spec_loop_run.CLASSIFY,
+        spec_loop_run.APPLY,
+        State.REPORT.value,
+        State.CLOSED.value,
+    }
+    assert "`menairos spec bucle siguiente --json`" in reanudar
+    assert "sin repetir una revisión guardada" in reanudar
+
+
 def test_cita_los_motivos_y_revisores_que_da_la_cli() -> None:
-    capa2 = _seccion("Capa 2")
-    for valor in ("capa-1", "ronda", "formato", "claude", "codex"):
-        assert f"`{valor}`" in capa2, valor
+    motivos = {"ajenos", "formato", "respuesta", "capa-1", "cambios", "estado"}
+    assert motivos <= set(_LOOP_REFUSALS)
+    for motivo in motivos:
+        assert f"`{motivo}`" in _texto(), motivo
+    bucle = _seccion("El bucle")
+    for revisor in ("claude", "codex"):
+        assert f"**`{revisor}`:**" in bucle, revisor
     assert "`sin-repo`" in _seccion("Aprobar y publicar")
     assert "`publicada-sin-commit`" in _seccion("Aprobar y publicar")
 
 
-def test_lanza_el_agente_del_plugin() -> None:
-    assert (RAIZ / "plugin" / "agents" / "revisor-spec.md").is_file()
-    assert "`menairos:revisor-spec`" in _seccion("Capa 2")
+def test_lanza_los_agentes_del_plugin() -> None:
+    bucle = _seccion("El bucle")
+    for agente in ("revisor-spec", "solucionador-spec"):
+        assert (RAIZ / "plugin" / "agents" / f"{agente}.md").is_file()
+        assert f"`menairos:{agente}`" in bucle, agente
+    assert "con el `modelo` que da la orden" in bucle
 
 
-def test_los_estados_que_cita_son_los_del_informe() -> None:
-    siempre = _seccion("Siempre")
-    assert f"`{spec_review.SOLVED}` o `{spec_review.DISCARDED}: motivo`" in siempre
-
-
-# ── El orden y las reglas de 4.3 ────────────────────────────────────────────
+# ── El orden y las reglas del bucle ─────────────────────────────────────────
 
 
 def test_la_capa_1_para_con_errores_pero_no_con_e15() -> None:
@@ -171,47 +241,86 @@ def test_la_capa_1_para_con_errores_pero_no_con_e15() -> None:
     assert "**E15 no para aquí:** son los bloqueantes y las paradas abiertos" in capa
 
 
-def test_el_revisor_recibe_solo_el_encargo() -> None:
-    assert "el campo `encargo`, literal y nada más" in _seccion("Capa 2")
+def test_siguiente_va_antes_de_la_capa_1() -> None:
+    """Un arreglo cortado puede dejar la capa 1 en rojo: lo dice `siguiente`."""
+    reanudar = _seccion("Empezar o reanudar")
+    siguiente = reanudar.index("`menairos spec bucle siguiente --json`")
+    assert siguiente < reanudar.index("pasa la capa 1")
+    assert "**antes de la capa 1**" in reanudar
+    assert "la CLI lo dice y da la orden para apartarlos" in reanudar
+
+
+def test_las_respuestas_van_a_la_carpeta_de_trabajo_con_permiso() -> None:
+    """Escribirlas no pide permiso, y el bucle no las cuenta como cambio."""
+    carpeta = spec_loop_run.SCRATCH
+    permitidas = _partes()[0]["allowed-tools"].split()
+    # Como los permisos de la sesión de revisión (session_settings.REVIEW_ALLOW).
+    for herramienta in ("Edit", "Write"):
+        assert f"{herramienta}(./{carpeta}**)" in permitidas, herramienta
+    bucle = _seccion("El bucle")
+    for fichero in ("revision.md", "solucion.md"):
+        assert f"`{carpeta}{fichero}`" in bucle, fichero
+    assert "fuera del repo" not in bucle
+    assert "léelo con `Read`: `Write` no pisa lo que no ha leído" in bucle
+
+
+def test_hasta_el_informe_solo_se_pregunta_por_codex_o_cambios_ajenos() -> None:
     siempre = _seccion("Siempre")
-    assert "Recibe solo el `encargo` que da la CLI, literal" in siempre
+    assert "**Hasta el informe no se pregunta a Pedro.** Solo en dos casos" in siempre
+    assert "Codex no está disponible" in siempre
+    assert "cambios sin commit que no son del bucle (`ajenos`)" in siempre
+    bucle = _seccion("El bucle")
+    assert "Repite hasta que `accion` sea `informe` o `cerrado`" in bucle
+
+
+def test_el_revisor_y_el_solucionador_reciben_solo_el_encargo() -> None:
+    bucle = _seccion("El bucle")
+    assert bucle.count("**el campo `encargo`, literal y nada más**") == 2
+    siempre = _seccion("Siempre")
+    assert "Cada uno recibe solo el `encargo` que da la CLI, literal" in siempre
     assert "ni la conversación, ni tu opinión" in siempre
 
 
 def test_un_informe_mal_formado_se_pide_una_sola_vez_mas() -> None:
-    capa = _seccion("Capa 2")
-    assert "**una sola vez** más" in capa
-    assert "Si vuelve a fallar, di a Pedro los problemas y para" in capa
+    bucle = _seccion("El bucle")
+    assert "**una sola vez** más" in bucle
+    assert "Si vuelve a fallar, di los problemas a Pedro y para" in bucle
+    assert "pídesela **una sola vez** más, igual que al revisor" in bucle
 
 
 def test_sin_codex_se_ofrece_claude_y_solo_con_ok() -> None:
-    capa = _seccion("Capa 2")
-    assert "**ofrece usar Claude**; solo con su OK" in capa
-    assert "se envían los documentos a OpenAI" in capa
+    bucle = _seccion("El bucle")
+    assert "**ofrece usar Claude**; solo con su OK" in bucle
+    assert "se envían los documentos a OpenAI" in bucle
 
 
-def test_las_paradas_son_preguntas_adelantadas_y_quedan_en_el_hito() -> None:
-    aplicar = _seccion("Aplicar los hallazgos")
-    assert "**preguntas adelantadas**, la que trae cada «Cambio»" in aplicar
-    assert "se queda `abierto`, y no se aprueba ni se publica (E15)" in aplicar
-    assert "`## Decisiones de Pedro`" in aplicar
-    assert "sin tocar un documento antes de que Pedro decida" in aplicar
+def test_lo_que_deshace_el_bucle_no_lo_arregla_la_skill() -> None:
+    bucle = _seccion("El bucle")
+    assert "**El bucle para con su motivo**" in bucle
+    assert "la CLI lo deshace con `git stash`" in bucle
+    assert "al reanudar, el paso se repite. No lo arregles tú" in bucle
 
 
-def test_las_tareas_afectadas_enlazan_las_decisiones() -> None:
-    """De la prueba real: sin el enlace, quien implementa no lee las respuestas."""
-    aplicar = _seccion("Aplicar los hallazgos")
-    assert "solo lee las secciones que enlaza su tarea" in aplicar
-    assert "`hito-N.md#decisiones-de-pedro` a la `especificacion`" in aplicar
-    # El ancla que se cita es la que el título de la sección genera en GitHub.
-    assert markdown.github_slug("Decisiones de Pedro") == "decisiones-de-pedro"
+def test_los_commits_y_el_informe_son_de_la_cli() -> None:
+    siempre = _seccion("Siempre")
+    assert "No edites `docs/specs/revision-hito-N.md`" in siempre
+    assert "`.menairos/bucle-hito-N.json`" in siempre
+    assert "no hagas commits del bucle" in siempre
 
 
-def test_tras_la_segunda_ronda_con_bloqueantes_se_vuelve_a_crear_spec() -> None:
-    segunda = _seccion("Segunda ronda")
-    assert "se vuelve a `/crear-spec`" in segunda
-    assert "ni apruebes, ni publiques" in segunda
-    assert "No hay tercera ronda" in segunda
+def test_el_informe_enseña_lo_de_pedro_y_no_aplica_sus_respuestas() -> None:
+    informe = _seccion("El informe")
+    assert "**preguntas adelantadas**" in informe
+    assert "no se aprueba ni se publica (E15)" in informe
+    assert "Sus respuestas no las apliques tú" in informe
+    assert "**otra validación**, `menairos spec bucle empezar --json`" in informe
+
+
+def test_las_dos_rondas_y_el_cierre_ya_no_estan() -> None:
+    texto = SKILL.read_text(encoding="utf-8")
+    assert not (SKILL.parent / "cierre.md").exists()
+    for viejo in ("cierre.md", "Segunda ronda", "ronda 2", "spec revision"):
+        assert viejo not in texto, viejo
 
 
 def test_publica_en_seco_antes_y_con_otro_ok() -> None:
@@ -236,7 +345,7 @@ def test_no_hace_push_ni_usa_gh() -> None:
     texto = _texto()
     assert "Nunca `git push`, ni `gh`, ni leer issues o PR, ni `--no-verify`" in texto
     assert "No crees el repo" in texto
-    assert "No edites `.menairos/estado-spec.toml`" in texto
+    assert "`.menairos/estado-spec.toml`" in _seccion("Siempre")
     cuerpo = _partes()[1].split("6. **Backlog.**")[0]
     for codigo in re.findall(r"`([^`]+)`", cuerpo):
         if codigo in {"git push", "gh"}:  # la prohibición misma
@@ -281,121 +390,3 @@ def test_crear_spec_ya_no_dice_que_validar_spec_falta() -> None:
     texto = _otra("crear-spec")
     assert "de otra tarea" not in texto
     assert "`/validar-spec`" in texto and "un E15" in texto
-
-
-# ── El cierre de la ronda 2 (parche 3.1.1) ──────────────────────────────────
-
-CIERRE = SKILL.parent / "cierre.md"
-
-
-def _cierre() -> str:
-    return CIERRE.read_text(encoding="utf-8")
-
-
-def _cierre_texto() -> str:
-    return re.sub(r"\s+", " ", _cierre())
-
-
-def _encargo_de_cierre() -> list[str]:
-    """Las líneas del bloque literal bajo «## Encargo»."""
-    resto = _cierre().split("## Encargo\n", 1)[1]
-    bloque = re.search(r"```\n(.*?)```", resto, re.DOTALL)
-    assert bloque is not None
-    return bloque[1].splitlines()
-
-
-def test_la_segunda_ronda_manda_al_cierre_con_las_condiciones() -> None:
-    segunda = _seccion("Segunda ronda")
-    assert "${CLAUDE_PLUGIN_ROOT}/skills/validar-spec/cierre.md" in segunda
-    assert "Si quedan 3 o menos, ninguno cambia el alcance ni contradice" in segunda
-    assert "se vuelve a `/crear-spec`" in segunda
-    assert "No hay tercera ronda" in segunda
-    assert CIERRE.is_file()
-
-
-def test_la_tabla_de_reanudar_conoce_el_commit_de_los_arreglos() -> None:
-    assert "docs: arregla los bloqueantes de la ronda 2 del hito N" in _seccion(
-        "Empezar o reanudar"
-    )
-
-
-def test_el_cierre_pide_tres_bloqueantes_o_menos_sin_alcance_y_el_ok() -> None:
-    texto = _cierre_texto()
-    assert "**3 bloqueantes o menos sin descartar**" in texto
-    assert "**Ninguno cambia el alcance ni contradice una decisión de Pedro**" in texto
-    assert "Pedro da su **OK a esta vía**" in texto
-    assert "se vuelve a `/crear-spec`" in texto
-
-
-def test_el_cierre_pasa_los_cambios_en_un_fichero_fuera_del_repo() -> None:
-    texto = _cierre_texto()
-    assert "`git diff --output=FICHERO HEAD~1 HEAD`" in texto
-    assert "fuera del repo" in texto
-    assert "dile a Pedro qué fichero es y para qué" in texto
-    assert "`docs: arregla los bloqueantes de la ronda 2 del hito N`" in texto
-    assert "Bash(git diff *)" in _partes()[0]["allowed-tools"]
-
-
-def test_los_bloqueantes_no_pasan_a_resuelto_hasta_que_la_revision_sale_limpia() -> (
-    None
-):
-    texto = _cierre_texto()
-    pasos = [
-        texto.index(frase)
-        for frase in (
-            "1. Aplica **solo** los arreglos",
-            "2. Escribe los cambios en un fichero",
-            "3. Lanza el subagente `menairos:revisor-spec`",
-            "4. Escribe su respuesta",
-            "5. **Si hay algún bloqueante**",
-            "6. **Si sale limpia**",
-        )
-    ]
-    assert pasos == sorted(pasos)
-    assert "siguen `abierto` a propósito" in texto
-    assert "solo ahora los bloqueantes de la ronda 2 pasan a `resuelto`" in texto
-    assert "`## Decisiones de Pedro`" in texto
-    assert "Se hace **una sola vez**" in texto
-    # Con bloqueantes, un commit propio: la fila de reanudar deja de casar.
-    assert "`docs: la revisión de cierre del hito N encontró bloqueantes`" in texto
-    assert "la revisión no se repite" in texto
-
-
-def test_el_cierre_no_guarda_la_revision_ni_usa_gh_ni_push() -> None:
-    texto = _cierre_texto()
-    assert "**No la guardes** con `menairos spec revision guardar`" in texto
-    assert "guardar --de" not in texto
-    for codigo in re.findall(r"`([^`]+)`", texto):
-        assert not codigo.startswith(("gh ", "git push")), codigo
-    assert "siempre Claude" in texto
-
-
-def test_el_encargo_de_cierre_lleva_hito_ronda_raiz_documentos_e_id_inicial() -> None:
-    """Lo que `revisor-spec` espera del encargo: si falta algo, para."""
-    lineas = _encargo_de_cierre()
-    # Como el encargo de la CLI (spec_review_rounds.prepare), con la ronda 2.
-    assert (
-        lineas[0] == "Revisa la especificación del hito N, ronda 2, revisión de cierre."
-    )
-    assert lineas[1] == "Raíz del proyecto: RAIZ"
-    assert lineas[2] == "Documentos (lee solo estos, enteros):"
-    documentos = [
-        linea.removeprefix("- ").split(" (")[0]
-        for linea in lineas[3:]
-        if linea.startswith("- ")
-    ]
-    esperados = [d.replace("hito-7", "hito-N") for d in spec_review.documents(7)]
-    informe = "docs/specs/revision-hito-N.md"
-    assert documentos == ["RUTA_DIFF", informe, *esperados]
-    texto = "\n".join(lineas)
-    assert "Empieza los ids en R-NN." in texto
-    assert "siguen «abierto» a propósito, hasta que esta revisión salga limpia" in texto
-    assert "Devuelve solo bloqueantes nuevos o sin resolver" in texto
-
-
-def test_el_encargo_de_cierre_tiene_el_formato_que_espera_el_agente() -> None:
-    """El agente pide el hito, la ronda, la raíz, los documentos y el id."""
-    agente = (RAIZ / "plugin" / "agents" / "revisor-spec.md").read_text("utf-8")
-    assert "el hito, la ronda, la raíz del proyecto, los" in re.sub(r"\s+", " ", agente)
-    primera = _encargo_de_cierre()[0]
-    assert re.fullmatch(r"Revisa la especificación del hito N, ronda 2, .*\.", primera)

@@ -96,6 +96,38 @@ _FINDING_KEYS = (
     "cambio",
     "estado",
 )
+NO_CONVERGE_KEY = "no_converge"
+BIG_KEY = "tarea_grande"
+_LOOP_KEYS = (NO_CONVERGE_KEY, BIG_KEY)
+"""What the loop adds to a finding (T-07): its piece had findings in the round
+before, or it marks a task as big."""
+BIG_MARKED = "marcada"
+"""The reviewer marks the task as big for the first time: it is not split yet."""
+BIG_SPLIT = "partir"
+"""Marked big in two rounds in a row: it is split (rule 5)."""
+BIG_VALUES = (BIG_MARKED, BIG_SPLIT)
+SPLIT_CLASSES = ("refuerza", "alcance-coste-autonomia")
+"""Splitting is the solver's (``refuerza``) unless it changes which tasks are
+critical (``alcance-coste-autonomia``)."""
+
+MODE_CLASSIFY = "clasificar"
+MODE_APPLY = "aplicar"
+MODES = (MODE_CLASSIFY, MODE_APPLY)
+"""The two calls of a round of the loop: first it classifies without touching
+anything, then it applies what the loop says (T-07)."""
+_MODE_LINES = {
+    MODE_CLASSIFY: (
+        "Modo: clasificar. Decide cada hallazgo y di en «decision» qué escribirías y "
+        "dónde, pero no cambies ningún documento: el bucle te pedirá después que "
+        "apliques lo que toque."
+    ),
+    MODE_APPLY: (
+        "Modo: aplicar. En «cambio» va lo que decidiste al clasificar: aplícalo con "
+        "Edit y relee lo que has escrito. Si ya no lo ves claro, no lo toques: "
+        "«de-pedro» como «duda»."
+    ),
+}
+_RECOMMENDATION = re.compile(r"(?P<letter>[a-z])\)")
 _BASE_KEYS = ("id", "clase", "estado", "decision", "apoyo")
 _SUPPORT = "apoyo"
 _NO_SUPPORT = "no dice en qué se apoya («apoyo»)"
@@ -137,9 +169,13 @@ class Finding:
     change: str
     state: str
     """``abierto`` or ``sin-resolver``."""
+    no_converge: bool = False
+    """Its piece had findings in the round before: it is ``no-converge``."""
+    big: str | None = None
+    """:data:`BIG_MARKED` or :data:`BIG_SPLIT` if it marks a task as big."""
 
-    def as_json(self) -> dict[str, str | None]:
-        return {
+    def as_json(self) -> dict[str, str | bool | None]:
+        data: dict[str, str | bool | None] = {
             "id": self.id,
             "bloqueante": self.blocker,
             "documento": self.document,
@@ -148,6 +184,11 @@ class Finding:
             "cambio": self.change,
             "estado": self.state,
         }
+        if self.no_converge:
+            data[NO_CONVERGE_KEY] = True
+        if self.big is not None:
+            data[BIG_KEY] = self.big
+        return data
 
 
 def read_findings(text: str) -> tuple[Finding, ...]:
@@ -173,7 +214,14 @@ def read_findings(text: str) -> tuple[Finding, ...]:
             )
             continue
         where = number
-        _check_keys(fields, _FINDING_KEYS, (), where, problems)
+        _check_keys(fields, _FINDING_KEYS, _LOOP_KEYS, where, problems)
+        no_converge = fields.get(NO_CONVERGE_KEY, False)
+        if not isinstance(no_converge, bool):
+            problems.append(f"{where}: «{NO_CONVERGE_KEY}» es true o false")
+        big = fields.get(BIG_KEY)
+        if big is not None and big not in BIG_VALUES:
+            listed = " o ".join(f"«{value}»" for value in BIG_VALUES)
+            problems.append(f"{where}: «{BIG_KEY}» es {listed} (es {_shown(big)})")
         if number in seen:
             problems.append(f"{number}: el id está repetido")
         seen.add(number)
@@ -192,10 +240,22 @@ def read_findings(text: str) -> tuple[Finding, ...]:
             _text(fields, key, where, problems)
             for key in ("documento", "seccion", "problema", "cambio")
         ]
-        if set(fields) == set(_FINDING_KEYS) and all(t is not None for t in texts):
+        keys = set(fields)
+        complete = set(_FINDING_KEYS) <= keys <= {*_FINDING_KEYS, *_LOOP_KEYS}
+        if complete and all(t is not None for t in texts):
             document, section, problem, change = (t or "" for t in texts)
             found.append(
-                Finding(number, blocker, document, section, problem, change, str(state))
+                Finding(
+                    number,
+                    blocker,
+                    document,
+                    section,
+                    problem,
+                    change,
+                    str(state),
+                    no_converge is True,
+                    big if big in BIG_VALUES else None,
+                )
             )
     if not items and not problems:
         problems.append("no hay ningún hallazgo: no hay nada que decidir")
@@ -223,8 +283,13 @@ class Brief:
     text: str
 
 
-def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
+def prepare(
+    root: Path, findings: str, milestone: int | None = None, mode: str | None = None
+) -> Brief:
     """The encargo of the solver for ``findings`` (the text of the JSON file).
+
+    ``mode`` is one of :data:`MODES` in the loop, and ``None`` for one call that
+    decides and applies at once.
 
     Layer 1 has to pass, without counting E15 (the findings of the report in
     course). Raises :class:`~menairos.spec_validation.UsageError` if
@@ -246,9 +311,12 @@ def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
     documents = spec_review.documents(milestone)
     decisions = previous_decisions(root, milestone)
     preparation = spec_next.preparation_files(root, milestone)
+    if mode is not None and mode not in MODES:
+        raise UsageError(f"«{mode}» no es un modo del solucionador: {', '.join(MODES)}")
     lines = [
         f"Decide los hallazgos de la especificación del hito {milestone}.",
         f"Raíz del proyecto: {root}",
+        *((_MODE_LINES[mode],) if mode is not None else ()),
         "",
         "Documentos de la especificación (los únicos que puedes cambiar, sin tocar"
         " sus secciones «Decisiones de Pedro»):",
@@ -374,7 +442,9 @@ class Answer:
         return sum(v.cls == IMPROVEMENT and v.state == RESOLVED for v in self.verdicts)
 
 
-def check_answer(text: str, findings: Sequence[Finding]) -> Answer:
+def check_answer(
+    text: str, findings: Sequence[Finding], *, loop: bool = False
+) -> Answer:
     """What the solver returned for ``findings``, checked.
 
     Raises :class:`~menairos.spec_review_rounds.ReviewRefused` (``respuesta``)
@@ -403,6 +473,8 @@ def check_answer(text: str, findings: Sequence[Finding]) -> Answer:
         if verdict is None:  # its problems are already said
             continue
         problems += _who_decides(verdict, finding)
+        if loop:
+            problems += _loop_rules(verdict, finding)
         verdicts.append(verdict)
     missing = [finding.id for finding in findings if finding.id not in seen]
     if missing:
@@ -518,6 +590,43 @@ def _who_decides(verdict: Verdict, finding: Finding) -> list[str]:
     if cls in ("refuerza", "contradiccion-interna") and state != RESOLVED:
         return [f"{where}: «{cls}» se resuelve: escribe el arreglo"]
     return []
+
+
+def _loop_rules(verdict: Verdict, finding: Finding) -> list[str]:
+    """What the loop asks besides who decides: ``no-converge`` only and always for
+    what it marks, a task marked big split only the second time, and a
+    recommendation that names its option (the report writes it as a letter)."""
+    where, cls = verdict.id, verdict.cls
+    problems: list[str] = []
+    if finding.no_converge and cls != NO_CONVERGE:
+        problems.append(
+            f"{where}: su pieza tuvo hallazgos en la vuelta anterior: es "
+            f"«{NO_CONVERGE}» (propón simplificarla), no «{cls}»"
+        )
+    if not finding.no_converge and cls == NO_CONVERGE:
+        problems.append(
+            f"{where}: «{NO_CONVERGE}» solo vale para lo que el bucle marca así"
+        )
+    if finding.big == BIG_MARKED and verdict.state == RESOLVED:
+        problems.append(
+            f"{where}: la tarea sale grande por primera vez: no se parte hasta que "
+            f"vuelva a salir («{DISCARDED}», o «{FOR_PEDRO}» si es de Pedro)"
+        )
+    if finding.big == BIG_SPLIT and cls not in SPLIT_CLASSES:
+        problems.append(
+            f"{where}: la tarea sale grande dos vueltas seguidas: se parte "
+            "(«refuerza») o, si cambia qué tareas son críticas, es de Pedro "
+            "(«alcance-coste-autonomia»)"
+        )
+    if verdict.state == FOR_PEDRO and verdict.recommendation is not None:
+        found = _RECOMMENDATION.match(verdict.recommendation.strip())
+        letters = [chr(ord("a") + i) for i in range(len(verdict.options))]
+        if found is None or found["letter"] not in letters:
+            listed = ", ".join(f"«{letter})»" for letter in letters)
+            problems.append(
+                f"{where}: «recomendacion» empieza por la letra de una opción: {listed}"
+            )
+    return problems
 
 
 def _options(value: object, where: str, problems: list[str]) -> tuple[Option, ...]:

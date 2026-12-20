@@ -1,0 +1,148 @@
+# Registro de decisiones de T-07 (el bucle de /validar-spec). Formato: decisiones.schema.json.
+# Sesión automática: Pedro no ha aprobado el plan, así que todas van con decidido_por: agente.
+tarea: T-07
+decisiones:
+  - id: T-07-D1
+    decision: 'El solucionador va en dos pasos por vuelta: primero clasifica sin tocar ningún documento (modo clasificar); la CLI aparca, cuenta los bloqueantes y elige la celda de la tabla; solo si la celda arregla, un segundo paso aplica lo que toca (modo aplicar). El modo va en la tercera línea del encargo'
+    motivo: 'Es la única forma de cumplir a la vez la tabla y sus reglas: lo aparcado no se arregla, «no bajan» para sin arreglar, la propuesta de no-converge va al informe sin aplicarse cuando además no bajan, y la revisión corta y la Pasada no arreglan. Con un solo paso, el solucionador ya habría tocado los documentos antes de que la CLI sepa qué celda vale'
+    alternativas:
+      - 'Un solo paso, y deshacer después lo que no tocaba (se pierde trabajo y el diff de la vuelta mezcla lo aplicado y lo deshecho)'
+      - 'Un solo paso, y que el solucionador decida la celda (la tabla dejaría de ser de la CLI y no se podría probar sin modelo)'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Sigue la tabla de hito-2.md al pie de la letra; cuesta una llamada más al solucionador por vuelta que arregla. Se marca de impacto alto para que Pedro lo mire: cambia el coste en cuota de cada vuelta'
+
+  - id: T-07-D2
+    decision: 'El estado del bucle se guarda en .menairos/bucle-hito-N.json (versión 1: validación, estado, paso y cada vuelta con su revisión, los bloqueantes que cuentan, su evento, lo que aplica y el motivo de una parada). La CLI hace un commit tras cada paso, solo de sus rutas (git commit -- rutas): al empezar, al guardar una revisión, al clasificar y al aplicar'
+    motivo: 'Reanudar tras un corte es leer el estado y el último commit, sin repetir una revisión guardada. Las revisiones esperan en el estado hasta que el solucionador las clasifica, así el informe solo lleva hallazgos con su clase'
+    alternativas:
+      - 'Deducir el estado del informe (no guarda la vuelta ni las revisiones aún sin clasificar)'
+      - 'Que la skill haga los commits (cada modelo los haría a su manera y el bucle no sería determinista)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'El criterio pide un commit por arreglo y otro por informe; el fichero es interno a la CLI y se borra sin pérdida'
+
+  - id: T-07-D3
+    decision: 'Deshacer un arreglo (capa 1 en rojo sin E15, otro fichero tocado, o un paso de clasificar que cambió algo) es git stash push --include-untracked de lo cambiado, con un mensaje que dice qué se deshizo; el bucle para con el motivo y el nombre del stash, y al reanudar repite el paso'
+    motivo: 'El criterio pide que ni deshacer ni reanudar pierdan cambios: con stash todo queda recuperable, también lo que el solucionador tocó fuera de la especificación'
+    alternativas:
+      - 'git checkout de los ficheros (pierde lo deshecho)'
+      - 'Copiar los ficheros a una carpeta aparte (otro sitio que limpiar y que git no conoce)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'No borra nada: lo deshecho sigue en git stash list'
+
+  - id: T-07-D4
+    decision: 'Con cambios sin commit al empezar o al reanudar, la CLI para siempre con el motivo ajenos y los lista, sin apartar nada por su cuenta. Si pueden ser lo que dejó un paso cortado (un arreglo a medias de aplicar, o los ficheros del bucle escritos antes de su commit), lo dice y da la orden de git stash que, si Pedro confirma que no son suyos, retoma desde el último commit y repite el paso (también con un estado ilegible o el .tmp de una escritura cortada). La carpeta de trabajo .cache/menairos/bucle/ no cuenta'
+    motivo: 'Lo pide «El bucle»: «Si hay alguno sin commit al empezar o al reanudar, para y pregunta a Pedro». La CLI no puede distinguir un arreglo a medias del solucionador de una edición de Pedro en el mismo documento. En la ronda 1 de la revisión del PR se quitó la excepción que apartaba sola el arreglo cortado (hallazgo 3 y T-07-D4 marcada)'
+    alternativas:
+      - 'Apartar con git stash, sin preguntar, lo que deja un aplicar cortado si solo son documentos de la especificación (la primera versión: aparta también un cambio de Pedro, en contra de la especificación)'
+      - 'Seguir con lo que dejó el solucionador (un arreglo a medias entraría en el commit)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Sigue la especificación al pie de la letra; solo cuesta una pregunta a Pedro tras un corte, y no aparta ni pierde nada'
+
+  - id: T-07-D5
+    decision: 'Los bloqueantes que cuentan son los que el solucionador no pasa a Pedro y no quedan aparcados: también cuenta uno que descarta'
+    motivo: 'Lectura literal de hito-2.md («los que no son de Pedro ni están aparcados»). Si un descartado no contara, una vuelta que descarta todo iría a Final sin que la revisión siguiente lo confirme'
+    alternativas:
+      - 'Contar solo los resueltos (la vuelta convergería descartando)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es lo que dice la especificación; cambiarlo es una línea de la CLI'
+
+  - id: T-07-D6
+    decision: 'Aparcar: un hallazgo que decide el solucionador y toca el mismo documento y sección (sin distinguir mayúsculas ni espacios; en el YAML de tareas, la tarea) que una pregunta de Pedro sin responder (las del informe que siguen de-pedro, de esta validación o de una anterior), queda aparcado con «Depende de» esas preguntas. Una pregunta de Pedro sobre la misma pieza no se aparca'
+    motivo: 'La pieza es «un componente, pantalla o flujo con su propia sección»; el documento y la sección del hallazgo son lo único que lo identifica sin modelo'
+    alternativas:
+      - 'Que el solucionador diga de qué pregunta depende (otra regla que comprobar y otra forma de equivocarse)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo puede dejar sin arreglar de más algo que llega igual al informe'
+
+  - id: T-07-D7
+    decision: 'no-converge: la CLI marca con no_converge un hallazgo cuya pieza tuvo hallazgos en la vuelta anterior de la misma validación, y el solucionador tiene que clasificarlo no-converge; sin esa marca, la clase no-converge no vale en el bucle. Un hallazgo que pide partir una tarea no se marca no_converge'
+    motivo: 'El criterio pide que la pieza con hallazgos en dos vueltas seguidas sea no-converge: es un hecho que sabe la CLI, no el solucionador. Partir una tarea grande ya es la simplificación (regla 5)'
+    alternativas:
+      - 'Que el solucionador lo deduzca de las revisiones anteriores (no las ve: contexto limpio)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Aplica la regla de hito-2.md; la propuesta sigue pasando por la regla de no-converge de diseno.md (de Pedro si toca alguna clase suya)'
+
+  - id: T-07-D8
+    decision: 'El revisor marca una tarea grande con un hallazgo sobre docs/specs/hito-N.tareas.yaml § T-xx cuyo texto empieza por «(grande)», tras su caso si es bloqueante. La primera vez va marcada y el solucionador no la parte; la segunda vuelta seguida va con partir y su clase es refuerza o, si cambia qué tareas son críticas, alcance-coste-autonomia'
+    motivo: 'La regla 5 dice «si el revisor la marca dos vueltas seguidas, se parte», y la CLI tiene que poder contarlo sin modelo'
+    alternativas:
+      - 'Una sección nueva en el informe (cambia el formato que leen T-05 y Codex)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es una convención del prompt del revisor, que está en el repo y se cambia sin migrar nada'
+
+  - id: T-07-D9
+    decision: 'Qué aplica cada celda: «Los arregla» y la columna sin bloqueantes que cuenten de las vueltas 1 a 3 y de la Final (las mejoras aceptadas). La revisión corta, las paradas («no bajan») y la Pasada no aplican nada en T-07'
+    motivo: 'La especificación dice que «no cambió nada» se mira después de aplicar las mejoras aceptadas, así que la columna sin bloqueantes aplica. La corta y la parada van al informe con los bloqueantes sin resolver'
+    alternativas:
+      - 'No aplicar mejoras en la columna sin bloqueantes (se perderían o irían a otra vuelta)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Sale de la tabla y sus notas'
+
+  - id: T-07-D10
+    decision: 'Una vuelta de cambios cuya vuelta anterior no cambió ningún documento se guarda sin revisor, como revisión sin hallazgos, y el bucle sigue'
+    motivo: 'El encargo de una vuelta de cambios es el diff de la anterior: sin diff, no hay nada que revisar y llamar al revisor solo gasta cuota'
+    alternativas:
+      - 'Llamar al revisor con un encargo vacío'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo ocurre si el solucionador no cambió nada; las revisiones completas (vuelta 1 y final) se hacen siempre'
+
+  - id: T-07-D11
+    decision: 'La skill deja sin pedir permiso las órdenes de menairos spec bucle, también codex, que envía los documentos a OpenAI'
+    motivo: 'El criterio pide que /validar-spec lleve el bucle sin preguntar a Pedro hasta el informe; Codex es el revisor que Pedro elige en menairos.toml (revisores.spec). Antes, la revisión con Codex pedía permiso cada vez'
+    alternativas:
+      - 'Seguir pidiendo permiso para codex (hasta cinco preguntas por validación, en contra del criterio)'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'La elección de Codex ya es de Pedro y la skill lo dice al lanzarlo; volver a pedir permiso es quitar una línea de allowed-tools. Se marca de impacto alto para que Pedro lo mire: los documentos salen a OpenAI sin otra pregunta'
+
+  - id: T-07-D12
+    decision: 'El contexto que da el solucionador a una pregunta de Pedro va en «Qué pasa» del informe, tras el problema («Contexto: …»), y la recomendación empieza por la letra de una opción («a), porque…»), que se guarda como la opción recomendada'
+    motivo: 'El formato 2 del informe (T-05) no tiene un campo de contexto y su recomendación es una letra; cambiar el formato es de T-08, que rehace el informe'
+    alternativas:
+      - 'Ampliar el formato 2 aquí (pisaría el trabajo de T-08)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'No cambia el formato; T-08 puede moverlo a su propio campo'
+
+  - id: T-07-D14
+    decision: 'La skill escribe lo que devuelven el revisor y el solucionador en .cache/menairos/bucle/ (revision.md y solucion.md), con permiso Edit y Write sobre ./.cache/menairos/bucle/** en allowed-tools, como la sesión de revisión, y lee antes con Read el fichero que ya existe. La CLI no cuenta .cache/menairos/bucle/ como cambio ajeno ni como cambio del solucionador, aunque el proyecto no la ignore'
+    motivo: 'Escribir fuera del repo pedía permiso en cada paso, en contra de llevar el bucle sin preguntar a Pedro hasta el informe (hallazgo 8 de la revisión del PR). .cache/ es la carpeta de trabajo de Menairos y la plantilla base la ignora'
+    alternativas:
+      - 'Seguir escribiendo fuera del repo (una petición de permiso por paso)'
+      - 'Pasar la respuesta por la entrada estándar (el texto del modelo iría dentro de una orden de shell)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo cambia dónde va un fichero temporal y quita una pregunta; si el permiso no basta en Claude Code, vuelve la petición de antes. Se comprueba en la prueba real de T-21'
+
+  - id: T-07-D13
+    decision: 'En el informe, la skill enseña a Pedro sus preguntas, lo aparcado y lo sin resolver, y para: no aplica sus respuestas'
+    motivo: 'Aplicar las respuestas en bloque, revocar y la Pasada son de T-08, que depende de esta tarea; con el formato 2, la skill no puede cambiar estados a mano'
+    alternativas:
+      - 'Que la skill siga aplicando las respuestas a mano como antes (no vale con el formato 2)'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es el reparto de tareas del hito publicado; hasta T-08, un hito con preguntas de Pedro no se aprueba (E15), que es lo seguro'
