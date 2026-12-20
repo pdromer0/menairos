@@ -125,6 +125,8 @@ _NUMBER = r"(?:0[1-9]|[1-9][0-9]+)"
 _BARE_ID = rf"V[1-9][0-9]*-R-{_NUMBER}"
 _ID = rf"V(?P<v>[1-9][0-9]*)-R-(?P<n>{_NUMBER})"
 _ID_ONLY = re.compile(_ID)
+FINDING_ID = re.compile(_BARE_ID)
+"""The id of a finding (``V2-R-07``), as the report writes it: use ``fullmatch``."""
 ANOTHER = "otro hallazgo"
 _NOTICE = re.compile(
     rf"[-*+][ \t]+(?P<id>{_BARE_ID})[ \t]+dependía de[ \t]+"

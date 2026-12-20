@@ -13,7 +13,7 @@ explains. This module is what the CLI does around it, without a model:
 - :func:`check_answer`: what it returned, refused if it decides something that is
   Pedro's, does not say what it rests on or accepts more than five improvements;
 - :func:`changes`: with git, the files changed since a commit that are not
-  documents of the specification.
+  documents of the specification, or whose «Decisiones de Pedro» changed.
 
 The ``estado`` of an answer is a verdict (``resuelto``, ``descartado`` or
 ``de-pedro``), not the state of the report: the loop (T-07) writes the report.
@@ -25,7 +25,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -35,6 +34,14 @@ from typing import Any
 from menairos import markdown, spec_next, spec_review
 from menairos.models import cap_effort, model_choice
 from menairos.schemas import apply_defaults, load_document
+from menairos.spec_report import (
+    FINDING_ID,
+    NO_CONVERGE,
+    PEDRO,
+    PEDRO_CLASSES,
+    SOLVER,
+    SOLVER_CLASSES,
+)
 from menairos.spec_review_rounds import ReviewRefused
 from menairos.spec_validation import (
     CONFIG_FILE,
@@ -43,34 +50,17 @@ from menairos.spec_validation import (
     validate_spec,
 )
 
-SOLVER = "solucionador"
-PEDRO = "pedro"
 CONDITIONAL = "condicional"
 """``no-converge``: Pedro's if the simplification it proposes touches one of his
 classes; the solver's if not."""
 
-SOLVER_CLASSES = (
-    "ya-cubierto",
-    "detalle",
-    "refuerza",
-    "contradiccion-interna",
-    "jurisprudencia",
-    "mejora",
-)
-PEDRO_CLASSES = (
-    "contradice-pedro",
-    "alcance-coste-autonomia",
-    "riesgo",
-    "opciones",
-    "duda",
-)
-NO_CONVERGE = "no-converge"
 CLASSES: dict[str, str] = {
     **dict.fromkeys(SOLVER_CLASSES, SOLVER),
     **dict.fromkeys(PEDRO_CLASSES, PEDRO),
     NO_CONVERGE: CONDITIONAL,
 }
-"""The twelve classes of diseno.md and who decides each one."""
+"""The twelve classes of diseno.md (those of the report, ``spec_report``) and who
+decides each one."""
 
 IMPROVEMENT = "mejora"
 MAX_IMPROVEMENTS = 5
@@ -97,7 +87,6 @@ MODEL_KEY = "solucionador_spec"
 DECISIONS_ANCHOR = "decisiones-de-pedro"
 _DECISIONS = re.compile(rf"(?:[0-9]+-?)*{DECISIONS_ANCHOR}(?:-.*)?")
 
-_ID = re.compile(r"(?:V[1-9][0-9]*-)?R-[0-9]{2,}")
 _FINDING_KEYS = (
     "id",
     "bloqueante",
@@ -177,9 +166,9 @@ def read_findings(text: str) -> tuple[Finding, ...]:
             continue
         fields: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
         number = fields.get("id")
-        if not isinstance(number, str) or not _ID.fullmatch(number):
+        if not isinstance(number, str) or not FINDING_ID.fullmatch(number):
             problems.append(
-                f"{where}: «id» tiene que ser como «R-07» o «V2-R-07»"
+                f"{where}: «id» tiene que ser como «V2-R-07», el del informe"
                 f" (es {_shown(number)})"
             )
             continue
@@ -257,15 +246,12 @@ def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
     documents = spec_review.documents(milestone)
     decisions = previous_decisions(root, milestone)
     preparation = spec_next.preparation_files(root, milestone)
-    layer_1 = shlex.join(
-        ["menairos", "spec", "validar", "--hito", str(milestone), "--json"]
-        + ["--raiz", str(root)]
-    )
     lines = [
         f"Decide los hallazgos de la especificación del hito {milestone}.",
         f"Raíz del proyecto: {root}",
         "",
-        "Documentos de la especificación (los únicos que puedes cambiar):",
+        "Documentos de la especificación (los únicos que puedes cambiar, sin tocar"
+        " sus secciones «Decisiones de Pedro»):",
         *(f"- {name}" for name in documents),
         "",
     ]
@@ -276,7 +262,7 @@ def prepare(root: Path, findings: str, milestone: int | None = None) -> Brief:
         ]
     else:
         lines.append("Preparación del hito: no hay.")
-    lines += ["", f"Capa 1 (sin contar E15): `{layer_1}`", ""]
+    lines.append("")
     if decisions:
         lines.append(
             "Decisiones anteriores de Pedro, de este hito y de los anteriores:"
@@ -323,15 +309,24 @@ def previous_decisions(root: Path, milestone: int) -> tuple[tuple[str, str], ...
             document = markdown.read(path)
         except (OSError, UnicodeDecodeError) as error:
             raise UsageError(f"no se puede leer «{name}»: {error}") from None
-        heading = next(
-            (h for h in document.headings if _DECISIONS.fullmatch(h.anchor)), None
-        )
-        if heading is None:
-            continue
-        lines = [document.lines[heading.line - 1], *document.section(heading)]
-        text = "\n".join(line.text for line in lines).strip("\n")
-        found.append((f"{name} § {heading.text}", text))
+        section = decisions_section(document)
+        if section is not None:
+            heading, text = section
+            found.append((f"{name} § {heading}", text))
     return tuple(found)
+
+
+def decisions_section(document: markdown.Document) -> tuple[str, str] | None:
+    """The heading and the text (heading line included) of the «Decisiones de
+    Pedro» of ``document``, as :func:`previous_decisions` takes it; ``None`` if
+    it has none."""
+    heading = next(
+        (h for h in document.headings if _DECISIONS.fullmatch(h.anchor)), None
+    )
+    if heading is None:
+        return None
+    lines = [document.lines[heading.line - 1], *document.section(heading)]
+    return heading.text, "\n".join(line.text for line in lines).strip("\n")
 
 
 # ── What it returns ─────────────────────────────────────────────────────────
@@ -434,7 +429,7 @@ def _verdict(
         return None, None
     fields: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
     number = fields.get("id")
-    if not isinstance(number, str) or not _ID.fullmatch(number):
+    if not isinstance(number, str) or not FINDING_ID.fullmatch(number):
         problems.append(f"{where}: «id» no es el de un hallazgo ({_shown(number)})")
         return None, None
     where = number
@@ -574,8 +569,9 @@ def _touches(value: object, where: str, problems: list[str]) -> tuple[str, ...]:
 class Changes:
     """The files changed since ``since`` and the ones the solver may not change.
 
-    ``outside`` are the files that are not documents of the specification, and the
-    documents that were deleted or created: the solver only edits them.
+    ``outside`` are the files that are not documents of the specification, the
+    documents that were deleted or created (the solver only edits them) and the
+    ones whose «Decisiones de Pedro» changed.
     ``problems`` says why, one line each. Paths are relative to the top of the
     repository, as git gives them.
     """
@@ -656,9 +652,41 @@ def changes(root: Path, since: str, milestone: int | None = None) -> Changes:
                 f"«{path}» es un documento de la especificación, pero se ha {what}: "
                 "solo se edita"
             )
+        elif _decisions_touched(top, sha, path):
+            outside.append(path)
+            problems.append(
+                f"«{path}» cambia su sección «Decisiones de Pedro»: es de Pedro, el "
+                "solucionador no la toca"
+            )
     return Changes(
         milestone, sha, tuple(sorted(statuses)), tuple(outside), tuple(problems)
     )
+
+
+_UNREADABLE = "\0"
+"""What :func:`_decisions_of` gives for bytes that are not UTF-8: no section is
+equal to it."""
+
+
+def _decisions_touched(top: Path, sha: str, path: str) -> bool:
+    """Whether the «Decisiones de Pedro» of ``path`` changed since ``sha``: in the
+    working tree or in the index. Adding or removing the section counts."""
+    before = _decisions_of(_git(top, "cat-file", "blob", f"{sha}:{path}"))
+    try:
+        now = (top / path).read_bytes()
+    except OSError as error:
+        raise ChangesError(f"no se puede leer «{path}»: {error}") from None
+    staged = _git(top, "cat-file", "blob", f":{path}")
+    return any(_decisions_of(data) != before for data in (now, staged))
+
+
+def _decisions_of(data: bytes) -> str | None:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return _UNREADABLE
+    section = decisions_section(markdown.parse(text))
+    return None if section is None else section[1]
 
 
 def _environment() -> dict[str, str]:

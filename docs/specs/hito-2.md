@@ -172,9 +172,11 @@ preparación. Para cada hallazgo:
 - primero mira si ya lo respondió una decisión de Pedro, de este hito o de los anteriores;
 - si es de Pedro, escribe el contexto en dos líneas, las opciones con su consecuencia y una recomendación, y
   no toca nada;
-- si lo decide él, aplica el arreglo, relee lo que ha escrito y pasa la capa 1, sin contar lo que sigue
-  pendiente en el informe en curso («El bucle»);
+- si lo decide él, aplica el arreglo y relee lo que ha escrito;
 - ante la duda, es de Pedro.
+
+Sus herramientas no ejecutan órdenes ni salen a la red, y no toca las secciones «Decisiones de Pedro». La capa 1
+la pasa el bucle al recibir su respuesta, sin contar lo que sigue pendiente en el informe en curso («El bucle»).
 
 **Reforzar una regla de Pedro lo decide él; cambiarla, Pedro.** Vale también para un bloqueante B3. Solo el B3 que
 queda `sin-resolver` lo cierra siempre Pedro. Partir una tarea grande es suyo, salvo que

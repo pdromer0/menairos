@@ -1740,7 +1740,8 @@ def _solver_parsers(actions: argparse._SubParsersAction[_Parser]) -> None:
             "Lista lo que cambió desde un commit (en commits, en el índice, en el "
             "árbol y los ficheros sin seguimiento que no se ignoran; un renombrado "
             "cuenta con sus dos nombres) y dice cuáles no son documentos de la "
-            "especificación del hito, o son uno que se ha borrado o creado. No "
+            "especificación del hito, son uno que se ha borrado o creado, o cambian "
+            "su sección «Decisiones de Pedro». No "
             "escribe nada. Sale con 0 si no hay ninguno, 1 si los hay y 2 si git "
             "falla o el commit no existe."
         ),
@@ -2618,7 +2619,10 @@ _REFUSALS = {
     "ronda": "Ahora no toca una ronda de revisión.",
     "formato": "El informe no cumple el formato.",
     "respuesta": "La respuesta del solucionador no vale.",
-    "cambios": "Han cambiado ficheros que no son documentos de la especificación.",
+    "cambios": (
+        "Han cambiado ficheros que no son documentos de la especificación, o las "
+        "«Decisiones de Pedro»."
+    ),
 }
 
 
