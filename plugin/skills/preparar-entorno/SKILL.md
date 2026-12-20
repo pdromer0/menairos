@@ -36,7 +36,8 @@ puede.
    (`manual`, con `pasos[].orden`) y los pasos con `pasos[].verificable` en false, que solo comprueba Pedro.
    La lista `cambiados_por_el_proyecto` es información, no un fallo: ficheros de la plantilla que el
    proyecto cambió después. En un repo que aún no se preparó (un MVP), son los que `entorno repo` dará
-   como `conflictos` en el paso 4.
+   como `conflictos` en el paso 4. `bloqueo_sin_escribir` no: el `package.json` es del proyecto, que crea
+   su bloqueo con la orden del paso.
 3. **Con su OK, prepara y publica.** Pide permiso una vez, diciendo qué se escribirá en GitHub
    (repo `proyecto.repo`, su visibilidad, ruleset, ajustes, etiquetas y CodeQL). Con el OK, por este
    orden y parando en el primer `error`, o `manual` con `pasos[].verificable` en true (los que tienen false, y `politica-pull-request-target`, son de Pedro: siguen al paso 6):
