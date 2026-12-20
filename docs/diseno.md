@@ -164,7 +164,7 @@ src/menairos/plantillas/      dentro del paquete, para que viajen con la CLI ins
 ├── stacks/      una carpeta por plantilla: plantilla.toml y ficheros/ (con el sufijo .plantilla)
 │   ├── base/        pre-commit, gitleaks, .gitignore, CI fino, AGENTS.md, CLAUDE.md, scripts N1–N3
 │   ├── python-uv/   pyproject (ruff, pytest, pyright, timeout), sus partes de N1 y N3
-│   └── typescript-node/   (H2) package.json con los scripts del contrato, sus partes de N1 y N3
+│   └── typescript-node/   package.json y su bloqueo, Biome, Vite, Vitest y Playwright, sus partes de N1 y N3
 └── extras/
     └── servicios/   compose.yaml, N3 de integración (módulo opcional; en el H2, si se verifica)
 ```
@@ -193,6 +193,12 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   - Los navegadores bajan de `cdn.playwright.dev`, en la versión del fichero de bloqueo. Su instalador es
     código de un paquete, así que corre encerrado en *bubblewrap*: sin `sudo`, sin los *sockets* del
     disco (el de Docker), sin variables y escribiendo solo en su carpeta. Comparte la red del runner.
+- **La sesión usa el Node de `.node-version`** (decisión de Pedro, T-14): `menairos sesion instalar` lo toma
+  de la caché del runner, sin bajar nada, y lo copia a `/usr/local/lib/menairos/node`, de root, porque Bash
+  puede escribir en `/opt`. Si el runner no lo guarda, la sesión no empieza.
+- **Lo que publica, borra o ejecuta paquetes sin fijar no está permitido en ninguna plantilla**, y en
+  `typescript-node` está denegado, también con las abreviaturas de npm y con `uv run`. Añadir una
+  dependencia pregunta. Excepción conocida: `uv run --with` en `python-uv` (anexo de T-14).
 - **Invariante:** la sesión de un proyecto solo Python hace lo mismo que antes del H2.
 - **El contrato de `typescript-node` son cinco scripts del `package.json`**, no herramientas concretas:
 
@@ -204,8 +210,9 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   | `build` | Que la aplicación se construye | N3 |
   | `test:e2e` | La aplicación en un navegador | N3 |
 
-  El gestor de paquetes y las herramientas los elige la tarea que construye la plantilla, con fuentes y
-  fecha. La plantilla fija el lenguaje; el framework lo elige la especificación de cada proyecto, en la
+  El gestor de paquetes y las herramientas están en el ADR 0036, con fuentes y fecha. La N3 falla, y dice
+  cuál, si uno de los cinco falta o está vacío (npm da por bueno un script vacío). El código va en `web/`
+  y el `package.json`, en la raíz. La plantilla fija el lenguaje; el framework lo elige la especificación de cada proyecto, en la
   fase 4 y con un ADR, a partir de una recomendación por defecto.
 - **Un repo puede llevar `python-uv` y `typescript-node` a la vez:** cada fichero tiene una sola dueña,
   la N3 ejecuta la parte de las dos y `--comprobar` mira cada fichero con la suya.

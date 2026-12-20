@@ -1,0 +1,4 @@
+ignore-scripts=true
+engine-strict=true
+save-exact=true
+min-release-age=7

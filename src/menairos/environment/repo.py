@@ -452,8 +452,9 @@ PREPARE: Mapping[str, Sequence[tuple[str, Callable[[Repo], Step]]]] = {
 }
 """What a language template needs once its files are written, by template.
 
-When a second language template arrives, this becomes an order of the manifest
-(decision T-11-D1)."""
+It stays a table of the code: no template writes the order that installs its packages
+(T-12-D6 of the H2, over T-11-D1: decision of Pedro in T-14). ``typescript-node`` gets
+its entry in T-19, with the browsers; until then, its first commit is direct."""
 
 
 def first_commit_step(repo: Repo) -> Step:

@@ -761,6 +761,184 @@ def test_un_node_fuera_de_usr_se_dice(
     assert "falta el programa node" in _falla(raiz, _npm(tmp_path, "otra"))
 
 
+# ── El Node de .node-version (T-14) ─────────────────────────────────────────
+
+
+def _node(carpeta: Path, version: str) -> None:
+    """Un ``node`` falso que solo sabe decir su versión."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    programa = carpeta / "node"
+    programa.write_text(f"#!{BASH}\necho v{version}\n", encoding="utf-8")
+    programa.chmod(0o755)
+
+
+@pytest.fixture
+def runner(
+    tmp_path: Path, raiz: Path, programas: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Un runner con Node 22 en el PATH y su caché; ``sudo`` apunta y ejecuta."""
+    cache = tmp_path / "cache"
+    for version in ("22.23.5", "24.22.3", "26.9.0", "26.13.1"):
+        carpeta = cache / "node" / version / "x64"
+        _node(carpeta / "bin", version)
+        (carpeta / "bin" / "npm").symlink_to("../lib/npm.js")
+        (carpeta / "lib").mkdir()
+        (carpeta / "lib" / "npm.js").write_text("npm\n", encoding="utf-8")
+        (carpeta / "lib").chmod(0o777)
+        (carpeta.parent / "x64.complete").touch()
+    _node(programas, "22.23.5")
+    sudo = programas / "sudo"
+    sudo.write_text(
+        f'#!{BASH}\necho "$*" >> "{programas}/sudo.txt"\n'
+        'PATH=/usr/bin:/bin exec "$@"\n',
+        encoding="utf-8",
+    )
+    sudo.chmod(0o755)
+    (raiz / "package.json").write_text("{}", encoding="utf-8")
+    (raiz / "package-lock.json").write_text(_bloqueo(a=_bueno("a")), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_PATH", str(tmp_path / "github_path"))
+    monkeypatch.setenv("RUNNER_TOOL_CACHE", str(cache))
+    monkeypatch.setattr(session_install, "NODE_HOME", tmp_path / "root" / "node")
+    monkeypatch.setattr(session_install.platform, "machine", lambda: "x86_64")
+    return cache
+
+
+def _pide(raiz: Path, version: str) -> None:
+    (raiz / ".node-version").write_text(version, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("pedida", "elegida"),
+    [
+        ("26\n", "26.13.1"),  # por orden alfabético saldría la 26.9.0
+        ("v26", "26.13.1"),
+        ("26.9", "26.9.0"),
+        ("24.22.3", "24.22.3"),
+    ],
+)
+def test_la_sesion_recibe_el_node_de_node_version(
+    tmp_path: Path,
+    raiz: Path,
+    programas: Path,
+    runner: Path,
+    pedida: str,
+    elegida: str,
+) -> None:
+    """De la caché del runner, copiado: lo usa npm y lo ven los pasos siguientes."""
+    _pide(raiz, pedida)
+    dicho = _instala(raiz, _npm(tmp_path, instalacion=SOLO_NPM))
+    destino = tmp_path / "root" / "node"
+    assert (tmp_path / "github_path").read_text("utf-8") == f"{destino}/bin\n"
+    [npm] = _llamadas(programas)
+    assert npm["entorno"]["PATH"].split(":")[0] == f"{destino}/bin"
+    visto = subprocess.run(
+        [destino / "bin" / "node"], capture_output=True, text=True, check=True
+    )
+    assert visto.stdout == f"v{elegida}\n"
+    assert (destino / "bin" / "npm").is_symlink()  # su npm, no una copia suelta
+    assert any(f"Node {elegida}, de la caché" in linea for linea in dicho)
+
+
+def test_la_copia_de_node_es_de_root_y_nadie_mas_la_escribe(
+    tmp_path: Path, raiz: Path, programas: Path, runner: Path
+) -> None:
+    """Todo con sudo y sin conservar el dueño: Bash escribe en la caché (/opt)."""
+    _pide(raiz, "26")
+    _instala(raiz, _npm(tmp_path, instalacion=SOLO_NPM))
+    destino = tmp_path / "root" / "node"
+    origen = runner / "node" / "26.13.1" / "x64"
+    assert (programas / "sudo.txt").read_text("utf-8").splitlines() == [
+        f"install -d -m 755 {destino}",
+        f"cp -R --preserve=mode,links {origen}/. {destino}",
+        f"chmod -R go-w {destino}",
+    ]
+    for ruta in (destino, *destino.rglob("*")):
+        assert ruta.is_symlink() or not ruta.stat().st_mode & 0o022, ruta
+
+
+def test_el_node_de_la_sesion_esta_donde_lo_ve_el_instalador() -> None:
+    """Dentro de /usr y de la carpeta de root de Menairos (T-06-D20 del H1)."""
+    casa = Path(session_settings.ROOT_INSTALL)
+    assert session_install.NODE_HOME.is_relative_to(casa)
+    assert casa.is_relative_to("/usr")
+    assert session_install.TOOL_CACHE_VARIABLE == "RUNNER_TOOL_CACHE"
+    assert session_install.PATH_FILE_VARIABLE == "GITHUB_PATH"
+
+
+@pytest.mark.parametrize("pedida", [None, "22", "22.23.5"])
+def test_sin_node_version_o_con_el_que_ya_hay_no_se_toca_nada(
+    tmp_path: Path, raiz: Path, programas: Path, runner: Path, pedida: str | None
+) -> None:
+    if pedida is not None:
+        _pide(raiz, pedida)
+    _instala(raiz, _npm(tmp_path, instalacion=SOLO_NPM))
+    assert not (programas / "sudo.txt").exists()
+    assert not (tmp_path / "github_path").exists()
+    assert [ll["programa"] for ll in _llamadas(programas)] == ["npm"]
+
+
+def _para(raiz: Path, programas: Path, plantilla_npm: stacks.Template) -> str:
+    """El error, sin haber copiado nada ni lanzado npm con otro Node."""
+    error = _falla(raiz, plantilla_npm)
+    assert not (programas / "sudo.txt").exists()
+    assert _llamadas(programas) == []
+    return error
+
+
+@pytest.mark.parametrize("pedida", ["25", "26.14", "26.1"])
+def test_un_node_que_el_runner_no_guarda_para_y_dice_los_que_hay(
+    tmp_path: Path, raiz: Path, programas: Path, runner: Path, pedida: str
+) -> None:
+    """Nunca se sigue con el 22: los tests de la sesión serían otros."""
+    _pide(raiz, pedida)
+    error = _para(raiz, programas, _npm(tmp_path, instalacion=SOLO_NPM))
+    assert f".node-version pide Node {pedida}, el del PATH es 22.23.5" in error
+    assert error.endswith("guarda 22.23.5, 24.22.3, 26.9.0, 26.13.1")
+
+
+def test_una_version_a_medio_bajar_no_cuenta(
+    tmp_path: Path, raiz: Path, programas: Path, runner: Path
+) -> None:
+    (runner / "node" / "26.13.1" / "x64.complete").unlink()
+    (runner / "node" / "26.9.0" / "x64" / "bin" / "node").unlink()
+    _pide(raiz, "26")
+    error = _para(raiz, programas, _npm(tmp_path, instalacion=SOLO_NPM))
+    assert error.endswith("guarda 22.23.5, 24.22.3")
+
+
+@pytest.mark.parametrize("texto", ["", "lts/*", "26.x", ">=26", "26.1.2.3", "26\n24"])
+def test_un_node_version_que_no_es_un_numero_para(
+    tmp_path: Path, raiz: Path, programas: Path, runner: Path, texto: str
+) -> None:
+    _pide(raiz, texto)
+    error = _para(raiz, programas, _npm(tmp_path, instalacion=SOLO_NPM))
+    assert ".node-version tiene que ser un número de versión" in error
+    assert "\n" not in error
+
+
+def test_fuera_de_actions_no_se_copia_nada(
+    tmp_path: Path,
+    raiz: Path,
+    programas: Path,
+    runner: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    _pide(raiz, "26")
+    error = _para(raiz, programas, _npm(tmp_path, instalacion=SOLO_NPM))
+    assert error.endswith(".node-version pide Node 26 y el del PATH es 22.23.5")
+
+
+def test_sin_ningun_node_en_el_path_tambien_sale_de_la_cache(
+    tmp_path: Path, raiz: Path, programas: Path, runner: Path
+) -> None:
+    (programas / "node").unlink()
+    _pide(raiz, "26")
+    _instala(raiz, _npm(tmp_path, instalacion=SOLO_NPM))
+    assert (tmp_path / "github_path").exists()
+
+
 # ── La red de la sesión no cambia (criterio 5) ──────────────────────────────
 
 

@@ -15,6 +15,13 @@ template can leave the scripts of the packages on.
   package, because npm would read it instead of the file that was checked. npm has
   no shell and no git either: it prepares a git dependency that the lock lacks
   before comparing the files, and its ``prepare`` ignores ``--ignore-scripts``.
+- **Node (T-14 of the H2, decision of Pedro):** with a ``.node-version``, npm, the
+  browsers and the session use that Node. If the one in the ``PATH`` is another, in
+  Actions it comes from the tool cache of the runner, with nothing downloaded: it is
+  copied with ``sudo`` to the root's folder of Menairos, because Bash writes in
+  ``/opt`` and a program of the ``PATH`` that the session can change would run
+  outside the sandbox (T-06-D20 of the H1). ``GITHUB_PATH`` gives it to the steps
+  that follow. A Node that is not in the cache stops the run.
 - **Browsers:** the installer is Playwright's, so it is code of a package. It runs
   inside bubblewrap (decision of Pedro, P1): it sees the system's programs and the
   project, read-only, and writes only in an empty ``/tmp`` and in the folder where
@@ -29,6 +36,7 @@ the branch of the pull request exists.
 
 import json
 import os
+import platform
 import posixpath
 import re
 import secrets
@@ -56,6 +64,16 @@ INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]{86}==")
 LOCAL_PATH = re.compile(r"[\w@+./ -]+")
 """A ``file:`` path with one reading: npm parses it as a URL, so it decodes ``%2e``,
 drops tabs and expands ``~``."""
+NODE_FILE = ".node-version"
+NODE_REQUEST = re.compile(r"v?([0-9]+(?:\.[0-9]+){0,2})")
+NODE_VERSION = re.compile(r"v?([0-9]+\.[0-9]+\.[0-9]+)")
+NODE_HOME = Path("/usr/local/lib/menairos/node")
+"""Root's, like the CLI (T-06-D20 of the H1), and inside ``/usr``, which is what the
+installer of the browsers sees."""
+TOOL_CACHE_VARIABLE = "RUNNER_TOOL_CACHE"
+PATH_FILE_VARIABLE = "GITHUB_PATH"
+ARCHITECTURES: Mapping[str, str] = {"x86_64": "x64", "aarch64": "arm64"}
+"""The folder of each architecture in the tool cache, by ``platform.machine()``."""
 PLAYWRIGHT = "node_modules/playwright-core"
 BROWSERS_DIR = ".cache/ms-playwright"
 """Under ``$HOME``: Playwright's default on Linux, so the session finds them with no
@@ -155,6 +173,7 @@ def _npm(need: Install, root: Path, home: Path, say: Callable[[str], None]) -> N
             "declara navegadores y playwright-core no está en la raíz de "
             f"node_modules según {NPM_LOCK}: añade @playwright/test al proyecto"
         )
+    _node(root, say)
     _run(npm_order(registry), root, say)
     if need.browsers:
         _browsers(need.browsers, root, home, say)
@@ -258,6 +277,119 @@ def _outside(path: str) -> bool:
     """Whether a path of the lock leaves the repository, once normalised."""
     clean = posixpath.normpath(path)
     return clean.startswith("/") or clean == ".." or clean.startswith("../")
+
+
+# ── Node ────────────────────────────────────────────────────────────────────
+
+
+def _node(root: Path, say: Callable[[str], None]) -> None:
+    """Put the Node of ``.node-version`` in the ``PATH``; nothing without that file."""
+    wanted = _requested_node(root / NODE_FILE)
+    if wanted is None:
+        return
+    current = _node_version()
+    if current is not None and _is(current, wanted):
+        return
+    asked = f"{NODE_FILE} pide Node {wanted}"
+    here = f"el del PATH es {current}" if current else "no hay ninguno en el PATH"
+    if os.environ.get(ACTIONS_VARIABLE) != "true":
+        raise _Failed(f"{asked} y {here}")
+    cached = _cached_nodes()
+    fitting = [version for version in cached if _is(version, wanted)]
+    if not fitting:
+        listed = ", ".join(sorted(cached, key=_numbers)) or "ninguno"
+        raise _Failed(f"{asked}, {here} y el runner no lo guarda; guarda {listed}")
+    version = max(fitting, key=_numbers)
+    for order in node_copy(cached[version], NODE_HOME):
+        _run(order, root, say)
+    programs = str(NODE_HOME / "bin")
+    path_file = os.environ.get(PATH_FILE_VARIABLE)
+    if not path_file:
+        raise _Failed(f"falta {PATH_FILE_VARIABLE}: la sesión no vería Node {version}")
+    os.environ["PATH"] = os.pathsep.join(
+        part for part in (programs, os.environ.get("PATH", "")) if part
+    )
+    found = _node_version()
+    if found != version:
+        raise _Failed(f"se copió Node {version} y el PATH da {found or 'ninguno'}")
+    try:
+        with open(path_file, "a", encoding="utf-8") as lines:
+            lines.write(f"{programs}\n")
+    except OSError as error:
+        raise _Failed(
+            f"no se puede escribir {PATH_FILE_VARIABLE}: {error.strerror}"
+        ) from None
+    say(f"Node {version}, de la caché del runner, en {NODE_HOME}")
+
+
+def node_copy(source: Path, target: Path) -> tuple[tuple[str, ...], ...]:
+    """The orders that leave in ``target`` a copy of ``source`` that only root writes.
+
+    ``cp`` runs as root and keeps the modes and the links, never the owner.
+    """
+    return (
+        ("sudo", "install", "-d", "-m", "755", str(target)),
+        ("sudo", "cp", "-R", "--preserve=mode,links", f"{source}/.", str(target)),
+        ("sudo", "chmod", "-R", "go-w", str(target)),
+    )
+
+
+def _requested_node(path: Path) -> str | None:
+    """The version ``.node-version`` asks for, or ``None`` if there is no such file."""
+    if not _present(path):
+        return None
+    try:
+        text = path.read_text(encoding="utf-8-sig").strip()
+    except (OSError, ValueError) as error:
+        raise _Failed(f"{NODE_FILE} no se puede leer: {error}") from None
+    match = NODE_REQUEST.fullmatch(text)
+    if match is None:
+        raise _Failed(
+            f"{NODE_FILE} tiene que ser un número de versión (26 o 26.13.1), y dice "
+            + _show(text)
+        )
+    return match[1]
+
+
+def _node_version() -> str | None:
+    """The version of the ``node`` of the ``PATH``; ``None`` if none answers."""
+    try:
+        done = subprocess.run(
+            ("node", "--version"),
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+        )
+    except OSError:
+        return None
+    match = NODE_VERSION.fullmatch(done.stdout.strip())
+    return match[1] if match is not None and done.returncode == 0 else None
+
+
+def _cached_nodes() -> dict[str, Path]:
+    """Each complete Node of the tool cache of the runner and its folder."""
+    cache = os.environ.get(TOOL_CACHE_VARIABLE)
+    machine = ARCHITECTURES.get(platform.machine())
+    if not cache or machine is None:
+        return {}
+    return {
+        folder.name: folder / machine
+        for folder in (Path(cache) / "node").glob("*")
+        if NODE_VERSION.fullmatch(folder.name)
+        and (folder / f"{machine}.complete").is_file()
+        and (folder / machine / "bin" / "node").is_file()
+    }
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def _is(version: str, wanted: str) -> bool:
+    """Whether ``version`` is one of the ``wanted``: ``26`` takes any 26."""
+    parts = _numbers(wanted)
+    return _numbers(version)[: len(parts)] == parts
 
 
 # ── Browsers ────────────────────────────────────────────────────────────────
