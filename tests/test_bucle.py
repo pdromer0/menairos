@@ -7,7 +7,6 @@ modelo. Datos sintéticos.
 
 import json
 import shutil
-import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -850,16 +849,60 @@ def test_tras_clasificar_se_retoma_en_aplicar(
     )
 
 
-def test_un_arreglo_cortado_a_medias_se_guarda_aparte_y_se_repite(
+def test_un_arreglo_cortado_a_medias_para_y_pregunta_sin_apartarlo(
     raiz: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Puede ser un cambio de Pedro en el documento: solo él lo sabe (T-07-D4)."""
     _hasta_aplicar(raiz, capsys)
     arreglar(raiz, "A medias")
     codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["motivo"]) == (1, "ajenos")
+    assert DOC in datos["errores"][0]
+    assert "se cortó al aplicar los arreglos de la vuelta 1" in datos["errores"][1]
+    assert f"«git stash push --include-untracked -- {DOC}»" in datos["errores"][1]
+    assert "A medias" in (raiz / DOC).read_text(encoding="utf-8")
+    assert _stash(raiz) == []
+    # Pedro dice que es del solucionador y lo aparta: el paso se repite.
+    git(raiz, "stash", "push", "--include-untracked", "--", DOC)
+    codigo, datos = orden(raiz, capsys, "siguiente")
     assert (codigo, datos["accion"]) == (0, "aplicar")
-    assert "se cortó a medias" in datos["avisos"][0]
-    assert limpio(raiz)
-    assert _stash(raiz)[0].startswith("On main: menairos: arreglo cortado")
+
+
+def test_los_ficheros_del_bucle_sin_su_commit_paran_y_dicen_como_retomar(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Un corte entre escribir el estado y su commit: al apartarlos, se repite el
+    paso desde el último commit."""
+    empezar(raiz, capsys)
+    orden(raiz, capsys, "siguiente")
+    guardado = estado_bucle(raiz)
+    (raiz / ESTADO).write_text(
+        json.dumps(guardado | {"paso": "clasificar"}), encoding="utf-8"
+    )
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["motivo"]) == (1, "ajenos")
+    assert "los ficheros del propio bucle" in datos["errores"][1]
+    assert f"-- {ESTADO}»" in datos["errores"][1]
+    assert _stash(raiz) == []
+    git(raiz, "stash", "push", "--include-untracked", "--", ESTADO)
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["accion"]) == (0, "revisar")
+
+
+def test_la_carpeta_de_trabajo_no_es_un_cambio_ajeno_ni_del_solucionador(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La skill escribe ahí las respuestas, aunque el proyecto no la ignore."""
+    trabajo = raiz / spec_loop_run.SCRATCH / "bucle"
+    trabajo.mkdir(parents=True)
+    (trabajo / "respuesta.md").write_text("lo que devolvió\n", encoding="utf-8")
+    assert not limpio(raiz)
+    _hasta_aplicar(raiz, capsys)
+    arreglar(raiz, "Arreglado.")
+    codigo, datos = guardar(raiz, capsys, "solucion", respuesta(suyo("V1-R-01")))
+    assert codigo == 0, datos
+    assert (trabajo / "respuesta.md").is_file()
+    assert git(raiz, "ls-files", spec_loop_run.SCRATCH) == ""
 
 
 @pytest.mark.parametrize("paso", ["empezar", "revisar", "clasificar", "aplicar"])
@@ -990,14 +1033,24 @@ def test_la_orden_de_texto_dice_que_toca(
     assert "Revisor: codex" in salida
 
 
-def test_el_modulo_no_lanza_git_fuera_de_la_raiz(raiz: Path) -> None:
-    """Las órdenes de git del bucle van con la configuración del repo."""
-    hecho = subprocess.run(
-        ["git", "config", "user.name"],
-        cwd=raiz,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert hecho.stdout.strip() == "Prueba"
-    assert spec_loop_run.state_file(1) == ESTADO
+def test_el_modulo_no_lanza_git_fuera_de_la_raiz(
+    raiz: Path,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Las órdenes de git del bucle quitan las GIT_*: con un GIT_DIR de otro repo,
+    el commit va igual a la raíz y el otro repo no se toca."""
+    otro = tmp_path / "otro"
+    otro.mkdir()
+    git(otro, "init", "--quiet", "--initial-branch=main")
+    antes = git(raiz, "rev-parse", "HEAD")
+    monkeypatch.setenv("GIT_DIR", str(otro / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(otro))
+    empezar(raiz, capsys)
+    monkeypatch.delenv("GIT_DIR")
+    monkeypatch.delenv("GIT_WORK_TREE")
+    assert git(raiz, "rev-parse", "HEAD^") == antes
+    assert ultimo_mensaje(raiz).startswith("docs: ")
+    assert git(otro, "rev-list", "--all") == ""
+    assert git(otro, "status", "--porcelain", "--untracked-files=all") == ""

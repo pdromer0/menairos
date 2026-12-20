@@ -81,6 +81,9 @@ STEPS = (REVIEW, CLASSIFY, APPLY)
 BEGIN = "empezar"
 """The action when there is no loop yet."""
 TIMEOUT = 120
+SCRATCH = ".cache/menairos/"
+"""Menairos' own scratch folder, from the root: the skill writes there what the
+reviewer and the solver answer. It is not a change of the loop nor a foreign one."""
 _QUESTION = re.compile(r"¿[^?\w]*\w[^?]*\?")
 _CASE = re.compile(r"\((?P<case>B[1-4])\)")
 _HUNK = re.compile(
@@ -307,19 +310,20 @@ class Progress:
 def next_action(
     root: Path, milestone: int | None = None, today: date | None = None
 ) -> Action:
-    """What the session does now: read only, except two cases that are the loop's.
+    """What the session does now: read only, except a round of changes with nothing
+    to review (the round before changed nothing), which saves an empty review and
+    moves on.
 
-    A step ``aplicar`` cut with only documents of the specification changed is the
-    solver's unfinished work: it is set aside with ``git stash`` and repeated. A round
-    of changes with nothing to review (the round before changed nothing) saves an
-    empty review and moves on. Raises :class:`LoopRefused` and :class:`UsageError`.
+    With uncommitted changes it stops (``ajenos``), also when they may be the work of
+    a cut ``aplicar``: only Pedro knows whether a document was edited by him or by the
+    solver. Raises :class:`LoopRefused` and :class:`UsageError`.
     """
     milestone = _milestone(root, milestone)
     loop = read_state(root, milestone)
+    _check_clean(root, milestone, loop)
     if loop is None:
-        _check_clean(root, milestone, None)
         return Action(milestone, BEGIN)
-    warnings = _check_clean(root, milestone, loop)
+    warnings: tuple[str, ...] = ()
     if loop.step is None:
         return Action(milestone, loop.state.value, loop.validation, loop.state.value)
     report = _read_report(root, milestone)
@@ -1008,10 +1012,24 @@ def _top(root: Path) -> tuple[Path, str]:
 
 
 def _changes(root: Path, milestone: int) -> spec_solver.Changes:
+    """What the solver changed, without the scratch folder (:data:`SCRATCH`)."""
     try:
-        return spec_solver.changes(root, "HEAD", milestone)
+        found = spec_solver.changes(root, "HEAD", milestone)
     except spec_solver.ChangesError as error:
         raise LoopRefused("git", [str(error)]) from None
+    scratch = _top(root)[1] + SCRATCH
+    # ``outside`` and ``problems`` go in pairs, one line for each path.
+    kept = [
+        (path, problem)
+        for path, problem in zip(found.outside, found.problems, strict=True)
+        if not path.startswith(scratch)
+    ]
+    return replace(
+        found,
+        changed=tuple(p for p in found.changed if not p.startswith(scratch)),
+        outside=tuple(path for path, _ in kept),
+        problems=tuple(problem for _, problem in kept),
+    )
 
 
 def _uncommitted(root: Path) -> list[str]:
@@ -1033,32 +1051,38 @@ def _uncommitted(root: Path) -> list[str]:
     return sorted(set(paths))
 
 
-def _check_clean(root: Path, milestone: int, loop: Loop | None) -> tuple[str, ...]:
-    """Stop with uncommitted changes that are not the loop's. The work of a cut
-    «aplicar» (only documents of the specification) is set aside and repeated."""
-    paths = _uncommitted(root)
-    if not paths:
-        return ()
+def _check_clean(root: Path, milestone: int, loop: Loop | None) -> None:
+    """Stop with uncommitted changes (the scratch folder apart) and ask Pedro, as
+    «El bucle» says: the loop never sets them aside by itself. When they may be what
+    a cut step left (a fix of «aplicar», or the loop's own files written before
+    their commit), the message says so and how to go on from the last commit."""
     _, prefix = _top(root)
+    scratch = prefix + SCRATCH
+    paths = [p for p in _uncommitted(root) if not p.startswith(scratch)]
+    if not paths:
+        return
+    listed = ", ".join(paths)
+    problems = [
+        f"hay cambios sin commit que no son del bucle: {listed}. Pregunta a Pedro qué "
+        "hacer con ellos (commit, guardarlos aparte o descartarlos) antes de seguir"
+    ]
     documents = {prefix + name for name in spec_review.documents(milestone)}
+    own = {prefix + name for name in _loop_paths(milestone)}
+    aside = f"«git stash push --include-untracked -- {' '.join(paths)}»"
     if loop is not None and loop.step == APPLY and set(paths) <= documents:
         name = ROUND_NAMES[loop.state]
-        stash = _set_aside(
-            root, paths, f"arreglo cortado de la {name} (V{loop.validation})"
+        problems.append(
+            f"la sesión se cortó al aplicar los arreglos de la {name}: pueden ser el "
+            "arreglo a medias del solucionador o cambios de Pedro. Si son del "
+            f"solucionador, apartarlos con {aside} hace que se repita"
         )
-        return (
-            f"el arreglo de la {name} se cortó a medias: se guardó aparte ({stash}, "
-            "«git stash list») y se repite",
+    elif loop is not None and own & set(paths) and set(paths) <= own | documents:
+        problems.append(
+            "llevan los ficheros del propio bucle: la sesión se cortó entre "
+            "escribirlos y su commit. Si nadie los editó, apartarlos con "
+            f"{aside} retoma desde el último commit y repite ese paso"
         )
-    raise LoopRefused(
-        "ajenos",
-        [
-            "hay cambios sin commit que no son del bucle: "
-            + ", ".join(paths)
-            + ". Pregunta a Pedro qué hacer con ellos (commit, guardarlos aparte o "
-            "descartarlos) antes de seguir",
-        ],
-    )
+    raise LoopRefused("ajenos", problems)
 
 
 def _set_aside(root: Path, paths: Sequence[str], what: str) -> str:

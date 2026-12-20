@@ -1798,11 +1798,11 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
         help="dice qué toca ahora: revisar, clasificar, aplicar o el informe",
         description=(
             "Dice qué toca en el bucle y da el encargo del revisor o del "
-            "solucionador (con su modelo). No escribe nada, salvo dos casos del "
-            "propio bucle: guarda aparte (git stash) un arreglo cortado a medias para "
-            "repetirlo, y guarda sin revisor una vuelta de cambios sin cambios que "
-            "revisar. Sale con 0, 1 si el bucle para (por ejemplo, con cambios ajenos "
-            "sin commit) y 2 si no se puede ejecutar."
+            "solucionador (con su modelo). No escribe nada, salvo una vuelta de "
+            "cambios sin cambios que revisar, que guarda sin revisor. Con cambios sin "
+            "commit para y los lista, también si pueden ser lo que dejó un paso "
+            "cortado: lo dice y da la orden para apartarlos, que decide Pedro. Sale "
+            "con 0, 1 si el bucle para y 2 si no se puede ejecutar."
         ),
     )
     _spec_options(
