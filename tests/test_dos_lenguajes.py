@@ -22,7 +22,14 @@ from pathlib import Path
 import pytest
 import yaml
 from ayuda_entorno import estados, git, paso, proyecto
-from ayuda_stacks import configuracion, escribir, manifiesto_lenguaje, partes, plantilla
+from ayuda_stacks import (
+    RAICES,
+    configuracion,
+    escribir,
+    manifiesto_lenguaje,
+    partes,
+    plantilla,
+)
 from doble_sistema import FakeSystem, preparado
 from test_stacks import _casa
 
@@ -712,3 +719,32 @@ def test_si_una_preparacion_falla_no_se_provoca_nada(tmp_path: Path) -> None:
     assert sin_ejecutar == NOMBRES_PY_TS
     assert _llamadas_de(sistema, "pre-commit") == []
     assert _llamadas_de(sistema, "scripts/n3.sh") == []
+
+
+def test_una_plantilla_de_lenguaje_sin_runner_es_un_error_que_la_nombra(
+    tmp_path: Path,
+) -> None:
+    """Sus comprobaciones no van con el runner de otra, sin sus dependencias."""
+    pila = stacks.resolve(
+        apply_defaults("menairos", _config("base", PY, "juguete")), RAICES
+    )
+    sistema = preparado(tmp_path)
+    pasos, sin_ejecutar = local_steps(tmp_path, sistema, pila, lambda _: None, tmp_path)
+    assert [(p.name, p.state, p.detail) for p in pasos] == [
+        ("worktree", "error", "no sé preparar «juguete»: falta su runner")
+    ]
+    assert sin_ejecutar
+    assert sistema.calls == []
+
+
+def test_una_plantilla_desconocida_repetida_en_la_lista_se_dice_una_vez(
+    repo: Path,
+) -> None:
+    (repo / LISTA).write_text(f"{PY_LINEA}\n{TS_LINEA}\nrust .rs\nrust .rs\n", "utf-8")
+    with pytest.raises(stacks.StackError) as fallo:
+        stacks.contract(_config(), repo)
+    assert fallo.value.problems == (
+        f"«{LISTA}» nombra «rust», que no es una plantilla de lenguaje de "
+        "stack.plantillas",
+        f"«{LISTA}» repite la plantilla «rust»: cada una va en una sola línea",
+    )

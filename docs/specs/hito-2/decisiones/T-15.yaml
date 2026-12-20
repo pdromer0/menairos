@@ -12,7 +12,7 @@ decisiones:
     decidido_por: agente
     por_que_no_escalo: Conserva una decisión de Pedro sin contradecir la especificación del H2; la otra lectura la habría cambiado
   - id: T-15-D2
-    decision: 'scripts/n1.sh y stacks.contract rechazan un scripts/stack/plantillas.txt con una plantilla repetida o con dos líneas que reclaman la misma extensión o carpetas solapadas. La N1 nombra la ruta y las dos plantillas, y no ejecuta nada; contract da el texto de resolve'
+    decision: 'Con un scripts/stack/plantillas.txt editado a mano, una plantilla repetida es un error de scripts/n1.sh y de stacks.contract. Dos líneas que reclaman la misma extensión o carpetas solapadas son un error de contract siempre, con el texto de resolve, y de la N1 cuando le pasan una ruta que cae en el solape: nombra la ruta y las dos plantillas y no ejecuta nada'
     motivo: 'El fichero lo genera menairos, pero se puede editar a mano y --comprobar lo da como cambiado por el proyecto: era el único sitio donde la primera plantilla se llevaba la ruta sin decir nada'
     alternativas:
       - Validar solo al componer, como antes

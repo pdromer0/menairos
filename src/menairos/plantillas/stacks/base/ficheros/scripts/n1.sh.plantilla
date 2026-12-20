@@ -107,7 +107,11 @@ for ruta in "${relativas[@]}"; do
         echo "N1 · la ruta «${ruta}» no es de ninguna plantilla (ver ${lista})"
         exit 1
     fi
-    if [ "$codigo" -ne 0 ]; then
+    if [ "$codigo" -ne 0 ] && [ "$codigo" -ne 2 ]; then
+        echo "N1 · no se pudo saber de qué plantilla es la ruta «${ruta}» (código ${codigo})"
+        exit 1
+    fi
+    if [ "$codigo" -eq 2 ]; then
         read -ra varias <<<"$propietaria"
         printf -v nombradas '«%s» y de ' "${varias[@]}"
         echo "N1 · la ruta «${ruta}» es de ${nombradas% y de } a la vez (ver ${lista}): cada fichero tiene una sola dueña"

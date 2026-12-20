@@ -72,6 +72,10 @@ def local_steps(
         return [
             make("error", "no sé preparar ninguna plantilla de lenguaje del stack")
         ], names
+    unknown = [t.name for t in stack if t.kind == "lenguaje" and t.name not in RUNNERS]
+    if unknown:
+        listed = ", ".join(f"«{name}»" for name in unknown)
+        return [make("error", f"no sé preparar {listed}: falta su runner")], names
     try:
         with temporary_worktree(root, system, parent) as copy:
             steps, not_run = _in_copy(root, system, copy, runners, pending, say)
@@ -133,7 +137,7 @@ def _in_copy(
     steps = [head]
     first = next(iter(runners.values()))
     for (template, check), name in zip(pending, names, strict=True):
-        runner = runners.get(template.name, first)
+        runner = first if template.kind == "base" else runners[template.name]
         steps.append(_check(system, copy, runner, template, check, name, say))
     return steps, []
 

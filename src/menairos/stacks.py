@@ -831,13 +831,15 @@ def contract(
         return Contract(owners, None)
     owners = []
     problems: list[str] = []
+    seen: set[str] = set()
     for name, owned in _read_ownership(root / OWNERSHIP_FILE):
-        if any(o.name == name for o in owners):
+        if name in seen:
             problems.append(
                 f"«{OWNERSHIP_FILE}» repite la plantilla «{name}»: cada una va en una "
                 "sola línea"
             )
             continue
+        seen.add(name)
         if name not in languages:
             problems.append(
                 f"«{OWNERSHIP_FILE}» nombra «{name}», que no es una plantilla de "
