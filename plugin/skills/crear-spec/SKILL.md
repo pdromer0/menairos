@@ -2,7 +2,7 @@
 name: crear-spec
 description: Especifica un producto nuevo por fases, con propuestas en bloque, un commit por fase y el progreso en ficheros (retomable tras un /clear).
 disable-model-invocation: true
-allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec secretos *) Bash(menairos spec siguiente) Bash(menairos spec siguiente *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git remote)
+allowed-tools: Bash(menairos spec estado) Bash(menairos spec estado *) Bash(menairos spec fase *) Bash(menairos spec tiempo *) Bash(menairos spec secretos *) Bash(menairos spec siguiente) Bash(menairos spec siguiente *) Bash(menairos spec validar) Bash(menairos spec validar *) Bash(git add -A) Bash(git commit -m *) Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git remote)
 ---
 
 Argumentos: $ARGUMENTS

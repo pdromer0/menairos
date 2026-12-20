@@ -602,6 +602,28 @@ decidido al principio por el solucionador revocó. Salen del Resumen del informe
 presenta cada bloque, en `/crear-spec` y en `/validar-spec`, y cuándo responde, y los suma. Es una cota
 superior, porque cuenta sus pausas, y él puede corregirla en el informe.
 
+**Cómo se escribe (T-11).**
+
+- **Las marcas** van en `.menairos/metricas-hito-N.json`, con el resto de los ficheros del bucle:
+  `tramos` (origen, bloque, presentado, respondido) y `revocados` (los que Pedro revocó y había
+  decidido el solucionador: tras revocar, el informe solo dice que lo decidió Pedro, y sin esto no se
+  podría calcular el porcentaje). Presentar un bloque que ya espera su respuesta no abre otro tramo;
+  un tramo sin respuesta no suma y el informe lo dice. En `/validar-spec` las anota el propio bucle
+  (abre el tramo `informe-V<n>` al llegar al informe y lo cierra `spec bucle responder`); en
+  `/crear-spec`, `menairos spec tiempo presentar|responder BLOQUE`.
+- **El Resumen** lleva, tras las líneas del bucle (`- V1: …`), seis líneas con etiqueta, que la CLI
+  reescribe cada vez que guarda el informe: **Tiempo de Pedro**, **Vueltas**, **Pasadas**,
+  **Hallazgos** (por clase), **Hallazgos que le llegaron a Pedro** y **Revocado por Pedro**. Las vueltas
+  y las pasadas salen de las líneas del bucle. Le llegan los de una clase suya, los de `de-pedro` y lo que
+  decidió él sin haberlo revocado. El revocado es `revocados` entre lo que decide ahora el solucionador
+  y lo revocado (`1 de 3 (33 %)`, `sin dato` si no hay denominador).
+- **Pedro corrige su tiempo** cambiando su línea por `N min (corregido por Pedro; medido: M min)`: la
+  CLI la conserva, sigue poniendo al día lo medido y no la pisa. Una línea que no entiende, la deja como
+  está.
+- **`menairos informe N`** lee cada una de las seis líneas y las vuelve a escribir en la sección
+  «Métricas de la especificación» del informe del hito; nunca copia el texto tal cual. Sin informe de
+  formato 2 (o con uno que no cumple el formato), cada línea sale como `sin dato`, sin error.
+
 ### Etiquetas de GitHub
 
 | Etiqueta | Quién la pone | Para qué |
