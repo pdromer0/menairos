@@ -656,3 +656,218 @@ def test_una_plantilla_sin_preparacion_va_directa_al_commit(tmp_path: Path) -> N
     informe = _repo(sistema, raiz, roots=(stacks.PACKAGE_ROOT, raices))
     assert [p.name for p in informe.steps()] == ["git", "plantillas", "primer commit"]
     assert informe.ok, estados(informe)
+
+
+# ── Ejemplos y bloqueo de typescript-node (#175) ────────────────────────────
+
+TS = ("base", "typescript-node")
+EJEMPLOS = [
+    "web/e2e/humo.spec.ts",
+    "web/index.html",
+    "web/src/main.ts",
+    "web/src/saludo.test.ts",
+    "web/src/saludo.ts",
+]
+NPM_BLOQUEO = "npm install --package-lock-only --ignore-scripts"
+PROPIO = '{\n  "name": "propio",\n  "private": true\n}\n'
+
+
+def _ts_creado(sistema: FakeSystem) -> Path:
+    """Un proyecto typescript-node recién creado: plantillas y primer commit."""
+    raiz = proyecto(sistema, plantillas=TS)
+    assert _repo(sistema, raiz).ok
+    return raiz
+
+
+def _commit(sistema: FakeSystem, raiz: Path) -> None:
+    _git(sistema, raiz, "add", "-A")
+    _git(sistema, raiz, "commit", "-q", "-m", "cambio del proyecto")
+
+
+def test_una_carpeta_vacia_con_typescript_lleva_ejemplos_y_bloqueo(
+    tmp_path: Path,
+) -> None:
+    """Al crear se escriben los 32; después los 5 ejemplos ya no cuentan: 27."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema, plantillas=TS)
+    primera = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert primera.state == "hecho"
+    assert "de 32 ficheros, 32 escritos" in primera.detail
+    compuestos = _compuestos(raiz)
+    for ruta in [*EJEMPLOS, "package-lock.json", "package.json"]:
+        assert (raiz / ruta).read_bytes() == compuestos[ruta].text.encode(), ruta
+    segunda = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert (segunda.state, segunda.detail) == (
+        "ok",
+        "los 27 ficheros están y son iguales",
+    )
+
+
+def test_los_ejemplos_borrados_no_vuelven_y_comprobar_queda_en_verde(
+    tmp_path: Path,
+) -> None:
+    """Un proyecto creado antes del arreglo es igual: su HEAD ya tiene la plantilla."""
+    sistema = preparado(tmp_path)
+    raiz = _ts_creado(sistema)
+    for ruta in EJEMPLOS:
+        (raiz / ruta).unlink()
+    (raiz / "web" / "src" / "app.ts").write_text("export const a = 1;\n", "utf-8")
+    _commit(sistema, raiz)
+    comprobar = _repo(sistema, raiz, check_only=True)
+    assert comprobar.ok, estados(comprobar)
+    assert paso(comprobar, "repo", "plantillas").lists == {}
+    informe = _repo(sistema, raiz)
+    assert _todos_ok_sin_preparacion(informe)
+    assert not any((raiz / ruta).exists() for ruta in EJEMPLOS)
+
+
+def test_un_ejemplo_cambiado_tras_crear_no_se_mira(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _ts_creado(sistema)
+    (raiz / "web" / "index.html").write_text("<p>propio</p>\n", encoding="utf-8")
+    for check_only in (True, False):
+        plantillas = paso(
+            _repo(sistema, raiz, check_only=check_only), "repo", "plantillas"
+        )
+        assert (plantillas.state, plantillas.lists) == ("ok", {})
+    assert (raiz / "web" / "index.html").read_text("utf-8") == "<p>propio</p>\n"
+
+
+def test_anadir_typescript_a_un_repo_con_historia_escribe_los_ejemplos(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema, plantillas=TS)
+    _con_historia(sistema, raiz)
+    plantillas = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert plantillas.state == "hecho"
+    assert set(EJEMPLOS) <= set(plantillas.lists["escritos"])
+
+
+def test_sin_commit_de_la_plantilla_un_ejemplo_borrado_vuelve(tmp_path: Path) -> None:
+    """Cuenta HEAD, no el árbol: hasta el commit, el proyecto se está creando."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema, plantillas=TS)
+    _con_historia(sistema, raiz)
+    _repo(sistema, raiz)
+    (raiz / "web" / "index.html").unlink()
+    comprobar = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert (comprobar.state, comprobar.lists) == (
+        "manual",
+        {"faltan": ["web/index.html"]},
+    )
+    escribir = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert escribir.lists == {"escritos": ["web/index.html"]}
+    assert (raiz / "web" / "index.html").is_file()
+
+
+def test_un_ejemplo_distinto_al_crear_es_informacion_y_no_se_toca(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema, plantillas=TS)
+    main = raiz / "web" / "src" / "main.ts"
+    main.parent.mkdir(parents=True)
+    main.write_text("export const propio = 1;\n", encoding="utf-8")
+    informe = _repo(sistema, raiz)
+    assert informe.ok, estados(informe)
+    plantillas = paso(informe, "repo", "plantillas")
+    assert plantillas.state == "hecho"
+    assert plantillas.lists["cambiados_por_el_proyecto"] == ["web/src/main.ts"]
+    assert "conflictos" not in plantillas.lists
+    assert main.read_text("utf-8") == "export const propio = 1;\n"
+    assert "web/src/main.ts" in _git(sistema, raiz, "ls-files")
+
+
+def test_un_package_json_propio_sin_bloqueo_no_recibe_el_de_la_plantilla(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _ts_creado(sistema)
+    (raiz / "package.json").write_text(PROPIO, encoding="utf-8")
+    (raiz / "package-lock.json").unlink()
+    _commit(sistema, raiz)
+    comprobar = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert (comprobar.state, comprobar.order) == ("manual", NPM_BLOQUEO)
+    assert comprobar.lists == {
+        "cambiados_por_el_proyecto": ["package.json"],
+        "bloqueo_sin_escribir": ["package-lock.json: package.json es del proyecto"],
+    }
+    assert "package-lock.json no se escribe" in comprobar.detail
+    escribir = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert escribir.state == "manual"
+    assert (
+        escribir.lists["bloqueo_sin_escribir"]
+        == comprobar.lists["bloqueo_sin_escribir"]
+    )
+    assert not (raiz / "package-lock.json").exists()
+
+
+def test_un_repo_nuevo_con_su_package_json_no_recibe_el_bloqueo(tmp_path: Path) -> None:
+    """El caso del issue: el bloqueo de la plantilla no casaría y npm ci fallaría."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema, plantillas=TS)
+    (raiz / "package.json").write_text(PROPIO, encoding="utf-8")
+    informe = _repo(sistema, raiz)
+    plantillas = paso(informe, "repo", "plantillas")
+    assert plantillas.state == "manual"
+    assert plantillas.lists["conflictos"] == ["package.json: existe con otro contenido"]
+    assert plantillas.lists["bloqueo_sin_escribir"] == [
+        "package-lock.json: package.json es del proyecto"
+    ]
+    assert not (raiz / "package-lock.json").exists()
+    assert (raiz / "package.json").read_text("utf-8") == PROPIO
+
+
+def test_un_package_json_y_un_bloqueo_propios_no_se_comparan(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _ts_creado(sistema)
+    (raiz / "package.json").write_text(PROPIO, encoding="utf-8")
+    (raiz / "package-lock.json").write_text('{"name": "propio"}\n', encoding="utf-8")
+    _commit(sistema, raiz)
+    informe = _repo(sistema, raiz, check_only=True)
+    plantillas = paso(informe, "repo", "plantillas")
+    assert plantillas.state == "ok"
+    assert plantillas.lists == {"cambiados_por_el_proyecto": ["package.json"]}
+    assert informe.ok, estados(informe)
+
+
+def test_el_bloqueo_que_falta_junto_al_package_json_de_la_plantilla_se_escribe(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _ts_creado(sistema)
+    (raiz / "package-lock.json").unlink()
+    plantillas = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert (plantillas.state, plantillas.lists) == (
+        "hecho",
+        {"escritos": ["package-lock.json"]},
+    )
+
+
+def test_un_proyecto_solo_python_sigue_reclamando_sus_ficheros(tmp_path: Path) -> None:
+    """python-uv no tiene ejemplos: borrar el test de humo sigue siendo que falta."""
+    sistema = preparado(tmp_path)
+    raiz = proyecto(sistema)
+    _repo(sistema, raiz)
+    (raiz / "tests" / "test_humo.py").unlink()
+    _commit(sistema, raiz)
+    comprobar = paso(_repo(sistema, raiz, check_only=True), "repo", "plantillas")
+    assert (comprobar.state, comprobar.lists) == (
+        "manual",
+        {"faltan": ["tests/test_humo.py"]},
+    )
+    escribir = paso(_repo(sistema, raiz), "repo", "plantillas")
+    assert (escribir.state, escribir.lists) == (
+        "hecho",
+        {"escritos": ["tests/test_humo.py"]},
+    )
+    assert "de 23 ficheros, 1 escritos" in escribir.detail
+
+
+def _todos_ok_sin_preparacion(informe: Report) -> bool:
+    return [(p.name, p.state) for p in informe.steps()] == [
+        ("git", "ok"),
+        ("plantillas", "ok"),
+        ("primer commit", "ok"),
+    ]
