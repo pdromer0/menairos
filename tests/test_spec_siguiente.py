@@ -8,6 +8,7 @@ lo haría Pedro, con sus espacios. Datos sintéticos.
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -416,6 +417,20 @@ def test_repetirla_vuelve_a_crear_un_documento_que_falta_sin_tocar_el_estado(
     codigo, fuera, _ = _cli(capsys, cerrado, "spec", "siguiente")
     assert codigo == 0 and "sin reabrir ninguna fase" in fuera
     assert "Creado docs/specs/hito-2.md." in fuera and "reabierta" not in fuera
+
+
+def test_repetirla_en_un_hito_abierto_sin_diff_no_lo_empieza(
+    capsys: pytest.CaptureFixture[str], cerrado: Path
+) -> None:
+    """T-10 (V2-R-21): un hito que se abrió sin diff (con la v3.1.1) sigue sin él."""
+    _siguiente(capsys, cerrado)
+    estado = spec_state.read(cerrado)
+    spec_state.write(cerrado, replace(estado, diff_from=None))
+    (cerrado / "docs/specs/cambios-hito-2.md").unlink()
+    codigo, datos, _ = _siguiente(capsys, cerrado)
+    assert (codigo, datos["cambiado"], datos["cambios"]) == (0, False, None)
+    assert spec_state.read(cerrado).diff_from is None
+    assert not (cerrado / "docs/specs/cambios-hito-2.md").exists()
 
 
 def test_repetir_en_texto_dice_que_ya_estaba_abierto(
