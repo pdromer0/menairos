@@ -1082,3 +1082,71 @@ correcciones tocan unas 130 líneas de `src/`, así que hubo una segunda revisi�
 **Pendiente**
 
 La prueba de verdad, con un revisor y una especificación reales, es la de T-21.
+
+### T-07 — El bucle de /validar-spec
+
+*Hecha el 2026-12-20, en una sesión automática (Opus, `high`). Delicada, no crítica: sin revisor del plan
+y con `/code-review medium`.*
+
+**Qué se hizo**
+
+- `src/menairos/spec_loop.py`: la tabla «El bucle», pura (8 estados × 6 eventos). Cada celda da su
+  resultado o se rechaza con «No ocurre» o «No se mira». Incluye qué celda aplica arreglos, la columna de
+  una revisión (cuenta los bloqueantes y mira si bajan), las piezas, la marca «(grande)» y el aparcado.
+- `src/menairos/spec_loop_run.py` y `menairos spec bucle` (`empezar`, `siguiente`, `revision`, `codex` y
+  `solucion`): llevan el bucle con su estado en `.menairos/bucle-hito-N.json` y un commit por paso.
+  - El encargo de la vuelta 1 y de la final lleva toda la especificación. El de una vuelta de cambios o
+    de la corta lleva el diff de la vuelta anterior y las secciones (o tareas) que toca.
+  - Un arreglo que deja la capa 1 en rojo (sin E15) o toca otra cosa se guarda con `git stash` y el
+    bucle para; al reanudar, se repite.
+  - Con cambios ajenos sin commit, para.
+- `spec_solver`: dos modos (`clasificar`, `aplicar`) y las marcas `no_converge` y `tarea_grande`. En el
+  bucle, la recomendación empieza por la letra de una opción.
+- `/validar-spec` se reescribe sobre el bucle. Solo pregunta a Pedro si Codex no está o hay cambios
+  ajenos. `cierre.md` y las dos rondas desaparecen. El revisor aprende la «Revisión de cambios» y la
+  marca «(grande)»; el solucionador, sus modos.
+- Tests: `test_bucle_tabla.py` (100, uno por celda contra el texto de la tabla) y `test_bucle.py` (44, en
+  un repo de prueba y sin modelo). Recorren el caso peor (4 vueltas y la corta) y prueban el aparcado
+  con dos preguntas sobre la misma pieza, `no-converge`, la tarea grande, deshacer, reanudar en cada
+  paso, los cambios ajenos y Codex con su doble. Se reescribió `test_validar_spec.py`.
+
+**Decisiones del diff**
+
+T-07-D1 a D13, todas del agente. Para mirar:
+
+- **D1:** el solucionador va en dos pasos por vuelta (clasifica sin tocar nada, la CLI elige la celda y
+  después aplica). Cuesta una llamada más por cada vuelta que arregla.
+- **D11:** `spec bucle codex` va sin pedir permiso: los documentos salen a OpenAI sin otra pregunta,
+  porque Codex es el revisor elegido en `menairos.toml`.
+
+Las demás: D2 (estado y commits de la CLI), D3 (deshacer con `stash`), D4 (cambios ajenos y arreglo
+cortado), D5 (un bloqueante descartado cuenta), D6 (aparcado por documento y sección), D7 (`no-converge`
+lo marca la CLI), D8 («(grande)»), D9 (qué celdas aplican), D10 (una vuelta de cambios sin diff no llama al
+revisor), D12 (el contexto va en «Qué pasa») y D13 (en el informe, la skill para sin aplicar respuestas).
+
+**Versiones incorrectas**
+
+12, y todas hacen fallar su test: una celda cambiada, «no bajan» con `>`, contar los aparcados, aparcar
+una pregunta de Pedro, no marcar `no-converge`, aplicar cuando no bajan, todos los documentos en una
+vuelta de cambios, no deshacer con la capa 1 en rojo o contar E15, repetir la revisión guardada,
+deshacer con `checkout`, partir una tarea grande la primera vez y citar `cierre.md` en la skill.
+
+**Revisión**
+
+`/code-review medium` dio 8 hallazgos y se corrigieron los 8 (los de código, con un test que falla sin
+la corrección): una opción con «x)» en medio perdía letras; si el commit fallaba, el estado quedaba como
+cambio ajeno; con la capa 1 en rojo sin cambios se nombraba un `stash` ajeno; `empezar` con un arreglo
+cortado no mandaba a `siguiente`; un contexto duplicado; las rutas del commit con la raíz en una
+subcarpeta; un parámetro en español, y faltaba esta entrada. Tocan menos de 100 líneas de `src/`.
+
+**Límites**
+
+- Si falla el commit de `empezar`, el informe nuevo queda sin commit y la siguiente orden para por cambios
+  ajenos.
+- Responder, revocar y la Pasada son de T-08: hasta entonces, un hito con preguntas de Pedro se queda en
+  Informe (E15 impide aprobar). Siguen pendientes los dos hallazgos de T-05 que T-06 dejó para T-07 y
+  T-08 (`blocking` con una validación `En curso` y E17 con una celda `` `-` ``): el bucle no los toca.
+
+**Pendiente**
+
+La prueba con un revisor y un solucionador reales es la de T-21.
