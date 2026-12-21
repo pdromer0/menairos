@@ -185,13 +185,21 @@ def test_los_ajustes_de_un_proyecto_python_son_los_de_la_v311() -> None:
         assert nuevo == viejo, papel
 
 
+TERCEROS = "Plugins de terceros"
+"""El paso de T-13, que no estaba en la v3.1.1: sin plugins da las entradas de
+entonces a la acción (sus tests, en test_workflow_sesion.py)."""
+
+
 def test_los_pasos_anteriores_a_la_sesion_son_los_de_la_v311() -> None:
     """Los mismos 18, en el mismo orden y con los permisos del job: solo cambia quién
-    lanza la instalación (la orden que llega a uv, en el test de abajo)."""
+    lanza la instalación (la orden que llega a uv, en el test de abajo), y se suma
+    el paso de los plugins de terceros."""
     viejo, job = _viejo(), _job()
     assert job["permissions"] == viejo["permissions"]
     assert job["env"] == viejo["env"]
-    hoy, antes = _antes(job), viejo["steps"]
+    hoy = [p for p in _antes(job) if p["name"] != TERCEROS]
+    assert len(hoy) == len(_antes(job)) - 1
+    antes = viejo["steps"]
     assert len(antes) == 18
     distintos = [a["name"] for a, h in zip(antes, hoy, strict=True) if a != h]
     assert distintos == [PASO]

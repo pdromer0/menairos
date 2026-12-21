@@ -470,6 +470,53 @@ jobs:
           fi
           exit "$codigo"
 
+      # Los plugins de terceros de plugins_terceros con el modo automatico (T-13 del
+      # H2), del menairos.toml de ref (main), en el commit fijado, con git sin
+      # credenciales y sin token en este paso. Si uno está bloqueado (sin poder
+      # obtener su commit, o con código fuera del sandbox sin codigo_revisado de ese
+      # commit), la orden dice cuál, sale con 1 y la sesión no empieza. Los que
+      # cargan pasan a una carpeta de root, como el plugin de Menairos, y llegan a la
+      # acción como un marketplace más. Con revisar no carga ninguno. Sin plugins,
+      # la sesión arranca como en la v3.1.1: solo menairos@menairos.
+      - name: Plugins de terceros
+        id: terceros
+        env:
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+        run: |
+          papel=implementar
+          if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir|cerrar)$ ]]; then papel="$ENTRADA_PAPEL"; fi
+          informe="$RUNNER_TEMP/terceros.json"
+          "$MENAIROS_CLI" sesion terceros --papel "$papel" --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/terceros" --json > "$informe"
+          mercados=/usr/local/lib/menairos/repo
+          plugins=menairos@menairos
+          nombres=""
+          if [ -d "$RUNNER_TEMP/terceros" ]; then
+            sudo mv "$RUNNER_TEMP/terceros" /usr/local/lib/menairos/terceros
+            sudo chown -R root:root /usr/local/lib/menairos/terceros
+            sudo chmod -R go-w /usr/local/lib/menairos/terceros
+            mercados="$mercados"$'\n'/usr/local/lib/menairos/terceros
+            while IFS= read -r nombre; do
+              plugins="$plugins"$'\n'"$nombre@menairos-terceros"
+              nombres="$nombres $nombre"
+            done < <(jq -r '.cargan[].nombre' "$informe")
+            {
+              echo "### Plugins de terceros"
+              jq -r '.cargan[] | "- `\(.nombre)`: `\(.repo)@\(.commit)`, ruta `\(.ruta)`"' "$informe"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          jq -r '.cargan[] | "Carga \(.nombre): \(.repo)@\(.commit) (\(.ruta))"' "$informe"
+          jq -r '.omitidos[] | "Omitido \(.): no tiene el modo automatico"' "$informe"
+          fin="menairos_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "mercados<<$fin"
+            echo "$mercados"
+            echo "$fin"
+            echo "plugins<<$fin"
+            echo "$plugins"
+            echo "$fin"
+            echo "nombres=${nombres# }"
+          } >> "$GITHUB_OUTPUT"
+
       # Con revisar no: el proyecto es main, y la revisión no ejecuta nada. Con
       # corregir el proyecto también es main (ref): su fichero de bloqueo, no el de la
       # rama. Qué se instala lo declara cada plantilla de lenguaje ([instalacion]), y
@@ -658,8 +705,8 @@ jobs:
           bot_id: "362780672"
           bot_name: menairos-agente[bot]
           prompt: ${{ inputs.prompt }}
-          plugin_marketplaces: /usr/local/lib/menairos/repo
-          plugins: menairos@menairos
+          plugin_marketplaces: ${{ steps.terceros.outputs.mercados }}
+          plugins: ${{ steps.terceros.outputs.plugins }}
           show_full_output: ${{ inputs.ver_todo }}
           claude_args: >-
             --settings /usr/local/lib/menairos/ajustes.json
@@ -685,10 +732,13 @@ jobs:
           PYTHONNOUSERSITE: "1"
           EJECUCION: ${{ steps.claude.outputs.execution_file }}
           ENTRADA_SKILL: ${{ inputs.skill }}
+          TERCEROS: ${{ steps.terceros.outputs.nombres }}
         run: |
           export PATH=/usr/bin:/bin
           fichero="${EJECUCION:-$RUNNER_TEMP/claude-execution-output.json}"
-          /usr/local/lib/menairos/repo/.venv/bin/menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" --json
+          terceros=()
+          for nombre in $TERCEROS; do terceros+=(--terceros "$nombre"); done
+          /usr/local/lib/menairos/repo/.venv/bin/menairos sesion init "$fichero" --skill "$ENTRADA_SKILL" "${terceros[@]}" --json
 
       # La carpeta del artefacto es nueva, con un nombre que la sesión no puede
       # adivinar, y fuera del proyecto: solo lleva salida.json, rama.bundle,

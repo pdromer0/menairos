@@ -754,3 +754,119 @@ def test_un_main_que_no_vale_no_habilita_nada(tmp_path: Path) -> None:
     config, avisos = tp.main_config(raiz, {"plugins_terceros": []})
     assert config == {"plugins_terceros": []}
     assert "no es válido" in avisos[0]
+
+
+# ── menairos sesion terceros y sesion ajustes ─────────────────────────────
+
+
+def _proyecto_con(tmp_path: Path, plugins: str) -> Path:
+    raiz = tmp_path / "proyecto"
+    raiz.mkdir()
+    (raiz / "menairos.toml").write_text(TOML + plugins, encoding="utf-8")
+    return raiz
+
+
+def _plugin_toml(commit: str, modos: str = '["automatico"]', **mas: str) -> str:
+    extra = "".join(f'{clave} = "{valor}"\n' for clave, valor in mas.items())
+    return (
+        PLUGIN_TOML.format(commit=commit).replace(
+            'modos = ["manual"]', f"modos = {modos}"
+        )
+        + extra
+    )
+
+
+def _sesion_terceros(raiz: Path, salida: Path, *extra: str) -> int:
+    from menairos import cli
+
+    return cli.main(
+        ["sesion", "terceros", "--raiz", str(raiz), "--salida", str(salida), *extra]
+    )
+
+
+def test_sesion_terceros_escribe_el_marketplace(
+    servidor: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit = _commit(_repo(servidor), DISENO)
+    raiz = _proyecto_con(tmp_path, _plugin_toml(commit))
+    salida = tmp_path / "terceros"
+    assert _sesion_terceros(raiz, salida, "--json") == 0
+    informe = json.loads(capsys.readouterr().out)
+    assert informe == {
+        "cargan": [
+            {
+                "nombre": "diseno",
+                "repo": "dueno/plugins",
+                "commit": commit,
+                "ruta": "plugins/diseno",
+            }
+        ],
+        "bloqueados": [],
+        "omitidos": [],
+    }
+    assert (salida / "diseno" / "skills" / "diseno" / "SKILL.md").is_file()
+    assert (salida / ".claude-plugin" / "marketplace.json").is_file()
+
+
+def test_sesion_terceros_con_uno_bloqueado_sale_con_1_y_lo_anota(
+    servidor: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _commit(_repo(servidor), DISENO)
+    raiz = _proyecto_con(tmp_path, _plugin_toml("0" * 39 + "1"))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    salida = tmp_path / "terceros"
+    assert _sesion_terceros(raiz, salida) == 1
+    hecho = capsys.readouterr()
+    assert "Bloqueado diseno: sin poder obtener su commit" in hecho.out
+    assert "::error title=Menairos::el plugin de terceros «diseno» no carga" in (
+        hecho.err
+    )
+    assert not salida.exists()
+
+
+def test_sesion_terceros_con_revisar_no_trae_ninguno(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raiz = _proyecto_con(tmp_path, _plugin_toml("0" * 39 + "1"))
+    monkeypatch.setenv("PATH", str(tmp_path / "sin-git"))
+    assert _sesion_terceros(raiz, tmp_path / "t", "--papel", "revisar") == 0
+    assert capsys.readouterr().out == "Sin plugins de terceros.\n"
+
+
+def test_sesion_terceros_solo_escribe_fuera_y_en_una_carpeta_nueva(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _proyecto_con(tmp_path, "")
+    assert _sesion_terceros(raiz, raiz / "terceros") == 2
+    assert "dentro del proyecto" in capsys.readouterr().err
+    (tmp_path / "ya").mkdir()
+    assert _sesion_terceros(raiz, tmp_path / "ya") == 2
+    assert "ya existe" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("modos", "papel", "regla"),
+    [
+        ('["automatico"]', "implementar", True),
+        ('["automatico"]', "corregir", True),
+        ('["automatico"]', "revisar", False),
+        ('["manual", "didactico"]', "implementar", False),
+    ],
+)
+def test_los_ajustes_solo_leen_los_plugins_si_los_hay(
+    tmp_path: Path, modos: str, papel: str, regla: bool
+) -> None:
+    from menairos import cli, session_settings
+
+    raiz = _proyecto_con(tmp_path, _plugin_toml(COMMIT, modos))
+    toml = raiz / "menairos.toml"
+    texto = toml.read_text().replace('["base"]', '["base", "python-uv"]')
+    toml.write_text(texto)
+    salida = tmp_path / "ajustes.json"
+    orden = ["sesion", "ajustes", "--raiz", str(raiz), "--salida", str(salida)]
+    assert cli.main([*orden, "--papel", papel]) == 0
+    permitidas = json.loads(salida.read_text())["permissions"]["allow"]
+    assert (session_settings.THIRD_PARTY_READ in permitidas) is regla

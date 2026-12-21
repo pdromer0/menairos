@@ -659,6 +659,21 @@ def check(
     return reports
 
 
+def for_session(config: Mapping[str, Any], role: str) -> list[Any]:
+    """The entries of ``plugins_terceros`` an automatic session of ``role`` loads.
+
+    ``revisar`` loads none (P5): a review only reads, and its barrier is the
+    narrowest one.
+    """
+    if role == "revisar":
+        return []
+    return [
+        entry
+        for entry in config.get("plugins_terceros", ())
+        if "automatico" in entry["modos"]
+    ]
+
+
 @dataclass(frozen=True)
 class SessionPlugins:
     """What the automatic session loads, or why it does not start."""

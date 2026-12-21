@@ -8,6 +8,7 @@ the workflow fails the job when this check finds a problem (hito-1.md 1.6).
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -96,13 +97,24 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def problems(init: Init | None, skill: str) -> list[str]:
-    """Why the session did not start as Menairos asks; empty if it did."""
+def problems(
+    init: Init | None, skill: str, third_party: Sequence[str] = ()
+) -> list[str]:
+    """Why the session did not start as Menairos asks; empty if it did.
+
+    ``third_party`` are the plugins of others the workflow gave it (T-13 of
+    milestone 2): each has to be there too.
+    """
     if init is None:
         return ["el fichero no tiene el mensaje «init» de la sesión"]
     found: list[str] = []
     if PLUGIN_NAME not in init.plugins:
         found.append(f"la sesión arrancó sin el plugin «{PLUGIN_NAME}»")
+    found.extend(
+        f"la sesión arrancó sin el plugin de terceros «{name}»"
+        for name in third_party
+        if name not in init.plugins
+    )
     wanted = f"{PLUGIN_NAME}:{skill}"
     if wanted not in init.skills:
         found.append(f"la sesión arrancó sin la skill «{wanted}»")

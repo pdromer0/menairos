@@ -156,3 +156,33 @@ def test_un_execution_file_plantado_sale_con_2(tmp_path: Path, forma: str) -> No
     else:
         os.mkfifo(ruta)
     assert _ejecuta(ruta) == 2
+
+
+# ── Plugins de terceros (T-13 del H2) ───────────────────────────────────────
+
+DISENO = {"name": "diseno", "path": "/usr/local/lib/menairos/terceros/diseno"}
+
+
+def test_con_sus_plugins_de_terceros_sale_con_0(tmp_path: Path) -> None:
+    ruta = _fichero(tmp_path, [_init(plugins=[PLUGIN, DISENO])])
+    assert _ejecuta(ruta, "implementar", "--terceros", "diseno") == 0
+
+
+@pytest.mark.parametrize(
+    "plugins",
+    [
+        pytest.param([PLUGIN], id="sin-el-plugin"),
+        pytest.param([PLUGIN, {"name": "diseno-falso"}], id="otro-nombre"),
+    ],
+)
+def test_sin_un_plugin_de_terceros_sale_con_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], plugins: list[Any]
+) -> None:
+    ruta = _fichero(tmp_path, [_init(plugins=plugins)])
+    assert _ejecuta(ruta, "implementar", "--terceros", "diseno") == 1
+    assert "sin el plugin de terceros «diseno»" in capsys.readouterr().out
+
+
+def test_un_nombre_de_plugin_que_no_vale_sale_con_2(tmp_path: Path) -> None:
+    ruta = _fichero(tmp_path, [_init()])
+    assert _ejecuta(ruta, "implementar", "--terceros", "Diseno; rm") == 2

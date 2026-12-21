@@ -12,6 +12,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,7 @@ RAIZ = "/usr/local/lib/menairos"
 CLI = f"{RAIZ}/repo/.venv/bin/menairos"
 AJUSTES = f"{RAIZ}/ajustes.json"
 CASA = f"{RAIZ}/casa"
+BASH = shutil.which("bash") or "/bin/bash"
 RUN_SH = Path(__file__).parents[1] / "plugin" / "hooks" / "run.sh"
 
 
@@ -223,13 +225,197 @@ def test_los_hooks_llaman_a_la_misma_cli_por_su_ruta() -> None:
 
 
 def test_el_plugin_llega_por_ruta_local_desde_ese_commit() -> None:
+    """Los marketplaces y los plugins los da el paso de terceros: sin plugins de
+    terceros, solo el de Menairos, como en la v3.1.1 (test de abajo)."""
     con = _sesion()["with"]
-    assert con["plugin_marketplaces"] == f"{RAIZ}/repo"
+    assert con["plugin_marketplaces"] == "${{ steps.terceros.outputs.mercados }}"
+    assert con["plugins"] == "${{ steps.terceros.outputs.plugins }}"
     # La regla que deja leer el plugin apunta a esa misma carpeta (T-06-D35).
     assert RAIZ == session_settings.ROOT_INSTALL
     assert session_settings.PLUGIN_READ == f"Read(/{RAIZ}/repo/plugin/**)"
-    assert con["plugins"] == "menairos@menairos"
+    assert session_settings.THIRD_PARTY_READ == f"Read(/{RAIZ}/terceros/**)"
     assert con["allowed_bots"] == "menairos-agente[bot]"
+
+
+# ── Plugins de terceros (T-13 del H2) ───────────────────────────────────────
+
+TERCEROS = "Plugins de terceros"
+CLI_FALSA = """#!{python}
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["REGISTRO"], "a") as f:
+    f.write(json.dumps(args) + "\\n")
+informe = json.loads(os.environ["INFORME"])
+if informe["cargan"]:
+    os.mkdir(args[args.index("--salida") + 1])
+print(json.dumps(informe))
+sys.exit(int(os.environ.get("CODIGO", "0")))
+"""
+CARGA = {
+    "cargan": [
+        {
+            "nombre": "diseno",
+            "repo": "dueno/plugins",
+            "commit": "c9308d8f85c0dd11919e9c9620743e5246980241",
+            "ruta": "plugins/diseno",
+        },
+        {"nombre": "probar", "repo": "dueno/skills", "commit": "c" * 40, "ruta": "."},
+    ],
+    "bloqueados": [],
+    "omitidos": ["solo-manual"],
+}
+
+
+def test_el_paso_de_terceros_va_tras_la_version_y_sin_token() -> None:
+    nombres = [p.get("name") for p in _pasos()]
+    assert (
+        nombres.index(VERSION)
+        < nombres.index(TERCEROS)
+        < nombres.index(
+            "Dependencias del proyecto (antes de la sesión, que no tiene red)"
+        )
+        < nombres.index("Ajustes de la sesión (la barrera)")
+    )
+    paso = _paso(TERCEROS)
+    assert paso["id"] == "terceros"
+    assert "if" not in paso, "corre siempre: con revisar da solo menairos@menairos"
+    assert paso["env"] == {"ENTRADA_PAPEL": "${{ inputs.papel }}"}
+    assert "continue-on-error" not in paso
+
+
+def _terceros(
+    tmp_path: Path, informe: dict[str, Any], papel: str = "implementar", codigo: int = 0
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], list[list[str]], str]:
+    programas = tmp_path / "bin"
+    programas.mkdir()
+    for nombre in ("jq", "od", "tr", "mkdir"):
+        ruta = shutil.which(nombre)
+        assert ruta, nombre
+        (programas / nombre).symlink_to(ruta)
+    sudo = programas / "sudo"
+    sudo.write_text(f'#!{BASH}\necho "$*" >> "$REGISTRO_SUDO"\n', encoding="utf-8")
+    sudo.chmod(0o755)
+    cli_falsa = tmp_path / "menairos"
+    cli_falsa.write_text(CLI_FALSA.format(python=sys.executable), encoding="utf-8")
+    cli_falsa.chmod(0o755)
+    temporal = tmp_path / "temp"
+    temporal.mkdir()
+    salida, resumen = tmp_path / "salida", tmp_path / "resumen"
+    salida.touch()
+    resumen.touch()
+    hecho = subprocess.run(
+        [BASH, "--noprofile", "--norc", "-e", "-c", _paso(TERCEROS)["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": str(programas),
+            "RUNNER_TEMP": str(temporal),
+            "GITHUB_WORKSPACE": str(tmp_path / "proyecto"),
+            "GITHUB_OUTPUT": str(salida),
+            "GITHUB_STEP_SUMMARY": str(resumen),
+            "MENAIROS_CLI": str(cli_falsa),
+            "ENTRADA_PAPEL": papel,
+            "INFORME": json.dumps(informe),
+            "CODIGO": str(codigo),
+            "REGISTRO": str(tmp_path / "registro"),
+            "REGISTRO_SUDO": str(tmp_path / "sudo"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    registro = tmp_path / "registro"
+    llamadas = [json.loads(linea) for linea in registro.read_text().splitlines()]
+    sudo_hecho = (tmp_path / "sudo").read_text() if (tmp_path / "sudo").exists() else ""
+    return (
+        hecho,
+        _salidas(salida.read_text()),
+        llamadas,
+        sudo_hecho + resumen.read_text(),
+    )
+
+
+def _salidas(texto: str) -> dict[str, str]:
+    """Lee GITHUB_OUTPUT como el runner: ``clave=valor`` o ``clave<<FIN``."""
+    salidas: dict[str, str] = {}
+    lineas = iter(texto.splitlines())
+    for linea in lineas:
+        if "<<" in linea:
+            clave, fin = linea.split("<<", 1)
+            valor: list[str] = []
+            for siguiente in lineas:
+                if siguiente == fin:
+                    break
+                valor.append(siguiente)
+            salidas[clave] = "\n".join(valor)
+        else:
+            clave, _, valor_simple = linea.partition("=")
+            salidas[clave] = valor_simple
+    return salidas
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+@pytest.mark.parametrize("papel", ["implementar", "revisar", ""])
+def test_sin_plugins_de_terceros_la_accion_recibe_lo_de_la_v311(
+    tmp_path: Path, papel: str
+) -> None:
+    vacio = {"cargan": [], "bloqueados": [], "omitidos": []}
+    hecho, salidas, llamadas, otros = _terceros(tmp_path, vacio, papel)
+    assert hecho.returncode == 0, hecho.stderr
+    assert salidas == {
+        "mercados": f"{RAIZ}/repo",
+        "plugins": "menairos@menairos",
+        "nombres": "",
+    }
+    assert otros == "", "ni sudo ni resumen"
+    [llamada] = llamadas
+    assert llamada[: llamada.index("--raiz")] == [
+        "sesion",
+        "terceros",
+        "--papel",
+        "revisar" if papel == "revisar" else "implementar",
+    ]
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+def test_con_plugins_de_terceros_van_de_root_y_a_la_accion(tmp_path: Path) -> None:
+    hecho, salidas, _, otros = _terceros(tmp_path, CARGA)
+    assert hecho.returncode == 0, hecho.stderr
+    assert salidas == {
+        "mercados": f"{RAIZ}/repo\n{RAIZ}/terceros",
+        "plugins": "menairos@menairos\ndiseno@menairos-terceros\n"
+        "probar@menairos-terceros",
+        "nombres": "diseno probar",
+    }
+    assert f"mv {tmp_path}/temp/terceros {RAIZ}/terceros" in otros
+    assert f"chown -R root:root {RAIZ}/terceros" in otros
+    assert f"chmod -R go-w {RAIZ}/terceros" in otros
+    assert (
+        "- `diseno`: `dueno/plugins@c9308d8f85c0dd11919e9c9620743e5246980241`, "
+        "ruta `plugins/diseno`"
+    ) in otros
+    assert "Carga probar: dueno/skills@" + "c" * 40 + " (.)" in hecho.stdout
+    assert "Omitido solo-manual: no tiene el modo automatico" in hecho.stdout
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="sin jq")
+def test_con_un_plugin_bloqueado_el_paso_falla_y_no_da_salidas(tmp_path: Path) -> None:
+    bloqueado = {
+        "cargan": [],
+        "bloqueados": [{"nombre": "guardia", "motivo": "trae hooks"}],
+        "omitidos": [],
+    }
+    hecho, salidas, _, otros = _terceros(tmp_path, bloqueado, codigo=1)
+    assert hecho.returncode == 1
+    assert salidas == {}
+    assert otros == ""
+
+
+def test_init_exige_los_plugins_de_terceros_que_cargan() -> None:
+    init = _paso("Con qué arrancó la sesión")
+    assert init["env"]["TERCEROS"] == "${{ steps.terceros.outputs.nombres }}"
+    assert 'terceros+=(--terceros "$nombre")' in init["run"]
+    assert '"${terceros[@]}" --json' in init["run"]
 
 
 # ── La barrera ──────────────────────────────────────────────────────────────
@@ -490,6 +676,7 @@ def _opciones(capsys: pytest.CaptureFixture[str], *orden: str) -> set[str]:
     [
         ("Ajustes de la sesión (la barrera)", ("sesion", "ajustes")),
         ("Con qué arrancó la sesión", ("sesion", "init")),
+        (TERCEROS, ("sesion", "terceros")),
         ("salida.json final, con las métricas", ("salida", "completar")),
         ("La rama, en un bundle", ("sesion", "bundle")),
         ("Contexto de la tarea", ("contexto",)),
