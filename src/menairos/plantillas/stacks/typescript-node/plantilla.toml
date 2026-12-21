@@ -154,8 +154,19 @@ preguntar = [
 ]
 permitir = ["Bash(npm run *)", "Bash(npm ci --ignore-scripts)"]
 
+# Los ejemplos se escriben solo al crear: después son del proyecto, que los borra o los cambia (un
+# framework trae los suyos). El bloqueo, solo junto al package.json de la plantilla: con el del proyecto
+# no casaría y npm ci fallaría (#175). La configuración (vite, playwright, tsconfig, biome) es contrato.
 [ficheros]
 fusionables = [".gitignore", ".pre-commit-config.yaml", ".github/workflows/ci.yml", "AGENTS.md"]
+ejemplos = [
+    "web/index.html",
+    "web/src/main.ts",
+    "web/src/saludo.ts",
+    "web/src/saludo.test.ts",
+    "web/e2e/humo.spec.ts",
+]
+bloqueos = [{ bloqueo = "package-lock.json", manifiesto = "package.json" }]
 
 # Comprobaciones deliberadas (hito-0.md 3.6). Los mensajes se comprobaron provocando cada fallo en un
 # proyecto generado (2026-12-20). Las de la N3 exigen además una señal propia del fallo provocado.

@@ -526,9 +526,12 @@ def _public_with_keys(remote: Remote, make: Callable[..., Step]) -> Step | None:
 def uncommitted(remote: Remote) -> list[str]:
     """What has to be on ``main`` and is missing from HEAD or changed since.
 
-    It is ``menairos.toml``, the template files and, with uv, ``uv.lock``.
+    It is ``menairos.toml``, the template files and, with uv, ``uv.lock``. The
+    examples are not: once committed they are the project's, which may delete
+    them (#175).
     """
-    composed = ["menairos.toml", *stacks.compose(remote.config, remote.roots)]
+    files = stacks.compose(remote.config, remote.roots)
+    composed = ["menairos.toml", *(p for p, f in files.items() if not f.example_of)]
     if "python-uv" in remote.config["stack"]["plantillas"]:
         composed.append(repo_module.LOCK)
     committed = _paths(remote.git("ls-tree", "-r", "--name-only", "-z", "HEAD"))

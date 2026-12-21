@@ -568,6 +568,32 @@ def _pasos(*plantillas: str) -> list[dict[str, Any]]:
     return flujo["jobs"]["ci"]["steps"]
 
 
+EJEMPLOS = (
+    "web/e2e/humo.spec.ts",
+    "web/index.html",
+    "web/src/main.ts",
+    "web/src/saludo.test.ts",
+    "web/src/saludo.ts",
+)
+
+
+@pytest.mark.parametrize("pila", [(NOMBRE,), ("python-uv", NOMBRE)])
+def test_los_ejemplos_y_el_bloqueo_de_typescript(pila: tuple[str, ...]) -> None:
+    """Solo el código de web/ es de ejemplo; la configuración es contrato (#175)."""
+    compuesto = _compuesto(*pila)
+    ejemplos = tuple(r for r, f in compuesto.items() if f.example_of)
+    assert ejemplos == EJEMPLOS
+    assert {compuesto[r].example_of for r in ejemplos} == {NOMBRE}
+    bloqueos = {r: f.lock_for for r, f in compuesto.items() if f.lock_for}
+    assert bloqueos == {"package-lock.json": "package.json"}
+
+
+def test_un_proyecto_solo_python_no_tiene_ejemplos_ni_bloqueos() -> None:
+    compuesto = _compuesto("python-uv")
+    assert len(compuesto) == 23
+    assert not any(f.example_of or f.lock_for for f in compuesto.values())
+
+
 def test_el_ci_de_un_proyecto_solo_python_no_cambia() -> None:
     congelado = (DATOS / "ci-python-v3.1.1.yml").read_text("utf-8")
     assert _compuesto("python-uv")[stacks.CI_FILE].text == congelado
