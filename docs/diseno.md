@@ -200,6 +200,17 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   `typescript-node` está denegado, también con las abreviaturas de npm y con `uv run`. Añadir una
   dependencia pregunta. Excepción conocida: `uv run --with` en `python-uv` (anexo de T-14).
 - **Invariante:** la sesión de un proyecto solo Python hace lo mismo que antes del H2.
+- **Seguridad web (T-17).** `politica` lee npm igual que Python: es nueva una dependencia de `package.json` o
+  un paquete de `package-lock.json` cuyo nombre o fuente no estaba (el registro solo vale para el *tarball*
+  de ese nombre y esa versión), y retiene lo que no se puede leer o falta en la raíz. Lo que cambia qué se
+  ejecuta, cómo instala npm o qué Node corre queda protegido siempre, sin depender de `[autonomia]`:
+  `.npmrc`, `.node-version`, `.nvmrc`, `.tool-versions`, `mise.toml`, `npm-shrinkwrap.json`, `node_modules/`,
+  las capturas del cierre y las claves `scripts`, `config`, `overrides`, `workspaces`, `packageManager`,
+  `devEngines`, `engines`, `bundleDependencies` y `volta` de `package.json`, también si se quitan (en el
+  check, `package.json[scripts]`). La plantilla ignora `.env`, `.env.*`, `*.local` y
+  `.envrc`, y trae `web/.env.example` sin valores. Una plantilla con `[revision].web` es web: `contexto` da
+  esa lista en `revision.lista_web`, y `/revisar` se la pasa a `revisor-pr` solo si no está vacía. Un
+  proyecto sin plantilla web decide en `politica` lo mismo que en la v3.1.1.
 - **El contrato de `typescript-node` son cinco scripts del `package.json`**, no herramientas concretas:
 
   | Script | Qué comprueba | Nivel |
