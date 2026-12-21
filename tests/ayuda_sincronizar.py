@@ -99,6 +99,9 @@ class SistemaGit:
     def wsl(self) -> bool:
         return self._real.wsl()
 
+    def getenv(self, name: str) -> str | None:
+        return None
+
     def subcomandos(self) -> list[str]:
         """El subcomando de cada git lanzado, en orden."""
         return [

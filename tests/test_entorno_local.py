@@ -207,8 +207,13 @@ def test_docker_solo_si_una_plantilla_lo_pide(tmp_path: Path) -> None:
 
 
 def test_node_y_pre_commit_dicen_como_se_instalan(tmp_path: Path) -> None:
-    """T-14 del H2: Node, con su página; pre-commit, en la versión exacta."""
+    """T-14 del H2: Node, con su página; pre-commit, en la versión exacta.
+
+    Desde T-19, Node lleva además su orden (``nvm install``, sin administrador).
+    """
     sistema = preparado(tmp_path)
+    sistema.remove("node")
+    sistema.remove("pre-commit")
     plantillas = tmp_path / "plantillas"
     manifiesto = (
         manifiesto_lenguaje("x")
@@ -221,7 +226,7 @@ def test_node_y_pre_commit_dicen_como_se_instalan(tmp_path: Path) -> None:
 
     informe = _local(sistema, raiz, roots=roots)
     node = paso(informe, "local", "node")
-    assert (node.state, node.order) == ("manual", None)
+    assert (node.state, node.order) == ("manual", "nvm install 26")
     assert node.detail.endswith("; instrucciones: https://nodejs.org/en/download")
     assert paso(informe, "local", "pre-commit").order == orden
 

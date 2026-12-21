@@ -194,6 +194,14 @@ def test_el_paso_3_sigue_el_orden_repo_commit_github_nube() -> None:
     assert "no commitees en `main`" in tres and "PR por REST" in tres
 
 
+def test_en_web_explica_npm_los_navegadores_y_que_sudo_es_de_pedro() -> None:
+    """T-19: la capa repo de un proyecto web instala más, y lo de sudo no lo lanza."""
+    tres = " ".join(_pasos()[3].split())
+    repo = tres.split("`menairos entorno repo`", 1)[1].split("2. ", 1)[0]
+    assert "en web, `npm ci` sin scripts y los navegadores" in repo
+    assert "Lo que pide `sudo` lo lanza Pedro, nunca tú: dale la orden del paso" in repo
+
+
 def test_lo_cambiado_por_el_proyecto_es_informacion_y_no_un_conflicto() -> None:
     """#65: la clave es la que da la capa repo (la prueba test_entorno_repo)."""
     dos = " ".join(_pasos()[2].split())

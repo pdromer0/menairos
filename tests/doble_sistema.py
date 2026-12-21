@@ -12,17 +12,24 @@
 - ``RealSystemCall``: lo lanza la fixture autouse de ``conftest.py`` si un test
   llega al sistema real.
 - ``preparado``: un doble con todo lo de base + python-uv ya instalado y en
-  orden, con los efectos de ``uv sync`` y ``pre-commit install``.
+  orden, con los efectos de ``uv sync`` y ``pre-commit install``; y, para
+  typescript-node (T-19), Node 26, npm, ``npm ci`` y el instalador de Playwright,
+  que dejan en disco lo que dejarían los de verdad. Las variables de entorno son
+  las de ``environ``, nunca las de la máquina: ningún test escribe en su caché.
 """
 
+import json
 import os
+import shutil
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from menairos import github
+from menairos.environment import web
 from menairos.environment.core import Result
+from menairos.session_install import npm_order
 
 Effect = Callable[[Path | None], Result]
 
@@ -39,6 +46,10 @@ ACTING = (
     ("uv", "lock"),
     ("uv", "python", "install"),
     ("uv", "run", "--frozen", "pre-commit", "install"),
+    ("npm", "ci"),
+    ("node", "node_modules/playwright-core/cli.js", "install"),
+    ("pre-commit", "install"),
+    ("sudo",),
 )
 
 
@@ -102,6 +113,7 @@ class FakeSystem:
     push_url: str | None = None
     push_bare: Path | None = None
     push_effect: Callable[[], None] | None = None
+    environ: dict[str, str] = field(default_factory=dict[str, str])
 
     # ── Preparación ──
 
@@ -183,6 +195,10 @@ class FakeSystem:
 
     def wsl(self) -> bool:
         return self.is_wsl
+
+    def getenv(self, name: str) -> str | None:
+        """Solo las variables de ``environ``: nunca las de la máquina."""
+        return self.environ.get(name)
 
     # ── Ayudas ──
 
@@ -283,6 +299,7 @@ def preparado(tmp: Path, *, wsl: bool = False) -> FakeSystem:
     system.answer(github.AUTH_STATUS)
     system.answer(["uv", "python", "find", "--no-project", "3.14"], out="/py/3.14\n")
     entorno_uv(system)
+    entorno_web(system)
     return system
 
 
@@ -312,8 +329,87 @@ def entorno_uv(system: FakeSystem) -> None:
         return Result(0, "pre-commit installed at .git/hooks/pre-commit\n")
 
     system.respond(["uv", "sync", "--check"], check)
+    system.respond(["pre-commit", "install"], install_hook)
     system.respond(["uv", "sync", "--check", "--locked"], check)
     system.respond(["uv", "sync"], sync)
     system.respond(["uv", "sync", "--locked"], sync)
     system.answer(["uv", "lock", "--check"])
     system.respond(["uv", "run", "--frozen", "pre-commit", "install"], install_hook)
+
+
+REVISION = "1200"
+"""La revisión del navegador en el ``browsers.json`` de mentira."""
+NAVEGADOR = "chromium-headless-shell"
+
+
+def browsers_json(revisiones: Mapping[str, object] | None = None) -> str:
+    """El ``browsers.json`` de un ``playwright-core`` de mentira."""
+    navegadores = [
+        {"name": "chromium", "revision": REVISION},
+        {"name": NAVEGADOR, "revision": REVISION, **(revisiones or {})},
+        {"name": "firefox", "revision": "1500"},
+    ]
+    return json.dumps({"comment": "de mentira", "browsers": navegadores})
+
+
+def npm_ci(cwd: Path | None) -> Result:
+    """Lo que deja ``npm ci``: el bloqueo oculto sin la raíz ni las opcionales.
+
+    Y, si el bloqueo trae ``playwright-core``, su ``browsers.json``.
+    """
+    assert cwd is not None
+    paquetes = json.loads((cwd / "package-lock.json").read_text("utf-8"))["packages"]
+    instalados = {
+        nombre: entrada
+        for nombre, entrada in paquetes.items()
+        if nombre and not entrada.get("optional")
+    }
+    modulos = cwd / "node_modules"
+    shutil.rmtree(modulos, ignore_errors=True)
+    if not instalados:
+        return Result(0)
+    modulos.mkdir()
+    oculto = {"name": "web", "lockfileVersion": 3, "packages": instalados}
+    (modulos / ".package-lock.json").write_text(json.dumps(oculto), "utf-8")
+    for nombre in instalados:
+        (cwd / nombre).mkdir(parents=True, exist_ok=True)
+        (cwd / nombre / "package.json").write_text("{}", "utf-8")
+    if "node_modules/playwright-core" in instalados:
+        nucleo = modulos / "playwright-core"
+        (nucleo / "browsers.json").write_text(browsers_json(), "utf-8")
+    return Result(0)
+
+
+def instalar_navegador(
+    system: FakeSystem, *, valida: bool = True, deja: bool = True
+) -> Effect:
+    """El instalador de Playwright: deja sus marcas donde las busca menairos.
+
+    Sin ``valida``, al sistema le falta algo y no deja ``DEPENDENCIES_VALIDATED``;
+    sin ``deja``, sale con 0 sin instalar nada.
+    """
+
+    def efecto(cwd: Path | None) -> Result:
+        assert cwd is not None
+        if deja:
+            carpeta = web.browsers_folder(cwd, system)
+            sitio = web.browser_folders(cwd, [NAVEGADOR], carpeta)[NAVEGADOR][0]
+            sitio.mkdir(parents=True, exist_ok=True)
+            (sitio / web.INSTALLED_MARK).write_text("", "utf-8")
+            if valida:
+                (sitio / web.VALIDATED_MARK).write_text("", "utf-8")
+        return Result(0, "", "")
+
+    return efecto
+
+
+INSTALADOR = [*web.INSTALLER, "install", NAVEGADOR]
+
+
+def entorno_web(system: FakeSystem) -> None:
+    """Node 26, npm, el instalador de Playwright y el pre-commit de uv tool."""
+    system.install("node", "v26.15.1")
+    system.install("npm", "11.6.2")
+    system.install("pre-commit", "pre-commit 4.7.0")
+    system.respond(list(npm_order("registry.npmjs.org")), npm_ci)
+    system.respond(INSTALADOR, instalar_navegador(system))

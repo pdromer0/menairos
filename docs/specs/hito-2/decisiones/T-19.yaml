@@ -1,0 +1,94 @@
+# Registro de decisiones de T-19 (/preparar-entorno para proyectos web). Formato: decisiones.schema.json.
+# Sesión automática: el plan no lo aprobó Pedro, así que todas van con decidido_por: agente y su
+# por_que_no_escalo. Las revisó a la contra revisor-plan (ronda 1, sin bloqueantes).
+tarea: T-19
+decisiones:
+  - id: T-19-D1
+    decision: 'Las dependencias están al día cuando node_modules/.package-lock.json (el bloqueo que escribe npm al instalar) casa con package-lock.json: cada dependencia no opcional en su versión, resolved e integrity, y ninguna de más; una opcional puede faltar. Se comprueba leyendo los dos ficheros, sin lanzar npm, también con --comprobar'
+    motivo: 'Comprobado con npm de verdad y sin red: npm ci deja en ese fichero las mismas entradas que el bloqueo, sin la raíz y sin las opcionales de otra plataforma, y sin dependencias no crea node_modules. Leer ficheros no ejecuta nada de terceros en --comprobar, que la skill lanza sin pedir permiso'
+    alternativas:
+      - npm ls --all (lanza npm en --comprobar y no compara con el bloqueo, solo con los rangos de package.json)
+      - Lanzar npm ci siempre (borra y reinstala node_modules en cada ejecución, y --comprobar no podría decir nada)
+      - Saber la plataforma (os, cpu, libc) para exigir sus opcionales (falsos «no casa» si se lee mal; la N1 ya lo diría)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es cómo se mira, no qué se instala; reversible y cubierto por tests con los datos que dejó npm de verdad
+
+  - id: T-19-D2
+    decision: 'En local, npm ci es la misma orden que en Actions (sin scripts de los paquetes, sin shell y sin git) y antes pasan las mismas comprobaciones del bloqueo (origen en el registro, huella sha512, sin npm-shrinkwrap.json, playwright-core si hay navegadores), reutilizadas de session_install. Antes se mira además el Node de .node-version, porque el engine-strict de la plantilla lo puede quitar el proyecto'
+    motivo: 'Una sola forma de instalar desde el bloqueo, en los tres sitios, y lo que Actions rechaza no entra en el portátil por otra vía. Sin la capa local, entorno repo no comprobaría Node (revisor-plan)'
+    alternativas:
+      - 'npm ci --ignore-scripts a secas, como el CI de la plantilla (deja pasar el prepare de una dependencia de git)'
+      - Sin comprobar el bloqueo en local (un bloqueo que Actions rechaza se instalaría en el portátil)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Aplica en local lo que Pedro ya decidió para Actions (T-12), sin relajarlo; es más estricto que lo que pedía el manual
+
+  - id: T-19-D3
+    decision: 'Los navegadores en local los instala el instalador de Playwright (node node_modules/playwright-core/cli.js install <navegadores del manifiesto>), solo si faltan, nunca con --with-deps y sin bubblewrap. Están cuando su carpeta de Playwright tiene INSTALLATION_COMPLETE y DEPENDENCIES_VALIDATED; la carpeta se calcula como Playwright (PLAYWRIGHT_BROWSERS_PATH o npm_config_playwright_browsers_path, XDG_CACHE_HOME o ~/.cache) y las variables las da System.getenv. Con PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS (o su npm_config_ en minúsculas) basta la primera marca; «false», «0» o vacía cuentan como sin poner'
+    motivo: 'El motivo de encerrarlo en Actions (T-12-D1) es que el mismo job recibe después el secreto de la sesión. En el portátil, la N3 ya ejecuta ese código sin encerrar (playwright test), y confined exige un Node en /usr, que con nvm no está. Las marcas son lo que Playwright mira para no volver a descargar; las variables por System hacen que ningún test escriba en la caché real'
+    alternativas:
+      - Encerrarlo en bubblewrap también en local (pide bwrap y un Node en /usr en el portátil, y no protege nada que la N3 no ejecute ya)
+      - Lanzar siempre el instalador (más código de terceros en cada ejecución)
+      - Leer el aviso del instalador en vez de las marcas (depende de un texto que puede cambiar)
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'La especificación pide instalar los navegadores en local sin administrador, y nada de lo que se ejecuta es nuevo en el portátil. Las marcas y la carpeta vienen de memoria (sin red en la sesión): las comprueba la prueba real marcada node, que queda para Pedro'
+
+  - id: T-19-D4
+    decision: 'Lo que pide administrador son los paquetes del sistema que necesita el navegador: si tras instalar falta DEPENDENCIES_VALIDATED, el paso queda manual (verificable) con node node_modules/playwright-core/cli.js install-deps --dry-run <navegadores>, que solo imprime la orden de apt-get con sudo; Pedro la revisa y la lanza. Nada se ejecuta como root'
+    motivo: 'Cambiado tras revisor-plan: dar sudo … install-deps ejecutaría código del paquete como root y dejaría que el paquete decida qué instala apt, que es lo que T-12-D1 rechaza de --with-deps. Al repetir, el paso sigue manual hasta que la validación pasa (no desaparece)'
+    alternativas:
+      - 'sudo "$(command -v node)" node_modules/playwright-core/cli.js install-deps <navegadores> (código del paquete como root)'
+      - Leer la lista de paquetes del aviso de Playwright (depende de su texto)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la opción más conservadora de las que cumplen el criterio, y solo cambia un texto que se le da a Pedro
+
+  - id: T-19-D5
+    decision: 'Node «en la versión del proyecto» es la de .node-version, que manda sobre la del manifiesto en la capa local y antes de npm ci; un fichero que no vale es un error. La orden para instalarlo es nvm install <versión>, con el enlace de nodejs.org para quien no tenga nvm'
+    motivo: 'Es la versión que usan el CI (setup-node) y la sesión de Actions (T-14). nvm no pide administrador y no obliga a fijar la versión de ningún instalador de memoria; antes no había orden, solo el enlace'
+    alternativas:
+      - El repositorio de NodeSource con sudo apt (pide administrador y no se puede consultar si tiene Node 26 sin red)
+      - Dejar solo el enlace, sin orden (no cumple «cada uno con la orden para instalarlo»)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es el texto de una orden que Pedro lanza o no; la versión es la que Pedro ya fijó en T-14
+
+  - id: T-19-D6
+    decision: 'typescript-node gana pre-commit install (con el pre-commit de uv tool, sin uv run), tras npm ci y los navegadores y antes del primer commit. Con python-uv y typescript-node a la vez, va una sola vez, con la orden de la primera plantilla que lo pide'
+    motivo: 'El manual decía que entorno repo aún no lo hacía en estos proyectos y que sin él ningún commit pasa por gitleaks; el docstring de PREPARE dejaba la entrada de typescript-node para T-19. Los hooks de la plantilla usan npm run, así que van después de npm ci'
+    alternativas:
+      - Dejarlo a mano, como decía el manual (el primer commit no pasaría por gitleaks)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cierra un hueco de seguridad que el propio manual señalaba, con la herramienta que la capa local ya exige
+
+  - id: T-19-D7
+    decision: 'El script de la nube gana un bloque, solo con una plantilla que instala con npm, antes de gh: busca el clon como uv sync y lanza la misma orden npm ci. Sin clon, sin package-lock.json o con npm-shrinkwrap.json, avisa y no lanza npm; un fallo es un aviso. No instala navegadores ni comprueba el origen del bloqueo. Sin web, el script es byte a byte el de antes (una copia congelada lo vigila)'
+    motivo: 'Es lo que pide la especificación, con la forma de uv sync, que ya era un aviso. Los navegadores están «sin verificar» en la nube (diseno.md). Comprobar el bloqueo pediría una orden nueva de la CLI; sin scripts ni git, npm ci no ejecuta nada al instalar'
+    alternativas:
+      - Una variable nueva en la cabecera para todos los proyectos (cambiaría el script de un proyecto sin web)
+      - Comprobar el bloqueo con una orden nueva de la CLI antes de npm ci (fuera del alcance de la tarea)
+      - Que un fallo de npm ci haga salir al script con 1 (un proyecto sin red al registro no podría ni abrir la sesión)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Cumple el criterio sin tocar el script de un proyecto sin web; lo que no hace queda como límite en el anexo
+
+  - id: T-19-D8
+    decision: '/sincronizar no gana la entrada de typescript-node en DEPENDENCY_FILES: si main cambia package-lock.json, el paso de dependencias sigue sin lanzar npm, y entorno repo --comprobar dice que node_modules no casa, con la orden menairos entorno repo'
+    motivo: 'Salió en /code-review (el anexo de T-14 lo dejaba para T-19), pero no está en los criterios del issue ni en el plan que revisó revisor-plan. Lanzar npm ci desde /sincronizar pide las mismas comprobaciones del bloqueo y de Node que entorno repo, y el paso de dependencias hoy para tras la primera plantilla: es código de terceros desde otra orden, sin plan revisado'
+    alternativas:
+      - 'Añadir ("package.json", "package-lock.json") con la orden npm ci de la sesión (sin comprobar el bloqueo ni Node antes)'
+      - Que /sincronizar llame al paso npm ci de entorno repo (otra orden que instala código de terceros, fuera del plan)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la opción conservadora (no cambia qué ejecuta /sincronizar) y entorno repo cubre el hueco; queda en el anexo para una tarea con su plan
