@@ -25,7 +25,8 @@ inside ``menairos-plaza`` and the one of the tracking issue inside
    one the pause left after Pedro's answer—, update, escalate, a notice or a
    kept verdict) makes it a **candidate for the merge job**, which does it
    (the safety net, §2.3). With ``revision`` missing at the head, no kept
-   verdict and no live ``revisar``, the policy of T-16 for that head:
+   verdict, no live ``revisar`` and no conflict (its correction brings a new
+   head, #184), the policy of T-16 for that head:
    **relaunch ``revisar``** or **escalate**.
 
    **The closing pull request** (T-18, hito-1.md 3.3 and 5.1): no merge job
@@ -456,6 +457,9 @@ class _Look:
         if found.action != pr_merge.NOTHING or found.kept is not None:
             order = MERGE_ORDER.index(found.action)
             merges.append((order, Merge(number, found.sha, found.action, found.reason)))
+            return
+        if found.conflict:
+            # Its correction is alive: it brings a new head, reviewed then (#184).
             return
         if dict(found.checks).get(REVIEW_CHECK) != pr_merge.MISSING:
             return
