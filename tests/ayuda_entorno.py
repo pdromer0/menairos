@@ -84,9 +84,12 @@ def proyecto_con_commit(
     repo: str | None = None,
     visibilidad: str = "publico",
     modo: str | None = None,
+    plantillas: Sequence[str] = ("base", "python-uv"),
 ) -> Path:
     """Un proyecto con la capa repo hecha: todo lo compuesto, en un commit de main."""
-    raiz = proyecto(sistema, repo=repo, visibilidad=visibilidad, modo=modo)
+    raiz = proyecto(
+        sistema, repo=repo, visibilidad=visibilidad, modo=modo, plantillas=plantillas
+    )
     assert run_environment(raiz, "repo", system=sistema).ok
     return raiz
 

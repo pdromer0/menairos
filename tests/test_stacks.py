@@ -632,6 +632,132 @@ def test_un_fusionable_sin_regla_o_que_no_esta(tmp_path: Path) -> None:
     assert "el fusionable «AGENTS.md» no está en ficheros/" in mensaje
 
 
+def _con_ficheros(tmp_path: Path, extra: str, ficheros: dict[str, str]) -> str:
+    """El error de cargar «x» con más claves en [ficheros] y más ficheros."""
+    manifiesto = manifiesto_lenguaje("x", fusionables='["AGENTS.md"]') + extra
+    todos = partes("x") | {"AGENTS.md.plantilla": "## x\n"} | ficheros
+    plantilla(tmp_path, "x", manifiesto, todos)
+    return _error(stacks.load, "x", (tmp_path,))
+
+
+@pytest.mark.parametrize(
+    ("ejemplo", "mensaje"),
+    [
+        ("web/no-esta.ts", "el ejemplo «web/no-esta.ts» no está en ficheros/"),
+        (
+            "scripts/stack/x/n1.sh",
+            "«scripts/stack/x/n1.sh» es del contrato y no puede ser un ejemplo",
+        ),
+        (
+            "scripts/stack/x/n3.sh",
+            "«scripts/stack/x/n3.sh» es del contrato y no puede ser un ejemplo",
+        ),
+        ("AGENTS.md", "«AGENTS.md» es fusionable y no puede ser un ejemplo"),
+    ],
+    ids=["no-esta", "n1", "n3", "fusionable"],
+)
+def test_un_ejemplo_que_no_puede_serlo(
+    tmp_path: Path, ejemplo: str, mensaje: str
+) -> None:
+    extra = f'ejemplos = ["{ejemplo}"]\n'
+    assert mensaje in _con_ficheros(tmp_path, extra, {})
+
+
+def test_el_ci_no_puede_ser_un_ejemplo(tmp_path: Path) -> None:
+    extra = f'ejemplos = ["{stacks.CI_FILE}"]\n'
+    ficheros = {f"{stacks.CI_FILE}.plantilla": "      - name: x\n"}
+    mensaje = _con_ficheros(tmp_path, extra, ficheros)
+    assert f"«{stacks.CI_FILE}» es del contrato y no puede ser un ejemplo" in mensaje
+
+
+def test_solo_una_plantilla_de_lenguaje_trae_ejemplos(tmp_path: Path) -> None:
+    base = stacks.load("base")
+    ficheros = {f"{ruta}.plantilla": texto for ruta, texto in base.files.items()}
+    manifiesto = (CARPETA / "base" / stacks.MANIFEST).read_text("utf-8")
+    manifiesto = manifiesto.replace(
+        "[ficheros]\n", '[ficheros]\nejemplos = ["SECURITY.md"]\n', 1
+    )
+    plantilla(tmp_path, "base", manifiesto, ficheros)
+    assert "solo una plantilla de lenguaje puede traer ejemplos" in _error(
+        stacks.load, "base", (tmp_path,)
+    )
+
+
+@pytest.mark.parametrize(
+    ("bloqueo", "manifiesto", "ejemplos", "mensaje"),
+    [
+        (
+            "l.json",
+            "falta.json",
+            "[]",
+            "el manifiesto «falta.json» no está en ficheros/",
+        ),
+        ("falta.json", "m.json", "[]", "el bloqueo «falta.json» no está en ficheros/"),
+        (
+            "m.json",
+            "m.json",
+            "[]",
+            "el bloqueo «m.json» no puede ser su propio manifiesto",
+        ),
+        (
+            "l.json",
+            "m.json",
+            '["m.json"]',
+            "el manifiesto «m.json» no puede ser un ejemplo ni un fusionable",
+        ),
+        (
+            "AGENTS.md",
+            "m.json",
+            "[]",
+            "el bloqueo «AGENTS.md» no puede ser un ejemplo ni un fusionable",
+        ),
+    ],
+    ids=[
+        "sin-manifiesto",
+        "sin-bloqueo",
+        "el-mismo",
+        "manifiesto-ejemplo",
+        "fusionable",
+    ],
+)
+def test_un_bloqueo_que_no_puede_serlo(
+    tmp_path: Path, bloqueo: str, manifiesto: str, ejemplos: str, mensaje: str
+) -> None:
+    extra = (
+        f"ejemplos = {ejemplos}\n"
+        f'bloqueos = [{{ bloqueo = "{bloqueo}", manifiesto = "{manifiesto}" }}]\n'
+    )
+    ficheros = {"l.json.plantilla": "{}\n", "m.json.plantilla": "{}\n"}
+    assert mensaje in _con_ficheros(tmp_path, extra, ficheros)
+
+
+def test_los_ejemplos_y_el_bloqueo_se_marcan_por_su_ruta_sin_rellenar(
+    tmp_path: Path,
+) -> None:
+    extra = (
+        'ejemplos = ["x/{{paquete}}/uno.x"]\n'
+        'bloqueos = [{ bloqueo = "x/{{paquete}}.lock", '
+        'manifiesto = "x/{{paquete}}.toml" }]\n'
+    )
+    ficheros = partes("x") | {
+        "x/{{paquete}}/uno.x.plantilla": "1\n",
+        "x/{{paquete}}/dos.x.plantilla": "2\n",
+        "x/{{paquete}}.lock.plantilla": "l\n",
+        "x/{{paquete}}.toml.plantilla": "a = 1\n",
+    }
+    plantilla(tmp_path, "x", manifiesto_lenguaje("x") + extra, ficheros)
+    compuestos = stacks.compose(configuracion("base", "x"), _base_y(tmp_path))
+    marcados = {
+        ruta: (f.example_of, f.lock_for)
+        for ruta, f in compuestos.items()
+        if f.example_of or f.lock_for
+    }
+    assert marcados == {
+        "x/demo_proyecto/uno.x": ("x", None),
+        "x/demo_proyecto.lock": (None, "x/demo_proyecto.toml"),
+    }
+
+
 @pytest.mark.parametrize(
     "generado",
     [
