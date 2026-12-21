@@ -77,3 +77,10 @@ def test_los_ficheros_van_por_el_numero_de_su_tarea(tmp_path: Path) -> None:
 def test_los_hitos_ya_hechos_siguen_en_su_fichero(hito: int) -> None:
     """El H2 entero: su informe lo prepara la v3.1.1, que solo lee hito-2.md."""
     assert annex.entry_file(RAIZ, hito, "T-21") == f"docs/specs/hito-{hito}.md"
+
+
+@pytest.mark.parametrize("nombre", ["SKILL.md", "automatico.md"])
+def test_la_skill_manda_el_anexo_al_fichero_que_da_contexto(nombre: str) -> None:
+    ruta = RAIZ / "plugin" / "skills" / "implementar" / nombre
+    texto = " ".join(ruta.read_text(encoding="utf-8").split())
+    assert "La entrada del anexo, en `tarea.anexo`" in texto

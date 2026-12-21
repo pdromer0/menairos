@@ -41,4 +41,7 @@ un guion largo y su orden entre comillas invertidas; una que juzga una persona e
 
 ## Anexo
 
-<!-- Una entrada por tarea, con la plantilla anexo-tarea.md, en el PR de la tarea. -->
+<!--
+Aquí no se escribe: cada tarea deja su entrada en su propio fichero,
+`hito-{{hito.numero}}/anexo/T-XX.md`, con la plantilla anexo-tarea.md, en el PR de la tarea.
+-->

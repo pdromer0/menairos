@@ -121,7 +121,7 @@ poner la etiqueta juntas.
 1. `/code-review NIVEL origin/main...HEAD`, siempre con `revision.code_review` como NIVEL. Espera
    los hallazgos, clasifícalos **todos** antes de tocar nada y corrige con N1. Si las correcciones
    pasan de unas 100 líneas de código, haz una segunda revisión ligera o avísalo en el PR.
-2. La entrada del anexo, en `docs/specs/hito-H.md` (unas 80 líneas como mucho), y su commit.
+2. La entrada del anexo, en `tarea.anexo` (unas 80 líneas como mucho), y su commit.
 3. **Una sola `scripts/n3.sh`**, con todo en commits (`git status --porcelain` vacío), con el tiempo máximo ampliado; apunta cuánto tarda. Si pasa a
    segundo plano, espera su código de salida: ni ha fallado ni hay que lanzar otra. Si falla,
    corrige, haz el commit y repítela. **Si falla dos veces, para y dilo, sin push.**

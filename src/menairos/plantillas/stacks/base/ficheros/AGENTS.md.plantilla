@@ -27,7 +27,8 @@ Instrucciones para cualquier agente de IA que trabaje en este repositorio. El pr
 5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml` (`decidido_por: pedro` si estaban en el
    plan y `agente` si no), validadas con `menairos decisiones validar T-xx --hito H`.
 6. Revisión propia de todo el diff: clasifica los hallazgos antes de corregir ninguno. Después, la
-   entrada del anexo en `docs/specs/hito-H.md`.
+   entrada del anexo, en el fichero que da `contexto` en `tarea.anexo`:
+   `docs/specs/hito-H/anexo/T-xx.md`, o `docs/specs/hito-H.md` si ese hito ya las lleva ahí.
 7. Una sola `scripts/n3.sh`, con todo en commits; apunta cuánto tarda. Si falla dos veces, para y
    dilo.
 8. **Pide permiso para el push.** Sube solo la rama de la tarea, con esta orden sola

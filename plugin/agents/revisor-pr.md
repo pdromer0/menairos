@@ -38,7 +38,9 @@ puede leer, dilo y para, sin bloque final.
 4. **Las decisiones** de `docs/specs/hito-H/decisiones/T-xx.yaml` en `SHA`: márcalas para Pedro si
    el agente decidió algo que debía escalar, si su reversibilidad o su impacto están mal puestos, o
    si contradicen la especificación. Solo ids de ese fichero.
-5. **El anexo:** la tarea añade su entrada en `docs/specs/hito-H.md`.
+5. **El anexo:** la tarea añade su entrada en `docs/specs/hito-H/anexo/T-xx.md`, o en
+   `docs/specs/hito-H.md` si en `main` ese hito ya tiene entradas `### T-xx` en «Anexo» y ningún
+   fichero en `hito-H/anexo/`. Un criterio que dice «(anexo)» se cumple en esa entrada.
 6. **La lista para web**, solo si el encargo trae el apartado «Lista para web» (el proyecto tiene una
    plantilla web): cada punto contra el diff, con los ficheros que lo tocan. Lo que no la cumple es un
    problema de seguridad. Sin ese apartado, no la apliques.

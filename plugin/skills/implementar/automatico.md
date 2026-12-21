@@ -124,7 +124,7 @@ modelo; su plan y su informe están en el comentario de `intentos.intentos[].com
 1. `/code-review NIVEL BASE...HEAD`, con `revision.code_review` como NIVEL y BASE el `main` de
    `entradas.json`. Clasifica **todos** los hallazgos antes de tocar nada y corrige con N1. Si las
    correcciones pasan de unas 100 líneas de código, haz una segunda revisión ligera.
-2. La entrada del anexo en `docs/specs/hito-H.md` (unas 80 líneas como mucho), y su commit.
+2. La entrada del anexo, en `tarea.anexo` (unas 80 líneas como mucho), y su commit.
 3. **Una sola `scripts/n3.sh`**, con todo en commits; mide cuánto tarda. Si falla, corrige, haz el
    commit y repítela. **Si falla dos veces, acaba con `fallo`.**
 
@@ -180,8 +180,9 @@ revisó otra. **Sin plan de 8 apartados ni `revisor-plan`**: el plan es lo que p
    de la respuesta de Pedro a un escalado («La respuesta de Pedro a un escalado»). Si te lanzó su
    respuesta (el orquestador, al quitar él `necesita-pedro`), la aplicas también aquí, aunque la
    revisión o el conflicto no lo pidan.
-6. **Antes de entregar:** `/code-review NIVEL CABEZA...HEAD`; si el anexo de la tarea ya tiene su
-   entrada, añade «Ajustes de la revisión (ronda N)» en unas líneas. Una sola `scripts/n3.sh`; si
+6. **Antes de entregar:** `/code-review NIVEL CABEZA...HEAD`; si la tarea ya tiene su entrada del
+   anexo, añádele «Ajustes de la revisión (ronda N)» en unas líneas, donde esté (`tarea.anexo`, o
+   `hito-H.md`). Una sola `scripts/n3.sh`; si
    falla dos veces, `fallo`.
 7. **`salida.json`**, como en el apartado 5, con `papel: corregir`: `pr-listo` con `pr` (el título
    de la tarea y el cuerpo con la plantilla, `Closes #N` y una sección «## Ajustes de la revisión»
