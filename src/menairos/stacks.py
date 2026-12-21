@@ -71,6 +71,12 @@ PLUGIN = "menairos@menairos"
 SETTINGS_SCHEMA = "https://json.schemastore.org/claude-code-settings.json"
 PACKAGE_ROOT: Traversable = files("menairos") / "plantillas" / "stacks"
 CLOUD_BODY: Traversable = files("menairos") / "plantillas" / "nube" / "entorno-nube.sh"
+CLOUD_NPM: Traversable = (
+    files("menairos") / "plantillas" / "nube" / "entorno-nube-npm.sh"
+)
+"""The block a stack with npm adds to the script of the cloud (T-19 of the H2)."""
+CLOUD_NPM_BEFORE = '\npaso "gh"\n'
+"""Where that block goes: before ``gh``, after ``uv sync``."""
 CLOUD_TIMEOUT_MS = 900_000
 """The longest command in the cloud: 15 minutes, as the CI, so that the N3 fits."""
 
@@ -678,7 +684,9 @@ def cloud_script(config: Mapping[str, Any], stack: Sequence[Template]) -> str:
     """``scripts/entorno-nube.sh``: the values of the project and the fixed body.
 
     The user pastes it in the cloud environment (Claude Code or Codex). The CLI
-    and the plugin are both pinned to :func:`release_ref`.
+    and the plugin are both pinned to :func:`release_ref`. With a template that
+    installs with npm, it also runs ``npm ci`` without the scripts of the packages;
+    without one, it is the same as before T-19.
     """
     uses_uv = any("uv" in template.tools for template in stack)
     values = {
@@ -695,7 +703,30 @@ def cloud_script(config: Mapping[str, Any], stack: Sequence[Template]) -> str:
         "# o codex). No se ejecuta en el portátil. Con REF vacío, la rama por defecto.",
         *(f"{name}={shlex.quote(value)}" for name, value in values.items()),
     ]
-    return "\n".join([*header, "", CLOUD_BODY.read_text(encoding="utf-8")])
+    body = CLOUD_BODY.read_text(encoding="utf-8")
+    npm = [t.install for t in stack if t.install and t.install.manager == "npm"]
+    if npm:
+        body = _with_npm(body, npm[0].registries[0])
+    return "\n".join([*header, "", body])
+
+
+def _with_npm(body: str, registry: str) -> str:
+    """The body with ``npm ci`` before ``gh`` (T-19 of the H2).
+
+    The order is the one of the session of Actions, with no script of any
+    package. A stack without npm never gets here, so its script does not change.
+    """
+    # session_install reads the templates of this module: imported here, not above.
+    from menairos.session_install import npm_order
+
+    head, anchor, tail = body.partition(CLOUD_NPM_BEFORE)
+    if not anchor:
+        raise StackError(
+            [f"el cuerpo del script de la nube no tiene {CLOUD_NPM_BEFORE!r}"]
+        )
+    block = CLOUD_NPM.read_text(encoding="utf-8")
+    block = block.replace("{{orden_npm}}", shlex.join(npm_order(registry)))
+    return f"{head}\n{block}{anchor}{tail}"
 
 
 def claude_settings(config: Mapping[str, Any], stack: Sequence[Template]) -> str:
