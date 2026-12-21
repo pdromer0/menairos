@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 import yaml
+from test_capturas import _bloque, png
 
 from menairos import cli, publisher, session_settings
 
@@ -1403,3 +1404,79 @@ def test_la_revision_de_pedro_se_vuelve_a_leer_y_su_cabeza_es_la_de_la_puerta() 
     assert _paso(CAMBIOS)["if"] == (
         "inputs.papel == 'corregir' && inputs.motivo == 'cambios'"
     )
+
+
+# ── Las capturas del cierre (T-16) ──────────────────────────────────────────
+
+CAPTURAS = "Las capturas del cierre"
+
+
+def test_las_capturas_solo_se_copian_con_cerrar_y_no_tumban_el_job() -> None:
+    paso = _paso(CAPTURAS)
+    assert paso["if"] == (
+        "always() && steps.artefacto.outcome == 'success' && inputs.papel == 'cerrar'"
+    )
+    assert paso["continue-on-error"] is True
+    assert paso["shell"] == "/usr/bin/bash --noprofile --norc -eo pipefail {0}"
+    assert paso["env"]["PATH"] == "/usr/bin:/bin"
+    assert paso["env"]["PYTHONNOUSERSITE"] == "1"
+    assert paso["env"]["CARPETA"] == "${{ steps.artefacto.outputs.carpeta }}"
+    assert (
+        f'{CLI} sesion capturas --proyecto "$GITHUB_WORKSPACE" --hito "$hito" '
+        '--destino "$CARPETA/capturas"'
+    ) in paso["run"]
+    pasos = _pasos()
+    assert pasos.index(_paso(BUNDLE)) < pasos.index(paso) < pasos.index(_paso(SUBIDA))
+
+
+def _capturas(tmp_path: Path, rama: str) -> subprocess.CompletedProcess[str]:
+    """El paso, ejecutado con bash y la CLI de este repo en lugar de la de root."""
+    cli_real = Path(cli.__file__).parents[2] / ".venv" / "bin" / "menairos"
+    if not cli_real.exists():
+        pytest.skip("sin la CLI instalada en .venv")
+    proyecto, carpeta = tmp_path / "proyecto", tmp_path / "artefacto"
+    carpeta.mkdir()
+    origen = proyecto / "docs" / "specs" / "hito-2" / "capturas"
+    origen.mkdir(parents=True)
+    (origen / "inicio.png").write_bytes(png())
+    (origen / "texto.png").write_bytes(png(antes=(_bloque(b"tEXt", b"x\x00y"),)))
+    return subprocess.run(
+        [
+            "/usr/bin/bash",
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _paso(CAPTURAS)["run"].replace(CLI, str(cli_real)),
+        ],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "GITHUB_WORKSPACE": str(proyecto),
+            "ENTRADA_RAMA": rama,
+            "CARPETA": str(carpeta),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_el_paso_de_las_capturas_copia_solo_las_validas_del_hito_de_la_rama(
+    tmp_path: Path,
+) -> None:
+    hecho = _capturas(tmp_path, "chore/h2-cierre")
+    assert hecho.returncode == 0, hecho.stderr
+    assert [p.name for p in (tmp_path / "artefacto" / "capturas").iterdir()] == [
+        "inicio.png"
+    ]
+    assert "Rechazada «texto.png»" in hecho.stdout
+
+
+def test_el_paso_de_las_capturas_falla_con_una_rama_que_no_es_de_cierre(
+    tmp_path: Path,
+) -> None:
+    hecho = _capturas(tmp_path, "chore/h2-cierre; rm -rf x")
+    assert hecho.returncode != 0
+    assert hecho.stderr == ""  # lo para el paso, sin llegar a la CLI
+    assert not (tmp_path / "artefacto" / "capturas").exists()

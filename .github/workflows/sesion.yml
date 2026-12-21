@@ -747,6 +747,27 @@ jobs:
           if [ -n "$ENTRADA_CABEZA" ]; then opciones=(--cabeza="$ENTRADA_CABEZA"); fi
           /usr/local/lib/menairos/repo/.venv/bin/menairos sesion bundle --proyecto "$GITHUB_WORKSPACE" --rama="$ENTRADA_RAMA" --main="$ENTRADA_MAIN" --salida "$CARPETA/rama.bundle" "${opciones[@]}"
 
+      # Las capturas del cierre de un proyecto web (T-16) no van en el bundle: la
+      # CLI copia las válidas a capturas/ del artefacto, sin seguir enlaces, y el
+      # publicador las vuelve a validar y las sube en un commit suyo. Sin ellas
+      # (un proyecto sin web) no copia nada.
+      - name: Las capturas del cierre
+        if: always() && steps.artefacto.outcome == 'success' && inputs.papel == 'cerrar'
+        continue-on-error: true
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          PATH: /usr/bin:/bin
+          HOME: /usr/local/lib/menairos/casa
+          PYTHONNOUSERSITE: "1"
+          ENTRADA_RAMA: ${{ inputs.rama }}
+          CARPETA: ${{ steps.artefacto.outputs.carpeta }}
+        run: |
+          export PATH=/usr/bin:/bin
+          hito="${ENTRADA_RAMA#chore/h}"
+          hito="${hito%-cierre}"
+          [[ "$hito" =~ ^(0|[1-9][0-9]*)$ ]]
+          /usr/local/lib/menairos/repo/.venv/bin/menairos sesion capturas --proyecto "$GITHUB_WORKSPACE" --hito "$hito" --destino "$CARPETA/capturas"
+
       # Nombres y tipos, sin git: fuera del sandbox, git leería el .gitattributes
       # que la sesión sí puede escribir.
       - name: Lo que dejó la sesión en la raíz del proyecto

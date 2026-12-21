@@ -15,7 +15,9 @@ templates have no logic.
   (``.claude/settings.json``, ``scripts/stack/plantillas.txt`` and
   ``scripts/entorno-nube.sh``) and the PR and issue templates of ``.github/``,
   copied from the document templates. Writing them into a repo is
-  ``menairos entorno`` (T-11).
+  ``menairos entorno`` (T-11). Each :class:`StackFile` says whether it is an
+  example (``[ficheros] ejemplos``) or a lock that goes with its manifest
+  (``[ficheros] bloqueos``), so that the repo layer can tell them apart (#175).
 * :func:`contract` returns the :class:`Contract`: who owns a file (by
   extension and, failing that, by folder), its format order and the test
   orders. The ``PostToolUse`` hook (T-20) and ``/implementar`` (T-22) use it.
@@ -32,7 +34,7 @@ import shlex
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -137,14 +139,24 @@ class Template:
     mergeable: frozenset[str]
     checks: tuple[Check, ...]
     files: Mapping[str, str]
+    examples: frozenset[str] = frozenset()
+    locks: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass(frozen=True)
 class StackFile:
-    """A composed file: its text and whether it is executable (the ``.sh``)."""
+    """A composed file: its text and whether it is executable (the ``.sh``).
+
+    ``example_of`` names the template whose example it is: written only while that
+    template is new to the project, and the project's after (#175). ``lock_for`` is
+    the manifest a lock file goes with (``package.json``): the lock is written only
+    next to the template's own manifest.
+    """
 
     text: str
     executable: bool
+    example_of: str | None = None
+    lock_for: str | None = None
 
 
 # ── Loading ─────────────────────────────────────────────────────────────────
@@ -219,6 +231,10 @@ def _read_template(name: str, folder: Traversable) -> Template:
         allow=tuple(data["permisos"]["permitir"]),
         doc_domains=tuple(data["dominios_documentacion"]),
         mergeable=frozenset(data["ficheros"]["fusionables"]),
+        examples=frozenset(data["ficheros"]["ejemplos"]),
+        locks={
+            lock["bloqueo"]: lock["manifiesto"] for lock in data["ficheros"]["bloqueos"]
+        },
         checks=tuple(
             Check(c["nombre"], c["provoca"], c["salta"], c["mensaje"])
             for c in data["comprobaciones"]
@@ -304,6 +320,8 @@ def _template_problems(template: Template, folder: str) -> list[str]:
         for path in GENERATED
         if path in template.files
     ]
+    problems += _example_problems(template, parts)
+    problems += _lock_problems(template)
     ci = template.files.get(CI_FILE)
     if ci is not None:
         markers = ci.count(CI_MARKER)
@@ -316,6 +334,37 @@ def _template_problems(template: Template, folder: str) -> list[str]:
             )
         if template.kind != "base" and markers:
             problems.append(f"«{CI_FILE}» lleva la línea marcador, que es de base")
+    return problems
+
+
+def _example_problems(template: Template, parts: Sequence[str]) -> list[str]:
+    """Examples: in a language template only, its own files, none of the contract."""
+    problems: list[str] = []
+    if template.examples and template.kind != "lenguaje":
+        problems.append("solo una plantilla de lenguaje puede traer ejemplos")
+    for path in sorted(template.examples):
+        if path not in template.files:
+            problems.append(f"el ejemplo «{path}» no está en {FILES_DIR}/")
+        elif path in parts or path == CI_FILE:
+            problems.append(f"«{path}» es del contrato y no puede ser un ejemplo")
+        elif path in template.mergeable:
+            problems.append(f"«{path}» es fusionable y no puede ser un ejemplo")
+    return problems
+
+
+def _lock_problems(template: Template) -> list[str]:
+    """A lock and its manifest: both files of the template, and neither one special."""
+    problems: list[str] = []
+    for lock, manifest in sorted(template.locks.items()):
+        if lock == manifest:
+            problems.append(f"el bloqueo «{lock}» no puede ser su propio manifiesto")
+        for role, path in (("bloqueo", lock), ("manifiesto", manifest)):
+            if path not in template.files:
+                problems.append(f"el {role} «{path}» no está en {FILES_DIR}/")
+            elif path in template.examples or path in template.mergeable:
+                problems.append(
+                    f"el {role} «{path}» no puede ser un ejemplo ni un fusionable"
+                )
     return problems
 
 
@@ -445,10 +494,14 @@ def compose(
 
     problems: list[str] = []
     brought: dict[str, list[tuple[Template, str]]] = {}
+    examples: dict[str, str] = {}
+    locks: dict[str, str] = {}
     for template in stack:
+        filled: dict[str, str] = {}
         for raw_path, raw_text in template.files.items():
             try:
                 path = templates.fill(raw_path, values, name=f"{template.name}: ruta")
+                filled[raw_path] = path
                 text = templates.fill(
                     raw_text,
                     values,
@@ -459,6 +512,13 @@ def compose(
                 problems += error.problems
                 continue
             brought.setdefault(path, []).append((template, text))
+        # By the raw path, as the manifest writes it (holes unfilled).
+        examples |= {filled[p]: template.name for p in template.examples if p in filled}
+        locks |= {
+            filled[lock]: filled[manifest]
+            for lock, manifest in template.locks.items()
+            if lock in filled and manifest in filled
+        }
     if problems:
         raise StackError(problems)
 
@@ -489,7 +549,7 @@ def compose(
     if problems:
         raise StackError(problems)
     return {
-        path: StackFile(text, path.endswith(".sh"))
+        path: StackFile(text, path.endswith(".sh"), examples.get(path), locks.get(path))
         for path, text in sorted(composed.items())
     }
 

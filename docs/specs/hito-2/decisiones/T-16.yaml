@@ -1,0 +1,159 @@
+# Registro de decisiones de T-16 (comprobación con navegador y capturas). Formato:
+# decisiones.schema.json. Lo que está en el plan aprobado va con decidido_por: pedro; lo que el agente
+# decidió al implementarlo sin estar en el plan, con decidido_por: agente.
+tarea: T-16
+decisiones:
+  - id: T-16-D1
+    decision: 'Las capturas solo se hacen al cerrar el hito: captura(page, "nombre") solo escribe con MENAIROS_CAPTURAS, que pone menairos informe N (en local) o informe N --capturas (en la sesión de cerrar). Ninguna N1, N2, N3 ni CI hace capturas, y solo el PR de cierre lleva imágenes (P1)'
+    motivo: Los criterios no dicen cuándo se hacen; así ningún PR de tarea sube imágenes al repo público
+    alternativas:
+      - En cada N3 de tarea, con las imágenes en el PR de la tarea
+      - Un paso aparte del workflow, fuera de la sesión
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D2
+    decision: 'Solo se aceptan PNG, reconocidos por su firma y su estructura, nunca por la extensión; ni JPEG, ni WebP, ni SVG (P2)'
+    motivo: 'Playwright hace PNG por defecto y no hace WebP; un JPEG trae APP0 y APP2, y un SVG es texto'
+    alternativas:
+      - PNG y JPEG
+      - PNG, JPEG y WebP
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D3
+    decision: 'Un PNG con cualquier bloque que no sea IHDR, IDAT seguidos e IEND se rechaza: no se limpia ni se rehace (P3)'
+    motivo: 'Playwright solo escribe esos tres (medido), y lo que se publica es lo mismo que se validó'
+    alternativas:
+      - Quitar los bloques de texto y publicar el PNG rehecho
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D4
+    decision: 'Límites: 1 MiB por captura (mirado con fstat antes de leer), 10 por cierre y 1920×4320 píxeles como mucho, y una carpeta de 100 entradas como mucho (P4)'
+    motivo: '1 MiB es 1,92 veces la página densa completa medida (545 464 B) y el 37,9 % de una pantalla RGB en crudo; 10 capturas son 5 flujos por 2 pantallas; las dimensiones acotan la descompresión a 31,6 MiB'
+    alternativas:
+      - 2 MiB y 20 capturas
+      - Sin límite de dimensiones
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D5
+    decision: 'Si test:e2e falla en el cierre, no queda ninguna captura y el informe dice el código, o que falta el navegador (P5)'
+    motivo: Las que se hicieran antes de fallar podrían enseñar una pantalla rota
+    alternativas:
+      - Quedarse con las que salieran
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D6
+    decision: 'La N3 de typescript-node avisa (AVISO, sin fallar) si test:e2e tarda más de 60 s; el umbral está fijo en su n3.sh (P6)'
+    motivo: 'Medido: 4,85 s en local en frío, 2,09 s en el CI de T-14 y 2,23 s en sus pasos de sesión; 60 s es 12,4 veces el peor. Un humo de 5 flujos debería quedar bajo 15 s'
+    alternativas:
+      - 30 s
+      - Un umbral configurable en menairos.toml
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D7
+    decision: 'Pruebas reales: subir la rama de la tarea a mitad de trabajo, crear chore/t16-sonda en menairos-prueba y lanzar una sesión con modelo (dos como mucho) (P7)'
+    motivo: 'La sonda llama a sesion.yml por el commit de la tarea, que tiene que estar en GitHub'
+    alternativas:
+      - Solo pruebas locales y sin modelo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D8
+    decision: 'El publicador con capturas se prueba aquí con git de verdad y GitHub falso; de verdad en GitHub, en la demo de T-21 (P8)'
+    motivo: Una prueba sin modelo con un hito falso y el token de la App costaría montar un hito entero en menairos-prueba
+    alternativas:
+      - Un hito falso en menairos-prueba con el token de la App
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D9
+    decision: 'La rama de cierre solo puede tocar, commit a commit, el informe y el YAML del N.1 de su hito (y menairos.toml al corregir), como ficheros normales; si no, ruta-no-permitida y no se sube nada (P9)'
+    motivo: 'Sin esa lista, el canal de las capturas se esquiva con cualquier otra ruta, y el push sube cada blob de la historia, no solo el último árbol'
+    alternativas:
+      - Mirar solo el diff neto
+      - Mirar solo las imágenes
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D10
+    decision: 'Las capturas no van en el bundle: el workflow las copia al artefacto y el publicador sube las válidas que enseña el informe en un commit suyo, con la identidad de la App y la fecha de la punta de la sesión, solo con cerrar (P10)'
+    motivo: 'Es la única forma de que una captura rechazada no tumbe la entrega sin reescribir los commits de la sesión; con la fecha de la punta, publicar otra vez da el mismo commit'
+    alternativas:
+      - Que la sesión las commitee y el publicador valide el bundle
+      - Rechazar la rama entera si una captura no vale
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D11
+    decision: 'El navegador de los tests de la plantilla va por un proxy que no existe (127.0.0.1:9) con excepción solo para el servidor local, y el AGENTS.md de la plantilla dice que no se amplíe'
+    motivo: 'Es lo que garantiza en la plantilla que las capturas solo enseñan la aplicación local; medido: otro puerto de loopback da ERR_PROXY_CONNECTION_FAILED'
+    alternativas:
+      - Solo la regla escrita en el AGENTS.md
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-16-D12
+    decision: 'Si test:e2e falla porque falta el navegador, la N3 da la orden que lo instala (node_modules/.bin/playwright install chromium-headless-shell), la misma del manifiesto'
+    motivo: 'Playwright propone npx, que la plantilla deniega'
+    alternativas:
+      - Dejar el mensaje de Playwright
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-16-D13
+    decision: 'La lista blanca deja pasar cualquier ruta que quede igual, modo y contenido, que en la base o en el main esperado'
+    motivo: 'Así una corrección que trae main, o que parte del commit de capturas del publicador, no se rechaza, y no se publica nada nuevo; es la regla de session_bundle'
+    alternativas:
+      - Rechazar todo lo que no esté en la lista
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Sin ella, la lista de P9 rechazaría la corrección del PR de cierre, que ya existe; no abre ninguna ruta a contenido nuevo'
+
+  - id: T-16-D14
+    decision: 'Las capturas que el publicador no sube se listan en el cuerpo del PR de cierre («Capturas que no se publican»), con textos fijos y nombres válidos; no son un aviso del comentario de métricas'
+    motivo: 'Es donde las ve Pedro, y no cambia la versión de los datos del informe de cierre'
+    alternativas:
+      - Un código nuevo de aviso en el comentario de métricas, que va al seguimiento
+      - Un comentario con marca en el PR
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es reversible y de impacto bajo; el plan decía «aviso en el PR» sin decir dónde'
+
+  - id: T-16-D15
+    decision: 'menairos sesion capturas, el paso del workflow, no lee menairos.toml: sin la carpeta docs/specs/hito-N/capturas/ no copia nada'
+    motivo: 'Corre fuera del sandbox después de la sesión, que pudo cambiar menairos.toml'
+    alternativas:
+      - Leer el stack para decir «no aplica»
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es más estricto que el plan y no cambia lo que se publica
+
+  - id: T-16-D16
+    decision: 'Con --datos, el informe solo enseña capturas si el resultado guardado es «hechas»; si los tests fallaron, unas capturas que estén en la carpeta no se enseñan'
+    motivo: 'Serían de otra ejecución: P5 dice que con los tests en rojo no hay ninguna'
+    alternativas:
+      - Enseñar lo que haya en la carpeta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la consecuencia de P5 en la lectura del informe

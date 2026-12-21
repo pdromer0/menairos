@@ -673,6 +673,11 @@ REASONS: Mapping[str, str] = {
     "pr-ajeno": "la rama tiene un PR abierto de otro autor",
     "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
     "push-rechazado": "GitHub rechazó el push",
+    "ruta-no-permitida": (
+        "la rama de cierre toca algo que no es el informe, las tareas de la "
+        "corrección o (al corregir) `menairos.toml`: las capturas solo las sube el "
+        "publicador"
+    ),
     "bundle-en-revision": "una revisión no sube código, y el artefacto trae una rama",
     "decision-sin-respuesta": (
         "una decisión con `decidido_por: pedro` no cita una respuesta de Pedro a "

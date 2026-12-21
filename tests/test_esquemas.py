@@ -113,6 +113,8 @@ REGLAS: dict[SchemaName, set[str]] = {
         "permisos",
         "dominios_documentacion",
         "ficheros.fusionables",
+        "ficheros.ejemplos",
+        "ficheros.bloqueos",
         "comprobaciones",
     },
     # salida.json (T-04, hito-1.md 1.4): los campos, las variantes por papel y por

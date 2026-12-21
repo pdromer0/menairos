@@ -1666,6 +1666,74 @@ test que vigila que lo web no esté en los textos comunes buscaba palabras suelt
 - `web.md` solo conoce `typescript-node` como plantilla web: otra plantilla web hace fallar el test que lo fija.
 - El tiempo de lo web cuenta en los cuatro bloques de T-11 (D6): no hay una marca aparte.
 
+### T-16 — Comprobación con navegador y capturas
+
+*Hecha el 2026-12-21.* En local, con Claude Code (Opus 5.5 `high`), en modo manual; plan aprobado por
+Pedro con P1 a P10, revisado antes por `revisor-plan` (seis importantes y seis menores, aplicados al plan).
+
+**Qué se hizo**
+
+- **`captures.py`:** solo PNG con `IHDR`, `IDAT` seguidos e `IEND`, CRC, cabecera de 8 bits RGB o RGBA, datos
+  de la longitud exacta (descomprimidos con tope) y filtros 0–4; 1 MiB (mirado antes de leer), 1920×4320 y
+  10 por cierre. La carpeta se abre sin seguir enlaces en ningún componente.
+- **`typescript-node`:** `web/e2e/captura.ts` solo escribe con `MENAIROS_CAPTURAS`; el navegador va por un
+  *proxy* que no existe salvo para el servidor local; la N3 da la orden del navegador si falta y avisa si
+  `test:e2e` pasa de 60 s.
+- **`menairos informe N --capturas`** (y `informe N` en local) las hace y deja en `docs/specs/hito-N/capturas/`;
+  el informe de un proyecto web lleva «Capturas». **`menairos sesion capturas`** las copia al artefacto
+  tras la sesión de `cerrar`, y **el publicador** sube las que enseña el informe en un commit suyo.
+  La rama de cierre solo puede tocar el informe y el YAML del N.1 (y `menairos.toml` al corregir).
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. `test:e2e` en la N3, en local, en el CI y en una sesión | `-m node` (local); [E2](https://github.com/pdromer0/menairos-prueba/actions/runs/50697843496), CI sin modelo; [S1](https://github.com/pdromer0/menairos-prueba/actions/runs/50697893343), sesión sin red |
+| 2. Sin navegador, la orden | `test_typescript_node.py` (npm falso) y `-m node` (de verdad) |
+| 3. El informe enlaza sus capturas; sin web, no cambia | `test_informe_capturas.py` |
+| 4. Solo imágenes, con límites | `test_capturas.py` y `test_publicar_capturas.py` |
+| 5. Sin capturas, lo dice y sigue | `test_informe_capturas.py` (sale con 0 y «Sin capturas: motivo») |
+
+**Medidas** (Playwright 1.66, *headless shell* 1259). `test:e2e`: 4,85 s en local en frío y 3,97–4,76 s en
+caliente; 2,0 s en E2 y 2,1 s en S1. Captura de la plantilla: 1280×720, 6 892–7 005 B; una página densa,
+285 KB, y completa, 545 KB.
+
+**Pruebas reales** (rama `chore/t16-sonda` de `menairos-prueba`, que se queda; **una** sesión con modelo)
+
+- **S1**, con `sesion.yml` de esta rama y sin papel: `scripts/n3.sh` en verde sin red y
+  `menairos informe 1 --capturas --json` deja `inicio.png` válida dentro del *sandbox*; sin denegaciones.
+- **Pendiente para T-21:** el paso «Las capturas del cierre», el artefacto, el commit del publicador y su push
+  solo se recorren con un cierre de verdad.
+
+**Versiones incorrectas:** 56, todas detectadas. Dos vivieron a la primera y se reforzó su test: la fecha del
+autor del commit de capturas y el hito sin comprobar en el paso del workflow (la CLI también lo rechaza).
+
+**Revisión:** `/code-review high`, un hallazgo, corregido: `EPOCHREALTIME` es de bash 5 y, con `set -u`, un bash 4
+paraba la N3 en `test:e2e`. Ahora, sin él, no mide ni avisa.
+
+**Límites**
+
+- La plantilla no impide que el código de Node de un test lea algo y lo pinte, ni que la aplicación pinte en
+  píxeles un dato que la sesión pueda leer. En local hay red. En Actions, la rama de cierre es pública en cuanto
+  se sube, antes de que Pedro la vea: la frontera real es el *sandbox*.
+- Una corrección del PR de cierre reescribe su cuerpo y pierde la lista de capturas que no se publicaron; el
+  commit de capturas sigue en la rama.
+- Un cierre local no pasa por el publicador: las capturas van en el commit de Pedro, que las ve antes.
+
+**Para T-17:** `politica` no mira los PNG de un PR de tarea ni del cierre local. Lo que sube el publicador ya está
+validado; lo demás, no.
+
+**Para T-18:** los e2e son de humo: como mucho 5 flujos clave, y la N3 avisa por encima de 60 s. Está en
+`diseno.md` (fila `test:e2e`) y en el `AGENTS.md` de la plantilla; `/crear-spec` debería marcar los flujos
+clave al pedir pantallas y flujos.
+
+**Para T-19:** `PREPARE` tiene que instalar el navegador con la orden del manifiesto, la misma que da la N3.
+
+**Para T-21:** recorrer el cierre de un proyecto web en Actions: paso del workflow, artefacto, commit del
+publicador (que publicar otra vez no cambie) y el informe con sus imágenes en GitHub.
+
+**Decisiones del diff:** T-16-D1 a D12, de Pedro; D13 a D16, del agente.
+
 ### T-15 — Repos con dos lenguajes
 
 *Hecha el 2026-12-20, en una sesión automática (Opus, `high`). Crítica: plan revisado por `revisor-plan`
