@@ -1857,4 +1857,11 @@ destino de un enlace simbólico como `pyproject.toml` o `uv.lock`».
 > **Arreglo.** Que `_parsed` trate como ilegible un fichero sin modo `100644` o `100755`, con su test, y
 > regenerar la copia congelada de `tests/data/politica_v311/` con los escenarios del enlace.
 
-**Decisiones del diff:** T-17-D1 a D9, de Pedro; D10 a D13, del agente.
+**Decisiones del diff:** T-17-D1 a D9, de Pedro; D10 a D14, del agente.
+
+**Ajustes de la revisión (ronda 1)**
+
+- El CI falló en un solo caso: el `package.json` de 100 000 niveles. Python 3.14 corta la recursión de `json`
+  según la pila de C: con 8 MiB era ilegible, y en el runner se leía y solo quedaba `rutas-protegidas`. Ahora hay
+  un tope propio de 64 niveles, contado en el texto antes de parsear (D14). Tests en el tope y uno más, con una
+  clave protegida cambiada y sin el lector; las versiones incorrectas se pasaron con la pila sin límite.

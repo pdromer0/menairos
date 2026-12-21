@@ -610,6 +610,12 @@ NPM_SETTINGS = (
 ``volta``, which chooses the Node of Pedro's machine."""
 _NPM_LOCK_VERSIONS = (2, 3)
 _REGULAR = ("100644", "100755")
+JSON_MAX_DEPTH = 64
+"""The deepest nesting of objects and arrays a ``package.json`` or a lock may
+have. Without it, how deep ``json`` gets depends on the C stack of the machine
+(Python 3.14): the same file would be unreadable on one and read on another."""
+_JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.DOTALL)
+_JSON_BRACKET = re.compile(r"[\[\]{}]")
 _RANGE = re.compile(r"[A-Za-z0-9 .^~<>=|*+-]*")
 _ARCHIVE = re.compile(r".*\.(?:tgz|tar|tar\.gz)", re.IGNORECASE)
 _TARBALL = re.compile(r"(https://[^/?#%]+/)([^?#%]+)/-/([A-Za-z0-9._+-]+)\.tgz")
@@ -618,9 +624,10 @@ _TARBALL = re.compile(r"(https://[^/?#%]+/)([^?#%]+)/-/([A-Za-z0-9._+-]+)\.tgz")
 def _json(root: Path, commit: str, path: str) -> Any:
     """``path`` at ``commit`` as JSON, the way npm reads it; ``None`` if absent.
 
-    A BOM is fine (npm drops it). A repeated key, ``NaN`` or ``Infinity``, a
-    nesting too deep or a symbolic link (whose text is the target the branch
-    chose, while npm follows it) is :class:`_Unreadable`.
+    A BOM is fine (npm drops it). A repeated key, ``NaN`` or ``Infinity``,
+    nesting deeper than :data:`JSON_MAX_DEPTH` or a symbolic link (whose text
+    is the target the branch chose, while npm follows it) is
+    :class:`_Unreadable`.
     """
     if "\ufffd" in path:
         raise _Unreadable(path)
@@ -640,11 +647,31 @@ def _json(root: Path, commit: str, path: str) -> Any:
         raise ValueError(name)
 
     try:
-        return json.loads(
-            data.decode("utf-8-sig"), object_pairs_hook=pairs, parse_constant=constant
-        )
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise _Unreadable(path) from None
+    if json_depth(text) > JSON_MAX_DEPTH:
+        raise _Unreadable(path)
+    try:
+        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
     except Exception:
         raise _Unreadable(path) from None
+
+
+def json_depth(text: str) -> int:
+    """How deep the objects and arrays of ``text`` nest, brackets in strings aside.
+
+    Counted on the text, before parsing, so that the limit is the same on every
+    machine. Broken JSON gets a number too: :func:`json.loads` refuses it after.
+    """
+    deepest = depth = 0
+    for bracket in _JSON_BRACKET.findall(_JSON_STRING.sub("", text)):
+        if bracket in "[{":
+            depth += 1
+            deepest = max(deepest, depth)
+        else:
+            depth -= 1
+    return deepest
 
 
 def _npm_named(files: list[str], name: str) -> list[str]:

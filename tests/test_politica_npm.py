@@ -65,6 +65,14 @@ def _paquete(**cambios: Any) -> str:
     return _texto({**PAQUETE, **cambios})
 
 
+def _anidado(niveles: int) -> Any:
+    """Una lista con ``niveles`` niveles de listas dentro (``[]`` es uno)."""
+    valor: Any = []
+    for _ in range(niveles - 1):
+        valor = [valor]
+    return valor
+
+
 def _bloqueo(**paquetes: Any) -> str:
     """El bloqueo con estas entradas cambiadas (``None`` quita la entrada)."""
     tabla = {**BLOQUEO["packages"], **paquetes}
@@ -389,6 +397,18 @@ def test_con_python_y_typescript_se_leen_las_dos(
         ("package.json", '{"dependencies": ["a"]}'),
         ("package.json", '{"dependencies": {"a": 1}}'),
         ("package.json", '{"a": ' + "[" * 100_000 + "]" * 100_000 + "}"),
+        ("package.json", _paquete(x=_anidado(64))),
+        (
+            "package-lock.json",
+            _bloqueo(
+                **{
+                    "node_modules/vitest": {
+                        **_entrada("vitest", "5.1.2"),
+                        "x": _anidado(62),
+                    }
+                }
+            ),
+        ),
         ("package.json", None),
         ("package-lock.json", "{roto"),
         ("package-lock.json", '{"lockfileVersion": 1, "dependencies": {}}'),
@@ -428,6 +448,56 @@ def test_un_fichero_de_npm_ilegible_o_que_falta_retiene(
 ) -> None:
     web.cambia({fichero: texto})
     decision = web.decide()
+    assert decision.action == "retener"
+    assert "dependencias-ilegibles" in decision.reasons
+
+
+# ── La profundidad del JSON (el CI de #181) ─────────────────────────────────
+# Python 3.14 corta la recursión de ``json`` según la pila de C que queda: 100 000
+# niveles daban ilegible con 8 MiB de pila y se leían en el runner. El tope de 64
+# niveles se mira en el texto, antes de parsear, y vale igual en todas partes.
+
+
+def test_el_tope_de_profundidad_es_64() -> None:
+    assert pr_policy.JSON_MAX_DEPTH == 64
+
+
+@pytest.mark.parametrize(
+    ("texto", "profundidad"),
+    [
+        ("1", 0),
+        ("{}", 1),
+        ('{"a": [[]], "b": {}}', 3),
+        ('{"a": "[[[[{{{{"}', 1),
+        ('{"a": "\\"[[[[", "b\\\\": [1]}', 2),
+        ('{"a": "\\\\"}', 1),
+        ("[" * 100_000 + "]" * 100_000, 100_000),
+        ('{"roto": [[', 3),
+    ],
+)
+def test_la_profundidad_se_cuenta_sin_los_textos(texto: str, profundidad: int) -> None:
+    assert pr_policy.json_depth(texto) == profundidad
+
+
+def test_justo_en_el_tope_se_lee(web: Proyecto) -> None:
+    """El objeto de fuera es un nivel: con 63 dentro, son 64."""
+    web.cambia({"package.json": _paquete(x=_anidado(63))})
+    decision = web.decide()
+    assert (decision.action, decision.reasons) == ("pasar", ())
+
+
+@pytest.mark.parametrize(
+    "autonomia", ["", "dependencias_nuevas_pasan_por_pedro = false"]
+)
+def test_un_package_json_demasiado_hondo_es_ilegible_aunque_toque_una_clave(
+    tmp_path: Path, doble_github: FakeGitHub, autonomia: str
+) -> None:
+    """Con una clave protegida cambiada, sigue siendo ilegible, con o sin el lector."""
+    toml = _autonomia(autonomia) if autonomia else TOML_WEB
+    proyecto = _web(tmp_path / "otro", doble_github, toml=toml)
+    texto = _paquete(scripts={"test": "x"}, x=_anidado(64))
+    proyecto.cambia({"package.json": texto})
+    decision = proyecto.decide()
     assert decision.action == "retener"
     assert "dependencias-ilegibles" in decision.reasons
 

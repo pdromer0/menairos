@@ -128,3 +128,14 @@ decisiones:
     impacto: alto
     decidido_por: agente
     por_que_no_escalo: 'Es más estricto que el plan aprobado y no cambia nada de un proyecto solo Python; va en el PR para que Pedro lo vea'
+
+  - id: T-17-D14
+    decision: 'Un package.json o un package-lock.json con más de 64 niveles de objetos y listas es ilegible: la profundidad se cuenta en el texto, sin los textos entre comillas, antes de parsear (pr_policy.JSON_MAX_DEPTH)'
+    motivo: 'En Python 3.14, json corta la recursión según la pila de C que queda: 100 000 niveles eran ilegibles con 8 MiB de pila y se leían en el runner, donde el PR quedaba retenido solo por rutas-protegidas (CI de #181). Con el tope, lo ilegible es lo mismo en todas partes'
+    alternativas:
+      - Subir la pila o el límite de recursión de Python
+      - Dejar que decida json en cada máquina
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Lo pidió Pedro al ver el CI («un tope propio de profundidad antes de parsear»); 64 niveles es mucho más de lo que lleva un package.json o un bloqueo de npm (un bloqueo v3 llega a 4)'
