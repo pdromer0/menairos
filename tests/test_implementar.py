@@ -447,6 +447,23 @@ def test_la_plantilla_del_pr_tiene_las_tres_lineas_de_metricas(ruta: Path) -> No
     assert [x for x in metricas.splitlines() if x.startswith("- ")] == METRICAS
 
 
+REGLA_DE_TESTS = (
+    "lo que un test comprueba y depende de otras tareas (recuentos, listas de pasos "
+    "o de ficheros que otras amplían) se calcula en el test, sin usar el código que "
+    "prueba; a mano, solo lo propio de la tarea."
+)
+
+
+@pytest.mark.parametrize(
+    "ruta",
+    [*AGENTES, PLUGIN / "agents" / "revisor-pr.md"],
+    ids=["repo", "plantilla", "revisor-pr"],
+)
+def test_la_regla_de_los_tests_que_dependen_de_otras_tareas(ruta: Path) -> None:
+    texto = _en_una_linea(ruta.read_text(encoding="utf-8"))
+    assert REGLA_DE_TESTS in texto.replace("Lo que un test", "lo que un test")
+
+
 # ── El modo automático en Actions (T-06) ────────────────────────────────────
 
 AUTOMATICO = PLUGIN / "skills" / "implementar" / "automatico.md"

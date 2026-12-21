@@ -70,7 +70,7 @@ def test_crea_la_carpeta_con_git_el_esqueleto_y_el_primer_commit(
     carpeta = donde / "mi-app"
     assert (codigo, error) == (0, "")
     assert f"Creada la especificación «mi-app» en {carpeta.resolve()}" in fuera
-    assert "10 ficheros" in fuera
+    assert f"{len(FICHEROS)} ficheros" in fuera
     assert _ficheros(carpeta) == FICHEROS
     assert (
         _git(carpeta, doble_sistema, "symbolic-ref", "--short", "HEAD").strip()

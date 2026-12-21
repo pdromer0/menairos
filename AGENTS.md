@@ -32,7 +32,8 @@ documentación del método.
 5. Decisiones en `docs/specs/hito-H/decisiones/T-xx.yaml` (`decidido_por: pedro` si estaban en el
    plan y `agente` si no), validadas con `uv run menairos decisiones validar T-xx --hito H`.
 6. Revisión propia de todo el diff: clasifica los hallazgos antes de corregir ninguno. Después, la
-   entrada del anexo en `docs/specs/hito-H.md`.
+   entrada del anexo, en el fichero que da `contexto` en `tarea.anexo`:
+   `docs/specs/hito-H/anexo/T-xx.md`, o `docs/specs/hito-H.md` si ese hito ya las lleva ahí.
 7. Una sola `scripts/n3.sh`, con todo en commits; apunta cuánto tarda. Si falla dos veces, para y
    dilo.
 8. **Pide permiso para el push.** Sube solo la rama de la tarea, con esta orden sola
@@ -68,6 +69,12 @@ no se separen): cada ruta de tests va a la plantilla que la tiene por suya, seg�
 - En español: documentación, commits, mensajes de PR y tests.
 - En inglés: código, nombres y docstrings.
 - En español: textos que la CLI muestra al usuario.
+
+## Tests
+
+- Lo que un test comprueba y depende de otras tareas (recuentos, listas de pasos o de ficheros
+  que otras amplían) se calcula en el test, sin usar el código que prueba; a mano, solo lo propio
+  de la tarea.
 
 ## Git
 

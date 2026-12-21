@@ -4,6 +4,8 @@
   ``menairos.toml`` sintético (``modo``, su ``[modo] defecto``).
 - ``proyecto_con_commit``: lo mismo, con la capa repo ya hecha.
 - ``git``: una orden de git que tiene que salir bien.
+- ``PASOS_WEB`` y ``pasos_tras``: los pasos de la capa repo de typescript-node, en su
+  orden, y los que van detrás de uno. Quien añade un paso cambia solo esta lista.
 - ``estados``: los pasos de un informe como ``{(capa, paso): estado}``.
 - ``foto_git``: lo que hay en ``.git``, carpetas incluidas, con su huella.
 - ``foto``: el contenido, el modo y la fecha de cada fichero de una carpeta, y
@@ -23,6 +25,21 @@ from menairos.environment import Report, Step, run_environment
 from menairos.spec_new import semver
 
 _GIT = ("config", "HEAD", "packed-refs", "refs")
+PASOS_WEB = [
+    "git",
+    "plantillas",
+    "npm ci",
+    "navegadores",
+    "pre-commit",
+    "primer commit",
+    # typescript-node recomienda plugins de terceros (T-13): su paso va al final.
+    "plugins de terceros",
+]
+
+
+def pasos_tras(nombre: str) -> list[str]:
+    """Los pasos web que van detrás de ``nombre``."""
+    return PASOS_WEB[PASOS_WEB.index(nombre) + 1 :]
 
 
 def menairos_toml(

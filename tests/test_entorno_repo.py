@@ -11,8 +11,8 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 
 import pytest
-from ayuda_entorno import estados, foto, menairos_toml, paso, proyecto
-from ayuda_stacks import manifiesto_lenguaje, partes, plantilla
+from ayuda_entorno import PASOS_WEB, estados, foto, menairos_toml, paso, proyecto
+from ayuda_stacks import manifiesto, manifiesto_lenguaje, partes, plantilla
 from doble_sistema import FakeSystem, preparado
 
 from menairos import stacks
@@ -661,14 +661,7 @@ def test_una_plantilla_sin_preparacion_va_directa_al_commit(tmp_path: Path) -> N
 # ── Ejemplos y bloqueo de typescript-node (#175) ────────────────────────────
 
 TS = ("base", "typescript-node")
-EJEMPLOS = [
-    "web/.env.example",
-    "web/e2e/humo.spec.ts",
-    "web/index.html",
-    "web/src/main.ts",
-    "web/src/saludo.test.ts",
-    "web/src/saludo.ts",
-]
+EJEMPLOS: list[str] = manifiesto("typescript-node")["ficheros"]["ejemplos"]
 NPM_BLOQUEO = "npm install --package-lock-only --ignore-scripts"
 PROPIO = '{\n  "name": "propio",\n  "private": true\n}\n'
 AVISO = "package-lock.json no se escribe: package.json es del proyecto"
@@ -728,9 +721,10 @@ def test_los_ejemplos_borrados_no_vuelven_y_comprobar_queda_en_verde(
     # typescript-node recomienda plugins de terceros (T-13): solo avisos.
     terceros = paso(informe, "repo", "plugins de terceros")
     assert (terceros.state, terceros.detail) == ("ok", "sin plugins de terceros")
+    recomendados = manifiesto("typescript-node")["plugins_recomendados"]
     assert [a.split(";")[0] for a in terceros.warnings] == [
-        "la plantilla typescript-node recomienda el plugin frontend-design",
-        "la plantilla typescript-node recomienda el plugin webapp-testing",
+        f"la plantilla typescript-node recomienda el plugin {p['nombre']}"
+        for p in recomendados
     ]
     assert not any((raiz / ruta).exists() for ruta in EJEMPLOS)
 
@@ -899,17 +893,11 @@ def test_un_proyecto_solo_python_sigue_reclamando_sus_ficheros(tmp_path: Path) -
         "hecho",
         {"escritos": ["tests/test_humo.py"]},
     )
-    assert "de 23 ficheros, 1 escritos" in escribir.detail
+    assert f"de {len(_compuestos(raiz))} ficheros, 1 escritos" in escribir.detail
 
 
 def _todos_ok_con_preparacion_web(informe: Report) -> bool:
     """Desde T-19, typescript-node instala dependencias, navegador y pre-commit."""
     return [(p.name, p.state) for p in informe.steps()] == [
-        ("git", "ok"),
-        ("plantillas", "ok"),
-        ("npm ci", "ok"),
-        ("navegadores", "ok"),
-        ("pre-commit", "ok"),
-        ("primer commit", "ok"),
-        ("plugins de terceros", "ok"),
+        (nombre, "ok") for nombre in PASOS_WEB
     ]
