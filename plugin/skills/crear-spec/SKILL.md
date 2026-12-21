@@ -29,6 +29,7 @@ a 4 de «Empezar o reanudar». Con `--mvp RUTA`, antes del paso 1, sigue «Modo 
   dices a Pedro.
 - **Reglas de contenido.** Antes de redactar nada, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/reglas.md`:
   las cinco reglas que usa también el revisor valen para todo lo que escribas.
+- **Web.** Con `typescript-node` en el stack, lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/web.md`.
 - **Todo es local.** Nunca `git push`, ni `gh`, ni nada de GitHub: el repo lo crea `/preparar-entorno`.
   Nunca `--no-verify`. No edites `.menairos/estado-spec.toml`: solo lo escriben `menairos spec fase`,
   `spec siguiente` y `spec secretos --anotar`.
