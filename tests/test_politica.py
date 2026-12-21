@@ -407,6 +407,74 @@ def test_un_fichero_de_dependencias_ilegible_retiene(
     assert "dependencias-ilegibles" in decision.reasons
 
 
+_MIEMBRO = '[project]\nname = "sub"\ndependencies = ["malo"]\n'
+_NUEVO_LOCK = LOCK + (
+    '\n[[package]]\nname = "Requests_Extra"\nversion = "1.0.0"\n'
+    'source = { registry = "https://pypi.org/simple" }\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("fichero", "destino", "texto"),
+    [
+        ("uv.lock", "version=1", _NUEVO_LOCK),
+        ("uv.lock", LOCK, None),  # el mismo texto: solo cambia el modo
+        (
+            "pyproject.toml",
+            "version=1",
+            PYPROJECT.replace('"jsonschema>=4"', '"jsonschema>=4", "malo"'),
+        ),
+        ("uv.toml", "version=1", 'index-url = "https://otro.example/simple"\n'),
+        (".pre-commit-config.yaml", "repos: []", PRE_COMMIT),
+        ("paquetes/sub/pyproject.toml", "version=1", _MIEMBRO),
+        ("paquetes/sub/uv.lock", "version=1", _NUEVO_LOCK),
+        ("paquetes/sub/uv.toml", "version=1", 'index-url = "https://o.example/"\n'),
+    ],
+)
+def test_un_enlace_simbolico_que_parece_toml_o_yaml_es_ilegible(
+    proyecto: Proyecto, fichero: str, destino: str, texto: str | None
+) -> None:
+    """git da el texto del destino; ``uv`` y ``pre-commit`` siguen el enlace (#182)."""
+    if texto is not None:
+        carpeta = fichero.rpartition("/")[0]
+        proyecto.cambia({f"{carpeta}/{destino}" if carpeta else destino: texto})
+    proyecto.enlaza(fichero, destino)
+    decision = proyecto.decide()
+    assert (decision.action, decision.reasons, decision.packages) == (
+        "retener",
+        ("dependencias-ilegibles",),
+        (),
+    )
+
+
+def test_un_pre_commit_enlazado_es_ilegible_solo_con_base(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    toml = TOML.replace('["base", "python-uv"]', '["base"]')
+    otro = _otro(tmp_path, doble_github, toml=toml)
+    otro.enlaza(".pre-commit-config.yaml", "repos: []")
+    assert otro.decide().reasons == ("dependencias-ilegibles",)
+
+
+def test_un_enlace_en_la_base_es_ilegible(proyecto: Proyecto) -> None:
+    """Leído como su destino, el bloqueo de antes quedaría vacío y todo sería nuevo."""
+    enlace = proyecto.enlaza("uv.lock", "version=1")
+    regular = proyecto.cambia({"uv.lock": LOCK})
+    found = pr_policy.new_dependencies(
+        proyecto.raiz, ["python-uv"], enlace, regular, ["uv.lock"]
+    )
+    assert (found.reasons, found.packages) == (["dependencias-ilegibles"], [])
+
+
+def test_un_fichero_de_dependencias_ejecutable_se_lee(proyecto: Proyecto) -> None:
+    proyecto.cambia({"uv.lock": _NUEVO_LOCK}, ejecutables=("uv.lock",))
+    decision = proyecto.decide()
+    assert (decision.reasons, decision.packages) == (
+        ("dependencia-nueva",),
+        ("requests-extra",),
+    )
+
+
 def test_una_plantilla_sin_lector_retiene_siempre(
     tmp_path: Path, doble_github: FakeGitHub
 ) -> None:

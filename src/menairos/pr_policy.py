@@ -20,14 +20,16 @@ read as git objects (:mod:`menairos.pr_diff`), never run.
   matches a whole path or a folder above it, where ``**/`` also matches at the
   root (:func:`protected`);
 - with ``autonomia.dependencias_nuevas_pasan_por_pedro``, a new dependency, as
-  each stack template reads it (:data:`READERS`). A file that cannot be read,
-  or a template with no reader, holds too.
+  each stack template reads it (:data:`READERS`). A file that cannot be read
+  (also a symbolic link, whose text git gives instead of what the tools
+  follow, #182), or a template with no reader, holds too.
 - what a template of the stack protects on its own (T-17 of the H2), whatever
   ``[autonomia]`` says: its paths (:data:`TEMPLATE_PATHS`), on top of
   ``rutas_protegidas``, and what changes what runs or how the package manager
   installs (:data:`SETTINGS`), shown as ``package.json[scripts]``. Only
   ``typescript-node`` has them: a project with no web template decides what it
-  decided in v3.1.1 (``tests/data/politica_v311/``).
+  decided in v3.1.1 (``tests/data/politica_v311/``), but for a dependency
+  file that is a symbolic link, which v3.1.1 read as its target's text (#182).
 
 **The approval** (:func:`current_approval`), from the events, not from the
 label being there. Of the ``labeled`` and ``unlabeled`` events of
@@ -360,16 +362,36 @@ def new_dependencies(
     return found
 
 
-def _parsed(root: Path, commit: str, path: str) -> Any:
-    """``path`` at ``commit``, read as TOML or YAML by its name; ``None`` if absent.
+_REGULAR = ("100644", "100755")
 
-    Any failure of the parser (a syntax error, a ``RecursionError`` on a deep
-    nesting, …) is :class:`_Unreadable`: the file comes from the branch.
+
+def _read(root: Path, commit: str, path: str) -> bytes | None:
+    """The bytes of ``path`` at ``commit``; ``None`` if it has no such file.
+
+    A name :func:`~menairos.pr_diff.own_files` could not decode, or a file that
+    is not regular (a symbolic link: git gives the text of its target, which
+    the branch chooses, while ``uv``, ``pre-commit`` or npm follow it), is
+    :class:`_Unreadable`.
     """
     if "\ufffd" in path:
         # own_files could not decode its name: git would not find it
         raise _Unreadable(path)
     data = pr_diff.read_file(root, commit, path)
+    if data is None:
+        return None
+    if pr_diff.file_mode(root, commit, path) not in _REGULAR:
+        raise _Unreadable(path)
+    return data
+
+
+def _parsed(root: Path, commit: str, path: str) -> Any:
+    """``path`` at ``commit``, read as TOML or YAML by its name; ``None`` if absent.
+
+    A symbolic link (:func:`_read`) and any failure of the parser (a syntax
+    error, a ``RecursionError`` on a deep nesting, …) are :class:`_Unreadable`:
+    the file comes from the branch.
+    """
+    data = _read(root, commit, path)
     if data is None:
         return None
     try:
@@ -609,7 +631,6 @@ NPM_SETTINGS = (
 """The keys of ``package.json`` that change what runs or how npm installs, and
 ``volta``, which chooses the Node of Pedro's machine."""
 _NPM_LOCK_VERSIONS = (2, 3)
-_REGULAR = ("100644", "100755")
 JSON_MAX_DEPTH = 64
 """The deepest nesting of objects and arrays a ``package.json`` or a lock may
 have. Without it, how deep ``json`` gets depends on the C stack of the machine
@@ -627,15 +648,11 @@ def _json(root: Path, commit: str, path: str) -> Any:
     A BOM is fine (npm drops it). A repeated key, ``NaN`` or ``Infinity``,
     nesting deeper than :data:`JSON_MAX_DEPTH` or a symbolic link (whose text
     is the target the branch chose, while npm follows it) is
-    :class:`_Unreadable`.
+    :class:`_Unreadable` (:func:`_read`).
     """
-    if "\ufffd" in path:
-        raise _Unreadable(path)
-    data = pr_diff.read_file(root, commit, path)
+    data = _read(root, commit, path)
     if data is None:
         return None
-    if pr_diff.file_mode(root, commit, path) not in _REGULAR:
-        raise _Unreadable(path)
 
     def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
         keys = [key for key, _ in items]
