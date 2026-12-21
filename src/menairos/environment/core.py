@@ -1,5 +1,8 @@
 """Steps, reports and the machine of ``menairos entorno`` (hito-0.md 3.4).
 
+The machine also gives the variables of the environment (``getenv``): where
+Playwright keeps its browsers depends on them (T-19 of the H2).
+
 Every step ends in one of four states: ``ok`` (it was already there),
 ``hecho`` (done now), ``manual`` (it is the user's turn, with the exact order)
 or ``error``. A ``manual`` step that nobody but the user can check (it has no
@@ -200,6 +203,8 @@ class System(Protocol):
 
     def wsl(self) -> bool: ...
 
+    def getenv(self, name: str) -> str | None: ...
+
 
 class RealSystem:
     """The real machine: ``shutil.which``, ``subprocess.run`` and the file system."""
@@ -256,6 +261,10 @@ class RealSystem:
         except OSError:
             return False
         return "microsoft" in release.lower()
+
+    def getenv(self, name: str) -> str | None:
+        """A variable of this process, which the programs it runs also see."""
+        return os.environ.get(name)
 
 
 def environment_for_children(

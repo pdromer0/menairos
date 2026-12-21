@@ -203,6 +203,9 @@ class SistemaPublicador:
     def wsl(self) -> bool:
         return False
 
+    def getenv(self, name: str) -> str | None:
+        return None
+
     def subcomandos(self) -> list[str]:
         """El subcomando de cada git, sin las opciones ``-c``."""
         salida: list[str] = []

@@ -3,6 +3,10 @@
 The path of the repo (never on a Windows drive), the tools of the manifests and
 their versions, the ``gh`` session and ``.wslconfig``. It never installs
 anything: a missing or old tool is ``manual``, with the exact order.
+
+Node is the project's (T-19 of the H2): with a ``.node-version``, the version
+is that one, as in the CI and in the session of Actions, and not the one of the
+manifest. Its order is ``nvm install``, which needs no administrator.
 """
 
 import configparser
@@ -13,7 +17,7 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
-from menairos import github, stacks
+from menairos import github, session_install, stacks
 from menairos.environment.core import GREEN, Layer, Step, System, maker
 from menairos.schemas import apply_defaults
 
@@ -51,7 +55,19 @@ TOOLS: Mapping[str, Tool] = {
     "pre-commit": Tool(PRE_COMMIT_INSTALL, PRE_COMMIT_INSTALL),
 }
 """The tools a manifest can ask for (the schema's closed list), but Python,
-which is uv's and is looked for with ``uv python find``."""
+which is uv's and is looked for with ``uv python find``. Node's order depends on
+its version: :func:`node_order`."""
+
+NODE_ORDER = "nvm install {version}"
+"""How Node is installed without administrator (T-19 of the H2); the link says how
+to get nvm."""
+
+
+def node_order(requirement: str) -> str | None:
+    """``nvm install 26`` for ``26``; ``None`` for a minimum (``>=26``)."""
+    if requirement.startswith(">="):
+        return None
+    return NODE_ORDER.format(version=requirement)
 
 
 def local_layer(
@@ -137,13 +153,19 @@ def satisfies(version: tuple[int, ...], requirement: str) -> bool:
 
 
 def tool_step(
-    name: str, requirements: Sequence[str], root: Path, system: System
+    name: str,
+    requirements: Sequence[str],
+    root: Path,
+    system: System,
+    tool: Tool | None = None,
 ) -> Step:
-    """Whether a tool is there and new enough."""
+    """Whether a tool is there and new enough; ``tool`` replaces its entry of TOOLS."""
     if name == "python":
         return python_step(requirements, root, system)
+    if name == "node" and tool is None:
+        return node_step(requirements, root, system)
     make = maker(LAYER, name)
-    tool = TOOLS[name]
+    tool = tool or TOOLS[name]
     shown = " y ".join(requirements)
     link = f"; instrucciones: {tool.link}" if tool.link else ""
     if system.which(name) is None:
@@ -168,6 +190,21 @@ def tool_step(
         detail = f"tiene {found} y se pide {' y '.join(failed)}{link}"
         return make("manual", detail, tool.update)
     return make("ok", f"{found} ({shown})" if shown else found)
+
+
+def node_step(requirements: Sequence[str], root: Path, system: System) -> Step:
+    """Node in the version of ``.node-version`` or, without it, of the manifests."""
+    asked, problem = session_install.node_request(root)
+    if problem is not None:
+        return maker(LAYER, "node")("error", problem)
+    wanted = [asked] if asked is not None else list(requirements)
+    orders = [order for order in map(node_order, wanted) if order is not None]
+    order = orders[0] if orders else None
+    tool = Tool(order, order, TOOLS["node"].link)
+    step = tool_step("node", wanted, root, system, tool)
+    if asked is not None:
+        step.detail += f"; la versión es la de {session_install.NODE_FILE}"
+    return step
 
 
 def python_step(requirements: Sequence[str], root: Path, system: System) -> Step:

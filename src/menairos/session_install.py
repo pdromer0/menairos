@@ -147,6 +147,34 @@ def npm_order(registry: str) -> tuple[str, ...]:
 
 
 def _npm(need: Install, root: Path, home: Path, say: Callable[[str], None]) -> None:
+    if not _check_npm(need, root):
+        say(f"sin {NPM_MANIFEST}, no hay nada que instalar")
+        return
+    [registry] = need.registries
+    _node(root, say)
+    _run(npm_order(registry), root, say)
+    if need.browsers:
+        _browsers(need.browsers, root, home, say)
+
+
+def npm_problem(need: Install, root: Path) -> str | None:
+    """Why ``npm ci`` would not install only what was checked in ``root``, or ``None``.
+
+    The checks that Actions runs before installing; ``menairos entorno`` runs
+    them before its local ``npm ci`` (T-19 of the H2). Without a manifest and a
+    lock there is nothing to check, and that is a problem too: in the repo
+    layer the template has already written them.
+    """
+    try:
+        if not _check_npm(need, root):
+            return f"faltan {NPM_MANIFEST} y {NPM_LOCK}"
+    except _Failed as error:
+        return str(error)
+    return None
+
+
+def _check_npm(need: Install, root: Path) -> bool:
+    """Check the project before ``npm ci``; ``False`` if it has nothing to install."""
     if _present(root / NPM_SHRINKWRAP):
         raise _Failed(
             f"hay un {NPM_SHRINKWRAP}, y npm lo usaría en lugar de {NPM_LOCK}, que es "
@@ -154,8 +182,7 @@ def _npm(need: Install, root: Path, home: Path, say: Callable[[str], None]) -> N
         )
     manifest, lock = _present(root / NPM_MANIFEST), _present(root / NPM_LOCK)
     if not manifest and not lock:
-        say(f"sin {NPM_MANIFEST}, no hay nada que instalar")
-        return
+        return False
     if not manifest or not lock:
         raise _Failed(f"falta {NPM_LOCK if manifest else NPM_MANIFEST}")
     [registry] = need.registries
@@ -173,10 +200,7 @@ def _npm(need: Install, root: Path, home: Path, say: Callable[[str], None]) -> N
             "declara navegadores y playwright-core no está en la raíz de "
             f"node_modules según {NPM_LOCK}: añade @playwright/test al proyecto"
         )
-    _node(root, say)
-    _run(npm_order(registry), root, say)
-    if need.browsers:
-        _browsers(need.browsers, root, home, say)
+    return True
 
 
 def _present(path: Path) -> bool:
@@ -332,6 +356,24 @@ def node_copy(source: Path, target: Path) -> tuple[tuple[str, ...], ...]:
         ("sudo", "cp", "-R", "--preserve=mode,links", f"{source}/.", str(target)),
         ("sudo", "chmod", "-R", "go-w", str(target)),
     )
+
+
+def node_request(root: Path) -> tuple[str | None, str | None]:
+    """The Node that ``.node-version`` of ``root`` asks for, and the problem, if any.
+
+    ``(None, None)`` without the file. ``menairos entorno`` reads it the same way
+    as the session (T-19 of the H2).
+    """
+    try:
+        return _requested_node(root / NODE_FILE), None
+    except _Failed as error:
+        return None, str(error)
+
+
+def node_fits(version: str, wanted: str) -> bool:
+    """Whether a ``node --version`` (``v26.13.1``) is the Node ``wanted`` (``26``)."""
+    match = NODE_VERSION.fullmatch(version.strip())
+    return match is not None and _is(match[1], wanted)
 
 
 def _requested_node(path: Path) -> str | None:
