@@ -900,3 +900,14 @@ def test_los_ajustes_solo_leen_los_plugins_si_los_hay(
     assert cli.main([*orden, "--papel", papel]) == 0
     permitidas = json.loads(salida.read_text())["permissions"]["allow"]
     assert (session_settings.THIRD_PARTY_READ in permitidas) is regla
+
+
+def test_con_revisar_la_sesion_no_tiene_plugins() -> None:
+    config = {
+        "plugins_terceros": [
+            _entrada("diseno", ["automatico"]),
+            _entrada("solo-manual", ["manual"]),
+        ]
+    }
+    assert [e["nombre"] for e in tp.for_session(config, "implementar")] == ["diseno"]
+    assert tp.for_session(config, "revisar") == []
