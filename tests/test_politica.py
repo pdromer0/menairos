@@ -22,7 +22,7 @@ from ayuda_politica import (
 from ayuda_publicar import CUERPO_SEGUIMIENTO, TAREAS
 from doble_github import APP_BOT, OWNER_ID, FakeGitHub
 
-from menairos import pr_policy
+from menairos import pr_diff, pr_policy
 from menairos.pr_diff import DiffError
 from menairos.session_review import Refused
 
@@ -459,7 +459,9 @@ def test_un_pre_commit_enlazado_es_ilegible_solo_con_base(
 def test_un_enlace_en_la_base_es_ilegible(proyecto: Proyecto) -> None:
     """Leído como su destino, el bloqueo de antes quedaría vacío y todo sería nuevo."""
     enlace = proyecto.enlaza("uv.lock", "version=1")
+    proyecto.cambia({"uv.lock": None})  # escribir en el enlace escribiría en su destino
     regular = proyecto.cambia({"uv.lock": LOCK})
+    assert pr_diff.file_mode(proyecto.raiz, regular, "uv.lock") == "100644"
     found = pr_policy.new_dependencies(
         proyecto.raiz, ["python-uv"], enlace, regular, ["uv.lock"]
     )
