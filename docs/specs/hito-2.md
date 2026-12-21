@@ -1611,3 +1611,57 @@ lo que fija ahora un test.
   de las marcas es de T-18.
 - Un hito especificado antes de T-11 no tiene marcas ni `revocados`: su tiempo sale `sin dato` y su
   porcentaje revocado, 0 de lo que decidió el solucionador.
+
+### T-18 — /crear-spec para proyectos web
+
+*Hecha el 2026-12-21, en una sesión automática (Sonnet 5.5, `high`). Tarea no crítica: sin revisor del plan.*
+
+**Qué se hizo**
+
+- **`plugin/skills/crear-spec/web.md`**, que la skill lee solo con `typescript-node` en el stack. Pide el
+  framework (fase 4), el contrato de la API y el aspecto (fase 5), y las pantallas, los flujos y una tabla de
+  estados por página con formulario o carga de datos (fase 8), y dice en qué documento va cada cosa. Sin web no
+  se lee y no se pregunta nada de eso. `SKILL.md` solo gana una viñeta con el puntero.
+- **El framework:** la fase 4 parte del recomendado por el ADR 0036 (React 19 con React Router 8 en modo SPA);
+  apartarse pide un ADR de tipo `stack` con el motivo de Pedro. Un test compara el texto con el ADR.
+- **El revisor** (`revisor-spec` y el prompt de la CLI, que lleva Codex) gana el punto 9 de «Qué revisas»:
+  estados por página y un mismo contrato en el front y el back.
+- **El manual** cuenta qué pide `/crear-spec` con web.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. Pide pantallas, flujos, API, aspecto y estados, y dice el documento | `test_pide_pantallas_flujos_contrato_aspecto_y_estados_por_pagina`, `test_dice_en_que_documento_va_cada_cosa` y `test_cada_cosa_va_en_el_bloque_y_la_fase_que_le_toca` |
+| 2. Sin web no pregunta ni escribe | `test_sin_web_no_se_pregunta_ni_se_escribe_nada_de_esto`, `test_lo_web_no_esta_en_los_textos_que_se_leen_siempre` y `test_typescript_node_es_la_unica_plantilla_web_de_esta_version` |
+| 3. La fase 4 parte del framework de la plantilla y apartarse pide un ADR | `test_la_fase_4_parte_del_framework_que_recomienda_la_plantilla`, `test_el_framework_recomendado_es_el_del_adr_de_la_plantilla` y `test_apartarse_del_framework_pide_un_adr_con_su_motivo` |
+| 4. Las tablas pasan `spec validar` | `test_las_tablas_del_ejemplo_pasan_spec_validar_en_un_proyecto` y `test_la_cli_valida_el_proyecto_con_la_tabla_del_ejemplo`; con una celda vacía sí da E17 |
+| 5. El encargo del revisor | `test_el_revisor_comprueba_estados_por_pagina_y_el_mismo_contrato` (Claude y Codex) y `test_lo_que_recibe_codex_incluye_el_punto_de_la_web` |
+
+**Decisiones**
+
+T-18-D1 a D6, todas del agente. Para mirar: **D2** («plantilla web» es `typescript-node`, sin campo nuevo en el
+manifiesto: T-19 puede necesitarlo) y **D4** (cada cosa en su fase y su documento: lo web no toca `producto.md`).
+
+**Versiones incorrectas**
+
+5, y todas hacen fallar su test: quitar el puntero de `SKILL.md`, cambiar el framework recomendado por otro,
+cambiar «el mismo contrato» por «un contrato» en el prompt de la CLI, dejar una celda vacía en la tabla de ejemplo
+y pegar dos viñetas de `SKILL.md`.
+
+**Revisión**
+
+`/code-review medium` dio 5 hallazgos, todos corregidos: un recorte para entrar en el tope había pegado dos
+viñetas de `SKILL.md` y quitado una regla sin relación con la tarea (ahora `SKILL.md` solo gana el puntero, y un test
+vigila que las viñetas no se peguen); `web.md` no decía que con `--siguiente` el stack es el de `menairos.toml`; y el
+test que vigila que lo web no esté en los textos comunes buscaba palabras sueltas.
+
+**Límites**
+
+- `SKILL.md` queda a 13 caracteres de su tope de 11 000: la siguiente viñeta tiene que ir a `web.md` o a `bloques.md`.
+- Que el modelo siga `web.md` (que no pregunte nada web sin la plantilla, que parta del framework recomendado y
+  que redacte las tablas por página) es la prueba real del piloto web: aquí solo hay tests sobre el texto.
+- **El framework recomendado está escrito en `web.md`**, no en el manifiesto: si se cambia el ADR 0036, el test
+  falla y obliga a actualizar los dos.
+- `web.md` solo conoce `typescript-node` como plantilla web: otra plantilla web hace fallar el test que lo fija.
+- El tiempo de lo web cuenta en los cuatro bloques de T-11 (D6): no hay una marca aparte.
