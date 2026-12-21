@@ -13,6 +13,7 @@ import pytest
 
 from menairos import stacks
 from menairos.cli import build_parser
+from menairos.environment.local import node_order
 
 RAIZ = Path(__file__).resolve().parents[1]
 MANUAL = RAIZ / "docs" / "manual.md"
@@ -117,3 +118,16 @@ def test_los_minimos_del_manual_son_los_de_la_plantilla_base(
     fila = {"git": "| git |", "gh": "| gh |", "claude": "| Claude Code |"}[herramienta]
     linea = next(x for x in _texto().splitlines() if x.startswith(fila))
     assert minima in linea
+
+
+def test_el_manual_cuenta_lo_que_prepara_entorno_en_web() -> None:
+    """T-19: las órdenes que cita son las del código, y lo de sudo es de Pedro."""
+    texto = " ".join(_texto().split())
+    assert f"te da `{node_order('26')}`, que no pide administrador" in texto
+    assert (
+        "las dependencias con `npm ci`, desde `package-lock.json`, sin los scripts"
+        in texto
+    )
+    assert "nunca con `--with-deps`" in texto
+    assert "instalarlos pide `sudo` y no lo hace" in texto
+    assert "el script también instala las dependencias de Node con `npm ci`" in texto

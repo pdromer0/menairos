@@ -66,6 +66,8 @@ Desde la v3.0.0, el plugin lleva su versión en `plugin.json`: con un marketplac
 3. En «Network access», «Custom», con la lista por defecto y `releases.astral.sh`.
 4. Comprobar en una sesión nueva que responden `menairos --version`, `gh --version`, que `echo $BASH_DEFAULT_TIMEOUT_MS` da 900000 y que `scripts/n3.sh` termina.
 
+En un proyecto web, el script también instala las dependencias de Node con `npm ci`, desde `package-lock.json` y sin los scripts de los paquetes; si falla (por ejemplo, porque el Node de la nube no es el de `.node-version`), lo avisa y sigue. Los navegadores de los tests no los instala: en la nube están sin verificar.
+
 **La App `menairos-agente`** (GitHub App propia) se crea una vez por cuenta y se usa en el modo automático: con su token escriben `revision`, `politica`, el publicador, el orquestador, el seguimiento y el repaso. Sus permisos de repositorio son `contents`, `issues`, `pull_requests` y `checks` en escritura y, para que tu «Request changes» del PR de cierre lance la corrección, **`actions` en escritura** (la App puede entonces lanzar cualquier workflow de los repos donde está instalada; al subir el permiso, hay que aceptarlo en la instalación). Cada repo automático necesita, además de tener la App instalada:
 
 ```bash
@@ -130,7 +132,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 ### /preparar-entorno
 
 - **Para qué:** dejar el proyecto listo para trabajar, en cinco capas: local, repo, GitHub, nube y Actions.
-- **Qué esperar:** comprueba tu máquina; escribe las plantillas del stack sin sobrescribir nunca un fichero (los ejemplos, como los de `web/` en `typescript-node`, solo al crear: después son tuyos y puedes borrarlos, con tus tests en su lugar, porque la N3 los pide; con tu propio `package.json`, no escribe el `package-lock.json` de la plantilla y te da la orden de npm que lo crea); crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y los workflows finos de Actions (fijados al commit de la etiqueta de la versión de `menairos.toml`), y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera, y con `typescript-node` también uno de lint, uno del build y un test de navegador; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
+- **Qué esperar:** comprueba tu máquina (en web, el Node de `.node-version`); escribe las plantillas del stack sin sobrescribir nunca un fichero (los ejemplos, como los de `web/` en `typescript-node`, solo al crear: después son tuyos y puedes borrarlos, con tus tests en su lugar, porque la N3 los pide; con tu propio `package.json`, no escribe el `package-lock.json` de la plantilla y te da la orden de npm que lo crea); en web, instala las dependencias sin los scripts de los paquetes y el navegador de los tests (lo que pide `sudo` no lo lanza: te da la orden); crea el repo en GitHub y lo protege (ruleset de `main`, solo squash, CodeQL, escaneo de secretos); publica la especificación aprobada y abre el PR que la marca como publicada (lo fusionas tú); genera el script de la nube y los workflows finos de Actions (fijados al commit de la etiqueta de la versión de `menairos.toml`), y seis comprobaciones deliberadas (una clave falsa, un error de formato, uno de tipos y un test que falla tienen que hacer saltar su barrera, y con `typescript-node` también uno de lint, uno del build y un test de navegador; las otras dos se leen de GitHub: que `ci` es un check obligatorio y que el ruleset rechaza el push a `main`).
 - **Qué te pide:** permiso antes de cada escritura en GitHub (el de publicar incluye el PR de la marca); resolver cada conflicto con un fichero tuyo, uno a uno; y unos pasos manuales (unos 15 minutos) que la API no deja hacer. Al final, `--comprobar` tiene que salir en verde.
 
 ### /implementar N
@@ -293,11 +295,16 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   dependencia de git ni un paquete sin huella `sha512` o que salga de otro sitio que el registro o el
   propio repo. La versión de Node es la de `.node-version`: pon solo la principal (`26`), porque una
   exacta para la sesión el día que el runner deje de guardarla.
-- **Un proyecto con `typescript-node` necesita en tu máquina** Node 26 y `uv tool install
-  pre-commit==4.7.0`; `menairos entorno local` lo comprueba. Las dependencias y el navegador, por ahora, a
-  mano: `npm ci --ignore-scripts` y `node_modules/.bin/playwright install chromium-headless-shell`. **Y
-  `pre-commit install`**: `menairos entorno repo` aún no lo hace en estos proyectos, y sin él ningún commit
-  pasa por gitleaks.
+- **Un proyecto con `typescript-node` necesita en tu máquina** el Node de su `.node-version` (26) y `uv tool
+  install pre-commit==4.7.0`; `menairos entorno local` lo comprueba y, si falta Node, te da `nvm install 26`,
+  que no pide administrador (sin nvm, sigue https://nodejs.org/en/download). Lo demás lo instala
+  `menairos entorno repo`: las dependencias con `npm ci`, desde `package-lock.json`, sin los scripts de los
+  paquetes y con las mismas comprobaciones del bloqueo que en Actions; el navegador de los tests, con el
+  instalador de Playwright y nunca con `--with-deps`; y `pre-commit install`. **Si al sistema le faltan
+  paquetes para el navegador**, instalarlos pide `sudo` y no lo hace: te da una orden que solo imprime la de
+  `apt-get`; la revisas, la lanzas tú y repites `menairos entorno repo`. `--comprobar` dice qué falta sin
+  instalar nada. Un proyecto web preparado con una versión anterior tiene otro `scripts/entorno-nube.sh`, que
+  `entorno repo` da como conflicto: bórralo y repite la orden.
 - **El del día:** al lanzar la sesión que lleva el día al 80 % de `sesiones_dia`, el orquestador o
   el repaso avisan una vez en el seguimiento. Revisar y corregir no pasan por ahí: su cruce se
   avisa en la siguiente evaluación con tarea que lanzar.

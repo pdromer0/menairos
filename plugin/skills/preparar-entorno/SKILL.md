@@ -41,9 +41,10 @@ puede.
 3. **Con su OK, prepara y publica.** Pide permiso una vez, diciendo qué se escribirá en GitHub
    (repo `proyecto.repo`, su visibilidad, ruleset, ajustes, etiquetas y CodeQL). Con el OK, por este
    orden y parando en el primer `error`, o `manual` con `pasos[].verificable` en true (los que tienen false, y `politica-pull-request-target`, son de Pedro: siguen al paso 6):
-   1. `menairos entorno repo`: escribe las plantillas sin sobrescribir, hace `uv sync` y
-      `pre-commit install` y, si el repo es nuevo, el primer commit en `main` (la primera vez gitleaks
-      se compila: tarda minutos; dilo).
+   1. `menairos entorno repo`: escribe las plantillas sin sobrescribir, hace `uv sync` (en web, `npm ci`
+      sin scripts y los navegadores) y `pre-commit install` y, si el repo es nuevo, el primer commit en
+      `main` (la primera vez gitleaks se compila: tarda minutos; dilo). Lo que pide `sudo` lo lanza
+      Pedro, nunca tú: dale la orden del paso.
    2. **Si el repo aún no está publicado** y quedan ficheros sin commit, enseña `git status`, propone
       el mensaje `chore: plantillas de Menairos` y commitea con el OK de Pedro, con las normas de commits y ramas del `AGENTS.md` del proyecto. `menairos.toml`, las
       plantillas y `uv.lock` tienen que estar en un commit de `main` antes de publicar.

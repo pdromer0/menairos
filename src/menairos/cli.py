@@ -1317,8 +1317,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         description=(
             "Comprueba la máquina (capa local), prepara el repo sin sobrescribir nunca "
-            "un fichero (capa repo: plantillas, uv sync, pre-commit y el primer commit "
-            "si es nuevo), aplica los ajustes del repo de GitHub (capa github) y "
+            "un fichero (capa repo: plantillas, uv sync o, en web, npm ci sin los "
+            "scripts de los paquetes y los navegadores, pre-commit y el primer commit "
+            "si es nuevo; lo que pide sudo lo da como orden y no lo ejecuta), aplica "
+            "los ajustes del repo de GitHub (capa github) y "
             "escribe el script de la nube (capa nube) y los workflows finos de "
             "Actions, "
             "fijados al commit de la etiqueta v<versión> de menairos.toml (capa "
