@@ -617,6 +617,17 @@ def test_lo_que_no_es_de_las_plantillas_no_impide_publicar(tmp_path: Path) -> No
     assert "notas.txt" not in subidos.split()
 
 
+def test_los_ejemplos_borrados_no_impiden_publicar(tmp_path: Path) -> None:
+    """Son del proyecto tras el primer commit: si no, «entorno repo» no los
+    escribiría y la publicación pediría lanzarla en bucle (#175)."""
+    sistema, doble = preparado(tmp_path), FakeSettingsGitHub(exists=False)
+    raiz = proyecto_con_commit(sistema, plantillas=("base", "typescript-node"))
+    git(sistema, raiz, "rm", "-q", "web/index.html", "web/src/saludo.ts")
+    git(sistema, raiz, "commit", "-q", "-m", "sin ejemplos")
+    permitir_push(sistema, doble, tmp_path)
+    assert pasos(capa(sistema, doble, raiz))["main en GitHub"].state == "hecho"
+
+
 @pytest.mark.parametrize("existe", [True, False], ids=["vacio", "no-existe"])
 def test_sin_permiso_no_se_publica_y_se_ensena_lo_que_se_publicaria(
     tmp_path: Path, existe: bool

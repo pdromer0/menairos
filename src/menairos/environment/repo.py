@@ -5,7 +5,9 @@ and never overwrites a file: one that is there and equal is ``ok``, and one
 that differs is a conflict, listed and left as it is (mergeable files too). The
 exception is a ``.gitignore`` whose lines are all in the template's: it is
 replaced by the template's (#70). With ``--comprobar``, a file that differs is
-only information: the project changed it after (decision of Pedro, #65). Then
+only information: the project changed it after (decision of Pedro, #65). The
+examples of a template are written only until it is in ``HEAD``, and a lock
+only next to the template's manifest (#175). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
 python-uv) and makes the first commit of a new repo, on ``main``, without a
 push. The layer stops at its first step that is not ``ok`` or ``hecho``.
@@ -42,6 +44,10 @@ CHANGED = "existe con otro contenido"
 """What :func:`placement_problem` says of a file that is there and differs."""
 GITIGNORE = ".gitignore"
 """The only file replaced without asking, if the template already has its lines."""
+LOCK_ORDERS: Mapping[str, str] = {
+    "package-lock.json": "npm install --package-lock-only --ignore-scripts",
+}
+"""How the project makes a lock that menairos does not write, by its path (#175)."""
 
 
 @dataclass
@@ -164,6 +170,12 @@ def templates_step(
     A ``.gitignore`` whose lines are all in the template's is no conflict
     either: writing replaces it (``sustituidos``); with ``check_only`` it is
     ``ok`` and listed in ``sustituibles``.
+
+    The examples of a template that is already in ``HEAD`` are the project's:
+    they are not looked at, nor counted (:func:`templates_in_head`). Before, a
+    missing one is written, and one that differs is information, never a
+    conflict. A lock whose manifest is the project's is the project's too: it is
+    not compared, and if it is missing it is not written (``manual``, #175).
     """
     make = maker(LAYER, "plantillas")
     try:
@@ -172,14 +184,30 @@ def templates_step(
         problems = list(error.problems)
         detail = "no se pueden componer: " + "; ".join(problems)
         return make("error", detail, lists={"problemas": problems})
+    owners = {f.example_of for f in repo.composed.values() if f.example_of}
+    installed, problem = templates_in_head(repo, sorted(owners))
+    if problem:
+        return make("error", problem)
     missing: list[str] = []
     modes: list[str] = []
     changed: list[str] = []
     conflicts: list[str] = []
     replaceable: dict[str, bytes] = {}
+    unwritten_locks: dict[str, str] = {}
+    total = 0
     for path, wanted in repo.composed.items():
+        if wanted.example_of in installed:
+            continue
+        total += 1
         try:
+            if wanted.lock_for and own_manifest(repo, wanted.lock_for):
+                if placement_problem(repo.root, path, wanted) == "falta":
+                    unwritten_locks[path] = wanted.lock_for
+                continue
             problem = placement_problem(repo.root, path, wanted)
+            if problem == CHANGED and wanted.example_of:
+                changed.append(path)
+                continue
             if problem == CHANGED and path == GITIGNORE:
                 seen = (repo.root / path).read_bytes()
                 if lines_contained(seen, wanted.text):
@@ -231,22 +259,29 @@ def templates_step(
         "sin_bit_de_ejecucion": modes,
         "conflictos": conflicts,
         "cambiados_por_el_proyecto": changed,
+        "bloqueo_sin_escribir": [
+            f"{lock}: {manifest} es del proyecto"
+            for lock, manifest in unwritten_locks.items()
+        ],
     }
     lists = {key: value for key, value in lists.items() if value}
-    total = len(repo.composed)
+    # Every way out says what to do with a lock menairos does not write (#175).
+    lock_note, lock_order = unwritten_lock_note(unwritten_locks)
     if conflicts:
         detail = (
             f"{len(conflicts)} de {total} ficheros ya existen distintos y no se tocan: "
             "/preparar-entorno los resuelve contigo, uno a uno"
         )
-        return make("manual", detail, lists=lists)
+        return make("manual", detail + lock_note, lock_order, lists=lists)
+    if repo.check_only and (missing or modes):
+        detail = (
+            f"de {total} ficheros, faltan {len(missing)} y {len(modes)} no tienen "
+            "el bit de ejecución"
+        )
+        return make("manual", detail + lock_note, RERUN, lists=lists)
+    if unwritten_locks:
+        return make("manual", lock_note.removeprefix(". "), lock_order, lists=lists)
     if missing or modes or replaced:
-        if repo.check_only:
-            detail = (
-                f"de {total} ficheros, faltan {len(missing)} y {len(modes)} no tienen "
-                "el bit de ejecución"
-            )
-            return make("manual", detail, RERUN, lists=lists)
         detail = (
             f"de {total} ficheros, {len(written)} escritos y {len(modes)} con el bit "
             "de ejecución puesto"
@@ -269,6 +304,56 @@ def templates_step(
         )
         return make("ok", detail, lists=lists)
     return make("ok", f"los {total} ficheros están y son iguales")
+
+
+def templates_in_head(repo: Repo, names: Sequence[str]) -> tuple[set[str], str | None]:
+    """The templates of ``names`` already in ``HEAD``, and the problem, if any.
+
+    A template is in ``HEAD`` if its N1 part (``scripts/stack/<name>/n1.sh``) is:
+    every language template has one, only its own, and it is contract. A repo
+    without commits has none. It is ``HEAD`` and not the tree: until the template
+    is committed, the project is still being made.
+    """
+    if not names or not repo.has_head():
+        return set(), None
+    parts = {f"scripts/stack/{name}/n1.sh": name for name in names}
+    found = repo.git("ls-tree", "--name-only", "-z", "HEAD", "--", *parts)
+    if found.code != 0:
+        return set(), f"git no deja leer HEAD: {found.tail()}"
+    return {parts[p] for p in found.out.split("\0") if p in parts}, None
+
+
+def own_manifest(repo: Repo, manifest: str) -> bool:
+    """Whether ``manifest`` is the project's: there, and not the template's.
+
+    One that is missing is the template's: it is written in this same run.
+    """
+    wanted = repo.composed[manifest]
+    try:
+        problem = placement_problem(repo.root, manifest, wanted)
+    except OSError:
+        return True
+    return problem not in (None, "falta", "bit")
+
+
+def unwritten_lock_note(unwritten: Mapping[str, str]) -> tuple[str, str | None]:
+    """What to say of the locks not written next to the project's manifest (#175).
+
+    The text goes after a detail (it starts with ``. ``; empty with no lock), and
+    the order is the one that makes each lock, if menairos knows it.
+    """
+    if not unwritten:
+        return "", None
+    pairs = "; ".join(
+        f"{lock} no se escribe: {manifest} es del proyecto"
+        for lock, manifest in unwritten.items()
+    )
+    orders = [LOCK_ORDERS[lock] for lock in unwritten if lock in LOCK_ORDERS]
+    note = (
+        f". {pairs}, y el bloqueo de la plantilla no casaría con él: créalo sin "
+        "node_modules/ con la orden de este paso y commitéalo"
+    )
+    return note, " && ".join(orders) or None
 
 
 def placement_problem(root: Path, path: str, wanted: stacks.StackFile) -> str | None:

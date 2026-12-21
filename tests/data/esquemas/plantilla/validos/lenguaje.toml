@@ -6,6 +6,8 @@
 # regla: herramientas
 # regla: plantilla.requiere
 # regla: plantilla.version
+# regla: ficheros.ejemplos
+# regla: ficheros.bloqueos
 [plantilla]
 nombre = "python-uv"
 version = "10.0.12"
@@ -32,3 +34,7 @@ formato_fichero = "uv run --frozen ruff format {fichero}"
 lint = "uv run --frozen ruff check ."
 tipos = "uv run --frozen pyright"
 tests_area = 'uv run --frozen pytest -m "not slow" {rutas}'
+
+[ficheros]
+ejemplos = ["web/index.html", "src/{{paquete}}/x.py"]
+bloqueos = [{ bloqueo = "package-lock.json", manifiesto = "package.json" }]
