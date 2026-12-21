@@ -1866,6 +1866,62 @@ destino de un enlace simbólico como `pyproject.toml` o `uv.lock`».
   un tope propio de 64 niveles, contado en el texto antes de parsear (D14). Tests en el tope y uno más, con una
   clave protegida cambiada y sin el lector; las versiones incorrectas se pasaron con la pila sin límite.
 
+### T-19 — /preparar-entorno para proyectos web
+
+*Hecha el 2026-12-21.* En GitHub Actions, con Claude Code (Opus 5.5 `high`), en modo automático; plan revisado
+por `revisor-plan` (ronda 1, sin bloqueantes; sus importantes se aplicaron al plan). Pedro no lo aprobó: todas
+las decisiones son del agente.
+
+**Qué se hizo**
+
+- **Capa local:** Node se mira en la versión de `.node-version` (la del CI y de Actions), que manda sobre la
+  del manifiesto; su orden es `nvm install <versión>`, sin administrador.
+- **`entorno repo`**, con una plantilla de npm, gana tres pasos tras las plantillas (`environment/web.py`):
+  - `npm ci`: la orden y las comprobaciones del bloqueo de Actions (`session_install`), y antes el Node.
+    Está al día si `node_modules/.package-lock.json` casa con el bloqueo y cada paquete tiene su `package.json`.
+  - `navegadores`: los del manifiesto, con el instalador de Playwright, nunca `--with-deps`. Están si su
+    carpeta tiene `INSTALLATION_COMPLETE` y `DEPENDENCIES_VALIDATED`. Sin la segunda tras instalar, el paso es
+    manual y da `install-deps --dry-run`, que solo imprime la orden de `apt-get` con `sudo`.
+  - `pre-commit`: una sola vez con `python-uv` y `typescript-node` a la vez.
+  - Con `--comprobar` solo lee ficheros.
+- **Script de la nube:** con una plantilla de npm, un bloque antes de `gh` con la misma orden `npm ci`; sin
+  bloqueo o con `npm-shrinkwrap.json`, avisa. Sin web es byte a byte el de antes (copia en `tests/data/`).
+- **Skill, manual y ayuda** cuentan los pasos nuevos.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. `--comprobar` dice qué falta, con su orden | `test_entorno_web.py` (`test_comprobar_dice_lo_que_falta…`, Node) |
+| 2. Dependencias sin scripts y navegadores sin administrador | `test_un_proyecto_web_nuevo_instala_sin_scripts…`, `test_repetir_no_lanza_nada…` |
+| 3. Lo de administrador, manual y sin ejecutar | `test_lo_que_pide_administrador…`, `test_nada_con_sudo_ni_with_deps…` |
+| 4. La nube, desde el bloqueo sin scripts; sin web, igual | `test_script_nube.py` (`test_sin_web_el_script_es_el_de_antes`) |
+| 5. Sin web, la salida de antes | `test_un_proyecto_sin_web_no_lanza_nada_de_node`; los de `python-uv`, sin cambios |
+| 6. Skill y manual | `test_preparar_entorno.py` y `test_manual.py` |
+
+**Versiones incorrectas:** 27, todas detectadas (5 tras la revisión).
+
+**Revisión:** `/code-review high`, 6 hallazgos. Corregidos: la variable que salta la validación de Playwright
+también con su forma de npm (`false` y `0` cuentan como sin poner); una carpeta de `node_modules` borrada a mano;
+y la pista de `omit=dev` si `npm ci` no deja lo del bloqueo. Quedan como límites la revisión propia de una
+plataforma y `/sincronizar` (D8).
+
+**Límites**
+
+- **Lo de Playwright viene de memoria**, sin red en la sesión: la carpeta, sus variables, las marcas y
+  `install-deps --dry-run`. Lo comprueba `MENAIROS_PRUEBAS_NODE=1 uv run pytest -m node
+  tests/test_entorno_web_real.py`, que **Pedro tiene que lanzar** antes de fiarse de los pasos.
+- Con `revisionOverrides`, vale la carpeta de cualquier plataforma que traiga `browsers.json`, no solo la suya.
+- `--comprobar` para en el primer paso que no está en verde: sin dependencias, no dice nada de los navegadores.
+- Una opcional de esta plataforma puede faltar sin que el paso lo vea (solo se exigen las no opcionales).
+- La nube no comprueba el origen del bloqueo ni el Node, y no instala navegadores (siguen «sin verificar»).
+- Una carpeta de navegadores puesta en `.npmrc` no se lee: solo las variables del entorno.
+- **`/sincronizar`** sigue sin lanzar npm si `main` cambia `package-lock.json` (D8): lo dice `entorno repo
+  --comprobar`, y `entorno repo` lo instala.
+
+**Decisiones del diff:** T-19-D1 a D8, del agente. **Para mirar:** D2 (el bloqueo se comprueba también en local)
+y D3 (los navegadores, sin bubblewrap en el portátil).
+
 ### T-13 — Plugins de terceros fijados a un commit
 
 *Hecha el 2026-12-21, en local (Opus, `high`). Crítica: plan revisado por `revisor-plan` (sin bloqueantes;
@@ -1979,3 +2035,8 @@ pide `codigo_revisado`, como los hooks y MCP (D15).
 - Conflicto con `main` (T-17) en `stacks.py`, `task_context.py`, `diseno.md` y este anexo: quedan las dos
   tareas (`web_review` y `plugins_recomendados` en `Template`; los dos módulos en el import de `contexto`;
   las dos viñetas de plantillas en el diseño) y las dos entradas, en el orden en que se fusionaron.
+- Conflicto con `main` (T-19) en `environment/repo.py`, dos tests de la capa repo y este anexo: la capa
+  prepara la web (T-19) y después los plugins de terceros (T-13); los tests cuentan los dos pasos. Sin
+  conflicto de texto, seis tests de `test_entorno_web.py` y el helper `_pasos_solo` de
+  `test_dos_lenguajes.py` esperan ahora el paso de plugins al final, porque `typescript-node` los recomienda.
+  Esta entrada va después de la de T-19.

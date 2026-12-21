@@ -266,6 +266,103 @@ def test_si_uv_sync_falla_es_un_aviso(nube: Nube) -> None:
     assert f"aviso: uv sync falló en {raiz}" in hecho.stdout
 
 
+# ── Proyectos web (T-19) ────────────────────────────────────────────────────
+
+NPM_CI = (
+    "npm ci --ignore-scripts --script-shell=/usr/bin/false --git=/usr/bin/false "
+    "--no-audit --no-fund --registry=https://registry.npmjs.org/"
+)
+
+
+def _script_web(plantillas: tuple[str, ...] = ("base", "typescript-node")) -> str:
+    texto = menairos_toml(
+        plantillas, nombre="demo-proyecto", version="3.1.0", repo=REPO
+    )
+    return stacks.compose(load_text(texto, ".toml"))[stacks.CLOUD_FILE].text
+
+
+def _clon_web(nube: Nube) -> Path:
+    raiz = _clon(nube.carpeta / "donde-sea")
+    (raiz / "package-lock.json").write_text("{}", encoding="utf-8")
+    nube.falsos.add("npm")
+    return raiz
+
+
+def test_con_web_instala_desde_el_bloqueo_sin_scripts(nube: Nube) -> None:
+    raiz = _clon_web(nube)
+    hecho = nube.ejecutar(_script_web())
+    assert hecho.returncode == 0, hecho.stderr
+    lineas = nube.anotado.read_text(encoding="utf-8").splitlines()
+    assert f"{NPM_CI}|{raiz}|1" in lineas
+    assert "uv sync --frozen" not in nube.llamadas()
+    # Va antes de gh, como uv sync.
+    assert nube.llamadas()[-2:] == [NPM_CI, "gh --version"]
+
+
+def test_con_python_y_web_van_uv_sync_y_npm_ci(nube: Nube) -> None:
+    _clon_web(nube)
+    hecho = nube.ejecutar(_script_web(("base", "python-uv", "typescript-node")))
+    assert hecho.returncode == 0, hecho.stderr
+    assert nube.llamadas()[-3:] == ["uv sync --frozen", NPM_CI, "gh --version"]
+
+
+@pytest.mark.parametrize(
+    ("preparar", "aviso"),
+    [
+        ("sin-clon", "aviso: no se encontró el clon de ejemplo/demo-app: npm ci"),
+        ("sin-bloqueo", "aviso: no hay package-lock.json en"),
+        ("shrinkwrap", "aviso: hay un npm-shrinkwrap.json en"),
+    ],
+)
+def test_sin_bloqueo_que_valga_no_se_lanza_npm(
+    nube: Nube, preparar: str, aviso: str
+) -> None:
+    raiz = _clon_web(nube)
+    if preparar == "sin-clon":
+        (raiz / "menairos.toml").unlink()
+    elif preparar == "sin-bloqueo":
+        (raiz / "package-lock.json").unlink()
+    else:
+        (raiz / "npm-shrinkwrap.json").write_text("{}", encoding="utf-8")
+    hecho = nube.ejecutar(_script_web())
+    assert hecho.returncode == 0, hecho.stderr
+    assert aviso in hecho.stdout
+    assert not any(llamada.startswith("npm") for llamada in nube.llamadas())
+
+
+def test_si_npm_ci_falla_es_un_aviso_que_nombra_node_version(nube: Nube) -> None:
+    raiz = _clon_web(nube)
+    nube.fallan.add("npm:ci")
+    hecho = nube.ejecutar(_script_web())
+    assert hecho.returncode == 0
+    assert f"aviso: npm ci falló en {raiz} (¿el Node de .node-version" in hecho.stdout
+
+
+def test_el_script_con_web_es_bash_valido(tmp_path: Path) -> None:
+    fichero = tmp_path / "script.sh"
+    fichero.write_text(_script_web(), encoding="utf-8")
+    hecho = subprocess.run(["bash", "-n", str(fichero)], capture_output=True, text=True)
+    assert (hecho.returncode, hecho.stderr) == (0, "")
+
+
+def test_con_web_solo_cambia_el_bloque_de_npm() -> None:
+    """La cabecera y el resto del cuerpo son los de un proyecto sin web."""
+    sin_web = _script("3.1.0", repo=REPO)
+    con_web = _script_web()
+    bloque = stacks.CLOUD_NPM.read_text(encoding="utf-8").replace(
+        "{{orden_npm}}", NPM_CI
+    )
+    assert con_web.replace("UV_SYNC=no", "UV_SYNC=si") == sin_web.replace(
+        stacks.CLOUD_NPM_BEFORE, f"\n{bloque}{stacks.CLOUD_NPM_BEFORE}"
+    )
+
+
+def test_sin_web_el_script_es_el_de_antes() -> None:
+    """T-19: la copia se hizo con el código de antes de la tarea, byte a byte."""
+    congelado = Path(__file__).parent / "data" / "entorno_nube_sin_web.sh"
+    assert _script("3.1.0", repo="ejemplo/demo-app") == congelado.read_text("utf-8")
+
+
 def test_sin_plantillas_de_uv_no_hay_uv_sync() -> None:
     configuracion = load_text(menairos_toml(), ".toml")
     con_uv = stacks.resolve(configuracion)

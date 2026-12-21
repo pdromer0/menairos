@@ -724,7 +724,7 @@ def test_los_ejemplos_borrados_no_vuelven_y_comprobar_queda_en_verde(
     assert comprobar.ok, estados(comprobar)
     assert paso(comprobar, "repo", "plantillas").lists == {}
     informe = _repo(sistema, raiz)
-    assert _todos_ok_sin_preparacion(informe)
+    assert _todos_ok_con_preparacion_web(informe)
     # typescript-node recomienda plugins de terceros (T-13): solo avisos.
     terceros = paso(informe, "repo", "plugins de terceros")
     assert (terceros.state, terceros.detail) == ("ok", "sin plugins de terceros")
@@ -862,7 +862,11 @@ def test_un_package_json_y_un_bloqueo_propios_no_se_comparan(tmp_path: Path) -> 
     plantillas = paso(informe, "repo", "plantillas")
     assert plantillas.state == "ok"
     assert plantillas.lists == {"cambiados_por_el_proyecto": ["package.json"]}
-    assert informe.ok, estados(informe)
+    # Desde T-19 se instala desde el bloqueo, y este no es uno de npm (sin
+    # lockfileVersion): lo para el paso npm ci, no el de las plantillas.
+    npm = paso(informe, "repo", "npm ci")
+    assert npm.state == "error"
+    assert "lockfileVersion" in npm.detail
 
 
 def test_el_bloqueo_que_falta_junto_al_package_json_de_la_plantilla_se_escribe(
@@ -898,10 +902,14 @@ def test_un_proyecto_solo_python_sigue_reclamando_sus_ficheros(tmp_path: Path) -
     assert "de 23 ficheros, 1 escritos" in escribir.detail
 
 
-def _todos_ok_sin_preparacion(informe: Report) -> bool:
+def _todos_ok_con_preparacion_web(informe: Report) -> bool:
+    """Desde T-19, typescript-node instala dependencias, navegador y pre-commit."""
     return [(p.name, p.state) for p in informe.steps()] == [
         ("git", "ok"),
         ("plantillas", "ok"),
+        ("npm ci", "ok"),
+        ("navegadores", "ok"),
+        ("pre-commit", "ok"),
         ("primer commit", "ok"),
         ("plugins de terceros", "ok"),
     ]

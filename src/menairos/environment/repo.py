@@ -9,9 +9,11 @@ only information: the project changed it after (decision of Pedro, #65). The
 examples of a template are written only until it is in ``HEAD``, and a lock
 only next to the template's manifest (#175). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
-python-uv) and makes the first commit of a new repo, on ``main``, without a
-push. Last, when plugins are listed or recommended, it prepares the third-party
-plugins (:mod:`menairos.environment.plugins`). The layer stops at its first step
+python-uv; ``npm ci``, the browsers and ``pre-commit install`` for
+typescript-node, in :mod:`menairos.environment.web`) and makes the first commit
+of a new repo, on ``main``, without a push. Last, when plugins are listed or
+recommended, it prepares the third-party plugins
+(:mod:`menairos.environment.plugins`). The layer stops at its first step
 that is not ``ok`` or ``hecho``.
 """
 
@@ -24,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import stacks
-from menairos.environment import plugins
+from menairos.environment import plugins, web
 from menairos.environment.core import (
     GREEN,
     Layer,
@@ -93,9 +95,9 @@ def repo_layer(
     except stacks.StackError:
         stack = ()  # templates_step reports it
     for template in stack:
-        steps += [
-            (name, partial(make, repo)) for name, make in PREPARE.get(template.name, ())
-        ]
+        for name, run in PREPARE.get(template.name, lambda *_: ())(repo, template):
+            if name not in {done for done, _ in steps}:
+                steps.append((name, run))
     steps.append(("primer commit", partial(first_commit_step, repo)))
     if plugins.wanted(config, stack):
         steps.append(
@@ -490,10 +492,10 @@ def uv_sync_step(repo: Repo) -> Step:
     return make("hecho", f"entorno creado y {LOCK} escrito")
 
 
-def pre_commit_step(repo: Repo) -> Step:
-    """git's pre-commit hook, installed by pre-commit."""
+def pre_commit_step(repo: Repo, order: Sequence[str] = PRE_COMMIT_INSTALL) -> Step:
+    """git's pre-commit hook, installed by pre-commit with ``order``."""
     make = maker(LAYER, "pre-commit")
-    install = " ".join(PRE_COMMIT_INSTALL)
+    install = " ".join(order)
     found = repo.git(
         "config", "--show-scope", "--show-origin", "--get", "core.hooksPath"
     ).out.strip()
@@ -521,7 +523,7 @@ def pre_commit_step(repo: Repo) -> Step:
         return make("manual", detail, install)
     if repo.check_only:
         return make("manual", "el hook no está instalado", RERUN)
-    done = repo.system.run(PRE_COMMIT_INSTALL, repo.root, 300)
+    done = repo.system.run(order, repo.root, 300)
     if done.code != 0:
         return make("error", f"pre-commit install falló:\n{done.tail()}")
     if not installed():
@@ -549,14 +551,58 @@ def hooks_path_step(make: StepMaker, found: str) -> Step:
     )
 
 
-PREPARE: Mapping[str, Sequence[tuple[str, Callable[[Repo], Step]]]] = {
-    "python-uv": (("uv sync", uv_sync_step), ("pre-commit", pre_commit_step)),
+PRE_COMMIT_TOOL = ("pre-commit", "install")
+"""Without ``uv run``: the pre-commit of ``uv tool install`` (typescript-node)."""
+
+Prepared = Sequence[tuple[str, Callable[[], Step]]]
+
+
+def _python_uv(repo: Repo, template: stacks.Template) -> Prepared:
+    return (
+        ("uv sync", partial(uv_sync_step, repo)),
+        ("pre-commit", partial(pre_commit_step, repo)),
+    )
+
+
+def _typescript_node(repo: Repo, template: stacks.Template) -> Prepared:
+    """npm ci, its browsers if it declares any, and pre-commit (T-19 of the H2)."""
+    steps: list[tuple[str, Callable[[], Step]]] = [
+        (
+            "npm ci",
+            partial(
+                web.npm_step,
+                repo.root,
+                repo.system,
+                repo.check_only,
+                repo.say,
+                template,
+            ),
+        )
+    ]
+    if template.install is not None and template.install.browsers:
+        browsers = partial(
+            web.browsers_step,
+            repo.root,
+            repo.system,
+            repo.check_only,
+            repo.say,
+            template.install.browsers,
+        )
+        steps.append(("navegadores", browsers))
+    steps.append(("pre-commit", partial(pre_commit_step, repo, PRE_COMMIT_TOOL)))
+    return steps
+
+
+PREPARE: Mapping[str, Callable[[Repo, stacks.Template], Prepared]] = {
+    "python-uv": _python_uv,
+    "typescript-node": _typescript_node,
 }
 """What a language template needs once its files are written, by template.
 
 It stays a table of the code: no template writes the order that installs its packages
-(T-12-D6 of the H2, over T-11-D1: decision of Pedro in T-14). ``typescript-node`` gets
-its entry in T-19, with the browsers; until then, its first commit is direct."""
+(T-12-D6 of the H2, over T-11-D1: decision of Pedro in T-14). A step that an earlier
+template already has (``pre-commit`` with python-uv and typescript-node) runs once,
+with the order of the first one."""
 
 
 def first_commit_step(repo: Repo) -> Step:

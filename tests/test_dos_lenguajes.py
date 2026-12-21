@@ -547,20 +547,36 @@ def test_en_la_sesion_de_actions_nada_de_lo_que_una_deniega_o_pregunta_pasa(
 
 # ── menairos entorno ────────────────────────────────────────────────────────
 
-PASOS = ("git", "plantillas", "uv sync", "pre-commit", "primer commit")
-
 
 def _repo_entorno(sistema: FakeSystem, raiz: Path, comprobar: bool = False) -> Report:
     return run_environment(raiz, "repo", check_only=comprobar, system=sistema)
 
 
+def _pasos_solo(tmp: Path, lenguaje: str) -> list[str]:
+    """Los pasos de la capa repo con una sola plantilla de lenguaje.
+
+    Sin el de plugins de terceros (T-13), que va siempre el último: quien llama
+    lo espera aparte.
+    """
+    sistema = preparado(tmp / lenguaje)
+    raiz = proyecto(sistema, plantillas=("base", lenguaje))
+    pasos = [p.name for p in _repo_entorno(sistema, raiz).steps()]
+    return [n for n in pasos if n != "plugins de terceros"]
+
+
 def test_entorno_repo_prepara_los_dos_y_comprobar_sale_en_verde(tmp_path: Path) -> None:
+    py, ts = (_pasos_solo(tmp_path, n) for n in (PY, TS))
+    # Los comunes van una vez, donde los pone la primera; el primer commit, al final.
+    pasos = [*dict.fromkeys([*py[:-1], *ts[:-1]]), py[-1]]
+    # Si una plantilla dejara de preparar lo suyo, faltaría también en lo esperado.
+    assert {"uv sync", "npm ci", "navegadores"} <= set(pasos)
+
     sistema = preparado(tmp_path)
     raiz = proyecto(sistema, plantillas=DOS)
     primera = _repo_entorno(sistema, raiz)
     # typescript-node recomienda plugins de terceros (T-13): su paso da avisos, en ok.
     assert [(p.name, p.state) for p in primera.steps()] == [
-        *((n, "hecho") for n in PASOS),
+        *((n, "hecho") for n in pasos),
         ("plugins de terceros", "ok"),
     ], estados(primera)
     assert git(sistema, raiz, "log", "--format=%s").splitlines() == [FIRST_COMMIT]
@@ -575,7 +591,7 @@ def test_entorno_repo_prepara_los_dos_y_comprobar_sale_en_verde(tmp_path: Path) 
     for _ in range(2):
         informe = _repo_entorno(sistema, raiz, comprobar=True)
         assert [(p.name, p.state) for p in informe.steps()] == [
-            (n, "ok") for n in (*PASOS, "plugins de terceros")
+            (n, "ok") for n in (*pasos, "plugins de terceros")
         ], estados(informe)
         assert informe.ok
         plantillas = paso(informe, "repo", "plantillas")
