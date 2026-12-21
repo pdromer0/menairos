@@ -19,12 +19,19 @@ writes with the App's (:func:`apply`), as ``politica`` does.
    (:func:`menairos.pr_diff.same_own_diff`), the App creates ``revision`` at the
    head with that review's conclusion. ``revisar`` does the same comparison
    and starts no session, so it does not matter which comes first.
-3. **The required checks**, each one the newest at the head with its name and
+3. **A conflict with** ``main`` (#184): ``mergeable`` false in the pull
+   request and ``main`` not an ancestor of the head. GitHub runs no
+   ``pull_request`` workflow on a pull request in conflict, so ``ci`` and
+   ``CodeQL`` never come: the correction is reserved at once, with the same
+   rounds, escalation and events as a conflict when updating (step 6),
+   whatever the checks say (only changes asked by ``revision`` go first).
+   Unknown (``null``) is not a conflict.
+4. **The required checks**, each one the newest at the head with its name and
    from its App (``ci`` from GitHub Actions, ``revision`` and ``politica`` from
    the App, ``CodeQL`` from GitHub Advanced Security): ``completed`` with
    ``success``. Anything else waits; a newer run of a check in progress is not
    green, and ``neutral`` is not either.
-4. With the four green: a branch behind ``main`` is **updated** by REST
+5. With the four green: a branch behind ``main`` is **updated** by REST
    (``update-branch`` with ``expected_head_sha``); one up to date is
    **merged** (``PUT pulls/N/merge``, ``squash``, ``sha`` = the head), right
    after computing ``politica`` again with :func:`menairos.pr_policy.decide`
@@ -32,7 +39,7 @@ writes with the App's (:func:`apply`), as ``politica`` does.
    even if the check is still green. A 405 or a 409 is not an error: nothing
    is done, and the next event looks again. There is no bypass: the App is
    no exception of the ruleset, which GitHub applies to its ``PUT``.
-5. An update that GitHub refuses because ``main`` changed a workflow (the App
+6. An update that GitHub refuses because ``main`` changed a workflow (the App
    has no ``workflows`` permission, on purpose: a branch of the model cannot
    change ``ci.yml``) is not retried: the pull request is assigned to Pedro,
    with a fixed comment, and he updates the branch (decision of Pedro, T-10).
@@ -88,6 +95,10 @@ REASONS = {
     NEEDS_PEDRO: f"el issue de la tarea lleva «{NEEDS_PEDRO}»",
     "esperando": "faltan checks obligatorios o siguen en marcha",
     "cambios-pedidos": "la revisión pide cambios",
+    "en-conflicto": (
+        "la rama tiene un conflicto con main: GitHub no lanza su CI, así que se "
+        "corrige sin esperar a los checks"
+    ),
     "revision-fallida": (
         "el check revision no acabó en success ni en failure (cancelado, agotado…)"
     ),
@@ -167,6 +178,9 @@ class Decision:
     """The escalation in force that Pedro answered (0: none): part of the key."""
     session: bool = False
     """Whether the event of this run can start a ``corregir`` session."""
+    conflict: bool = False
+    """Whether the round is for a conflict with ``main`` seen in ``mergeable``
+    (#184): it is reserved and escalated with that reason, not ``cambios``."""
 
     def as_json(self) -> dict[str, Any]:
         """The keys ``menairos fusion`` prints, in Spanish, in this order."""
@@ -196,6 +210,7 @@ class Decision:
             },
             "escalado": self.escalation,
             "sesion": self.session,
+            "conflicto": self.conflict,
         }
 
 
@@ -355,14 +370,14 @@ def decide(
             quota_runs=cut,
         )
 
-    if states[REVIEW_CHECK] == CHANGES:
+    def due_round(launch: str, conflict: bool) -> Decision:
         due = correction()  # an unreadable reservation fails closed here
         if due.kind == pr_rounds.ESCALATE:
             action, reason = ESCALATE, due.reason
         elif due.kind == pr_rounds.WAIT:
             action, reason = NOTHING, due.reason
         elif session:
-            action, reason = CORRECT, "cambios-pedidos"
+            action, reason = CORRECT, launch
         else:
             action, reason = NOTHING, "corregir-pendiente"
         return Decision(
@@ -374,9 +389,19 @@ def decide(
             checks=checks,
             kept=kept,
             round=due,
+            conflict=conflict,
             **more,
             **_ids(found),
         )
+
+    if states[REVIEW_CHECK] == CHANGES:
+        return due_round("cambios-pedidos", conflict=False)
+    if _dig(pull, "mergeable") is False and not pr_diff.is_ancestor(root, main, sha):
+        # GitHub runs no pull_request workflow (ci, CodeQL) on a pull request in
+        # conflict: waiting for the four checks would wait for ever (#184). The
+        # round is the same one a conflict when updating gets; nothing here
+        # merges or updates. Unknown (null) waits, as before.
+        return due_round("en-conflicto", conflict=True)
     if states[REVIEW_CHECK] == RED:
         reason = "revision-fallida"
     elif any(state == RED for state in states.values()):
@@ -575,6 +600,13 @@ def checked(data: Any) -> Decision:
         raise bad("escalado")
     if type(session) is not bool:
         raise bad("sesion")
+    conflict = get("conflicto")
+    if type(conflict) is not bool:
+        raise bad("conflicto")
+    if conflict and reason not in _CONFLICT_REASONS:
+        raise bad("conflicto con un motivo que no es de un conflicto")
+    if action == CORRECT and conflict != (reason == "en-conflicto"):
+        raise bad("conflicto y motivo no casan")
     due = _round(get("ronda"), bad)
     needs_round = action == CORRECT or reason in (
         "rondas-agotadas",
@@ -602,13 +634,14 @@ def checked(data: Any) -> Decision:
         round=due,
         escalation=escalation,
         session=session,
+        conflict=conflict,
     )
 
 
 _EXPECTED: dict[str, tuple[str, ...]] = {
     MERGE: ("lista",),
     UPDATE: ("desfasada",),
-    CORRECT: ("cambios-pedidos",),
+    CORRECT: ("cambios-pedidos", "en-conflicto"),
     ESCALATE: (
         "rondas-agotadas",
         "intentos-agotados",
@@ -628,6 +661,15 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     ),
 }
 """The reasons each action can come with, besides a «nothing» without a head."""
+_CONFLICT_REASONS = (
+    "en-conflicto",
+    "corregir-pendiente",
+    "correccion-viva",
+    "correccion-muerta",
+    "rondas-agotadas",
+    "intentos-agotados",
+)
+"""The reasons a decision of a conflict seen in ``mergeable`` can come with."""
 _ROUND_KINDS = {
     "ronda-nueva": "lanzar",
     "otro-intento": "lanzar",
@@ -728,16 +770,15 @@ def apply(
     if decision.action == NOTICE:
         notify_foreign(client, repo, decision, run)
         return Outcome("avisado", decision.reason, number, sha, kept)
+    cause = pr_rounds.CONFLICT if decision.conflict else pr_rounds.CHANGES
     if decision.action == ESCALATE:
-        escalate(
-            client, repo, decision, pr_rounds.CHANGES, run, decision.reason, root=root
-        )
+        escalate(client, repo, decision, cause, run, decision.reason, root=root)
         return Outcome("escalado", decision.reason, number, sha, kept)
     # Escalated after deciding: no merge, update or correction (the publisher).
     if NEEDS_PEDRO in _labels(client.get(f"repos/{repo}/issues/{decision.issue}")):
         return Outcome(NOTHING, NEEDS_PEDRO, number, sha, kept)
     if decision.action == CORRECT:
-        return reserve(client, repo, decision, pr_rounds.CHANGES, run, kept)
+        return reserve(client, repo, decision, cause, run, kept)
     if decision.action == UPDATE:
         done = update_branch(client, repo, decision, run, kept)
         if done.result != "conflicto":

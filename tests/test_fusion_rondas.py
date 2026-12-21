@@ -7,6 +7,7 @@ ninguna escriba.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ import pytest
 from ayuda_politica import Proyecto
 from ayuda_publicar import CUERPO_SEGUIMIENTO, REPO
 from doble_github import APP_BOT, Call, FakeGitHub
-from test_fusion import lector, revisa, verdes
+from test_fusion import LA_APP, lector, revisa, verdes
 
 from menairos import app_comments as ac
 from menairos import cli, pr_merge, pr_rounds
@@ -1123,3 +1124,219 @@ def test_tras_un_corte_de_cuota_el_escalado_dice_tres_intentos(
     assert aplica(proyecto, decision, 401).result == "escalado"
     (escalado,) = _escalados(proyecto)
     assert "murió 3 veces sin publicar" in _plano(escalado)
+
+
+# ── El conflicto que dice mergeable, sin CI (#184) ──────────────────────────
+#
+# GitHub no lanza los workflows pull_request (ci, CodeQL) de un PR en conflicto:
+# la corrección se reserva sin esperar a los checks.
+
+
+@pytest.fixture
+def en_conflicto(tmp_path: Path, doble_github: FakeGitHub) -> Proyecto:
+    """Un PR que nace en conflicto: main avanzó, mergeable false y ningún check."""
+    p = Proyecto(tmp_path / "proyecto", doble_github)
+    p.avanza_main()
+    p.pull["mergeable"] = False
+    return p
+
+
+def _otra_cabeza(p: Proyecto, ejecucion: int) -> None:
+    """La corrección publica otra cabeza que sigue en conflicto, y acaba."""
+    p.cambia({"b.txt": f"corregido {ejecucion}\n"})
+    p.doble.runs[ejecucion] = "completed"
+
+
+def test_un_pr_en_conflicto_sin_ningun_check_lanza_la_correccion(
+    en_conflicto: Proyecto,
+) -> None:
+    decision = decide(en_conflicto)
+    assert (decision.action, decision.reason, decision.conflict) == (
+        "corregir",
+        "en-conflicto",
+        True,
+    )
+    assert dict(decision.checks) == {
+        "ci": "falta",
+        "revision": "falta",
+        "politica": "falta",
+        "CodeQL": "falta",
+    }
+    resultado = aplica(en_conflicto, decision, 101)
+    assert resultado.result == "corregir"
+    assert resultado.correction is not None
+    assert (resultado.correction["motivo"], resultado.correction["ronda"]) == (
+        "conflicto",
+        1,
+    )
+    assert reservas(en_conflicto) == [
+        Reservation(en_conflicto.cabeza, 1, 0, "conflicto", 1, 101)
+    ]
+    assert not en_conflicto.doble.calls_to("PUT", r".*/update-branch$")
+    assert not en_conflicto.doble.calls_to("PUT", r".*/merge$")
+
+
+@pytest.mark.parametrize("mergeable", [True, None])
+def test_sin_conflicto_o_sin_saberlo_y_sin_ci_sigue_esperando(
+    en_conflicto: Proyecto, mergeable: bool | None
+) -> None:
+    """«Desconocido» (null mientras GitHub lo calcula) no es un conflicto."""
+    en_conflicto.pull["mergeable"] = mergeable
+    decision = decide(en_conflicto)
+    assert (decision.action, decision.reason, decision.conflict) == (
+        "nada",
+        "esperando",
+        False,
+    )
+
+
+def test_un_conflicto_con_check_run_queda_pendiente_y_el_workflow_run_lo_lanza(
+    en_conflicto: Proyecto,
+) -> None:
+    """El check_run de politica y el workflow_run de revisar (pull_request_target)."""
+    primera = decide(en_conflicto, "check_run")
+    assert (primera.action, primera.reason) == ("nada", "corregir-pendiente")
+    assert aplica(en_conflicto, primera, 101).result == "nada"
+    assert reservas(en_conflicto) == []
+    assert aplica(en_conflicto, decide(en_conflicto), 102).result == "corregir"
+    assert [r.run for r in reservas(en_conflicto)] == [102]
+
+
+def test_un_conflicto_con_su_correccion_viva_no_reserva_otra(
+    en_conflicto: Proyecto,
+) -> None:
+    aplica(en_conflicto, decide(en_conflicto), 101)
+    segunda = decide(en_conflicto)
+    assert (segunda.action, segunda.reason) == ("nada", "correccion-viva")
+    assert aplica(en_conflicto, segunda, 102).result == "nada"
+    en_conflicto.doble.runs[101] = "completed"  # murió sin publicar
+    assert decide(en_conflicto).reason == "correccion-muerta"
+    # El repaso: schedule y relanzar dan otro intento de la misma ronda.
+    repaso = decide(en_conflicto, "schedule", relanzar=True)
+    assert (repaso.action, repaso.reason) == ("corregir", "en-conflicto")
+    assert repaso.round == Plan("lanzar", "otro-intento", 1, 2, 1)
+    assert aplica(en_conflicto, repaso, 201).result == "corregir"
+    assert [(r.round, r.attempt, r.reason) for r in reservas(en_conflicto)] == [
+        (1, 1, "conflicto"),
+        (1, 2, "conflicto"),
+    ]
+
+
+def test_un_conflicto_con_las_rondas_gastadas_escala_sin_esperar_al_ci(
+    en_conflicto: Proyecto,
+) -> None:
+    assert _ronda(en_conflicto, 101).correction["ronda"] == 1  # type: ignore[index]
+    _otra_cabeza(en_conflicto, 101)
+    assert _ronda(en_conflicto, 102).correction["ronda"] == 2  # type: ignore[index]
+    _otra_cabeza(en_conflicto, 102)
+    tercera = decide(en_conflicto)
+    assert (tercera.action, tercera.reason, tercera.conflict) == (
+        "escalar",
+        "rondas-agotadas",
+        True,
+    )
+    assert aplica(en_conflicto, tercera, 103).result == "escalado"
+    (escalado,) = _escalados(en_conflicto)
+    assert "conflicto con main" in _plano(escalado)
+    assert "necesita-pedro" in _etiquetas(en_conflicto)
+    # El camino viejo (un conflicto al actualizar) escala con la misma huella:
+    # si los dos llegan a la misma cabeza, queda un solo escalado.
+    en_conflicto.doble.writer = APP_BOT
+    pr_merge.escalate(
+        GitHub(en_conflicto.doble),
+        REPO,
+        tercera,
+        pr_rounds.CONFLICT,
+        104,
+        "rondas-agotadas",
+    )
+    assert len(_escalados(en_conflicto)) == 1
+
+
+def test_con_cambios_pedidos_y_en_conflicto_va_primero_la_ronda_de_cambios(
+    en_conflicto: Proyecto,
+) -> None:
+    """La sesión de cambios no trae main: el conflicto es la ronda siguiente."""
+    en_conflicto.doble.add_check(
+        "revision", "failure", sha=en_conflicto.cabeza, app=LA_APP
+    )
+    decision = decide(en_conflicto)
+    assert (decision.action, decision.reason, decision.conflict) == (
+        "corregir",
+        "cambios-pedidos",
+        False,
+    )
+    assert aplica(en_conflicto, decision, 101).correction["motivo"] == "cambios"  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    "rojo", [{"revision": "cancelled"}, {"politica": "failure"}, {"ci": "failure"}]
+)
+def test_en_conflicto_con_un_check_en_rojo_tambien_se_corrige(
+    en_conflicto: Proyecto, rojo: dict[str, str]
+) -> None:
+    """Un PR en conflicto no se fusiona nunca; la cabeza nueva recalcula todo."""
+    verdes(en_conflicto, **rojo)
+    decision = decide(en_conflicto)
+    assert (decision.action, decision.reason) == ("corregir", "en-conflicto")
+
+
+def test_en_conflicto_con_los_cuatro_en_verde_corrige_sin_actualizar(
+    en_conflicto: Proyecto,
+) -> None:
+    """main se movió después del CI: ya no hace falta el 422 de update-branch."""
+    verdes(en_conflicto)
+    resultado = aplica(en_conflicto, decide(en_conflicto), 101)
+    assert (resultado.result, resultado.reason) == ("corregir", "conflicto")
+    assert not en_conflicto.doble.calls_to("PUT", r".*/update-branch$")
+
+
+def test_un_mergeable_false_con_la_rama_al_dia_sigue_como_hoy(
+    proyecto: Proyecto,
+) -> None:
+    """Un dato caducado: sin main detrás de la cabeza no hay conflicto posible."""
+    verdes(proyecto)
+    proyecto.pull["mergeable"] = False
+    decision = decide(proyecto)
+    assert (decision.action, decision.reason, decision.conflict) == (
+        "fusionar",
+        "lista",
+        False,
+    )
+
+
+def test_en_conflicto_una_reserva_rota_es_un_error(en_conflicto: Proyecto) -> None:
+    """Como con cambios pedidos: una corrección no sale de una reserva ilegible."""
+    _rota(en_conflicto)
+    with pytest.raises(pr_rounds.RoundsError):
+        decide(en_conflicto)
+
+
+def test_la_decision_de_un_conflicto_va_y_vuelve_por_json(
+    en_conflicto: Proyecto,
+) -> None:
+    decision = decide(en_conflicto)
+    datos = json.loads(json.dumps(decision.as_json()))
+    assert datos["conflicto"] is True
+    # checks solo va al log: checked no lo lee.
+    assert pr_merge.checked(datos) == replace(decision, checks=())
+    for cambio in (
+        {"conflicto": "si"},
+        {"conflicto": None},
+        {"conflicto": False},  # corregir en-conflicto sin conflicto
+        {"motivo": "cambios-pedidos"},  # corregir por cambios con conflicto
+    ):
+        with pytest.raises(pr_merge.MergeError):
+            pr_merge.checked(datos | cambio)
+    sin = {k: v for k, v in datos.items() if k != "conflicto"}
+    with pytest.raises(pr_merge.MergeError):
+        pr_merge.checked(sin)
+
+
+def test_un_conflicto_no_va_con_motivos_que_no_son_de_una_ronda(
+    proyecto: Proyecto,
+) -> None:
+    verdes(proyecto)
+    datos = decide(proyecto).as_json()  # fusionar, lista
+    with pytest.raises(pr_merge.MergeError):
+        pr_merge.checked(datos | {"conflicto": True})
