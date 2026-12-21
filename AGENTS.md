@@ -70,6 +70,12 @@ no se separen): cada ruta de tests va a la plantilla que la tiene por suya, seg�
 - En inglés: código, nombres y docstrings.
 - En español: textos que la CLI muestra al usuario.
 
+## Tests
+
+- Lo que un test comprueba y depende de otras tareas (recuentos, listas de pasos o de ficheros
+  que otras amplían) se calcula en el test, sin usar el código que prueba; a mano, solo lo propio
+  de la tarea.
+
 ## Git
 
 - Ramas con prefijo `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/` o `ci/`.

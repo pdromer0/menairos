@@ -44,6 +44,9 @@ puede leer, dilo y para, sin bloque final.
 6. **La lista para web**, solo si el encargo trae el apartado «Lista para web» (el proyecto tiene una
    plantilla web): cada punto contra el diff, con los ficheros que lo tocan. Lo que no la cumple es un
    problema de seguridad. Sin ese apartado, no la apliques.
+7. **Tests y otras tareas:** lo que un test comprueba y depende de otras tareas (recuentos, listas
+   de pasos o de ficheros que otras amplían) se calcula en el test, sin usar el código que prueba;
+   a mano, solo lo propio de la tarea. Un valor ajeno fijado a mano es un fallo.
 
 Con el PR de cierre (el encargo lo dice), revisa contra «Validación funcional» y la sección 5 del
 hito; no marques decisiones.
