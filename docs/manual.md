@@ -166,7 +166,14 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
   - es el PR de cierre (siempre);
   - su tarea es crítica;
   - toca una ruta de `autonomia.rutas_protegidas`;
-  - añade una dependencia nueva;
+  - añade una dependencia nueva (de Python, de los hooks o, con `typescript-node`, de npm: también si
+    solo cambia `package-lock.json`), o no se pueden leer sus ficheros de dependencias;
+  - con `typescript-node`, cambia lo que se ejecuta o cómo instala npm, aunque `[autonomia]` diga otra
+    cosa: `.npmrc`, `.node-version` (y `.nvmrc`, `.tool-versions` o `mise.toml`), `npm-shrinkwrap.json`,
+    `node_modules/`, las capturas del cierre, o los `scripts` y la configuración de npm en `package.json`
+    (`overrides`, `workspaces`, `engines`, `volta`…), también si se quitan.
+    Sin `package-lock.json` en la raíz (un `package.json` propio, que `entorno repo` no completa),
+    retiene todos los PR hasta que lo subas;
   - no se reconoce su tarea.
 
   Si no, o con tu aprobación vigente, el check es `success`.

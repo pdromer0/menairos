@@ -147,6 +147,8 @@ class Template:
     files: Mapping[str, str]
     examples: frozenset[str] = frozenset()
     locks: Mapping[str, str] = field(default_factory=dict[str, str])
+    web_review: tuple[str, ...] = ()
+    """``[revision].web``: what ``revisor-pr`` also checks; a web template has it."""
 
 
 @dataclass(frozen=True)
@@ -203,6 +205,23 @@ def _folders(roots: Sequence[Traversable]) -> dict[str, Traversable]:
     return found
 
 
+def web_review(config: Mapping[str, Any]) -> list[str]:
+    """The web list of ``revisor-pr`` for the stack (T-17 of the H2).
+
+    The items of ``[revision].web`` of its templates, in the order of the stack and
+    each once; empty if no template is web. A template that cannot be read adds
+    nothing: the stack's own checks say it.
+    """
+    found: list[str] = []
+    for name in config["stack"]["plantillas"]:
+        try:
+            template = load(name)
+        except StackError:
+            continue
+        found.extend(item for item in template.web_review if item not in found)
+    return found
+
+
 def _read_template(name: str, folder: Traversable) -> Template:
     where = f"{name}/{MANIFEST}"
     try:
@@ -246,6 +265,7 @@ def _read_template(name: str, folder: Traversable) -> Template:
             for c in data["comprobaciones"]
         ),
         files=_read_files(name, folder.joinpath(FILES_DIR)),
+        web_review=tuple(data["revision"]["web"]),
     )
     problems = _template_problems(template, name)
     if problems:
@@ -451,7 +471,12 @@ def resolve(
     return tuple(ordered)
 
 
-def _ownership_problems(languages: Sequence[Template]) -> list[str]:
+def _ownership_problems(languages: Sequence[Template | Owner]) -> list[str]:
+    """Two templates that claim the same file: one extension, or nested folders.
+
+    The rule (extension, then folder) cannot choose between them, so it is an
+    error and never the first one wins (hito-2.md, «Dos lenguajes»).
+    """
     problems: list[str] = []
     for i, first in enumerate(languages):
         for second in languages[i + 1 :]:
@@ -896,7 +921,9 @@ def contract(
 
     The orders come from the manifests. With ``root``, what each template owns
     comes from the project's ``scripts/stack/plantillas.txt``, the same file
-    ``scripts/n1.sh`` reads; without it, from the manifests.
+    ``scripts/n1.sh`` reads; without it, from the manifests. That file can be
+    edited by hand, so a template in two lines, or two lines that claim the same
+    extension or nested folders, is an error, as in :func:`resolve`.
     """
     issues = validate("menairos", config)
     if issues:
@@ -915,7 +942,15 @@ def contract(
         return Contract(owners, None)
     owners = []
     problems: list[str] = []
+    seen: set[str] = set()
     for name, owned in _read_ownership(root / OWNERSHIP_FILE):
+        if name in seen:
+            problems.append(
+                f"«{OWNERSHIP_FILE}» repite la plantilla «{name}»: cada una va en una "
+                "sola línea"
+            )
+            continue
+        seen.add(name)
         if name not in languages:
             problems.append(
                 f"«{OWNERSHIP_FILE}» nombra «{name}», que no es una plantilla de "
@@ -932,6 +967,7 @@ def contract(
         for name in languages
         if name not in listed
     ]
+    problems += [f"«{OWNERSHIP_FILE}»: {p}" for p in _ownership_problems(owners)]
     if problems:
         raise StackError(problems)
     return Contract(owners, root)

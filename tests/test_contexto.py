@@ -15,7 +15,7 @@ import doble_github
 import pytest
 from doble_github import APP_BOT, IMPOSTOR_BOT, OWNER, FakeGitHub, user
 
-from menairos import github, markdown, task_context
+from menairos import github, markdown, stacks, task_context
 from menairos.cli import main
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID
 from menairos.models import DEFAULT_EFFORT, launch_command, model_choice
@@ -1037,6 +1037,7 @@ def test_modelo_y_revision_de_cada_tarea(
         "critica": tid == "T-02",
         "revisor_plan": revisor,
         "code_review": code_review,
+        "lista_web": [],
     }
     assert contexto.drift["hay"] is False
 
@@ -1132,7 +1133,41 @@ def test_el_revisor_del_plan_depende_de_su_modulo(
         "critica": True,
         "revisor_plan": revisa,
         "code_review": "high",
+        "lista_web": [],
     }
+
+
+LISTA_WEB = stacks.load("typescript-node").web_review
+
+
+@pytest.mark.parametrize(
+    ("plantillas", "web"),
+    [
+        ('["base", "python-uv"]', False),
+        ('["base"]', False),
+        ('["base", "typescript-node"]', True),
+        ('["base", "python-uv", "typescript-node"]', True),
+        ('["base", "typescript-node", "python-uv"]', True),
+    ],
+)
+def test_revisor_pr_recibe_la_lista_para_web_solo_con_una_plantilla_web(
+    doble: FakeGitHub, raiz: Path, plantillas: str, web: bool
+) -> None:
+    """T-17: sale del manifiesto de la plantilla web, en ``revision.lista_web``."""
+    _cambia(raiz, "menairos.toml", '["base", "python-uv"]', plantillas)
+    contexto = build_context(raiz, _publica(doble, raiz, "T-02"))
+    assert contexto.review is not None
+    assert contexto.review["lista_web"] == (list(LISTA_WEB) if web else [])
+
+
+def test_la_lista_para_web_tiene_los_cuatro_puntos_de_la_especificacion() -> None:
+    """Entradas sin validar, permisos, secretos en el front y contenido sin escapar."""
+    assert [punto.split(":")[0] for punto in LISTA_WEB] == [
+        "Entradas sin validar",
+        "Permisos",
+        "Secretos en el front",
+        "Contenido ajeno sin escapar",
+    ]
 
 
 @pytest.mark.parametrize(

@@ -46,6 +46,9 @@ el publicador, el único con permiso de escritura, crea el comentario de revisi�
    - con la tarea `cierre`, en vez de la tarea: «PR de cierre: revisa contra la sección
      "Validación funcional" y la 5 de `docs/specs/hito-H.md`, con H el hito cuyo
      `docs/specs/hito-H/informe.md` trae el diff», y sin decisiones que marcar.
+   - **solo si `revision.lista_web` de `contexto.json` no está vacía** (el proyecto tiene una
+     plantilla web), un apartado «Lista para web» con sus puntos copiados tal cual, uno por línea.
+     Si está vacía o no está, el encargo no dice nada de web.
 2. Lanza el subagente `menairos:revisor-pr` en **primer plano** y pásale solo la ruta del encargo,
    sin tu opinión. Espera su informe.
 

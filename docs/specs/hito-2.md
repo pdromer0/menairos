@@ -1734,6 +1734,138 @@ publicador (que publicar otra vez no cambie) y el informe con sus imágenes en G
 
 **Decisiones del diff:** T-16-D1 a D12, de Pedro; D13 a D16, del agente.
 
+### T-15 — Repos con dos lenguajes
+
+*Hecha el 2026-12-20, en una sesión automática (Opus, `high`). Crítica: plan revisado por `revisor-plan`
+(sin bloqueantes; 4 importantes y 5 menores, todos al plan) y `/code-review high`.*
+
+**Qué se hizo**
+
+- **Ya funcionaba casi todo:** `compose` da un proyecto de 38 ficheros con `base`, `python-uv` y
+  `typescript-node`; la N1 y la N3 de `base` recorren `plantillas.txt` y siguen tras un fallo; los permisos son
+  la unión. Faltaba probarlo con las dos plantillas reales, y dos huecos.
+- **Una sola dueña, sin reparto a ciegas** (T-15-D1 y D2). La regla de T-10 no cambia: `web/x.py` es de
+  python-uv y `tests/x.ts` de typescript-node. Con un `plantillas.txt` editado a mano, una plantilla repetida
+  o dos que reclaman la misma extensión o carpetas solapadas ya no dan la ruta a la primera:
+  `scripts/n1.sh` nombra la ruta y las dos plantillas, y `stacks.contract` (y con él el hook de formato) da el
+  error de `resolve`. El `scripts/n1.sh` de Menairos cambia igual.
+- **`entorno comprobaciones` con dos lenguajes** (D3, lo que T-14 pasó a T-15): prepara la copia con el
+  *runner* de cada plantilla y provoca cada fallo con el de la suya; la clave falsa, con el de la primera. Un
+  nombre que comparten dos lleva la plantilla («formato (typescript-node)»); con un lenguaje, nada cambia.
+  Una plantilla de lenguaje sin *runner* es un error que la nombra.
+
+**Cómo se cumple cada criterio** (`tests/test_dos_lenguajes.py`, 47 tests, y 2 en `test_hook_format.py`)
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. `entorno repo` y una sola dueña | Composición, dueñas de cada fichero = la plantilla que lo trae, `entorno repo` con el doble; errores que nombran: juguetes con `.ts`, `web/sub/` o `package.json`, y `plantillas.txt` editado |
+| 2. La N3 | `uv` y `npm` falsos en un `PATH` cerrado: cada una en rojo, las dos, y con typescript-node primero |
+| 3. La N1 | Rutas de las dos juntas, de una sola y cruzadas (`web/x.py`, `tests/x.ts`) |
+| 4. `--comprobar` | `entorno repo --comprobar` dos veces tras prepararlo: todo `ok` (D5) |
+| 5. Permisos | Unión exacta (85, 46 y 17 reglas) y, para cada orden, la decisión más estricta de las plantillas, en los dos órdenes y en la sesión de Actions (D6) |
+| 6. Sin workflows | `git diff --stat` de la base con `.github/workflows/` y las plantillas del CI: vacío |
+
+**Versiones incorrectas:** 21, todas detectadas (las repetí tras la revisión): permisos de una sola plantilla
+o con las de preguntar permitidas, la sesión sin `ask` o sin la segunda, la N3 que para o toma el código de
+la última, la N1 que da todo a la primera o no cuenta por extensión, por carpeta o la línea repetida,
+`contract` y `resolve` sin solapes, `compose` sin «no es fusionable», `comprobaciones` con un solo *runner*, sin
+nombre con plantilla o sin el error del *runner* que falta, pre-commit y `plantillas.txt` con solo la
+primera.
+
+**Revisión:** `/code-review high`, 5 hallazgos menores. Corregidos con su test: una plantilla sin *runner* iba
+con el de otra; una desconocida repetida no se decía como repetida. Corregidos sin test: la N1 distingue un
+fallo inesperado de dos dueñas, y el texto de D2 (la N1 solo para si le pasan una ruta del solape;
+`contract` rechaza la lista entera). El quinto era esta entrada.
+
+**Límites**
+
+- **En real, el primer commit de `entorno repo` con las dos necesita `npm ci --ignore-scripts` antes** (D4):
+  python-uv instala el hook de pre-commit y los de typescript-node usan `node_modules`. Lo arregla T-19 con su
+  entrada en `PREPARE`. En el doble, el hook sale con 0.
+- Nada de esto se ha probado en real (`entorno repo`, `comprobaciones` y la N3 con Node): la sesión no tiene
+  red. Queda para la demo.
+- Un proyecto ya generado verá `scripts/n1.sh` como cambiado por el proyecto (`--comprobar`) o como conflicto
+  (`entorno repo`), como con cualquier cambio de `base`.
+- `Bash(uv run *npm* i*)` de typescript-node también pregunta (y en Actions deniega) una orden de Python
+  con «npm» y después « i» (`uv run pytest tests/test_npm.py -k install`). Es de T-14 y no se toca.
+
+**Ajustes de la revisión (ronda 1)**
+
+- Conflicto con `main` (T-18) solo en este anexo: quedan las dos entradas, en el orden en que se fusionaron.
+  Ningún otro fichero de T-15 cambia.
+
+### T-17 — Seguridad web
+
+*Hecha el 2026-12-21.* **En local, no en la nube de Claude Code:** decisión de Pedro (T-17-D1), que cambia solo
+para esta tarea la P6 y «Cómo se trabaja en este hito»; la prueba de la nube queda para un proyecto futuro. Con
+Claude Code (Opus 5.5 `high`), en modo manual; plan aprobado por Pedro con P1 a P11, revisado antes por
+`revisor-plan` (un bloqueante, el enlace simbólico, y cuatro importantes, todos al plan).
+
+**Qué se hizo**
+
+- **`politica` lee npm** (`READERS["typescript-node"]`): es nueva una dependencia de `package.json` o un paquete de
+  `package-lock.json` (raíz y los del diff) cuyo nombre o fuente no estaba. El registro solo vale para un rango o
+  para el *tarball* de ese nombre y esa versión; la versión no se compara, como en Python. Retiene como ilegible
+  el JSON roto o con claves repetidas, `lockfileVersion` distinto de 2 o 3, `hasShrinkwrap`, otras mayúsculas, un
+  enlace simbólico (`pr_diff.file_mode`) y el `package.json` o el bloqueo que faltan en la raíz.
+- **Protegido siempre con `typescript-node`**, sin depender de `[autonomia]` ni poder quitarse (`TEMPLATE_PATHS` y
+  `SETTINGS`): `.npmrc`, `.node-version`, `.nvmrc`, `.tool-versions`, `mise.toml`, `npm-shrinkwrap.json`,
+  `node_modules/`, `docs/specs/*/capturas/` y las claves de `package.json` que cambian qué se ejecuta o cómo
+  instala npm, también si se quitan (`package.json[scripts]` en el check).
+- **Plantilla:** ignora `.env.*` (salvo `.env.example`) y `.envrc`, además de `*.local` y el `.env` de base;
+  `web/.env.example` es un ejemplo sin valores.
+- **`revisor-pr`:** `[revision].web` en `plantilla.toml` (la plantilla que la trae es web), `revision.lista_web`
+  en `contexto`, y `/revisar` la pasa al encargo solo si no está vacía.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. Dependencia de npm (directa o solo en el bloqueo) e ilegible | `test_politica_npm.py` (104 tests) |
+| 2. Scripts y configuración del gestor | El mismo: cada clave, cada ruta, quitarla, `rutas_protegidas = []` y `dependencias_nuevas_pasan_por_pedro = false` |
+| 3. Solo Python, igual que la v3.1.1 | Los tests de hoy sin cambiar y `test_politica_v311.py`: 70 escenarios (con ficheros de npm y web) congelados con el código de la etiqueta (`tests/data/politica_v311/congelar.py`) |
+| 4. Ignorar, ejemplo y gitleaks | `test_typescript_node.py`: `git check-ignore` con una y dos plantillas; gitleaks de verdad (lento) da `github-pat` en `web/src/main.ts` y en `web/.env.example` |
+| 5. La lista solo con plantilla web | `test_contexto.py` (cinco stacks) y `test_revisar.py` (la skill y el agente) |
+
+**Versiones incorrectas:** 61, todas detectadas. Siete vivieron a la primera. Tres estaban mal planteadas y se
+replantearon: la fuente solo con el host, el lector de Python y las rutas bajo la autonomía. Tres tenían tests
+flojos, que se reforzaron: `lockfileVersion` 1, un *tarball* con otro nombre y `*.local`. La séptima era código
+muerto (`..` en `resolved`, que el nombre exacto ya excluye) y se quitó (D11).
+
+**Revisión:** `/code-review high`, 2 hallazgos, corregidos (D13): quitar `overrides` o `engines` pasaba, y
+`.nvmrc`, `.tool-versions`, `mise.toml` y `volta` no estaban protegidos.
+
+**Límites**
+
+- Un proyecto con `typescript-node` sin `package-lock.json` en la raíz (un `package.json` propio, #175) retiene
+  todos sus PR hasta que lo sube (P9).
+- Un proyecto ya generado verá su `.gitignore` como cambiado (`--comprobar`) hasta repetir `entorno repo`; no
+  recibe `web/.env.example`, que es de ejemplo.
+- Nada de esto se ha probado contra GitHub de verdad: `politica` usa el doble, como en T-09.
+
+**Issue para antes de la v3.2.0** (lo abre Pedro; etiqueta `tipo:bug`; T-17-D9). Título: «`politica` lee el
+destino de un enlace simbólico como `pyproject.toml` o `uv.lock`».
+
+> **Fallo.** `pr_diff.read_file` da el texto del destino de un enlace simbólico, que elige la rama. Un PR que
+> cambia `uv.lock` por un enlace a un fichero llamado `version=1` (TOML válido) deja a `politica` sin paquetes
+> nuevos, mientras `uv` sigue el enlace hasta el bloqueo de verdad: una dependencia nueva pasa sin Pedro.
+>
+> **Afecta hoy** a los proyectos Python (`pyproject.toml`, `uv.lock`, `uv.toml` y `.pre-commit-config.yaml`).
+> T-17 lo cierra para npm con `pr_diff.file_mode` y no lo cambió en Python para que decidiera lo mismo que en
+> la v3.1.1.
+>
+> **Arreglo.** Que `_parsed` trate como ilegible un fichero sin modo `100644` o `100755`, con su test, y
+> regenerar la copia congelada de `tests/data/politica_v311/` con los escenarios del enlace.
+
+**Decisiones del diff:** T-17-D1 a D9, de Pedro; D10 a D14, del agente.
+
+**Ajustes de la revisión (ronda 1)**
+
+- El CI falló en un solo caso: el `package.json` de 100 000 niveles. Python 3.14 corta la recursión de `json`
+  según la pila de C: con 8 MiB era ilegible, y en el runner se leía y solo quedaba `rutas-protegidas`. Ahora hay
+  un tope propio de 64 niveles, contado en el texto antes de parsear (D14). Tests en el tope y uno más, con una
+  clave protegida cambiada y sin el lector; las versiones incorrectas se pasaron con la pila sin límite.
+
 ### T-19 — /preparar-entorno para proyectos web
 
 *Hecha el 2026-12-21.* En GitHub Actions, con Claude Code (Opus 5.5 `high`), en modo automático; plan revisado
