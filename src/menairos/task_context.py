@@ -27,7 +27,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import app_comments, labels, markdown, stacks, task_files, third_party
+from menairos import (
+    annex,
+    app_comments,
+    labels,
+    markdown,
+    stacks,
+    task_files,
+    third_party,
+)
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.inert_keys import inert_keys
@@ -551,7 +559,11 @@ class _Builder:
             )
             return tasks_file, None
         [(tasks_file, task)] = found
-        self.out.task = {"hito": marker.milestone, **task}
+        self.out.task = {
+            "hito": marker.milestone,
+            **task,
+            "anexo": annex.entry_file(self.root, marker.milestone, task["id"]),
+        }
         self._drift(body, marker, tasks_file, task)
         return tasks_file, task
 

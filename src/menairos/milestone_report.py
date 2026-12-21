@@ -43,6 +43,7 @@ from menairos import (
     spec_report_files,
 )
 from menairos import closing_checks as cc
+from menairos.annex import ENTRY, task_files
 from menairos.app_comments import Trip, programs_text
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
@@ -88,7 +89,6 @@ BY_HAND = "a mano"
 
 _DECISION_HEADING = re.compile(r"### (T-[0-9]{2,3}-D[1-9][0-9]*)")
 _VERDICT = re.compile(r"Veredicto:\s*(\S.*)")
-_ANNEX_ENTRY = re.compile(r"(T-[0-9]{2,3})\b")
 _LABEL = re.compile(r"\*\*([^*]+)\*\*(.*)")
 _DEVIATION_LABELS = ("Diferencias con", "Desviaci")
 _MAX_LOST = 5
@@ -230,6 +230,8 @@ def build_report(
 
     decisions, errors = read_decisions(root, milestone)
     errors += check_functional_section(root, spec_file)
+    own_annexes, unreadable = _read_task_annexes(root, milestone)
+    errors += unreadable
     modules = _modules(config)
     nothing = Metrics((), 0)
     if errors:
@@ -270,7 +272,7 @@ def build_report(
         shots = closing_captures.load(root, milestone, config)
     else:
         shots = closing_captures.take(root, milestone, config, runner)
-    annex = _annex(document)
+    annex = _annex(document) + _task_annex(own_annexes)
     trips = guardrails.milestone(usage.task_sessions, len(tasks), config)
     adjustments = closing_proposals.propose(
         root,
@@ -530,33 +532,79 @@ def _annex(document: markdown.Document) -> tuple[AnnexBlock, ...]:
     """
     found: list[AnnexBlock] = []
     for heading in document.headings:
-        entry = _ANNEX_ENTRY.match(heading.text)
-        if heading.level != 3 or entry is None:
-            continue
-        label: str | None = None
-        lines: list[str] = []
-
-        def close(task: str, name: str | None, body: list[str]) -> None:
-            while body and not body[-1].strip():
-                body.pop()
-            while body and not body[0].strip():
-                body.pop(0)
-            if name is not None and body and _wanted(name):
-                found.append(AnnexBlock(task, name, tuple(body)))
-
-        for line in document.section(heading):
-            opens = None if line.in_code else _LABEL.fullmatch(line.text.rstrip())
-            if opens is not None and opens[2].strip() and not opens[2].startswith(" ("):
-                opens = None  # bold text that starts a paragraph, not a label
-            if opens is not None:
-                close(entry[1], label, lines)
-                label, lines = opens[1].strip(), []
-                if rest := opens[2].strip():
-                    lines.append(rest)
-            else:
-                lines.append(line.text.rstrip())
-        close(entry[1], label, lines)
+        entry = ENTRY.match(heading.text)
+        if heading.level == 3 and entry is not None:
+            found += _blocks(entry[1], document.section(heading))
     return tuple(found)
+
+
+def _read_task_annexes(
+    root: Path, milestone: int
+) -> tuple[list[tuple[str, markdown.Document]], list[Finding]]:
+    """The annex files of each task, as (task, document), and those unreadable."""
+    documents: list[tuple[str, markdown.Document]] = []
+    errors: list[Finding] = []
+    for path in task_files(root, milestone):
+        document = read_markdown(path)
+        if isinstance(document, str):
+            file = path.relative_to(root).as_posix()
+            errors.append(Finding("I03", f"el anexo {document}", file, ""))
+        else:
+            # The name is text of somebody: on one line, it cannot add structure.
+            documents.append((" ".join(path.stem.split()), document))
+    return documents, errors
+
+
+def _task_annex(
+    documents: Sequence[tuple[str, markdown.Document]],
+) -> tuple[AnnexBlock, ...]:
+    """The blocks of the files of each task: the whole file is its entry.
+
+    The task is the file's name, so a file without its heading loses nothing; a
+    heading of level 3 or above ends the open block, as in ``hito-N.md``.
+    """
+    found: list[AnnexBlock] = []
+    for task, document in documents:
+        breaks = frozenset(h.line for h in document.headings if h.level <= 3)
+        found += _blocks(task, document.lines, breaks)
+    return tuple(found)
+
+
+def _blocks(
+    task: str,
+    lines: Sequence[markdown.Line],
+    breaks: frozenset[int] = frozenset(),
+) -> list[AnnexBlock]:
+    """The wanted blocks of one entry; a line of ``breaks`` ends the open one."""
+    found: list[AnnexBlock] = []
+    label: str | None = None
+    body: list[str] = []
+
+    def close() -> None:
+        while body and not body[-1].strip():
+            body.pop()
+        while body and not body[0].strip():
+            body.pop(0)
+        if label is not None and body and _wanted(label):
+            found.append(AnnexBlock(task, label, tuple(body)))
+
+    for line in lines:
+        if line.number in breaks:
+            close()
+            label, body = None, []
+            continue
+        opens = None if line.in_code else _LABEL.fullmatch(line.text.rstrip())
+        if opens is not None and opens[2].strip() and not opens[2].startswith(" ("):
+            opens = None  # bold text that starts a paragraph, not a label
+        if opens is not None:
+            close()
+            label, body = opens[1].strip(), []
+            if rest := opens[2].strip():
+                body.append(rest)
+        else:
+            body.append(line.text.rstrip())
+    close()
+    return found
 
 
 def _wanted(label: str) -> bool:

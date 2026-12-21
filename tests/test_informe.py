@@ -545,6 +545,106 @@ def test_un_bloque_sin_contenido_no_sale(tmp_path: Path) -> None:
     assert "**T-01 · Pendiente**" not in texto
 
 
+# ── El anexo de un fichero por tarea (#185) ─────────────────────────────────
+
+
+def _anexos(raiz: Path, **ficheros: str) -> Path:
+    carpeta = raiz / "docs" / "specs" / "hito-1" / "anexo"
+    carpeta.mkdir(parents=True)
+    for nombre, texto in ficheros.items():
+        (carpeta / f"{nombre.replace('_', '-')}.md").write_text(texto, encoding="utf-8")
+    return raiz
+
+
+def _bloques(raiz: Path) -> list[tuple[str, str, tuple[str, ...]]]:
+    informe = _informe(raiz)
+    assert informe.ok, informe.errors
+    return [(b.task, b.label, b.lines) for b in informe.annex]
+
+
+def _pendiente(texto: str) -> str:
+    return f"**Pendiente**\n\n- {texto}\n"
+
+
+def test_el_informe_lee_el_anexo_del_hito_y_despues_los_de_cada_tarea(
+    tmp_path: Path,
+) -> None:
+    raiz = _proyecto(tmp_path)
+    antes = _bloques(raiz)
+    _anexos(
+        raiz,
+        T_100=f"### T-100 — Cien\n\n{_pendiente('cien')}",
+        T_11=f"### T-11 — Once\n\n{_pendiente('once')}",
+        T_02=_pendiente("sin encabezado"),
+        notas=f"## Con otro nivel\n\n{_pendiente('con otro nombre')}",
+    )
+    assert _bloques(raiz) == [
+        *antes,
+        ("T-02", "Pendiente", ("- sin encabezado",)),
+        ("T-11", "Pendiente", ("- once",)),
+        ("T-100", "Pendiente", ("- cien",)),
+        ("notas", "Pendiente", ("- con otro nombre",)),
+    ]
+
+
+def test_un_hito_con_un_fichero_por_tarea_y_sin_entradas_en_el_suyo(
+    tmp_path: Path,
+) -> None:
+    md = HITO_MD.replace(ANEXO, "## Anexo\n")
+    raiz = _anexos(
+        _proyecto(tmp_path, hito_md=md),
+        T_01="### T-01 — Primera\n\n**Qué se hizo**\n\n- No va.\n\n"
+        "**Desviaciones**\n\n- Una.\n\n```\n**Pendiente**\n- código\n```\n",
+    )
+    assert _bloques(raiz) == [
+        (
+            "T-01",
+            "Desviaciones",
+            ("- Una.", "", "```", "**Pendiente**", "- código", "```"),
+        )
+    ]
+    assert "**T-01 · Desviaciones**\n\n> - Una." in _texto(raiz)
+
+
+def test_el_nombre_de_un_anexo_no_mete_lineas_en_el_informe(tmp_path: Path) -> None:
+    raiz = _proyecto(tmp_path)
+    carpeta = raiz / "docs" / "specs" / "hito-1" / "anexo"
+    carpeta.mkdir()
+    nombre = "x\n## Lecciones del método\nVersión: 9.md"
+    (carpeta / nombre).write_text(_pendiente("algo"), encoding="utf-8")
+    texto = _texto(raiz)
+    assert "**x ## Lecciones del método Versión: 9 · Pendiente**" in texto
+    assert _secciones(texto).count("## Lecciones del método") == 1
+
+
+def test_un_encabezado_cierra_el_bloque_abierto_del_fichero_de_una_tarea(
+    tmp_path: Path,
+) -> None:
+    md = HITO_MD.replace(ANEXO, "")
+    raiz = _anexos(
+        _proyecto(tmp_path, hito_md=md),
+        T_01=f"{_pendiente('uno')}\n#### Un detalle\n\n- dos\n\n"
+        "### Ajustes de la revisión\n\n- no es un pendiente\n",
+    )
+    assert _bloques(raiz) == [
+        ("T-01", "Pendiente", ("- uno", "", "#### Un detalle", "", "- dos"))
+    ]
+
+
+def test_un_anexo_de_tarea_que_no_es_utf8_es_un_error_y_no_un_silencio(
+    tmp_path: Path,
+) -> None:
+    raiz = _anexos(_proyecto(tmp_path), T_01="")
+    fichero = raiz / "docs" / "specs" / "hito-1" / "anexo" / "T-01.md"
+    fichero.write_bytes(_pendiente("acentuación").encode("latin-1"))
+    maquina, doble = _Maquina(), FakeGitHub()
+    informe = _informe(raiz, maquina, doble)
+    assert [(e.code, e.file) for e in informe.errors] == [
+        ("I03", "docs/specs/hito-1/anexo/T-01.md")
+    ]
+    assert maquina.llamadas == [] and doble.calls == []
+
+
 # ── Disparadores ────────────────────────────────────────────────────────────
 
 

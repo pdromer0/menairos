@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from ayuda_entorno import estados, git, paso, proyecto
+from ayuda_entorno import PASOS_WEB, estados, git, paso, pasos_tras, proyecto
 from doble_sistema import (
     INSTALADOR,
     NAVEGADOR,
@@ -53,16 +53,6 @@ DEPENDENCIAS = (
     "node node_modules/playwright-core/cli.js install-deps --dry-run "
     "chromium-headless-shell"
 )
-PASOS_WEB = [
-    "git",
-    "plantillas",
-    "npm ci",
-    "navegadores",
-    "pre-commit",
-    "primer commit",
-    # typescript-node recomienda plugins de terceros (T-13): su paso va al final.
-    "plugins de terceros",
-]
 
 
 def _repo(sistema: FakeSystem, raiz: Path, *, check_only: bool = False) -> Report:
@@ -176,13 +166,8 @@ def test_un_proyecto_web_nuevo_instala_sin_scripts_y_sin_administrador(
     raiz = proyecto(sistema, plantillas=TS)
     informe = _repo(sistema, raiz)
     assert [(p.name, p.state) for p in informe.steps()] == [
-        ("git", "hecho"),
-        ("plantillas", "hecho"),
-        ("npm ci", "hecho"),
-        ("navegadores", "hecho"),
-        ("pre-commit", "hecho"),
-        ("primer commit", "hecho"),
-        ("plugins de terceros", "ok"),
+        (nombre, "ok" if nombre == "plugins de terceros" else "hecho")
+        for nombre in PASOS_WEB
     ]
     assert _ordenes(sistema) == [
         ("node", "--version"),
@@ -234,12 +219,7 @@ def test_comprobar_dice_lo_que_falta_sin_lanzar_nada_que_escriba(
     assert (npm.state, npm.order) == ("manual", RERUN)
     assert "no están en node_modules" in npm.detail
     # Sin node_modules no se sabe qué navegador pide Playwright: no se mira.
-    assert informe.layers[0].not_run == [
-        "navegadores",
-        "pre-commit",
-        "primer commit",
-        "plugins de terceros",
-    ]
+    assert informe.layers[0].not_run == pasos_tras("npm ci")
     assert sistema.acting_calls() == []
 
     _repo(sistema, raiz)  # instala las dependencias y el navegador
@@ -262,12 +242,7 @@ def test_si_npm_ci_falla_para_la_capa(tmp_path: Path) -> None:
     npm = paso(informe, "repo", "npm ci")
     assert npm.state == "error"
     assert "EBADENGINE" in npm.detail
-    assert informe.layers[0].not_run == [
-        "navegadores",
-        "pre-commit",
-        "primer commit",
-        "plugins de terceros",
-    ]
+    assert informe.layers[0].not_run == pasos_tras("npm ci")
 
 
 def test_un_npm_ci_que_no_deja_nada_no_se_da_por_hecho(tmp_path: Path) -> None:
@@ -425,11 +400,7 @@ def test_lo_que_pide_administrador_es_un_paso_manual_que_no_se_ejecuta(
     assert (navegadores.state, navegadores.order) == ("manual", DEPENDENCIAS)
     assert navegadores.verifiable
     assert "pide permisos de administrador" in navegadores.detail
-    assert informe.layers[0].not_run == [
-        "pre-commit",
-        "primer commit",
-        "plugins de terceros",
-    ]
+    assert informe.layers[0].not_run == pasos_tras("navegadores")
     assert _ordenes(sistema).count(INSTALAR) == 1
 
     # Al repetir sin que Pedro haya hecho nada, sigue saliendo: no desaparece.

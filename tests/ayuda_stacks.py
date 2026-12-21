@@ -8,14 +8,19 @@
   variables ``GIT_*`` heredadas, con un autor sintético.
 - ``uv_sync``: el ``uv sync`` de un proyecto generado, que salta el test sin red.
 - ``plantilla``: crea una plantilla de prueba en una carpeta.
+- ``manifiesto``, ``traidos`` y ``hooks_de``: lo que declara y trae una plantilla del
+  repo, para calcular lo que depende de ella sin pasar por la composición (#185).
 """
 
 import os
+import re
 import subprocess
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -24,11 +29,52 @@ from menairos import stacks
 RAIZ = Path(__file__).resolve().parents[1]
 JUGUETES = RAIZ / "tests" / "data" / "stacks"
 RAICES = (stacks.PACKAGE_ROOT, JUGUETES)
+CARPETAS = (RAIZ / "src" / "menairos" / "plantillas" / "stacks", JUGUETES)
+"""Las de ``RAICES`` como carpetas del repo, para listarlas sin el paquete."""
 FICHEROS_PYPI = "https://files.pythonhosted.org/"
 """De donde baja uv los paquetes: el *sandbox* de la sesión automática lo niega."""
 TRABAJO_CI = "ci"
 """El job de ``ci.yml`` (``GITHUB_JOB``): ahí ningún test se salta por la red.
 ``GITHUB_ACTIONS`` no vale: la sesión automática también corre en Actions."""
+
+
+def manifiesto(nombre: str) -> dict[str, Any]:
+    """El ``plantilla.toml`` de una plantilla del paquete, tal cual."""
+    fichero = stacks.PACKAGE_ROOT / nombre / stacks.MANIFEST
+    return tomllib.loads(fichero.read_text(encoding="utf-8"))
+
+
+def _partes_en_disco(nombre: str) -> dict[str, Path]:
+    """Los ficheros de una plantilla, listados del disco, sin ``stacks.load``."""
+    raiz = next(r for r in CARPETAS if (r / nombre).is_dir())
+    carpeta = raiz / nombre / stacks.FILES_DIR
+    return {
+        p.relative_to(carpeta).as_posix().removesuffix(".plantilla"): p
+        for p in carpeta.rglob("*")
+        if p.is_file()
+    }
+
+
+def traidos(*nombres: str) -> set[str]:
+    """Las rutas que traen los ficheros de esas plantillas, en ``demo-proyecto``."""
+    return {
+        ruta.replace("{{paquete}}", "demo_proyecto")
+        for nombre in nombres
+        for ruta in _partes_en_disco(nombre)
+    }
+
+
+def hooks_de(*nombres: str) -> list[str]:
+    """Los hooks de pre-commit que declara cada plantilla, en ese orden."""
+    partes_ = (_partes_en_disco(n).get(".pre-commit-config.yaml") for n in nombres)
+    return [
+        hook
+        for parte in partes_
+        if parte is not None
+        for hook in re.findall(
+            r"^ *- id: (\S+)$", parte.read_text(encoding="utf-8"), re.MULTILINE
+        )
+    ]
 
 
 def configuracion(

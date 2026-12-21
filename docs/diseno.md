@@ -103,7 +103,7 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos spec aprobar` | Anota el OK de Pedro a la especificación revisada | `/validar-spec` |
 | `menairos spec siguiente` | Abre la especificación del hito N+1 tras cerrar el N: reabre la fase 7, anota `hito_actual` y crea sus documentos | `/crear-spec --siguiente` |
 | `menairos spec publicar` | Milestone, issues, «blocked by», etiquetas, idempotente. En el H2, también la pausa, en la primera publicación del hito (ver «Workflows reutilizables») | `/validar-spec` (tras el OK), `/preparar-entorno` |
-| `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
+| `menairos contexto N` | Prepara el contexto de una tarea: issue, comentarios filtrados (solo Pedro y la App), secciones enlazadas de la especificación, el fichero del anexo de la tarea, modo, modelo y esfuerzo recomendados y la orden para lanzar la sesión | `/implementar`, revisores |
 | `menairos siguiente` | Elige la siguiente tarea (punto 13): dependencias, `paralelismo` y `donde` (T-11) | Orquestador, repaso |
 | `menairos salida validar FICHERO [--sesion]` | Valida `salida.json` contra su esquema (T-04): el fichero final o, con `--sesion`, el que deja el modelo, sin los campos del workflow | Publicador, workflows con sesión |
 | `menairos publicar` | El publicador: valida la rama y `salida.json`, sube lo que toca según el papel, abre o actualiza el PR, publica los comentarios estructurados y las etiquetas y crea su check (T-05) | Workflows con sesión |
