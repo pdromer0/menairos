@@ -132,14 +132,24 @@ class Proyecto:
         git(self.raiz, "commit", "-q", "-m", mensaje)
         return git(self.raiz, "rev-parse", "HEAD").strip()
 
-    def cambia(self, ficheros: dict[str, str | None], cuando: str = hora(30)) -> str:
-        """Un commit propio en la rama del PR (``None`` borra), y su push."""
+    def cambia(
+        self,
+        ficheros: dict[str, str | None],
+        cuando: str = hora(30),
+        ejecutables: tuple[str, ...] = (),
+    ) -> str:
+        """Un commit propio en la rama del PR (``None`` borra), y su push.
+
+        Los ``ejecutables`` quedan con modo ``100755``.
+        """
         git(self.raiz, "switch", "-q", self.rama)
         for nombre, texto in ficheros.items():
             if texto is None:
                 git(self.raiz, "rm", "-q", nombre)
             else:
                 self.escribe(nombre, texto)
+        for nombre in ejecutables:
+            (self.raiz / nombre).chmod(0o755)
         return self._sube(self.commit("feat: propio"), cuando)
 
     def enlaza(self, nombre: str, destino: str, cuando: str = hora(30)) -> str:

@@ -11,6 +11,10 @@ escenarios de hoy (``tests/ayuda_politica_v311.py``), así, desde la raíz del r
 
 Con ``-I`` Python no mira el directorio actual ni ``PYTHONPATH``, así que la ruta se
 pone a mano: primero los escenarios, después las ayudas y el código de la v3.1.1.
+
+Se volvió a ejecutar igual, con el código de la v3.1.1, al añadir los escenarios
+``enlace:`` (#182): los de antes salieron idénticos y los nuevos registran lo que
+decidía la v3.1.1, que ``test_politica_v311.py`` ya no espera.
 """
 
 import json

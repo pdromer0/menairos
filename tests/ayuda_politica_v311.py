@@ -6,7 +6,8 @@ propio en la rama del PR; :func:`decidir` da lo que decide ``politica`` sin los 
 que cambian en cada ejecución. ``tests/data/politica_v311/decisiones.json`` lo guardó
 el código de la etiqueta v3.1.1 (``congelar.py``, en esa carpeta), y
 ``test_politica_v311.py`` lo compara con el de hoy. Por eso este módulo solo usa lo que
-ya había en la v3.1.1. Datos sintéticos.
+ya había en la v3.1.1. Los escenarios ``enlace:`` (#182) se congelaron después, con el
+mismo código de la v3.1.1: ahí registran el fallo. Datos sintéticos.
 """
 
 import tempfile
@@ -16,6 +17,7 @@ from typing import Any
 
 from ayuda_politica import LOCK, PRE_COMMIT, PYPROJECT, TOML, Proyecto
 from ayuda_publicar import CUERPO_SEGUIMIENTO, TAREAS
+from ayuda_stacks import git
 from doble_github import FakeGitHub
 
 CRITICA = 'titulo: "Publicador"\n    critica: true\n    motivo_critica: "Decide algo"'
@@ -56,6 +58,8 @@ class Escenario:
     seguimiento: bool = False
     renombra: tuple[str, str] | None = None
     aprobado: bool = False
+    enlaces: dict[str, str] = field(default_factory=dict[str, str])
+    """Ficheros que pasan a ser un enlace simbólico a su destino, en el mismo commit."""
 
 
 def _escenarios() -> list[Escenario]:
@@ -271,6 +275,53 @@ def _escenarios() -> list[Escenario]:
             toml=_autonomia("rutas_protegidas = []"),
         )
     )
+    lista.extend(_enlaces())
+    return lista
+
+
+def _enlaces() -> list[Escenario]:
+    """Un fichero de dependencias que pasa a ser un enlace simbólico (#182).
+
+    git da el texto del destino, TOML o YAML válido, mientras ``uv`` y ``pre-commit``
+    siguen el enlace hasta el fichero que lleva lo nuevo.
+    """
+    otro_repo = PRE_COMMIT + "  - repo: https://e/h\n    rev: v1\n    hooks: []\n"
+    miembro = '[project]\nname = "sub"\ndependencies = ["malo"]\n'
+    nuevo = PYPROJECT.replace('"jsonschema>=4"', '"jsonschema>=4", "malo"')
+    indice = 'index-url = "https://o.example/simple"\n'
+    casos: list[tuple[str, str, str, str | None]] = [
+        ("uv.lock", "uv.lock", "version=1", NUEVO_PAQUETE),
+        ("uv.lock:mismo-texto", "uv.lock", LOCK, None),
+        ("pyproject.toml", "pyproject.toml", "version=1", nuevo),
+        ("uv.toml", "uv.toml", "version=1", indice),
+        (".pre-commit-config.yaml", ".pre-commit-config.yaml", "repos: []", otro_repo),
+        ("miembro:pyproject.toml", "paquetes/sub/pyproject.toml", "version=1", miembro),
+        ("miembro:uv.lock", "paquetes/sub/uv.lock", "version=1", NUEVO_PAQUETE),
+        ("miembro:uv.toml", "paquetes/sub/uv.toml", "version=1", indice),
+    ]
+    lista: list[Escenario] = []
+    for nombre, fichero, destino, texto in casos:
+        carpeta = fichero.rpartition("/")[0]
+        ficheros: dict[str, str | None] = (
+            {} if texto is None else {f"{carpeta}/{destino}".lstrip("/"): texto}
+        )
+        lista.append(
+            Escenario(f"enlace:{nombre}", ficheros, enlaces={fichero: destino})
+        )
+    lista += [
+        Escenario(
+            "enlace:solo-base:.pre-commit-config.yaml",
+            {"repos: []": otro_repo},
+            toml=_stack("base"),
+            enlaces={".pre-commit-config.yaml": "repos: []"},
+        ),
+        Escenario(
+            "enlace:dependencias-sin-pedro",
+            {"version=1": NUEVO_PAQUETE},
+            toml=_autonomia("dependencias_nuevas_pasan_por_pedro = false"),
+            enlaces={"uv.lock": "version=1"},
+        ),
+    ]
     return lista
 
 
@@ -288,7 +339,15 @@ def decidir(escenario: Escenario, carpeta: Path) -> dict[str, Any]:
         doble.issues[1]["body"] = CUERPO_SEGUIMIENTO
     if escenario.cuerpo is not None:
         proyecto.pull["body"] = escenario.cuerpo
-    if escenario.ficheros:
+    if escenario.enlaces:
+        git(carpeta, "switch", "-q", proyecto.rama)
+        for nombre, destino in escenario.enlaces.items():
+            ruta = carpeta / nombre
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.unlink(missing_ok=True)
+            ruta.symlink_to(destino)
+        proyecto.cambia(escenario.ficheros)  # el mismo commit: cambia hace git add -A
+    elif escenario.ficheros:
         proyecto.cambia(escenario.ficheros)
     if escenario.renombra is not None:
         proyecto.renombra(*escenario.renombra)

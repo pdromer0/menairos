@@ -409,6 +409,94 @@
   ],
   "rutas": []
  },
+ "enlace:.pre-commit-config.yaml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:dependencias-sin-pedro": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:miembro:pyproject.toml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:miembro:uv.lock": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:miembro:uv.toml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "[paquetes/sub/uv.toml]"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "enlace:pyproject.toml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:solo-base:.pre-commit-config.yaml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:uv.lock": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:uv.lock:mismo-texto": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:uv.toml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "[uv.toml]"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
  "npmrc-sin-rutas": {
   "accion": "pasar",
   "aprobacion": null,
