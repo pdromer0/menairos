@@ -13,7 +13,7 @@ decisiones:
     impacto: alto
     decidido_por: pedro
   - id: T-13-D2
-    decision: 'Piden codigo_revisado los hooks (también los del frontmatter de cualquier .md), los servidores MCP y LSP, los monitores y allowed-tools en un frontmatter. dependencies y un settings.json en la raíz del plugin no se admiten nunca. Las órdenes !`…`, los bin/ y los subagentes cuentan como conocimiento: --comprobar dice los dos primeros (P2)'
+    decision: 'Piden codigo_revisado los hooks (también los del frontmatter de cualquier .md), los servidores MCP y LSP, los monitores y allowed-tools en un frontmatter. dependencies y un settings.json en la raíz del plugin no se admiten nunca. Las órdenes !`…`, los bin/ y los subagentes cuentan como conocimiento: --comprobar dice los dos primeros (P2; bin/ cambió en T-13-D15)'
     motivo: 'Es lo que corre fuera del sandbox o amplía los permisos según la documentación de Claude Code (plugins, hooks, skills); las órdenes inyectadas y bin/ pasan por Bash y sus permisos, y los subagentes de un plugin ignoran hooks, mcpServers y permissionMode'
     alternativas:
       - Solo hooks y MCP, como nombra la especificación
@@ -124,3 +124,12 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: El plan reservaba R1′ para comprobar lo que R1 no hubiera podido; no faltó nada
+  - id: T-13-D15
+    decision: 'Los ejecutables de bin/ de un plugin piden codigo_revisado, como los hooks y MCP; en P2 solo se decían. Se mira sin mayúsculas (Bin/ también)'
+    motivo: 'La revisión mostró que bin/ entra en el PATH de Bash: un bin/git suplantaría una orden permitida, y correría sin que el modelo lo eligiera. Ninguno de los dos plugins recomendados trae bin/'
+    alternativas:
+      - Dejarlo como en P2, solo dicho
+      - Rechazar solo los nombres de órdenes permitidas
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

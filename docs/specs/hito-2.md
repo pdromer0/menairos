@@ -1872,7 +1872,7 @@ fallo inesperado de dos dueñas, y el texto de D2 (la N1 solo para si le pasan u
   - En la sonda, `entorno repo --comprobar` dio las dos recomendaciones e ignoró el plugin del disco que
     `main` no tiene.
 
-**Versiones incorrectas:** 43, todas detectadas (`.cache/menairos/t13-mutantes.py`), entre ellas:
+**Versiones incorrectas:** 45, todas detectadas (`.cache/menairos/t13-mutantes.py`), entre ellas:
 
 - cada barrera de git por separado, y la costura `file://` fuera de los tests;
 - el *fork*;
@@ -1893,12 +1893,11 @@ La de «la recomendación escribe `menairos.toml`» no se puede escribir (D13).
 - los nombres que no son UTF-8;
 - los fallos de la caché.
 
-El octavo queda como límite (abajo). Esas correcciones pasaron de 100 líneas: la segunda revisión, ligera
-(`/code-review low`), no dio hallazgos importantes.
+Esas siete correcciones pasaron de 100 líneas: la segunda revisión, ligera (`/code-review low`), no dio
+hallazgos importantes. El octavo (un `bin/git` suplantaría una orden permitida) lo decidió Pedro: `bin/`
+pide `codigo_revisado`, como los hooks y MCP (D15).
 
 **Límites**
 
-- **Un `bin/` de un plugin solo se dice** (P2): corre en el *sandbox*, pero un `bin/git` podría hacerse
-  pasar por una orden permitida. Si se recomienda un plugin con `bin/`, hay que mirarlo antes.
 - Una rama que quita del disco los plugins que `main` aún tiene no los prepara: `contexto` avisa (D12).
 - En la nube no se cargan (`abiertas.md`).

@@ -200,12 +200,30 @@ def test_lo_que_no_se_admite_nunca(ficheros: dict[str, File], motivo: str) -> No
     assert any(motivo in r for r in contenido.refused), contenido.refused
 
 
-def test_las_ordenes_inyectadas_y_bin_solo_se_dicen() -> None:
+def test_las_ordenes_inyectadas_solo_se_dicen() -> None:
     ficheros = _ficheros(**{"skills/x/SKILL.md": b"Mira: !`git status`\n"})
-    ficheros["bin/herramienta"] = File(b"#!/bin/sh\n", executable=True)
     contenido = tp.inspect(_plugin(), ficheros)
     assert contenido.code == ()
-    assert contenido.reported == (tp.INJECTED, tp.BIN)
+    assert contenido.reported == (tp.INJECTED,)
+
+
+@pytest.mark.parametrize("ruta", ["bin/git", "Bin/git", "bin/sub/herramienta"])
+def test_bin_pide_codigo_revisado(ruta: str) -> None:
+    """Un bin/git suplantaría una orden permitida (decisión de Pedro, T-13-D15)."""
+    ficheros = _ficheros()
+    ficheros[ruta] = File(b"#!/bin/sh\n", executable=True)
+    contenido = tp.inspect(_plugin(), ficheros)
+    assert contenido.code == (tp.BIN,)
+    assert contenido.reported == ()
+    assert tp.admit(_plugin(), contenido, "automatico").reason == (
+        "trae ejecutables en bin/ y no tiene codigo_revisado"
+    )
+    assert tp.admit(_plugin(reviewed=COMMIT), contenido, "manual").outcome == LOAD
+
+
+def test_un_fichero_que_solo_empieza_por_bin_no_cuenta() -> None:
+    ficheros = _ficheros(**{"binario.md": b"# texto\n", "skills/bin/x.md": b"x"})
+    assert tp.inspect(_plugin(), ficheros).code == ()
 
 
 def test_una_skill_suelta_va_dentro_de_un_plugin_con_su_nombre() -> None:

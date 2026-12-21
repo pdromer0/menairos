@@ -17,10 +17,12 @@ list has the session's mode (in any other mode it is skipped):
 What counts as code outside the sandbox (decision of Pedro, P2): hooks (also in
 the frontmatter of a skill, a command or an agent), MCP and LSP servers and
 monitors; ``allowed-tools`` in a frontmatter, which widens the permissions, counts
-too. ``dependencies`` (other plugins, not pinned) and a ``settings.json`` at the
+too, and so do the executables of ``bin/``: they go into the PATH of Bash, where a
+``bin/git`` would stand in for an allowed order (decision of Pedro, after the
+review). ``dependencies`` (other plugins, not pinned) and a ``settings.json`` at the
 root of the plugin (its ``agent`` replaces the main thread: a whole workflow) are
-never admitted. Injected ``!`…``` orders and ``bin/`` run through Bash, inside
-the sandbox and the permissions: they are only reported.
+never admitted. Injected ``!`…``` orders run through Bash, inside the sandbox and
+the permissions: they are only reported.
 
 How a plugin is had: a new empty repository fetches the exact commit with no
 blobs, checks ``FETCH_HEAD`` is that commit and that it is an ancestor of the
@@ -84,9 +86,9 @@ MCP = "servidores MCP"
 LSP = "servidores LSP"
 MONITORS = "monitores"
 ALLOWED_TOOLS = "allowed-tools"
+BIN = "ejecutables en bin/"
 # Only reported: they run through Bash.
 INJECTED = "órdenes !`…`"
-BIN = "ejecutables en bin/"
 
 
 class Unobtainable(Exception):
@@ -468,6 +470,7 @@ def inspect(plugin: Plugin, files: Files) -> Contents:
             or (isinstance(experimental, dict) and "monitors" in experimental),
         ),
         (ALLOWED_TOOLS, bool({"allowed-tools", "allowed_tools"} & frontmatter_keys)),
+        (BIN, any(path.startswith("bin/") for path in paths)),
     )
     code = [name for name, found in checks if found]
     if "dependencies" in manifest:
@@ -482,8 +485,6 @@ def inspect(plugin: Plugin, files: Files) -> Contents:
         if p.endswith(".md")
     ):
         reported.append(INJECTED)
-    if any(p.startswith("bin/") for p in files):
-        reported.append(BIN)
     return Contents(tuple(code), tuple(refused), tuple(reported))
 
 

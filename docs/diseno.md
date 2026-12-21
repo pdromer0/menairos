@@ -437,11 +437,11 @@ cambie el esquema (un test los compara).
 - **Las dos primeras amplían lo que la sesión puede leer o ejecutar.** Valen las de `main`, y cambiarlas
   pasa por Pedro, porque `menairos.toml` es una ruta protegida.
 - **Un plugin ajeno se admite según lo que trae:** el conocimiento entra; lo que corre fuera del
-  *sandbox* (hooks, también los de un *frontmatter*, servidores MCP y LSP, monitores) o amplía los
-  permisos (`allowed-tools`) entra solo con su código revisado, en todos los modos; un proceso de trabajo
+  *sandbox* (hooks, también los de un *frontmatter*, servidores MCP y LSP, monitores), amplía los
+  permisos (`allowed-tools`) o puede suplantar una orden permitida (los ejecutables de `bin/`) entra solo con su código revisado, en todos los modos; un proceso de trabajo
   completo no entra (`dependencies` o un `settings.json` en su raíz no se admiten nunca). La autorización
   es de un commit concreto: si `codigo_revisado` falta o no es igual a `commit`, el plugin no carga en
-  ningún modo. Las órdenes `` !`…` `` y los `bin/` corren por Bash, en el *sandbox*: solo se dicen.
+  ningún modo. Las órdenes `` !`…` `` corren por Bash, en el *sandbox*: solo se dicen.
 - **Dónde carga** (T-13): en Actions, el paso «Plugins de terceros» los trae antes de la sesión y, si uno
   está bloqueado, la sesión no arranca; `revisar` no carga ninguno. En manual y didáctico,
   `menairos entorno repo` deja una copia en `~/.cache/menairos/terceros/` y `menairos contexto` pone un
