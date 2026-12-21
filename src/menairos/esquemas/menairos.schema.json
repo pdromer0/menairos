@@ -316,6 +316,12 @@
         }
       }
     },
+    "plugins_terceros": {
+      "description": "Plugins ajenos, cada uno fijado a un commit. Un plugin carga solo desde ese commit y en los modos de su lista; si trae código que corre fuera del sandbox (hooks, servidores MCP o LSP, monitores) o amplía permisos (allowed-tools), además hace falta codigo_revisado igual a commit, en todos los modos. Vale la de main.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/plugin_tercero"},
+      "default": []
+    },
     "modulos": {
       "description": "Estado de cada módulo del método (ADR 0019).",
       "type": "object",
@@ -388,6 +394,46 @@
       "maxLength": 253,
       "pattern": "^(?!.*\\.localhost$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$",
       "not": {"enum": ["registry.npmjs.org"]}
+    },
+    "commit": {
+      "description": "Un commit de git: el SHA entero, 40 cifras hexadecimales en minúsculas. Nunca una rama, una etiqueta ni un SHA corto.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "plugin_tercero": {
+      "description": "Un plugin ajeno de GitHub, fijado a un commit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nombre", "repo", "commit", "ruta", "modos"],
+      "properties": {
+        "nombre": {
+          "description": "El nombre del plugin, el de su plugin.json (o el que recibe una skill suelta): minúsculas, dígitos y guiones sueltos. No puede ser menairos, y no se repite en la lista.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(?!menairos$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+        },
+        "repo": {
+          "description": "Repositorio público de GitHub del plugin: dueño/repo, sin el sufijo .git.",
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/(?!\\.\\.?$)(?![A-Za-z0-9._-]*\\.git$)[A-Za-z0-9._-]+$"
+        },
+        "commit": {"description": "El commit del que carga.", "$ref": "#/$defs/commit"},
+        "ruta": {
+          "description": "La carpeta del plugin (con .claude-plugin/plugin.json) o de la skill (con SKILL.md) dentro del repo, con / entre tramos; «.» es la raíz. Sin «..», sin barra al principio ni al final.",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:\\.|(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+(?:/(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+)*)$"
+        },
+        "modos": {
+          "description": "Los modos en los que carga; en los demás se omite.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"enum": ["automatico", "manual", "didactico"]}
+        },
+        "codigo_revisado": {"description": "El commit cuyo código fuera del sandbox autorizó Pedro. Solo vale si es igual a commit.", "$ref": "#/$defs/commit"}
+      }
     },
     "revisor": {
       "description": "Quién revisa.",

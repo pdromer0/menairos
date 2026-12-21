@@ -54,6 +54,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "guardarrailes.aviso_presupuesto_pct",
         "guardarrailes.ventana_horaria",
         "sesion.dominios_documentacion",
+        "plugins_terceros",
         "modulos.*",
     },
     "tareas": {
@@ -112,6 +113,7 @@ REGLAS: dict[SchemaName, set[str]] = {
         "tipo-lenguaje",
         "permisos",
         "dominios_documentacion",
+        "plugins_recomendados",
         "ficheros.fusionables",
         "ficheros.ejemplos",
         "ficheros.bloqueos",
@@ -157,6 +159,8 @@ SIN_DEFAULT: set[tuple[SchemaName, str]] = {
     ("decisiones", "respuesta"),
     ("decisiones", "agente"),
     ("decisiones", "revisor"),
+    # Plugins de terceros (T-13 del H2): el commit autorizado, solo si hace falta.
+    ("menairos", "codigo_revisado"),
     # Manifiesto de plantilla (T-10): las herramientas, las órdenes y la propiedad
     # dependen de la plantilla; no hay un valor natural.
     ("plantilla", "propiedad"),

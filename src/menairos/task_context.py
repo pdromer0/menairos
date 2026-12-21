@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import app_comments, labels, markdown, stacks, task_files
+from menairos import app_comments, labels, markdown, stacks, task_files, third_party
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.inert_keys import inert_keys
@@ -358,6 +358,7 @@ class _Builder:
             # Otherwise the marker does not say which task it is.
             self._models(number, names, task)
         self._environment(task)
+        self._third_party(number, task)
         self._specification(tasks_file, task)
         self._dependencies(self.client.get_all(f"{path}/dependencies/blocked_by"))
         if self.out.ok:
@@ -675,6 +676,54 @@ class _Builder:
                 "donde-local",
                 f"la tarea es «donde: local» y esta sesión está {away}: hazla en "
                 "el portátil",
+            )
+
+    def _third_party(self, number: int, task: Item | None) -> None:
+        """The third-party plugins of a manual or didactic session (T-13 of H2).
+
+        Only when there is a command to give: in Actions every session is
+        automatic and gets them from the workflow. The list is that of
+        ``origin/main`` (P9), and each plugin goes as a ``--plugin-dir`` only if
+        its copy in the cache is exactly its commit and it is admitted in this
+        mode; no network. In the cloud they are not loaded (P6).
+        """
+        models, mode = self.out.models, self.out.mode
+        if models is None or models["orden"] is None or mode is None:
+            return
+        effective = mode["efectivo"]
+        if effective not in third_party.LOCAL_MODES:
+            return
+        config, notes = third_party.main_config(
+            third_party.read_main(third_party.git_in(self.root)), self.config
+        )
+        wanted = [p for p in third_party.plugins(config) if effective in p.modes]
+        if not wanted and not self.config["plugins_terceros"]:
+            return
+        for note in notes:
+            self._warn("plugins-de-main", note)
+        if not wanted:
+            return
+        if place(self.environ) == CLOUD:
+            self._warn(
+                "plugin-sin-habilitar",
+                "en la nube no se cargan los plugins de terceros: "
+                + ", ".join(p.name for p in wanted),
+            )
+            return
+        home = Path(self.environ.get("HOME") or Path.home())
+        folders, problems = third_party.local_dirs(
+            config, effective, third_party.cache_root(home)
+        )
+        for problem in problems:
+            self._warn("plugin-sin-habilitar", problem)
+        if folders:
+            models["orden"] = launch_command(
+                models["plan"],
+                repo=self.repo,
+                number=number,
+                task=task["id"] if task is not None else None,
+                mode=self.asked_mode,
+                plugin_dirs=[str(f) for f in folders],
             )
 
     # ── The specification ───────────────────────────────────────────────

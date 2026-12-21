@@ -58,6 +58,7 @@ from menairos import (
     spec_state,
     stacks,
     sweep,
+    third_party,
     tracking_sync,
 )
 from menairos.app_comments import REASONS, WARNINGS
@@ -712,6 +713,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(instalar)
     instalar.set_defaults(run=_sesion_instalar)
+    terceros: _Parser = sesion_commands.add_parser(
+        "terceros",
+        help="trae los plugins de terceros de la sesión, antes de ella",
+        description=(
+            "Lo lanza el workflow antes de la sesión, en un paso sin modelo ni "
+            "secretos. Trae de GitHub cada plugin de plugins_terceros con el modo "
+            "automatico, en su commit, y aplica la tabla de admisión: si todos "
+            "cargan, los escribe como un marketplace en la carpeta de --salida, que "
+            "no debe existir. Con revisar no trae ninguno. Sale con 0 si ninguno "
+            "está bloqueado (con o sin plugins), 1 si alguno lo está (dice cuál y "
+            "por qué; la sesión no arranca) y 2 si no puede leer menairos.toml o "
+            "escribir la carpeta."
+        ),
+    )
+    terceros.options.add_argument(
+        "--salida",
+        type=Path,
+        required=True,
+        metavar="CARPETA",
+        help="dónde escribir el marketplace, fuera del proyecto",
+    )
+    terceros.options.add_argument(
+        "--papel",
+        choices=session_settings.ROLES,
+        default="implementar",
+        help="el papel de la sesión: con revisar no carga ninguno",
+    )
+    terceros.options.add_argument(
+        "--json",
+        action="store_true",
+        help="salida en JSON: cargan, bloqueados y omitidos",
+    )
+    _root_option(terceros)
+    terceros.set_defaults(run=_sesion_terceros)
     topes: _Parser = sesion_commands.add_parser(
         "topes",
         help="los topes de la sesión, de menairos.toml",
@@ -926,6 +961,13 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         metavar="SKILL",
         help="la skill del plugin que pidió el workflow (implementar)",
+    )
+    init.options.add_argument(
+        "--terceros",
+        action="append",
+        default=[],
+        metavar="NOMBRE",
+        help="un plugin de terceros que la sesión tiene que traer (repetible)",
     )
     init.options.add_argument(
         "--json",
@@ -2336,7 +2378,11 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
                 "la sesión no los puede cambiar"
             )
         settings = session_settings.build(
-            stack, root, args.papel, config["sesion"]["dominios_documentacion"]
+            stack,
+            root,
+            args.papel,
+            config["sesion"]["dominios_documentacion"],
+            third_party=bool(third_party.for_session(config, args.papel)),
         )
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
@@ -2380,6 +2426,56 @@ def _sesion_instalar(args: argparse.Namespace) -> int:
             print(f"::error title=Menairos::{error}", file=sys.stderr)
         return 1
     return 0
+
+
+def _sesion_terceros(args: argparse.Namespace) -> int:
+    root: Path = args.raiz
+    target: Path = args.salida
+    try:
+        config = apply_defaults(
+            "menairos", load_required(root, CONFIG_FILE, "menairos")
+        )
+        if session_settings.inside(target, root):
+            raise UsageError(
+                f"«{target}» está dentro del proyecto: los plugins van fuera"
+            )
+        if target.exists() or target.is_symlink():
+            raise UsageError(f"«{target}» ya existe")
+        # Those without the automatico mode are only said; revisar loads none.
+        listed = {} if args.papel == "revisar" else config
+        done = third_party.prepare_session(listed, target)
+    except (UsageError, OSError) as error:
+        detail = (
+            f"no se puede escribir «{target}»: {error.strerror}"
+            if isinstance(error, OSError)
+            else str(error)
+        )
+        print(f"menairos sesion terceros: error: {detail}", file=sys.stderr)
+        return 2
+    report = {
+        "cargan": [
+            {"nombre": p.name, "repo": p.repo, "commit": p.commit, "ruta": p.path}
+            for p in done.loaded
+        ],
+        "bloqueados": [{"nombre": p.name, "motivo": r} for p, r in done.blocked],
+        "omitidos": [p.name for p in done.skipped],
+    }
+    lines = [
+        *(f"Carga {p.name}: {p.where}" for p in done.loaded),
+        *(f"Bloqueado {p.name}: {r}" for p, r in done.blocked),
+        *(f"Omitido {p.name}: no tiene el modo automatico" for p in done.skipped),
+    ]
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(lines) or "Sin plugins de terceros.")
+    for plugin, reason in done.blocked:
+        message = f"el plugin de terceros «{plugin.name}» no carga: {reason}"
+        print(f"menairos sesion terceros: {message}", file=sys.stderr)
+        if os.environ.get(session_place.ACTIONS_VARIABLE) == "true":
+            # An annotation of the run: the session does not start, and this is why.
+            print(f"::error title=Menairos::{message}", file=sys.stderr)
+    return 1 if done.blocked else 0
 
 
 def _sesion_bundle(args: argparse.Namespace) -> int:
@@ -2709,12 +2805,19 @@ def _sesion_init(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    for name in args.terceros:
+        if not session_init.SKILL_NAME.fullmatch(name):
+            print(
+                f"menairos sesion init: error: «{name}» no es el nombre de un plugin",
+                file=sys.stderr,
+            )
+            return 2
     try:
         found = session_init.read_init(args.fichero)
     except session_init.UnreadableExecution as error:
         print(f"menairos sesion init: error: {error}", file=sys.stderr)
         return 2
-    problems = session_init.problems(found, skill)
+    problems = session_init.problems(found, skill, args.terceros)
     if args.json:
         report = {
             "ok": not problems,

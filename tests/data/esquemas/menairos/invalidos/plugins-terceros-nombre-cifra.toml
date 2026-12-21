@@ -1,0 +1,19 @@
+# Inválido: un nombre de plugin empieza por letra, como el de una skill (sesion init lo exige).
+# regla: plugins_terceros
+# error: plugins_terceros[0].nombre pattern
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[[plugins_terceros]]
+nombre = "3d-visor"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual"]

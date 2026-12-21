@@ -5,7 +5,8 @@ the model and its effort (hito-0.md 2.2). A critical or delicate task uses the
 ``critica`` key of ``plan`` and ``implementacion``; the others, ``normal``.
 """
 
-from collections.abc import Mapping
+import shlex
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 DEFAULT_EFFORT = "high"
@@ -55,6 +56,7 @@ def launch_command(
     number: int,
     task: str | None,
     mode: str | None,
+    plugin_dirs: Sequence[str] = (),
 ) -> str:
     """The ``claude`` command that starts the session of issue ``number``.
 
@@ -62,11 +64,14 @@ def launch_command(
     or the issue if it has no task. The name is always given and followed by
     another option: it is optional, and Claude Code could take the prompt for
     it. Every part is validated by a schema or by the CLI, and free text (the
-    notes) never goes in, so the double quotes are enough.
+    notes) never goes in, so the double quotes are enough. ``plugin_dirs`` are
+    the third-party plugins of a manual or didactic session (T-13 of milestone
+    2): paths under the user's home, so they are quoted for the shell.
     """
     name = f"{repo.split('/')[1]} {task or f'#{number}'}"
     prompt = f"{SKILL} {number}" + (f" --modo {mode}" if mode else "")
+    plugins = "".join(f"--plugin-dir {shlex.quote(d)} " for d in plugin_dirs)
     return (
         f'claude --remote-control "{name}" --model {choice["modelo"]} '
-        f'--effort {choice["esfuerzo"]} --permission-mode plan "{prompt}"'
+        f'--effort {choice["esfuerzo"]} {plugins}--permission-mode plan "{prompt}"'
     )

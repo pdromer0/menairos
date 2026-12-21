@@ -1,0 +1,26 @@
+# Válido: plugins ajenos fijados a un commit, uno en la raíz de su repo y otro con su código autorizado.
+# regla: plugins_terceros
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[[plugins_terceros]]
+nombre = "frontend-design"
+repo = "anthropics/claude-plugins-official"
+commit = "c9308d8f85c0dd11919e9c9620743e5246980241"
+ruta = "plugins/frontend-design"
+modos = ["automatico", "manual", "didactico"]
+
+[[plugins_terceros]]
+nombre = "raiz"
+repo = "ejemplo/un.plugin_solo"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "."
+modos = ["manual"]
+codigo_revisado = "c82f95bc9d46711013adb11f692bcd915f559ce0"

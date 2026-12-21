@@ -91,6 +91,14 @@ PLUGIN_READ = f"Read(/{ROOT_INSTALL}/repo/plugin/**)"
 rest of the folder (the CLI's code, its venv, the settings) stays denied. The
 leading ``//`` makes the path absolute in a permission rule."""
 
+THIRD_PARTY_ROOT = f"{ROOT_INSTALL}/terceros"
+"""The marketplace of the third-party plugins that load (T-13 of milestone 2):
+sesion.yml moves there what ``menairos sesion terceros`` wrote, owned by root."""
+
+THIRD_PARTY_READ = f"Read(/{THIRD_PARTY_ROOT}/**)"
+"""Their files, as :data:`PLUGIN_READ` for Menairos's. Only with plugins: without
+them the settings are those of v3.1.1."""
+
 TOOLS = ("Skill", "Agent", "Read(~/.claude/plugins/**)", PLUGIN_READ)
 """What the cycle needs besides Bash and the edits: the plugin's skills and
 files, and the ``revisor-plan`` subagent."""
@@ -127,6 +135,7 @@ def build(
     root: Path,
     role: str = "implementar",
     project_domains: Iterable[str] = (),
+    third_party: bool = False,
 ) -> dict[str, Any]:
     """The ``--settings`` of a session of ``role`` for the project at ``root``.
 
@@ -134,6 +143,8 @@ def build(
     ``project_domains`` is ``sesion.dominios_documentacion``: they are added to
     the templates' ones, never to ``revisar`` (T-01 of milestone 2). Nothing else
     of the project is read: the same stack and domains give the same settings.
+    ``third_party`` says the session loads third-party plugins: their folder can
+    be read (never in ``revisar``, which loads none).
     """
     if role not in ROLES:
         raise ValueError(f"papel «{role}» sin ajustes propios")
@@ -163,6 +174,7 @@ def build(
             "Edit(./**)",
             "Write(./**)",
             *TOOLS,
+            *((THIRD_PARTY_READ,) if third_party else ()),
             *(f"WebFetch(domain:{domain})" for domain in domains),
         ]
         extra_deny = []

@@ -149,6 +149,9 @@ class Template:
     locks: Mapping[str, str] = field(default_factory=dict[str, str])
     web_review: tuple[str, ...] = ()
     """``[revision].web``: what ``revisor-pr`` also checks; a web template has it."""
+    recommended: tuple[Mapping[str, Any], ...] = ()
+    """``plugins_recomendados``: third-party plugins the project may add to its
+    ``plugins_terceros`` (T-13 of milestone 2). Menairos only says them."""
 
 
 @dataclass(frozen=True)
@@ -266,6 +269,7 @@ def _read_template(name: str, folder: Traversable) -> Template:
         ),
         files=_read_files(name, folder.joinpath(FILES_DIR)),
         web_review=tuple(data["revision"]["web"]),
+        recommended=tuple(data["plugins_recomendados"]),
     )
     problems = _template_problems(template, name)
     if problems:

@@ -725,6 +725,13 @@ def test_los_ejemplos_borrados_no_vuelven_y_comprobar_queda_en_verde(
     assert paso(comprobar, "repo", "plantillas").lists == {}
     informe = _repo(sistema, raiz)
     assert _todos_ok_con_preparacion_web(informe)
+    # typescript-node recomienda plugins de terceros (T-13): solo avisos.
+    terceros = paso(informe, "repo", "plugins de terceros")
+    assert (terceros.state, terceros.detail) == ("ok", "sin plugins de terceros")
+    assert [a.split(";")[0] for a in terceros.warnings] == [
+        "la plantilla typescript-node recomienda el plugin frontend-design",
+        "la plantilla typescript-node recomienda el plugin webapp-testing",
+    ]
     assert not any((raiz / ruta).exists() for ruta in EJEMPLOS)
 
 
@@ -904,4 +911,5 @@ def _todos_ok_con_preparacion_web(informe: Report) -> bool:
         ("navegadores", "ok"),
         ("pre-commit", "ok"),
         ("primer commit", "ok"),
+        ("plugins de terceros", "ok"),
     ]

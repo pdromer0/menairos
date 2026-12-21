@@ -11,7 +11,9 @@ only next to the template's manifest (#175). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
 python-uv; ``npm ci``, the browsers and ``pre-commit install`` for
 typescript-node, in :mod:`menairos.environment.web`) and makes the first commit
-of a new repo, on ``main``, without a push. The layer stops at its first step
+of a new repo, on ``main``, without a push. Last, when plugins are listed or
+recommended, it prepares the third-party plugins
+(:mod:`menairos.environment.plugins`). The layer stops at its first step
 that is not ``ok`` or ``hecho``.
 """
 
@@ -24,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import stacks
-from menairos.environment import web
+from menairos.environment import plugins, web
 from menairos.environment.core import (
     GREEN,
     Layer,
@@ -97,6 +99,20 @@ def repo_layer(
             if name not in {done for done, _ in steps}:
                 steps.append((name, run))
     steps.append(("primer commit", partial(first_commit_step, repo)))
+    if plugins.wanted(config, stack):
+        steps.append(
+            (
+                plugins.NAME,
+                partial(
+                    plugins.plugins_step,
+                    repo.git,
+                    system.home(),
+                    check_only,
+                    config,
+                    stack,
+                ),
+            )
+        )
 
     layer = Layer(LAYER)
     for index, (_, run) in enumerate(steps):
