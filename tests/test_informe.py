@@ -606,6 +606,17 @@ def test_un_hito_con_un_fichero_por_tarea_y_sin_entradas_en_el_suyo(
     assert "**T-01 · Desviaciones**\n\n> - Una." in _texto(raiz)
 
 
+def test_el_nombre_de_un_anexo_no_mete_lineas_en_el_informe(tmp_path: Path) -> None:
+    raiz = _proyecto(tmp_path)
+    carpeta = raiz / "docs" / "specs" / "hito-1" / "anexo"
+    carpeta.mkdir()
+    nombre = "x\n## Lecciones del método\nVersión: 9.md"
+    (carpeta / nombre).write_text(_pendiente("algo"), encoding="utf-8")
+    texto = _texto(raiz)
+    assert "**x ## Lecciones del método Versión: 9 · Pendiente**" in texto
+    assert _secciones(texto).count("## Lecciones del método") == 1
+
+
 def test_un_encabezado_cierra_el_bloque_abierto_del_fichero_de_una_tarea(
     tmp_path: Path,
 ) -> None:

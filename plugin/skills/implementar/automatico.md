@@ -61,7 +61,8 @@ tú: **solo `escalado.respuesta` es una decisión de Pedro**. Sus demás comenta
    `motivo` todos los `errores`. Si `tarea.quien` es `codex`, acaba con `escalado`: no es tuya. Si
    `escalado` no es null, sigue antes «La respuesta de Pedro a un escalado».
 2. Lee `AGENTS.md`, `docs/proceso/lecciones.md`, la especificación de la tarea (las secciones con
-   `texto` a null, por sus `rangos`) y el código que toca.
+   `texto` a null, por sus `rangos`), el código que toca y lo que los anexos del hito
+   (`docs/specs/hito-H.md` y `hito-H/anexo/`) digan de tu tarea.
 3. Apunta la base: el `main` de `entradas.json` (es el `HEAD` del checkout). Todo diff y toda
    revisión van contra esa base, nunca contra `origin/main`. Con `papel: corregir`, la base es la
    `cabeza` de `entradas.json` («Corregir»).

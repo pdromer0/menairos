@@ -72,7 +72,7 @@ ni reset por tu cuenta.
 1. Si la sesión no está en modo plan, pídelo (`EnterPlanMode` o Shift+Tab) antes de seguir.
 2. Si `git log --oneline HEAD..origin/main -- menairos.toml docs/specs` da algo, para y pide
    actualizar la copia: `contexto` lee esos ficheros del disco y `desfase` no ve todos sus cambios.
-3. Lee `AGENTS.md`, las lecciones y el código. Las secciones con `texto` a null se leen por `rangos`.
+3. Lee `AGENTS.md`, lecciones, código y los «Para T-xx». Las secciones con `texto` a null se leen por `rangos`.
 4. **En modo didáctico**, primero una sección **Conceptos** con lo nuevo de la tarea. Responde
    preguntas hasta que Pedro diga que lo entiende; solo entonces, el plan, con **«Qué vas a
    aprender»**.

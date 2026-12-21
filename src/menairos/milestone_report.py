@@ -550,7 +550,8 @@ def _read_task_annexes(
             file = path.relative_to(root).as_posix()
             errors.append(Finding("I03", f"el anexo {document}", file, ""))
         else:
-            documents.append((path.stem, document))
+            # The name is text of somebody: on one line, it cannot add structure.
+            documents.append((" ".join(path.stem.split()), document))
     return documents, errors
 
 

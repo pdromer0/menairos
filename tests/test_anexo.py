@@ -32,6 +32,7 @@ def _proyecto(raiz: Path, hito: str | None, *ficheros: str) -> Path:
         pytest.param(HITO, ("T-01.md",), PROPIO, id="con-ficheros"),
         pytest.param(HITO + ENTRADA, (), SOLO, id="con-entradas"),
         pytest.param(HITO + ENTRADA, ("T-02.md",), PROPIO, id="las-dos-cosas"),
+        pytest.param(HITO + ENTRADA, ("notas.md",), SOLO, id="otro-nombre"),
         pytest.param(HITO.replace("## Anexo", "## 7. Anexo") + ENTRADA, (), SOLO),
         pytest.param(HITO + "\n## Otra\n" + ENTRADA, (), PROPIO, id="tras-el-anexo"),
         pytest.param(
@@ -84,3 +85,18 @@ def test_la_skill_manda_el_anexo_al_fichero_que_da_contexto(nombre: str) -> None
     ruta = RAIZ / "plugin" / "skills" / "implementar" / nombre
     texto = " ".join(ruta.read_text(encoding="utf-8").split())
     assert "La entrada del anexo, en `tarea.anexo`" in texto
+
+
+@pytest.mark.parametrize(
+    ("nombre", "orden"),
+    [
+        ("SKILL.md", "los «Para T-xx»"),
+        ("automatico.md", "lo que los anexos del hito"),
+    ],
+)
+def test_la_skill_manda_leer_lo_que_los_anexos_dicen_de_la_tarea(
+    nombre: str, orden: str
+) -> None:
+    """Con un fichero por tarea, los «Para T-xx» ya no están en la especificación."""
+    ruta = RAIZ / "plugin" / "skills" / "implementar" / nombre
+    assert orden in " ".join(ruta.read_text(encoding="utf-8").split())

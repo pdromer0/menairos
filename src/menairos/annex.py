@@ -22,11 +22,11 @@ _TASK_FILE = re.compile(r"T-([0-9]+)")
 def entry_file(root: Path, milestone: int, task: str) -> str:
     """The file for the entry of ``task``, relative to the root.
 
-    ``hito-N.md`` only if it already has entries and there is no file per task
-    yet: once there is one, a stray entry in the old place changes nothing.
+    ``hito-N.md`` only if it already has entries and there is no ``T-XX.md`` yet:
+    once there is one, a stray entry in the old place changes nothing.
     """
     single = f"{SPECS_DIR}/hito-{milestone}.md"
-    if not task_files(root, milestone):
+    if not any(_TASK_FILE.fullmatch(p.stem) for p in task_files(root, milestone)):
         document = read_markdown(root / single)
         if not isinstance(document, str) and _has_entries(document):
             return single

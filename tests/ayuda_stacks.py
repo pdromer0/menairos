@@ -29,6 +29,8 @@ from menairos import stacks
 RAIZ = Path(__file__).resolve().parents[1]
 JUGUETES = RAIZ / "tests" / "data" / "stacks"
 RAICES = (stacks.PACKAGE_ROOT, JUGUETES)
+CARPETAS = (RAIZ / "src" / "menairos" / "plantillas" / "stacks", JUGUETES)
+"""Las de ``RAICES`` como carpetas del repo, para listarlas sin el paquete."""
 FICHEROS_PYPI = "https://files.pythonhosted.org/"
 """De donde baja uv los paquetes: el *sandbox* de la sesión automática lo niega."""
 TRABAJO_CI = "ci"
@@ -42,24 +44,35 @@ def manifiesto(nombre: str) -> dict[str, Any]:
     return tomllib.loads(fichero.read_text(encoding="utf-8"))
 
 
+def _partes_en_disco(nombre: str) -> dict[str, Path]:
+    """Los ficheros de una plantilla, listados del disco, sin ``stacks.load``."""
+    raiz = next(r for r in CARPETAS if (r / nombre).is_dir())
+    carpeta = raiz / nombre / stacks.FILES_DIR
+    return {
+        p.relative_to(carpeta).as_posix().removesuffix(".plantilla"): p
+        for p in carpeta.rglob("*")
+        if p.is_file()
+    }
+
+
 def traidos(*nombres: str) -> set[str]:
     """Las rutas que traen los ficheros de esas plantillas, en ``demo-proyecto``."""
     return {
         ruta.replace("{{paquete}}", "demo_proyecto")
         for nombre in nombres
-        for ruta in stacks.load(nombre, RAICES).files
+        for ruta in _partes_en_disco(nombre)
     }
 
 
 def hooks_de(*nombres: str) -> list[str]:
     """Los hooks de pre-commit que declara cada plantilla, en ese orden."""
+    partes_ = (_partes_en_disco(n).get(".pre-commit-config.yaml") for n in nombres)
     return [
         hook
-        for nombre in nombres
+        for parte in partes_
+        if parte is not None
         for hook in re.findall(
-            r"^ *- id: (\S+)$",
-            stacks.load(nombre, RAICES).files.get(".pre-commit-config.yaml", ""),
-            re.MULTILINE,
+            r"^ *- id: (\S+)$", parte.read_text(encoding="utf-8"), re.MULTILINE
         )
     ]
 
