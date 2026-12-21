@@ -688,19 +688,19 @@ def _commit(sistema: FakeSystem, raiz: Path) -> None:
 def test_una_carpeta_vacia_con_typescript_lleva_ejemplos_y_bloqueo(
     tmp_path: Path,
 ) -> None:
-    """Al crear se escriben los 32; después los 5 ejemplos ya no cuentan: 27."""
+    """Al crear se escriben los 33; después los 5 ejemplos ya no cuentan: 28."""
     sistema = preparado(tmp_path)
     raiz = proyecto(sistema, plantillas=TS)
     primera = paso(_repo(sistema, raiz), "repo", "plantillas")
     assert primera.state == "hecho"
-    assert "de 32 ficheros, 32 escritos" in primera.detail
+    assert "de 33 ficheros, 33 escritos" in primera.detail
     compuestos = _compuestos(raiz)
     for ruta in [*EJEMPLOS, "package-lock.json", "package.json"]:
         assert (raiz / ruta).read_bytes() == compuestos[ruta].text.encode(), ruta
     segunda = paso(_repo(sistema, raiz), "repo", "plantillas")
     assert (segunda.state, segunda.detail) == (
         "ok",
-        "los 27 ficheros están y son iguales",
+        "los 28 ficheros están y son iguales",
     )
 
 

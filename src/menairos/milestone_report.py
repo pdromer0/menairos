@@ -33,8 +33,8 @@ from pathlib import Path
 from typing import Any
 
 from menairos import closing_adjustments as ca
-from menairos import closing_checks as cc
 from menairos import (
+    closing_captures,
     closing_n1,
     closing_proposals,
     guardrails,
@@ -42,6 +42,7 @@ from menairos import (
     spec_metrics,
     spec_report_files,
 )
+from menairos import closing_checks as cc
 from menairos.app_comments import Trip, programs_text
 from menairos.closing_checks import COMMAND_TIMEOUT as COMMAND_TIMEOUT
 from menairos.closing_checks import CommandRunner
@@ -184,6 +185,9 @@ class MilestoneReport:
     spec_metrics: tuple[tuple[str, str], ...] = ()
     """The metrics of the specification as ``(label, value)``, from the summary of the
     report of ``/validar-spec`` (T-11); empty only in a report built by hand."""
+    captures: closing_captures.Outcome | None = None
+    """The captures of a web project (T-16); ``None`` in any other, whose report
+    has no section for them."""
 
     @property
     def ok(self) -> bool:
@@ -261,6 +265,11 @@ def build_report(
     document = read_markdown(root / spec_file)
     assert isinstance(document, markdown.Document)  # check_functional_section read it
     checks = _run_checks(root, document, runner, milestone if saved else None)
+    # Like the ✅ checks: run here in full, read back with --datos (T-16).
+    if saved:
+        shots = closing_captures.load(root, milestone, config)
+    else:
+        shots = closing_captures.take(root, milestone, config, runner)
     annex = _annex(document)
     trips = guardrails.milestone(usage.task_sessions, len(tasks), config)
     adjustments = closing_proposals.propose(
@@ -284,6 +293,7 @@ def build_report(
         tuple(trips),
         adjustments,
         _spec_metrics(root, milestone),
+        shots,
     )
 
 
@@ -585,6 +595,7 @@ def render_report(report: MilestoneReport) -> str:
         "",
         *_decisions_section(report.decisions),
         *_checks_section(report.checks),
+        *_captures_section(report.captures),
         *_metrics_section(report.metrics),
         *_spec_metrics_section(report.milestone, report.spec_metrics),
         *_consumption_section(report.consumption, report.trips),
@@ -667,6 +678,33 @@ def _checks_section(checks: Sequence[Check]) -> list[str]:
         if check.automatic and not check.passed:
             out.append(f"{cc.INDENT}No pasa: {check.note}.")
     return [*out, ""]
+
+
+CAPTURES_SECTION = "Capturas"
+
+
+def _captures_section(shots: closing_captures.Outcome | None) -> list[str]:
+    """The captures of a web project, next to the report; nothing for any other."""
+    if shots is None:
+        return []
+    out = [
+        f"## {CAPTURES_SECTION}",
+        "",
+        "Las hacen los tests de navegador al cerrar el hito, con datos de prueba "
+        "(`menairos informe N --capturas`). Están en `capturas/`, junto a este "
+        "informe.",
+        "",
+    ]
+    if shots.accepted:
+        for name in shots.accepted:
+            out += [f"![{name.removesuffix('.png')}](capturas/{name})", ""]
+    else:
+        out += [f"Sin capturas: {shots.why()}.", ""]
+    if shots.rejected:
+        out += ["Rechazadas, que no se publican:", ""]
+        out += [f"- {rejected.text()}." for rejected in shots.rejected]
+        out.append("")
+    return out
 
 
 def _metrics_section(metrics: Metrics) -> list[str]:

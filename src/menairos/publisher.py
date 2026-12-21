@@ -30,6 +30,13 @@ trusted beyond what is checked here.
    request by a trusted author (the owner or the App) is the branch's: one by
    anybody else on the branch is ``pr-ajeno``. Whatever does not fit, or a push
    GitHub refuses, is a failed attempt: the failure comment only.
+   **The closing branch** (T-16) writes only the report and the tasks of the
+   correction of its milestone (and ``menairos.toml``, in a correction), checked
+   commit by commit (``ruta-no-permitida``). With ``cerrar``, the captures the
+   workflow left in ``capturas/`` go up in a commit of the publisher on the
+   session's branch: only the ones that hold every rule of
+   :mod:`menairos.captures` and that the report shows; the pull request lists
+   the rest. A capture that does not hold never stops the delivery.
 4. **Writes, in this order**, each one skipped if it is done already: the push
    (never forced), the pull request (created or updated), or the review comment
    and the check; the comments with their mark (:mod:`menairos.app_comments`),
@@ -67,8 +74,9 @@ from pathlib import Path
 from typing import Any
 
 from menairos import app_comments as ac
-from menairos import escalation as esc
 from menairos import (
+    captures,
+    closing_captures,
     guardrails,
     labels,
     menairos_ref,
@@ -77,12 +85,16 @@ from menairos import (
     session_facts,
     task_files,
 )
+from menairos import escalation as esc
 from menairos.closing_names import closing_branch
 from menairos.environment import core
+from menairos.environment.github_apps import APP_BOT_ID, APP_NAME
 from menairos.github import GitHub, GitHubError
 from menairos.milestone_metrics import read_figures
+from menairos.milestone_report import REPORT_NAME
 from menairos.pr_diff import REVIEW_CHECK, app_review_checks
 from menairos.publisher_git import GitFailure, Workspace
+from menairos.safe_read import NotReadable
 from menairos.schemas import apply_defaults, load_text, validate
 from menairos.session_output import (
     CLOSING_TASK,
@@ -108,6 +120,13 @@ NEEDS_PEDRO = "necesita-pedro"
 WRITE_INTERVAL = 1.0
 
 DONE, UNCHANGED, FAILED = "hecho", "sin cambios", "fallo"
+CAPTURES_DIR = "capturas"
+"""The folder of the artifact with the captures of a closing (T-16)."""
+IDENTITY = (
+    f"{APP_NAME}[bot]",
+    f"{APP_BOT_ID}+{APP_NAME}[bot]@users.noreply.github.com",
+)
+"""The author of the publisher's own commit: the App's bot."""
 _CUT_REASONS = frozenset({"sin-salida", "salida-ilegible", "salida-invalida"})
 """The rejections that a session cut by the quota (T-16) or that never started
 (T-15) can cause: its ``salida.json`` is missing, truncated or incomplete."""
@@ -115,6 +134,8 @@ _SESSION_KINDS = ("sesion", "metricas", "fallo")
 """The marks that stand for a session of the task, when a session role wrote
 them: ``escalado`` is also written by the repaso and the merge job."""
 
+_GONE = "000000"
+"""The mode git gives a path that a commit removes."""
 _REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _EXTERNAL = re.compile(r"([1-9][0-9]*)\.([1-9][0-9]*)\.[0-9a-f]{16}")
@@ -282,6 +303,8 @@ class _Publisher:
         self._threads: dict[int, set[ac.Mark]] = {}
         self._pushed = False
         self.facts: session_facts.Facts | None = None
+        self._refused: list[captures.Rejected] = []
+        """The captures of the closing that did not go up, for its pull request."""
 
     def run(self) -> None:
         self._check_issue()
@@ -442,12 +465,16 @@ class _Publisher:
             raise _Rejected("bundle-invalido")
         allowed, foreign = self._branch_pulls(branch)
         start = self.inputs.head or ""
+        final = tip
         if self.inputs.role in ("implementar", "cerrar"):
             if not work.contains(tip, main):
                 raise _Rejected("base-ajena")
             if tip == main:
                 raise _Rejected("sin-commits")
-            if remote is not None and remote != tip:
+            if self.inputs.closing:
+                self._closing_paths(work, main, tip)
+                final = self._with_captures(work, tip, tmp)
+            if remote is not None and remote not in (tip, final):
                 raise _Rejected("rama-existente")
             if foreign and not allowed:
                 raise _Rejected("pr-ajeno")
@@ -458,17 +485,109 @@ class _Publisher:
                 raise _Rejected("pr-ajeno" if foreign else "sin-pr")
             if not work.contains(tip, start) or remote not in (start, tip):
                 raise _Rejected("no-avance-rapido")
+            if self.inputs.closing:
+                self._closing_paths(work, start, tip)
         base = main if self.inputs.role in ("implementar", "cerrar") else start
         self._pedro_decisions(work, base, tip)
-        if remote == tip:
+        if remote == final:
             self._pushed = True
-            self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {tip[:7]}")
+            self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {final[:7]}")
             return
         pushed = work.push(branch)
         if pushed.refused is not None:
             raise _Rejected("push-rechazado")
         self._pushed = True
-        self.out.step("rama", DONE, f"{tip[:7]} subido a «{branch}»")
+        self.out.step("rama", DONE, f"{final[:7]} subido a «{branch}»")
+
+    def _closing_paths(self, work: Workspace, base: str, tip: str) -> None:
+        """The closing branch writes only its own files (T-16, P9).
+
+        Checked commit by commit, as each blob goes up in the push: with
+        ``cerrar``, the report and the tasks of the correction of the milestone;
+        with ``corregir`` of the closing pull request, also ``menairos.toml``.
+        Each one as a regular file. Anything else only if it is the same, mode
+        and content, as in ``base`` or in the expected ``main``: what a merge of
+        ``main`` brings, or the captures of the publisher's own commit. If not,
+        nothing goes up: the captures reach the branch only through the
+        publisher, which checks them.
+        """
+        milestone = self.inputs.milestone
+        own = {
+            f"{SPECS_DIR}/hito-{milestone}/{REPORT_NAME}",
+            task_files.correction_path(milestone),
+        }
+        if self.inputs.role == "corregir":
+            own.add(CONFIG_FILE)
+        known: list[dict[str, tuple[str, str]]] = []
+        for mode, blob, path in work.changes(tip, base, self.inputs.main):
+            if path in own and mode in ("100644", _GONE):
+                continue
+            if not known:
+                known = [work.tree(c) for c in dict.fromkeys((base, self.inputs.main))]
+            entry = None if mode == _GONE else (mode, blob)
+            if any(tree.get(path) == entry for tree in known):
+                continue
+            raise _Rejected("ruta-no-permitida")
+        self.out.step("rutas", DONE, "la rama de cierre solo toca lo suyo")
+
+    def _with_captures(self, work: Workspace, tip: str, tmp: Path) -> str:
+        """``tip``, or the publisher's commit on it with the captures (T-16, P10).
+
+        Only with ``cerrar`` (``corregir`` never redoes them): the workflow left
+        them in ``capturas/`` of the artifact. Each one is checked again
+        (:mod:`menairos.captures`), and only the ones the branch's report shows
+        go up, in one commit with the App's identity and the date of ``tip``:
+        publishing again gives the same commit. A capture that does not hold is
+        left out, and the pull request says so; if the commit cannot be made,
+        ``tip`` goes up without any.
+        """
+        milestone = self.inputs.milestone
+        try:
+            found = captures.read_folder(self.inputs.artifact / CAPTURES_DIR)
+        except NotReadable:
+            found = captures.Folder((), (captures.Rejected(None, "no-regular"),))
+        report = work.show(tip, f"{SPECS_DIR}/hito-{milestone}/{REPORT_NAME}")
+        shown = closing_captures.linked(report or "")
+        kept = [c for c in found.accepted if c.name in shown]
+        self._refused = [
+            *found.rejected,
+            *(
+                captures.Rejected(c.name, "sin-enlace")
+                for c in found.accepted
+                if c.name not in shown
+            ),
+        ]
+        if not kept:
+            self.out.step(
+                "capturas",
+                UNCHANGED,
+                f"ninguna que subir ({len(self._refused)} rechazadas)",
+            )
+            return tip
+        where = closing_captures.folder(milestone)
+        files = {f"{where}/{c.name}": c.data for c in kept}
+        message = (
+            f"chore: capturas del cierre del hito {milestone}\n\n"
+            f"Las sube el publicador de Menairos tras validarlas: {len(kept)}."
+        )
+        scratch = tmp / "capturas"
+        scratch.mkdir()
+        try:
+            commit = work.add_files(tip, files, message, IDENTITY, scratch)
+        except GitFailure:
+            self._refused = [
+                captures.Rejected(c.name, "commit") for c in kept
+            ] + self._refused
+            self.out.step(
+                "capturas", FAILED, "no se pudo hacer su commit: sin capturas"
+            )
+            return tip
+        self.out.step(
+            "capturas",
+            DONE,
+            f"{len(kept)} en {commit[:7]} ({len(self._refused)} rechazadas)",
+        )
+        return commit
 
     def _pedro_decisions(self, work: Workspace, base: str, tip: str) -> None:
         """Each decision of Pedro new in the branch cites his answer (T-14).
@@ -590,6 +709,8 @@ class _Publisher:
     def _pull(self, pr: Mapping[str, Any]) -> None:
         branch = self.out.branch or ""
         title: str = pr["titulo"]
+        if self._refused:
+            pr = {**pr, "cuerpo": pr["cuerpo"] + _refused_section(self._refused)}
         found = self._open_pulls(branch)
         if not found and self.inputs.role == "corregir":
             raise Stopped(
@@ -933,6 +1054,24 @@ class _Publisher:
             if error.status != 404:
                 raise
         self.out.step("etiquetas", DONE, f"«{labels.IN_PROGRESS}» quitada")
+
+
+def _refused_section(refused: list[captures.Rejected]) -> str:
+    """What the closing pull request says of the captures that did not go up.
+
+    Fixed texts and names that hold :data:`menairos.captures.NAME`: nothing else
+    of the session.
+    """
+    lines = [
+        "",
+        "",
+        "## Capturas que no se publican",
+        "",
+        "El publicador no las sube (las demás, sí):",
+        "",
+        *(f"- {r.text()}." for r in refused),
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _decisions(text: str) -> list[dict[str, Any]] | None:

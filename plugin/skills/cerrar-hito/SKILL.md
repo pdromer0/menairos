@@ -53,9 +53,12 @@ y no se pide permiso: lo que publica es del publicador.
    - Sale con 1 sin `errores`: **alguna ✅ falla** y el informe se ha escrito. Di cuáles y por qué
      **antes de abrir el PR**, y espera: Pedro decide si se arreglan primero o si se abre el PR y las
      pasa a `[!]` con su `fallo: …`.
-3. Enseña un resumen del informe (cuántas decisiones hay que revisar y cuántas 👁). Con el OK de
-   Pedro en cada paso:
-   1. Commit solo de `docs/specs/hito-N/informe.md`, con `docs: informe del hito N`.
+3. Enseña un resumen del informe (cuántas decisiones hay que revisar y cuántas 👁). En un proyecto
+   web, el JSON trae `capturas` (`null` en otro): di cuántas hay en `docs/specs/hito-N/capturas/`, o
+   el motivo de «Sin capturas», y las rechazadas, y pídele a Pedro que las mire **antes del
+   commit**: serán públicas. Con el OK de Pedro en cada paso:
+   1. Commit solo de `docs/specs/hito-N/informe.md` y, si hay, de `docs/specs/hito-N/capturas/`, con
+      `docs: informe del hito N`.
    2. El push, solo en su llamada (sin `;`, `&&`, `|` ni otra orden):
       `git push -u origin refs/heads/RAMA:refs/heads/RAMA`
    3. El PR. Escribe su cuerpo en un fichero fuera del repo y **enséñaselo entero a Pedro antes de

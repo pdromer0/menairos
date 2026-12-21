@@ -27,7 +27,7 @@ import yaml
 from ayuda_stacks import RAIZ, configuracion, escribir
 from test_stacks import _casa
 
-from menairos import session_install, stacks
+from menairos import captures, session_install, stacks
 from menairos.environment import local, provocations
 
 NOMBRE = "typescript-node"
@@ -48,8 +48,9 @@ def _compuesto(*plantillas: str) -> dict[str, stacks.StackFile]:
 def proyecto(tmp_path: Path) -> Path:
     """El proyecto compuesto, con un ``npm`` falso como único programa de Node.
 
-    Apunta cada ``npm run`` y sale con 1 en los scripts de ``falla.json``. Como el de
-    verdad, un script que falta da error y uno vacío sale con 0.
+    Apunta cada ``npm run``, imprime lo que diga ``dice.json`` para su script y sale
+    con 1 en los de ``falla.json``. Como el de verdad, un script que falta da error y
+    uno vacío sale con 0.
     """
     raiz = tmp_path / "proyecto"
     raiz.mkdir()
@@ -60,6 +61,7 @@ def proyecto(tmp_path: Path) -> Path:
     (programas / "bash").symlink_to(BASH)
     (programas / "realpath").symlink_to(shutil.which("realpath") or "/usr/bin/realpath")
     (tmp_path / "falla.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "dice.json").write_text("{}", encoding="utf-8")
     npm = programas / "npm"
     npm.write_text(
         f"#!{sys.executable} -I\n"
@@ -80,6 +82,7 @@ def proyecto(tmp_path: Path) -> Path:
         "    f.write(json.dumps(resto) + '\\n')\n"
         "if resto[0] not in scripts:\n"
         "    sys.exit('npm error Missing script')\n"
+        "print(json.loads((aqui / 'dice.json').read_text()).get(resto[0], ''))\n"
         "sys.exit(resto[0] in json.loads((aqui / 'falla.json').read_text()))\n",
         encoding="utf-8",
     )
@@ -232,6 +235,139 @@ def test_las_ordenes_son_las_de_sus_partes() -> None:
     }
     scripts = json.loads(TS.files["package.json"])["scripts"]
     assert {*CINCO, "format"} <= set(scripts)
+
+
+# ── test:e2e: el navegador, el tiempo y las capturas (T-16) ──────────────────
+
+NAVEGADOR = "node_modules/.bin/playwright install chromium-headless-shell"
+SIN_NAVEGADOR = (
+    "Error: browserType.launch: Executable doesn't exist at /x/chrome-headless-shell\n"
+    "    ║     npx playwright install    ║"
+)
+
+
+def _dice(proyecto: Path, **textos: str) -> None:
+    (proyecto.parent / "dice.json").write_text(json.dumps(textos), encoding="utf-8")
+
+
+def _salida_n3(proyecto: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [proyecto / "scripts" / "n3.sh"],
+        cwd=proyecto,
+        env={"PATH": str(proyecto.parent / "bin"), "LANG": "C.UTF-8"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+
+def test_sin_navegador_la_n3_es_roja_y_da_la_orden(proyecto: Path) -> None:
+    _dice(proyecto, **{"test:e2e": SIN_NAVEGADOR})
+    (proyecto.parent / "falla.json").write_text('["test:e2e"]', encoding="utf-8")
+    codigo, resumen, lanzados = _lanza(proyecto, "n3")
+    assert codigo == 1
+    assert [ll[0] for ll in lanzados] == list(CINCO)
+    assert resumen[-1] == f"FALLO  npm run test:e2e (falta el navegador: {NAVEGADOR})"
+    salida = _salida_n3(proyecto).stdout
+    assert f"Falta el navegador de Playwright. Instálalo con: {NAVEGADOR}" in salida
+    assert "Executable doesn't exist" in salida  # lo de Playwright se ve igual
+
+
+@pytest.mark.parametrize(
+    ("texto", "falla"),
+    [(SIN_NAVEGADOR, False), ("Error: un test que falla", True), ("", True)],
+)
+def test_solo_un_fallo_por_el_navegador_da_la_orden(
+    proyecto: Path, texto: str, falla: bool
+) -> None:
+    _dice(proyecto, **{"test:e2e": texto})
+    if falla:
+        (proyecto.parent / "falla.json").write_text('["test:e2e"]', encoding="utf-8")
+    resumen = _lanza(proyecto, "n3")[1]
+    assert resumen[-1] == ("FALLO" if falla else "OK   ") + "  npm run test:e2e"
+
+
+def _umbral(proyecto: Path, segundos: int) -> None:
+    parte = proyecto / "scripts" / "stack" / NOMBRE / "n3.sh"
+    texto = parte.read_text("utf-8")
+    assert texto.count("\numbral_e2e=60\n") == 1
+    parte.write_text(texto.replace("umbral_e2e=60", f"umbral_e2e={segundos}"), "utf-8")
+
+
+def test_la_n3_avisa_sin_fallar_si_los_e2e_tardan(proyecto: Path) -> None:
+    _umbral(proyecto, 0)
+    codigo, resumen, _ = _lanza(proyecto, "n3")
+    assert codigo == 0
+    assert re.fullmatch(
+        r"OK     npm run test:e2e \(aviso: \d+,\d s, más de 0 s\)", resumen[-1]
+    )
+    assert "los e2e son de humo, pocos flujos clave" in _salida_n3(proyecto).stdout
+
+
+def test_un_e2e_que_falla_no_avisa_del_tiempo(proyecto: Path) -> None:
+    _umbral(proyecto, 0)
+    (proyecto.parent / "falla.json").write_text('["test:e2e"]', encoding="utf-8")
+    assert _lanza(proyecto, "n3")[1][-1] == "FALLO  npm run test:e2e"
+
+
+def test_por_debajo_del_umbral_no_avisa_y_dice_lo_que_tarda(proyecto: Path) -> None:
+    assert _lanza(proyecto, "n3")[1][-1] == "OK     npm run test:e2e"
+    assert re.search(
+        r"N3 · npm run test:e2e tardó \d+,\d s", _salida_n3(proyecto).stdout
+    )
+
+
+def test_sin_reloj_de_bash_5_la_n3_sigue_sin_medir_ni_avisar(proyecto: Path) -> None:
+    """Un bash 4 no tiene ``EPOCHREALTIME``: con ``set -u`` no puede tumbar la N3."""
+    _umbral(proyecto, 0)
+    parte = proyecto / "scripts" / "stack" / NOMBRE / "n3.sh"
+    texto = parte.read_text("utf-8")
+    parte.write_text(
+        texto.replace("\numbral_e2e=0\n", "\numbral_e2e=0\nunset EPOCHREALTIME\n"),
+        "utf-8",
+    )
+    codigo, resumen, _ = _lanza(proyecto, "n3")
+    assert codigo == 0
+    assert resumen[-1] == "OK     npm run test:e2e"
+    assert "tardó" not in _salida_n3(proyecto).stdout
+
+
+def test_el_umbral_es_un_minuto() -> None:
+    assert "\numbral_e2e=60\n" in TS.files[f"scripts/stack/{NOMBRE}/n3.sh"]
+
+
+def test_la_orden_del_navegador_es_la_del_manifiesto() -> None:
+    assert TS.install is not None
+    assert TS.install.browsers == ("chromium-headless-shell",)
+    parte = TS.files[f"scripts/stack/{NOMBRE}/n3.sh"]
+    navegador = TS.install.browsers[0]
+    assert f'navegador="node_modules/.bin/playwright install {navegador}"' in parte
+    assert NAVEGADOR in TS.files["AGENTS.md"]
+
+
+def test_ni_la_n1_ni_la_n2_lanzan_los_e2e() -> None:
+    """La N2 de base solo llama a la N1, y la N1 de la plantilla no lanza test:e2e."""
+    n2 = stacks.load("base").files["scripts/n2.sh"]
+    llama = set(re.findall(r"scripts/\S+\.sh", n2)) - {"scripts/n2.sh"}
+    assert llama == {"scripts/n1.sh"}
+    assert "paso test:e2e" not in TS.files[f"scripts/stack/{NOMBRE}/n1.sh"]
+
+
+def test_la_captura_usa_el_mismo_nombre_que_la_cli() -> None:
+    captura = TS.files["web/e2e/captura.ts"]
+    patron = re.search(r"const NOMBRE = /\^(.+)\$/;", captura)
+    assert patron is not None
+    assert patron.group(1) + r"\.png" == captures.NAME.pattern
+    assert f"process.env.{captures.VARIABLE}" in captura
+    assert 'await captura(page, "inicio")' in TS.files["web/e2e/humo.spec.ts"]
+
+
+def test_el_navegador_de_los_tests_solo_llega_al_servidor_local() -> None:
+    config = TS.files["playwright.config.ts"]
+    assert 'const url = "http://127.0.0.1:4173";' in config
+    proxy = 'proxy: { server: "http://127.0.0.1:9", bypass: new URL(url).host }'
+    assert proxy in config
 
 
 # ── El bloqueo y las versiones ──────────────────────────────────────────────

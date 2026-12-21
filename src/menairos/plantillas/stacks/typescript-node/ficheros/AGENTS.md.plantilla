@@ -14,7 +14,18 @@ pre-commit install                       # una vez por copia: los hooks de cada 
 - **Los cinco scripts de `package.json` son un contrato** (`lint`, `typecheck`, `test`, `build` y
   `test:e2e`): lo que hace cada uno se puede cambiar, pero la N3 falla si falta uno o está vacío.
 - Los tests de navegador necesitan el de Playwright:
-  `node_modules/.bin/playwright install chromium-headless-shell`.
+  `node_modules/.bin/playwright install chromium-headless-shell`. Sin él, la N3 sale en rojo y da esa
+  orden (la que propone Playwright, con `npx`, está denegada).
+- **Los tests de navegador son de humo:** como mucho cinco flujos clave, de principio a fin. Lo demás se
+  prueba sin navegador. Si `test:e2e` tarda más de 60 s, la N3 avisa, sin fallar.
+- **Capturas del cierre:** en un flujo clave, `await captura(page, "nombre")` (de `web/e2e/captura.ts`)
+  guarda lo que se ve. Solo las hace `menairos informe N --capturas`, al cerrar el hito; van al informe
+  y al repo, que puede ser público. Por eso:
+  - los tests usan solo datos de prueba: los del repo o los que siembra el propio test, nunca reales;
+  - el navegador de los tests solo llega al servidor local (el *proxy* de `playwright.config.ts`): no
+    amplíes su `bypass`;
+  - como mucho 10 capturas, en PNG, de 1 MiB y 1920×4320 píxeles cada una: con `deviceScaleFactor: 2`,
+    una pantalla de 1280 px de ancho ya no cabe.
 - Los valores locales y las claves van en `web/.env.local`, que git ignora; Vite mete en la página todo lo
   que empieza por `VITE_`, así que ahí nunca va un secreto.
 - Las dependencias se añaden con `npm install --save-exact`, que fija la versión en

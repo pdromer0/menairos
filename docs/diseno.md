@@ -112,7 +112,7 @@ Actions, desde el commit del workflow (ver «Workflows reutilizables»).
 | `menairos seguimiento --repo R` | Crea o localiza el issue de seguimiento y regenera su tabla: decide en lectura y, con `--aplicar`, escribe (T-12) | Workflow de seguimiento, orquestador |
 | `menairos sincronizar [PR]` | Tras la fusión de un PR: actualiza `main`, borra la rama local, quita `en-curso` del issue y enseña las tareas desbloqueadas | `/sincronizar` |
 | `menairos decisiones …` | Valida los ficheros de decisiones y agrega el resumen del hito | `/implementar`, `/cerrar-hito` |
-| `menairos informe N` | Informe del hito: métricas (en el H2, también las de la especificación), decisiones marcadas, validación funcional, disparadores | `/cerrar-hito`, `cerrar` |
+| `menairos informe N` | Informe del hito: métricas (en el H2, también las de la especificación), decisiones marcadas, validación funcional, capturas (de un proyecto web), disparadores | `/cerrar-hito`, `cerrar` |
 | `menairos cierre N --aprobar` | Los pasos deterministas del cierre (issues, ADRs, `menairos.toml`, etiqueta, Release y, en el H1, el N.1) | `/cerrar-hito --aprobar`, siempre lanzado por Pedro |
 | `menairos consumo …` | Registra y agrega el consumo; el presupuesto se cuenta en sesiones y el tope diario se comprueba antes de cada sesión, sin escribir nunca `MENAIROS_PAUSA` | Workflows, hooks |
 | `menairos entorno [--comprobar] [--ref]` | Las cinco capas de `/preparar-entorno`: local, repo, github, nube y, desde el H1, `actions`, con los workflows finos fijados al SHA de la etiqueta (con `-dev`, al de `--ref`, al que ya tienen o, si faltan, a la cabeza de `main`; T-07). Solo exige el que falta con el modo automático en Actions | `/preparar-entorno` |
@@ -208,7 +208,7 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   | `typecheck` | Los tipos | N1 y N3 |
   | `test` | Los tests sin navegador | N1 (los del área) y N3 |
   | `build` | Que la aplicación se construye | N3 |
-  | `test:e2e` | La aplicación en un navegador | N3 |
+  | `test:e2e` | La aplicación en un navegador, de humo: como mucho 5 flujos clave; la N3 avisa por encima de 60 s | N3 |
 
   El gestor de paquetes y las herramientas están en el ADR 0036, con fuentes y fecha. La N3 falla, y dice
   cuál, si uno de los cinco falta o está vacío (npm da por bueno un script vacío). El código va en `web/`
@@ -503,6 +503,16 @@ informe` (un commit en la rama relanzaría la revisión).
 - **Las tres líneas de Métricas del PR las escribe el publicador** (H2, T-01). «Plan aprobado» y «N3»
   solo los conoce la sesión: los toma de su cuerpo si son válidos y, si no, escribe «sin dato» y avisa.
   Una corrección conserva el «Plan aprobado» del PR, pero no su N3, que es de otro commit. El PR de cierre no lleva esas dos.
+- **Capturas del cierre de un proyecto web** (H2, T-16). Web es un stack con navegadores en
+  `[instalacion]`. Solo las hace el cierre (`menairos informe N`, o `--capturas` en la sesión de
+  `cerrar`): los tests de navegador llaman a `captura(page, "nombre")`, que solo escribe con
+  `MENAIROS_CAPTURAS`, así que ninguna N1, N2, N3 ni CI hace capturas. El navegador de los tests
+  solo llega al servidor local (un *proxy* que no existe para lo demás). Se aceptan solo PNG
+  (`IHDR`, `IDAT` e `IEND`, sin metadatos), de 1 MiB y 1920×4320 como mucho, y 10 por cierre. Van en
+  `docs/specs/hito-N/capturas/` y el informe las enseña en «Capturas»; si los tests fallan, ninguna.
+  En Actions no van en el bundle: el workflow las copia al artefacto y el publicador sube las válidas
+  que enseña el informe en un commit suyo, determinista; la rama de cierre solo puede tocar el
+  informe y el YAML del N.1 (y `menairos.toml` al corregir), mirado commit a commit.
 - **Issue de seguimiento del hito** (T-12): creado por la App y asignado a Pedro. Se reconoce por la
   marca `tipo=seguimiento` en la primera línea de su cuerpo, nunca por el título, y con la tarea
   `cierre` el publicador, `revisar`, `politica` y la fusión la exigen. El cuerpo entero es del
@@ -786,7 +796,8 @@ reutilizable es `sesion.yml`:
 reutilizables de Menairos, porque un `./` anidado buscaría el workflow en el proyecto (T-06-D34).
 `preparar.yml`, sin modelo, fija el `main` del que parte la sesión, la tarea y los topes.
 `sesion.yml` sigue `automatico.md`, sin puertas ni push, y deja un artefacto con `salida.json`
-(completado por `menairos salida completar`) y `rama.bundle` (`menairos sesion bundle`).
+(completado por `menairos salida completar`) y `rama.bundle` (`menairos sesion bundle`); con `cerrar`,
+además, `capturas/` (`menairos sesion capturas`, T-16).
 `publicar.yml` lo publica aunque la sesión falle. Una tarea que necesite escribir `scripts/` o
 `.github/` desde Bash escala (T-06-D30).
 
