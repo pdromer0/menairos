@@ -44,6 +44,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from menairos.schemas import apply_defaults, validate
 
 GITHUB_URL = "https://github.com/"
@@ -73,6 +75,8 @@ _FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re
 _TOP_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)[ \t]*:", re.MULTILINE)
 _INJECTED = re.compile(r"!`[^`\n]+`")
 _REGULAR = {"100644": False, "100755": True}
+_BAD_PARTS = frozenset({"", ".", "..", ".git"})
+"""Parts of a path a plugin may not have: it could write outside its folder."""
 
 # What needs codigo_revisado, by its name in the messages.
 HOOKS = "hooks"
@@ -194,6 +198,8 @@ def git_config() -> tuple[str, ...]:
         "core.fsmonitor=false",
         "-c",
         "fetch.recurseSubmodules=false",
+        "-c",
+        "transfer.fsckObjects=true",
     )
 
 
@@ -303,14 +309,22 @@ def _entries(git: _Git, plugin: Plugin) -> list[tuple[str, bool, str]]:
     out = git("ls-tree", "-r", "-z", "--full-tree", plugin.commit, *spec)
     prefix = "" if plugin.path == "." else plugin.path + "/"
     entries: list[tuple[str, bool, str]] = []
-    for record in out.decode("utf-8", "surrogateescape").split("\0"):
-        if not record:
+    for raw in out.split(b"\0"):
+        if not raw:
             continue
+        try:
+            record = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Unobtainable(
+                "un nombre de fichero no es UTF-8: no se admite"
+            ) from None
         meta, _, full = record.partition("\t")
         mode, kind, oid = meta.split(" ")
         if not full.startswith(prefix):
             continue
         inside = full[len(prefix) :]
+        if any(part.casefold() in _BAD_PARTS for part in inside.split("/")):
+            raise Unobtainable(f"«{inside}» no es una ruta admitida")
         if kind != "blob" or mode not in _REGULAR:
             what = (
                 "un enlace simbólico"
@@ -426,25 +440,30 @@ def inspect(plugin: Plugin, files: Files) -> Contents:
             f"su plugin.json se llama «{_short(manifest.get('name'))}», no "
             f"«{plugin.name}»"
         )
-    frontmatter_keys = {
-        key
-        for path, file in files.items()
-        if path.endswith(".md")
-        for key in _frontmatter_keys(file.data)
-    }
+    # Case folded: on a filesystem that ignores case (macOS), Claude Code
+    # opening hooks/hooks.json would also find Hooks/Hooks.json.
+    paths = {path.casefold() for path in files}
+    frontmatter_keys: set[str] = set()
+    for path, file in files.items():
+        if path.casefold().endswith(".md"):
+            keys = _frontmatter_keys(file.data)
+            if keys is None:
+                refused.append(f"el frontmatter de «{path}» no se puede leer")
+            else:
+                frontmatter_keys |= keys
     experimental = manifest.get("experimental")
     checks = (
         (
             HOOKS,
-            "hooks/hooks.json" in files
+            "hooks/hooks.json" in paths
             or "hooks" in manifest
             or "hooks" in frontmatter_keys,
         ),
-        (MCP, ".mcp.json" in files or "mcpServers" in manifest),
-        (LSP, ".lsp.json" in files or "lspServers" in manifest),
+        (MCP, ".mcp.json" in paths or "mcpServers" in manifest),
+        (LSP, ".lsp.json" in paths or "lspServers" in manifest),
         (
             MONITORS,
-            "monitors/monitors.json" in files
+            "monitors/monitors.json" in paths
             or "monitors" in manifest
             or (isinstance(experimental, dict) and "monitors" in experimental),
         ),
@@ -453,7 +472,7 @@ def inspect(plugin: Plugin, files: Files) -> Contents:
     code = [name for name, found in checks if found]
     if "dependencies" in manifest:
         refused.append("declara dependencies: instalaría otros plugins sin fijar")
-    if "settings.json" in files:
+    if "settings.json" in paths:
         refused.append(
             "trae settings.json en su raíz: cambia el hilo principal de la sesión"
         )
@@ -478,13 +497,27 @@ def _manifest(file: File | None) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None  # pyright: ignore[reportUnknownVariableType]
 
 
-def _frontmatter_keys(data: bytes) -> set[str]:
-    """The top keys of a Markdown frontmatter, read without a YAML parser."""
+def _frontmatter_keys(data: bytes) -> set[str] | None:
+    """The top keys of a Markdown frontmatter; ``None`` if it cannot be read.
+
+    Read as YAML, as Claude Code does (a quoted key or a flow mapping is a key
+    too), plus any line that looks like one, in case a laxer reader sees it.
+    A frontmatter that is not a YAML mapping cannot be judged: ``None``.
+    """
     text = data.decode("utf-8", "replace").lstrip("\ufeff")
     found = _FRONTMATTER.match(text)
     if found is None:
         return set()
-    return {m.group(1) for m in _TOP_KEY.finditer(found.group(1))}
+    lines = {m.group(1) for m in _TOP_KEY.finditer(found.group(1))}
+    try:
+        parsed = yaml.safe_load(found.group(1))
+    except yaml.YAMLError:
+        return None
+    if parsed is None:
+        return lines
+    if not isinstance(parsed, dict):
+        return None
+    return lines | {str(key) for key in parsed}  # pyright: ignore[reportUnknownVariableType]
 
 
 def _short(value: object) -> str:
@@ -609,9 +642,12 @@ def read_copy(plugin: Plugin, folder: Path) -> Files | None:
             return None
         if path == MARK:
             continue
-        data = folder.joinpath(*path.split("/")).read_bytes()
-        executable = os.access(folder.joinpath(*path.split("/")), os.X_OK)
-        files[path] = File(data, executable)
+        full = folder.joinpath(*path.split("/"))
+        try:
+            data = full.read_bytes()
+        except OSError:
+            return None
+        files[path] = File(data, os.access(full, os.X_OK))
     if {p: blob_hash(f.data) for p, f in files.items()} != expected:
         return None
     return files
@@ -807,20 +843,41 @@ MAIN_CONFIG = "origin/main:menairos.toml"
 """What ``git show`` reads: the configuration that went through Pedro."""
 
 
-def read_main(root: Path) -> str | None:
-    """The text of :data:`MAIN_CONFIG` in the repo at ``root``, if there is one."""
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(root), "show", MAIN_CONFIG],
-            capture_output=True,
-            timeout=GIT_TIMEOUT,
-            check=False,
-        )
-    except OSError, subprocess.TimeoutExpired:
+MAIN_REF = "refs/remotes/origin/main"
+NO_FILE = ""
+"""What :func:`read_main` gives when ``origin/main`` exists without the file."""
+
+
+def read_main(git: Callable[..., tuple[int, str]]) -> str | None:
+    """The text of :data:`MAIN_CONFIG`; ``None`` only if there is no ``origin/main``.
+
+    ``git`` runs git in the project and gives its exit code and output. With
+    ``origin/main`` but no file to read (any failure of ``git show``), it is
+    :data:`NO_FILE`: then no plugin counts, never the disk's.
+    """
+    code, _ = git("rev-parse", "-q", "--verify", f"{MAIN_REF}^{{commit}}")
+    if code != 0:
         return None
-    if done.returncode != 0:
-        return None
-    return done.stdout.decode("utf-8", "replace")
+    code, out = git("show", MAIN_CONFIG)
+    return out if code == 0 else NO_FILE
+
+
+def git_in(root: Path) -> Callable[..., tuple[int, str]]:
+    """``git`` for :func:`read_main`, in ``root``, with ``subprocess``."""
+
+    def run(*args: str) -> tuple[int, str]:
+        try:
+            done = subprocess.run(
+                ["git", "-C", str(root), *args],
+                capture_output=True,
+                timeout=GIT_TIMEOUT,
+                check=False,
+            )
+        except OSError, subprocess.TimeoutExpired:
+            return 1, ""
+        return done.returncode, done.stdout.decode("utf-8", "replace")
+
+    return run
 
 
 def main_config(
@@ -828,7 +885,7 @@ def main_config(
 ) -> tuple[Mapping[str, Any], list[str]]:
     """The ``plugins_terceros`` that count in local: those of ``origin/main``.
 
-    ``shown`` is the text of :data:`MAIN_CONFIG` (``None`` if there is none) and
+    ``shown`` is what :func:`read_main` gives and
     ``disk`` the ``menairos.toml`` of the working copy, with its defaults. Only
     ``main`` went through Pedro (it is a protected path), so a branch cannot
     authorise code (P9). Without ``origin/main`` (a project not pushed yet) the
@@ -839,6 +896,11 @@ def main_config(
         return disk, [
             "no hay origin/main: los plugins de terceros salen del menairos.toml del "
             "disco"
+        ]
+    if shown == NO_FILE:
+        return {"plugins_terceros": []}, [
+            "origin/main no tiene un menairos.toml que se pueda leer: no se habilita "
+            "ningún plugin de terceros"
         ]
     try:
         document = tomllib.loads(shown.removeprefix("\ufeff"))

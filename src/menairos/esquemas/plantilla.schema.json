@@ -57,7 +57,7 @@
           "description": "El nombre del plugin, el de su plugin.json (o el que recibe una skill suelta): minúsculas, dígitos y guiones sueltos. No puede ser menairos, y no se repite en la lista.",
           "type": "string",
           "maxLength": 64,
-          "pattern": "^(?!menairos$)[a-z0-9]+(?:-[a-z0-9]+)*$"
+          "pattern": "^(?!menairos$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
         },
         "repo": {
           "description": "Repositorio público de GitHub del plugin: dueño/repo, sin el sufijo .git.",

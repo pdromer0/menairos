@@ -693,7 +693,7 @@ class _Builder:
         if effective not in third_party.LOCAL_MODES:
             return
         config, notes = third_party.main_config(
-            third_party.read_main(self.root), self.config
+            third_party.read_main(third_party.git_in(self.root)), self.config
         )
         wanted = [p for p in third_party.plugins(config) if effective in p.modes]
         if not wanted and not self.config["plugins_terceros"]:

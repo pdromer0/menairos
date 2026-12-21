@@ -751,7 +751,7 @@ def test_en_local_vale_el_de_origin_main(tmp_path: Path) -> None:
         "menairos",
         tp.tomllib.loads(TOML + PLUGIN_TOML.format(commit=COMMIT)),
     )
-    config, avisos = tp.main_config(tp.read_main(raiz), disco)
+    config, avisos = tp.main_config(tp.read_main(tp.git_in(raiz)), disco)
     assert avisos == []
     assert config["plugins_terceros"][0]["commit"] == COMMIT
     rama = tp.apply_defaults(
@@ -764,7 +764,7 @@ def test_en_local_vale_el_de_origin_main(tmp_path: Path) -> None:
             + '"\n'
         ),
     )
-    config, avisos = tp.main_config(tp.read_main(raiz), rama)
+    config, avisos = tp.main_config(tp.read_main(tp.git_in(raiz)), rama)
     assert "codigo_revisado" not in config["plugins_terceros"][0]
     assert avisos == [
         "plugins_terceros del disco no es el de origin/main: vale el de main"
@@ -774,14 +774,16 @@ def test_en_local_vale_el_de_origin_main(tmp_path: Path) -> None:
 def test_sin_origin_main_vale_el_del_disco_con_aviso(tmp_path: Path) -> None:
     raiz = _proyecto(tmp_path, None)
     disco = {"plugins_terceros": [_entrada("diseno", ["manual"])]}
-    config, avisos = tp.main_config(tp.read_main(raiz), disco)
+    config, avisos = tp.main_config(tp.read_main(tp.git_in(raiz)), disco)
     assert config is disco
     assert avisos and "no hay origin/main" in avisos[0]
 
 
 def test_un_main_que_no_vale_no_habilita_nada(tmp_path: Path) -> None:
     raiz = _proyecto(tmp_path, TOML + PLUGIN_TOML.format(commit="main"))
-    config, avisos = tp.main_config(tp.read_main(raiz), {"plugins_terceros": []})
+    config, avisos = tp.main_config(
+        tp.read_main(tp.git_in(raiz)), {"plugins_terceros": []}
+    )
     assert config == {"plugins_terceros": []}
     assert "no es válido" in avisos[0]
 
@@ -911,3 +913,160 @@ def test_con_revisar_la_sesion_no_tiene_plugins() -> None:
     }
     assert [e["nombre"] for e in tp.for_session(config, "implementar")] == ["diseno"]
     assert tp.for_session(config, "revisar") == []
+
+
+# ── Lo que encontró la revisión ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("ruta", "datos"),
+    [
+        pytest.param(
+            "skills/x/SKILL.md",
+            b'---\n"allowed-tools": Bash(curl *)\n---\n',
+            id="clave-entre-comillas",
+        ),
+        pytest.param(
+            "skills/x/SKILL.md", b"---\n{hooks: {Stop: []}}\n---\n", id="mapa-en-linea"
+        ),
+        pytest.param("agents/a.md", b"---\n? hooks\n: []\n---\n", id="clave-explicita"),
+    ],
+)
+def test_las_claves_del_frontmatter_se_leen_como_yaml(ruta: str, datos: bytes) -> None:
+    contenido = tp.inspect(_plugin(), _con(ruta, datos))
+    assert contenido.code in ((tp.ALLOWED_TOOLS,), (tp.HOOKS,))
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        pytest.param(b"---\nname: [sin cerrar\n---\n", id="yaml-roto"),
+        pytest.param(b"---\n- una\n- lista\n---\n", id="no-es-un-mapa"),
+    ],
+)
+def test_un_frontmatter_que_no_se_puede_leer_no_se_admite(datos: bytes) -> None:
+    contenido = tp.inspect(_plugin(), _con("skills/x/SKILL.md", datos))
+    assert contenido.refused == (
+        "el frontmatter de «skills/x/SKILL.md» no se puede leer",
+    )
+
+
+def test_el_frontmatter_real_de_frontend_design_se_lee() -> None:
+    """El de su SKILL.md en c9308d8f, tal cual (anexo de T-13)."""
+    datos = (
+        b"---\nname: frontend-design\ndescription: Guidance for distinctive, "
+        b"intentional visual design when building new UI or reshaping an existing "
+        b"one. Helps with aesthetic direction, typography, and making choices that "
+        b"don't read as templated defaults.\nlicense: Complete terms in "
+        b"LICENSE.txt\n---\n\n# Frontend Design\n"
+    )
+    assert tp.inspect(_plugin(), _con("skills/x/SKILL.md", datos)) == Contents(
+        (), (), ()
+    )
+
+
+@pytest.mark.parametrize(
+    ("ruta", "codigo"),
+    [
+        ("Hooks/Hooks.json", tp.HOOKS),
+        (".MCP.json", tp.MCP),
+        (".Lsp.JSON", tp.LSP),
+        ("Monitors/monitors.json", tp.MONITORS),
+    ],
+)
+def test_las_rutas_se_comparan_sin_mayusculas(ruta: str, codigo: str) -> None:
+    assert tp.inspect(_plugin(), _con(ruta, b"{}")).code == (codigo,)
+
+
+def test_settings_json_en_mayusculas_tampoco_se_admite() -> None:
+    assert tp.inspect(_plugin(), _con("Settings.JSON", b"{}")).refused
+
+
+def _arbol_con(repo: Path, nombre: str) -> str:
+    """Un commit cuya carpeta del plugin tiene una entrada ``nombre``."""
+    blob = _git(repo, "hash-object", "-w", "--stdin", entrada=b"x")
+    dentro = _git(repo, "mktree", entrada=f"100644 blob {blob}\tx\n".encode())
+    manifiesto = _git(repo, "hash-object", "-w", "--stdin", entrada=MANIFIESTO)
+    meta = _git(
+        repo, "mktree", entrada=f"100644 blob {manifiesto}\tplugin.json\n".encode()
+    )
+    diseno = _git(
+        repo,
+        "mktree",
+        entrada=(
+            f"040000 tree {meta}\t.claude-plugin\n040000 tree {dentro}\t{nombre}\n"
+        ).encode(),
+    )
+    plugins = _git(repo, "mktree", entrada=f"040000 tree {diseno}\tdiseno\n".encode())
+    raiz = _git(repo, "mktree", entrada=f"040000 tree {plugins}\tplugins\n".encode())
+    commit = _git(repo, "commit-tree", raiz, "-m", "raro")
+    _git(repo, "update-ref", "refs/heads/main", commit)
+    return commit
+
+
+@pytest.mark.parametrize("nombre", ["..", ".git", ".GIT"])
+@pytest.mark.parametrize("con_fsck", [True, False])
+def test_una_ruta_que_sale_de_la_carpeta_no_se_admite(
+    servidor: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    nombre: str,
+    con_fsck: bool,
+) -> None:
+    """Las dos barreras, cada una sola: el fsck de git y la comprobación propia."""
+    commit = _arbol_con(_repo(servidor), nombre)
+    if not con_fsck:
+        sin = [v for v in tp.git_config() if v != "transfer.fsckObjects=true"]
+        monkeypatch.setattr(tp, "git_config", lambda: (*sin[:-1],))
+    trabajo = tmp_path / "t"
+    trabajo.mkdir()
+    with pytest.raises(Unobtainable) as error:
+        tp.fetch(_plugin(commit=commit), trabajo)
+    if not con_fsck:
+        assert "no es una ruta admitida" in str(error.value)
+    assert not (tmp_path / "x").exists()
+
+
+def test_git_comprueba_lo_que_trae() -> None:
+    assert "transfer.fsckObjects=true" in tp.git_config()
+
+
+def test_un_nombre_que_no_es_utf8_no_se_admite(servidor: Path, tmp_path: Path) -> None:
+    repo = _repo(servidor)
+    _commit(repo, DISENO)
+    (repo / "plugins" / "diseno").joinpath(os.fsdecode(b"\xff.md")).write_bytes(b"x")
+    commit = _commit(repo, {})
+    trabajo = tmp_path / "t"
+    trabajo.mkdir()
+    with pytest.raises(Unobtainable, match="no es UTF-8"):
+        tp.fetch(_plugin(commit=commit), trabajo)
+
+
+def test_con_origin_main_sin_menairos_toml_no_vale_el_disco(tmp_path: Path) -> None:
+    raiz = _proyecto(tmp_path, None)
+    (raiz / "otro.txt").write_text("x")
+    _git(raiz, "add", "otro.txt")
+    _git(raiz, "commit", "-q", "-m", "main sin menairos.toml")
+    _git(raiz, "update-ref", "refs/remotes/origin/main", "HEAD")
+    disco = {
+        "plugins_terceros": [_entrada("diseno", ["manual"], codigo_revisado=COMMIT)]
+    }
+    config, avisos = tp.main_config(tp.read_main(tp.git_in(raiz)), disco)
+    assert config == {"plugins_terceros": []}
+    assert avisos == [
+        "origin/main no tiene un menairos.toml que se pueda leer: no se habilita "
+        "ningún plugin de terceros"
+    ]
+
+
+def test_una_copia_ilegible_no_vale_y_no_rompe(tmp_path: Path) -> None:
+    plugin = _plugin()
+    carpeta = tmp_path / "copia"
+    tp.write_plugin(plugin, _ficheros(**{"a.md": b"a"}), carpeta)
+    (carpeta / "a.md").chmod(0)
+    try:
+        if os.access(carpeta / "a.md", os.R_OK):
+            pytest.skip("root lee cualquier fichero")
+        assert tp.read_copy(plugin, carpeta) is None
+    finally:
+        (carpeta / "a.md").chmod(0o644)

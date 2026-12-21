@@ -48,10 +48,12 @@ def plugins_step(
     """The step; ``root_git`` runs git in the project and gives a ``Result``."""
     make = maker(LAYER, NAME)
     disk = apply_defaults("menairos", dict(config))
-    shown = root_git("show", third_party.MAIN_CONFIG)
-    effective, notes = third_party.main_config(
-        shown.out if shown.code == 0 else None, disk
-    )
+
+    def git(*args: str) -> tuple[int, str]:
+        done = root_git(*args)
+        return done.code, done.out
+
+    effective, notes = third_party.main_config(third_party.read_main(git), disk)
     listed = third_party.plugins(effective)
     if not listed and not disk["plugins_terceros"]:
         notes = []  # Nothing listed anywhere: no need to say where it was read.
@@ -59,9 +61,16 @@ def plugins_step(
     if not listed:
         step = make("ok", "sin plugins de terceros")
     else:
-        reports = third_party.prepare_local(
-            effective, third_party.cache_root(home), not check_only, obtain_plugin
-        )
+        cache = third_party.cache_root(home)
+        try:
+            reports = third_party.prepare_local(
+                effective, cache, not check_only, obtain_plugin
+            )
+        except OSError as error:
+            where = error.filename or cache
+            step = make("error", f"no se pudo usar «{where}»: {error.strerror}")
+            step.warnings.extend([*notes, *recommendations])
+            return step
         lines = [describe(r) for r in reports]
         blocked = [r for r in reports if r.blocked]
         if blocked:

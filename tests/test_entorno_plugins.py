@@ -61,8 +61,10 @@ def _git(main: str | None):
 
     def git(*args: str) -> _Hecho:
         llamadas.append(args)
+        if args[0] == "rev-parse":
+            return _Hecho(1) if main is None else _Hecho(0, "abc\n")
         assert args == ("show", "origin/main:menairos.toml")
-        return _Hecho(128) if main is None else _Hecho(0, main)
+        return _Hecho(0, main or "")
 
     return git, llamadas
 
@@ -249,3 +251,26 @@ def test_el_bloque_recomendado_es_valido() -> None:
     for entrada in _plantilla().recommended:
         documento = tomllib.loads(CABECERA + "\n" + toml_block(entrada) + "\n")
         assert validate("menairos", documento) == []
+
+
+def test_si_la_cache_no_se_puede_usar_el_paso_es_un_error(tmp_path: Path) -> None:
+    entradas = (_entrada("diseno", ["manual"]),)
+    git, _ = _git(_toml(*entradas))
+    (tmp_path / ".cache").write_text("no es una carpeta")
+    obtener, _ = _obtener({"diseno": (_manif("diseno"), LIMPIO)})
+    paso = plugins_step(git, tmp_path, False, _config(*entradas), (), obtener)
+    assert paso.state == "error"
+    assert paso.detail.startswith("no se pudo usar «")
+
+
+def test_con_origin_main_sin_el_fichero_no_hay_plugins(tmp_path: Path) -> None:
+    """Un main que existe sin menairos.toml no deja decidir a la rama (P9)."""
+    entradas = (_entrada("guardia", ["manual"], codigo_revisado=COMMIT),)
+
+    def git(*args: str) -> _Hecho:
+        return _Hecho(0, "abc\n") if args[0] == "rev-parse" else _Hecho(128)
+
+    obtener, vistos = _obtener({})
+    paso = plugins_step(git, tmp_path, False, _config(*entradas), (), obtener)
+    assert (paso.state, paso.detail, vistos) == ("ok", "sin plugins de terceros", [])
+    assert paso.warnings[0].startswith("origin/main no tiene un menairos.toml")
