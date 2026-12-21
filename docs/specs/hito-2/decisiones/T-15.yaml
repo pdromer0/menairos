@@ -1,0 +1,60 @@
+# Registro de decisiones de T-15 (repos con dos lenguajes). Formato: decisiones.schema.json. La tarea
+# se hizo en la sesión automática: nadie aprobó el plan, así que todas van con decidido_por: agente.
+tarea: T-15
+decisiones:
+  - id: T-15-D1
+    decision: 'La regla de propiedad de T-10 del H0 no cambia (extensión y, si ninguna, carpeta): web/x.py es de python-uv y tests/x.ts de typescript-node. «Reclamado por dos» es que dos plantillas lo reclamen en el mismo nivel, la misma extensión o carpetas que se solapan, y «por ninguna», una ruta de tests sin dueña'
+    motivo: 'Es lo único que la regla no puede decidir. T-14 se apoya en ella (la extensión gana a la carpeta) y la fija el test diferencial de la N1'
+    alternativas:
+      - Que una extensión de una plantilla dentro de la carpeta de otra sea un error
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Conserva una decisión de Pedro sin contradecir la especificación del H2; la otra lectura la habría cambiado
+  - id: T-15-D2
+    decision: 'Con un scripts/stack/plantillas.txt editado a mano, una plantilla repetida es un error de scripts/n1.sh y de stacks.contract. Dos líneas que reclaman la misma extensión o carpetas solapadas son un error de contract siempre, con el texto de resolve, y de la N1 cuando le pasan una ruta que cae en el solape: nombra la ruta y las dos plantillas y no ejecuta nada'
+    motivo: 'El fichero lo genera menairos, pero se puede editar a mano y --comprobar lo da como cambiado por el proyecto: era el único sitio donde la primera plantilla se llevaba la ruta sin decir nada'
+    alternativas:
+      - Validar solo al componer, como antes
+      - Que la N1 valide la lista entera aunque no le pasen rutas
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Aplica la regla escrita en la especificación («un error que se dice, no un reparto a ciegas») a un caso que antes no avisaba
+  - id: T-15-D3
+    decision: 'entorno comprobaciones prepara la copia con el runner de cada plantilla de lenguaje, en el orden del stack, y provoca cada comprobación con el de la suya; las de base (la clave falsa), con el de la primera. Con dos lenguajes, un nombre que comparten lleva la plantilla: «formato (typescript-node)»'
+    motivo: 'El anexo de T-14 lo pasó a T-15: con el primer runner, las de TypeScript salían en rojo sin node_modules, y dos pasos con el mismo nombre no dicen de qué plantilla es el fallo'
+    alternativas:
+      - Dejarlo fuera de la tarea, porque ningún criterio lo nombra
+      - Añadir siempre la plantilla al nombre, también con un solo lenguaje
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Un proyecto de un solo lenguaje hace y dice lo mismo que antes; solo cambia el caso de dos, que antes fallaba
+  - id: T-15-D4
+    decision: 'entorno repo no instala las dependencias de npm: en real, el primer commit de un proyecto con los dos lenguajes necesita antes npm ci --ignore-scripts, porque python-uv instala el hook de pre-commit y los de typescript-node usan node_modules. Queda como límite hasta T-19'
+    motivo: 'Instalar paquetes de npm en el portátil es lo que hace T-19, que es crítica por eso (V2-R-23)'
+    alternativas:
+      - Añadir npm ci a PREPARE en esta tarea
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: Es lo más conservador, deja la decisión en la tarea que la tiene asignada y se dice en el anexo
+  - id: T-15-D5
+    decision: '«--comprobar en verde» se prueba con menairos entorno repo --comprobar, la capa que compara cada fichero con lo que compone su plantilla, tras entorno repo con las tres plantillas y con el sistema falso de los tests'
+    motivo: 'Las otras capas no dependen de cuántos lenguajes hay, salvo la local, que ya suma las herramientas de todas las plantillas'
+    alternativas:
+      - Probar las cinco capas de menairos entorno --comprobar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la lectura del criterio que cubre lo que cambia con dos lenguajes
+  - id: T-15-D6
+    decision: 'Los permisos no cambian de código: se prueba que las listas compuestas son la unión exacta y que, para cada orden, la decisión del proyecto es la más estricta de las plantillas (sin regla < permitir < preguntar < denegar), en .claude/settings.json y en los ajustes de la sesión de Actions, con las dos plantillas en los dos órdenes'
+    motivo: 'Claude Code mira deny, ask y allow en ese orden, así que una unión no levanta ninguna denegación; faltaba la prueba con las dos plantillas reales'
+    alternativas:
+      - Comprobar solo que no se pierde ninguna denegación, como el test de T-14
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: No cambia ninguna regla de la barrera; solo la prueba

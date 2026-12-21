@@ -129,6 +129,32 @@ def test_con_el_stack_roto_sale_con_1_y_no_bloquea(raiz: Path) -> None:
     assert "menairos hook format" in resultado.err
 
 
+def _lista(raiz: Path, texto: str) -> None:
+    (raiz / "scripts" / "stack" / "plantillas.txt").write_text(texto, encoding="utf-8")
+    (raiz / "src").mkdir(exist_ok=True)
+    (raiz / "src" / "a.py").write_text("x=1\n", encoding="utf-8")
+
+
+def test_una_lista_con_la_plantilla_repetida_sale_con_1_y_no_formatea(
+    raiz: Path,
+) -> None:
+    """La dueña tiene que ser una sola (T-15 del H2): no se elige la primera."""
+    _lista(raiz, "python-uv .py .pyi src/ tests/\npython-uv .py\n")
+    resultado = _editar(raiz, "src/a.py")
+    assert resultado.code == 1
+    assert "repite la plantilla «python-uv»" in resultado.err
+    assert _llamadas(raiz) == []
+
+
+def test_dos_carpetas_anidadas_de_la_misma_plantilla_no_son_dos_duenas(
+    raiz: Path,
+) -> None:
+    _lista(raiz, "python-uv .py .pyi src/ tests/ src/sub/\n")
+    resultado = _editar(raiz, "src/a.py")
+    assert (resultado.code, resultado.err) == (0, "")
+    assert _llamadas(raiz) == ["run --frozen ruff format src/a.py"]
+
+
 def test_con_menairos_toml_invalido_sale_con_1(tmp_path: Path) -> None:
     carpeta = proyecto(tmp_path / "p", TOML + "\n[desconocida]\nx = 1\n")
     git(carpeta, "status")

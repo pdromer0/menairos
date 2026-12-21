@@ -3,8 +3,10 @@
 # no lentos), con su parte scripts/stack/<plantilla>/n1.sh.
 # Uso: scripts/n1.sh [rutas de tests…]   (sin rutas: todos los tests rápidos)
 # Cada ruta va a la plantilla que la tiene por suya, según scripts/stack/plantillas.txt: primero
-# por su extensión y después por su carpeta. Una plantilla sin rutas suyas se comprueba sin
-# tests (--sin-tests). Sale con 0 si todo pasa y con 1 si algo falla.
+# por su extensión y después por su carpeta. Una ruta de dos plantillas a la vez (en la lista, la
+# misma extensión o carpetas que se solapan) o de ninguna es un error, no un reparto a ciegas.
+# Una plantilla sin rutas suyas se comprueba sin tests (--sin-tests). Sale con 0 si todo pasa y
+# con 1 si algo falla.
 set -uo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
@@ -38,6 +40,10 @@ while read -r plantilla resto || [ -n "${plantilla:-}" ]; do
     if [ -z "${plantilla:-}" ] || [[ $plantilla == \#* ]]; then
         continue
     fi
+    if [ -n "${propias[$plantilla]+x}" ]; then
+        echo "N1 · ${lista} repite la plantilla «${plantilla}»: cada una va en una sola línea"
+        exit 1
+    fi
     plantillas+=("$plantilla")
     propias[$plantilla]="${resto:-}"
 done <"$lista"
@@ -46,10 +52,31 @@ if [ "${#plantillas[@]}" -eq 0 ]; then
     exit 1
 fi
 
-# La plantilla dueña de una ruta: la de su extensión y, si ninguna, la de su carpeta.
-duena() {
-    local ruta=$1 nombre sin extension plantilla patron
+# Las plantillas que reclaman una ruta en un nivel: por su extensión o por su carpeta.
+reclaman() {
+    local ruta=$1 extension=$2 plantilla patron
     local -a patrones
+    for plantilla in "${plantillas[@]}"; do
+        read -ra patrones <<<"${propias[$plantilla]}"
+        for patron in "${patrones[@]}"; do
+            if [ -n "$extension" ]; then
+                if [[ $patron != */ && $patron == "$extension" ]]; then
+                    echo "$plantilla"
+                    break
+                fi
+            elif [[ $patron == */ && "${ruta}/" == "$patron"* ]]; then
+                echo "$plantilla"
+                break
+            fi
+        done
+    done
+}
+
+# La plantilla dueña de una ruta: la de su extensión y, si ninguna, la de su carpeta. Sale con 1
+# si no es de ninguna y con 2 si dos la reclaman en el mismo nivel (las escribe en una línea).
+duena() {
+    local ruta=$1 nombre sin extension
+    local -a encontradas=()
     nombre=${ruta##*/}
     sin=${nombre#"${nombre%%[!.]*}"}
     extension=""
@@ -57,32 +84,37 @@ duena() {
         extension=".${sin##*.}"
     fi
     if [ -n "$extension" ]; then
-        for plantilla in "${plantillas[@]}"; do
-            read -ra patrones <<<"${propias[$plantilla]}"
-            for patron in "${patrones[@]}"; do
-                if [[ $patron != */ && $patron == "$extension" ]]; then
-                    echo "$plantilla"
-                    return 0
-                fi
-            done
-        done
+        mapfile -t encontradas < <(reclaman "$ruta" "$extension")
     fi
-    for plantilla in "${plantillas[@]}"; do
-        read -ra patrones <<<"${propias[$plantilla]}"
-        for patron in "${patrones[@]}"; do
-            if [[ $patron == */ && "${ruta}/" == "$patron"* ]]; then
-                echo "$plantilla"
-                return 0
-            fi
-        done
-    done
-    return 1
+    if [ "${#encontradas[@]}" -eq 0 ]; then
+        mapfile -t encontradas < <(reclaman "$ruta" "")
+    fi
+    if [ "${#encontradas[@]}" -eq 0 ]; then
+        return 1
+    fi
+    echo "${encontradas[*]}"
+    if [ "${#encontradas[@]}" -gt 1 ]; then
+        return 2
+    fi
+    return 0
 }
 
 duenas=()
 for ruta in "${relativas[@]}"; do
-    if ! propietaria="$(duena "$ruta")"; then
+    propietaria="$(duena "$ruta")"
+    codigo=$?
+    if [ "$codigo" -eq 1 ]; then
         echo "N1 · la ruta «${ruta}» no es de ninguna plantilla (ver ${lista})"
+        exit 1
+    fi
+    if [ "$codigo" -ne 0 ] && [ "$codigo" -ne 2 ]; then
+        echo "N1 · no se pudo saber de qué plantilla es la ruta «${ruta}» (código ${codigo})"
+        exit 1
+    fi
+    if [ "$codigo" -eq 2 ]; then
+        read -ra varias <<<"$propietaria"
+        printf -v nombradas '«%s» y de ' "${varias[@]}"
+        echo "N1 · la ruta «${ruta}» es de ${nombradas% y de } a la vez (ver ${lista}): cada fichero tiene una sola dueña"
         exit 1
     fi
     duenas+=("$propietaria")

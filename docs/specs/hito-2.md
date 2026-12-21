@@ -1733,3 +1733,63 @@ clave al pedir pantallas y flujos.
 publicador (que publicar otra vez no cambie) y el informe con sus imágenes en GitHub.
 
 **Decisiones del diff:** T-16-D1 a D12, de Pedro; D13 a D16, del agente.
+
+### T-15 — Repos con dos lenguajes
+
+*Hecha el 2026-12-20, en una sesión automática (Opus, `high`). Crítica: plan revisado por `revisor-plan`
+(sin bloqueantes; 4 importantes y 5 menores, todos al plan) y `/code-review high`.*
+
+**Qué se hizo**
+
+- **Ya funcionaba casi todo:** `compose` da un proyecto de 38 ficheros con `base`, `python-uv` y
+  `typescript-node`; la N1 y la N3 de `base` recorren `plantillas.txt` y siguen tras un fallo; los permisos son
+  la unión. Faltaba probarlo con las dos plantillas reales, y dos huecos.
+- **Una sola dueña, sin reparto a ciegas** (T-15-D1 y D2). La regla de T-10 no cambia: `web/x.py` es de
+  python-uv y `tests/x.ts` de typescript-node. Con un `plantillas.txt` editado a mano, una plantilla repetida
+  o dos que reclaman la misma extensión o carpetas solapadas ya no dan la ruta a la primera:
+  `scripts/n1.sh` nombra la ruta y las dos plantillas, y `stacks.contract` (y con él el hook de formato) da el
+  error de `resolve`. El `scripts/n1.sh` de Menairos cambia igual.
+- **`entorno comprobaciones` con dos lenguajes** (D3, lo que T-14 pasó a T-15): prepara la copia con el
+  *runner* de cada plantilla y provoca cada fallo con el de la suya; la clave falsa, con el de la primera. Un
+  nombre que comparten dos lleva la plantilla («formato (typescript-node)»); con un lenguaje, nada cambia.
+  Una plantilla de lenguaje sin *runner* es un error que la nombra.
+
+**Cómo se cumple cada criterio** (`tests/test_dos_lenguajes.py`, 47 tests, y 2 en `test_hook_format.py`)
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. `entorno repo` y una sola dueña | Composición, dueñas de cada fichero = la plantilla que lo trae, `entorno repo` con el doble; errores que nombran: juguetes con `.ts`, `web/sub/` o `package.json`, y `plantillas.txt` editado |
+| 2. La N3 | `uv` y `npm` falsos en un `PATH` cerrado: cada una en rojo, las dos, y con typescript-node primero |
+| 3. La N1 | Rutas de las dos juntas, de una sola y cruzadas (`web/x.py`, `tests/x.ts`) |
+| 4. `--comprobar` | `entorno repo --comprobar` dos veces tras prepararlo: todo `ok` (D5) |
+| 5. Permisos | Unión exacta (85, 46 y 17 reglas) y, para cada orden, la decisión más estricta de las plantillas, en los dos órdenes y en la sesión de Actions (D6) |
+| 6. Sin workflows | `git diff --stat` de la base con `.github/workflows/` y las plantillas del CI: vacío |
+
+**Versiones incorrectas:** 21, todas detectadas (las repetí tras la revisión): permisos de una sola plantilla
+o con las de preguntar permitidas, la sesión sin `ask` o sin la segunda, la N3 que para o toma el código de
+la última, la N1 que da todo a la primera o no cuenta por extensión, por carpeta o la línea repetida,
+`contract` y `resolve` sin solapes, `compose` sin «no es fusionable», `comprobaciones` con un solo *runner*, sin
+nombre con plantilla o sin el error del *runner* que falta, pre-commit y `plantillas.txt` con solo la
+primera.
+
+**Revisión:** `/code-review high`, 5 hallazgos menores. Corregidos con su test: una plantilla sin *runner* iba
+con el de otra; una desconocida repetida no se decía como repetida. Corregidos sin test: la N1 distingue un
+fallo inesperado de dos dueñas, y el texto de D2 (la N1 solo para si le pasan una ruta del solape;
+`contract` rechaza la lista entera). El quinto era esta entrada.
+
+**Límites**
+
+- **En real, el primer commit de `entorno repo` con las dos necesita `npm ci --ignore-scripts` antes** (D4):
+  python-uv instala el hook de pre-commit y los de typescript-node usan `node_modules`. Lo arregla T-19 con su
+  entrada en `PREPARE`. En el doble, el hook sale con 0.
+- Nada de esto se ha probado en real (`entorno repo`, `comprobaciones` y la N3 con Node): la sesión no tiene
+  red. Queda para la demo.
+- Un proyecto ya generado verá `scripts/n1.sh` como cambiado por el proyecto (`--comprobar`) o como conflicto
+  (`entorno repo`), como con cualquier cambio de `base`.
+- `Bash(uv run *npm* i*)` de typescript-node también pregunta (y en Actions deniega) una orden de Python
+  con «npm» y después « i» (`uv run pytest tests/test_npm.py -k install`). Es de T-14 y no se toca.
+
+**Ajustes de la revisión (ronda 1)**
+
+- Conflicto con `main` (T-18) solo en este anexo: quedan las dos entradas, en el orden en que se fusionaron.
+  Ningún otro fichero de T-15 cambia.

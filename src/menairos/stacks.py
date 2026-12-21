@@ -445,7 +445,12 @@ def resolve(
     return tuple(ordered)
 
 
-def _ownership_problems(languages: Sequence[Template]) -> list[str]:
+def _ownership_problems(languages: Sequence[Template | Owner]) -> list[str]:
+    """Two templates that claim the same file: one extension, or nested folders.
+
+    The rule (extension, then folder) cannot choose between them, so it is an
+    error and never the first one wins (hito-2.md, «Dos lenguajes»).
+    """
     problems: list[str] = []
     for i, first in enumerate(languages):
         for second in languages[i + 1 :]:
@@ -865,7 +870,9 @@ def contract(
 
     The orders come from the manifests. With ``root``, what each template owns
     comes from the project's ``scripts/stack/plantillas.txt``, the same file
-    ``scripts/n1.sh`` reads; without it, from the manifests.
+    ``scripts/n1.sh`` reads; without it, from the manifests. That file can be
+    edited by hand, so a template in two lines, or two lines that claim the same
+    extension or nested folders, is an error, as in :func:`resolve`.
     """
     issues = validate("menairos", config)
     if issues:
@@ -884,7 +891,15 @@ def contract(
         return Contract(owners, None)
     owners = []
     problems: list[str] = []
+    seen: set[str] = set()
     for name, owned in _read_ownership(root / OWNERSHIP_FILE):
+        if name in seen:
+            problems.append(
+                f"«{OWNERSHIP_FILE}» repite la plantilla «{name}»: cada una va en una "
+                "sola línea"
+            )
+            continue
+        seen.add(name)
         if name not in languages:
             problems.append(
                 f"«{OWNERSHIP_FILE}» nombra «{name}», que no es una plantilla de "
@@ -901,6 +916,7 @@ def contract(
         for name in languages
         if name not in listed
     ]
+    problems += [f"«{OWNERSHIP_FILE}»: {p}" for p in _ownership_problems(owners)]
     if problems:
         raise StackError(problems)
     return Contract(owners, root)
