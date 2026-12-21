@@ -140,7 +140,6 @@ def test_un_pr_que_no_toca_npm_pasa(web: Proyecto) -> None:
             },
         ),
         ("bom", {"package.json": "\ufeff" + _texto(PAQUETE)}),
-        ("quitar-scripts", {"package.json": _paquete(scripts=None)}),
         ("rango", {"package.json": _paquete(devDependencies={"vitest": "^5 || 6.x"})}),
         ("web", {"web/src/main.ts": "export const a = 1;\n"}),
     ],
@@ -484,6 +483,10 @@ def test_sin_package_json_ni_bloqueo_en_main_retiene(
         ({"web/.npmrc": "registry=https://otro.example/\n"}, ("web/.npmrc",)),
         ({".NPMRC": "x\n"}, (".NPMRC",)),
         ({".node-version": "20\n"}, (".node-version",)),
+        ({".nvmrc": "20\n"}, (".nvmrc",)),
+        ({".tool-versions": "nodejs 20\n"}, (".tool-versions",)),
+        ({"mise.toml": "[tools]\nnode = '20'\n"}, ("mise.toml",)),
+        ({"web/.mise.toml": "[tools]\nnode = '20'\n"}, ("web/.mise.toml",)),
         ({"npm-shrinkwrap.json": "{}\n"}, ("npm-shrinkwrap.json",)),
         ({"web/npm-shrinkwrap.json": "{}\n"}, ("web/npm-shrinkwrap.json",)),
         ({"node_modules/x/index.js": "x\n"}, ("node_modules/x/index.js",)),
@@ -523,6 +526,7 @@ def test_lo_que_cambia_que_se_ejecuta_o_se_instala_se_retiene(
         ("engines", {"node": ">=20"}),
         ("bundleDependencies", ["vitest"]),
         ("bundledDependencies", True),
+        ("volta", {"node": "20.0.0"}),
     ],
 )
 def test_cada_clave_de_configuracion_de_npm_se_retiene(
@@ -573,6 +577,23 @@ def test_lo_de_la_plantilla_no_depende_de_la_autonomia(
     proyecto.cambia(ficheros)
     decision = proyecto.decide()
     assert (decision.reasons, decision.paths) == (motivos, rutas)
+
+
+@pytest.mark.parametrize("clave", ["scripts", "engines"])
+def test_quitar_una_clave_de_configuracion_tambien_se_retiene(
+    web: Proyecto, clave: str
+) -> None:
+    """Quitar ``engines`` suelta Node; quitar ``scripts``, la N3."""
+    paquete = {k: v for k, v in PAQUETE.items() if k != clave}
+    web.cambia({"package.json": _texto(paquete)})
+    assert web.decide().paths == (f"package.json[{clave}]",)
+
+
+def test_quitar_overrides_se_retiene(tmp_path: Path, doble_github: FakeGitHub) -> None:
+    con = _texto({**PAQUETE, "overrides": {"tinyx": "1.0.1"}})
+    proyecto = _web(tmp_path / "con", doble_github, **{"package.json": con})
+    proyecto.cambia({"package.json": _texto(PAQUETE)})
+    assert proyecto.decide().paths == ("package.json[overrides]",)
 
 
 def test_las_rutas_de_la_configuracion_siguen_valiendo(web: Proyecto) -> None:

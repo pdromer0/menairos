@@ -30,8 +30,8 @@ pre-commit install                       # una vez por copia: los hooks de cada 
   `.envrc`); `web/.env.example` dice qué variables hay, sin valores. Vite mete en la página todo lo que
   empieza por `VITE_`, así que ahí nunca va un secreto: las claves del back, en su entorno, nunca en `web/`.
 - `politica` retiene, hasta que Pedro lo aprueba, el PR que añade una dependencia (también solo en
-  `package-lock.json`), que cambia los `scripts` de `package.json` o la configuración de npm (`.npmrc`,
-  `.node-version`, `overrides`…), o que no deja leer esos ficheros.
+  `package-lock.json`), que cambia (o quita) los `scripts` de `package.json` o la configuración de npm o de
+  Node (`.npmrc`, `.node-version`, `overrides`, `engines`…), o que no deja leer esos ficheros.
 - Las dependencias se añaden con `npm install --save-exact`, que fija la versión en
   `package-lock.json`; nunca a mano. No borres ese fichero para rehacerlo: con `node_modules/` al lado,
   npm lo escribe sin las huellas, y la instalación lo rechaza. Añadir una pide permiso, y la sesión automática no puede: se

@@ -117,3 +117,14 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: 'Es cómo se prueba el criterio, no qué se decide'
+
+  - id: T-17-D13
+    decision: 'Una clave protegida de package.json retiene también cuando el PR la quita, no solo cuando está en la cabeza y cambia; y .nvmrc, .tool-versions, mise.toml, .mise.toml y la clave volta quedan protegidos como .node-version (hallazgos de /code-review)'
+    motivo: 'Sin overrides vuelve una versión parcheada desde el mismo registro, con el mismo nombre y la misma fuente; sin engines, Node se suelta. Esos ficheros y volta eligen el Node de la máquina de Pedro, fuera del sandbox'
+    alternativas:
+      - Quitarla no añade nada, como [tool.uv] en Python (lo que decía el plan)
+      - Proteger solo .node-version
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Es más estricto que el plan aprobado y no cambia nada de un proyecto solo Python; va en el PR para que Pedro lo vea'

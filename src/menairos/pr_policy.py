@@ -604,8 +604,10 @@ NPM_SETTINGS = (
     "engines",
     "bundleDependencies",
     "bundledDependencies",
+    "volta",
 )
-"""The keys of ``package.json`` that change what runs or how npm installs."""
+"""The keys of ``package.json`` that change what runs or how npm installs, and
+``volta``, which chooses the Node of Pedro's machine."""
 _NPM_LOCK_VERSIONS = (2, 3)
 _REGULAR = ("100644", "100755")
 _RANGE = re.compile(r"[A-Za-z0-9 .^~<>=|*+-]*")
@@ -788,16 +790,16 @@ def typescript_node(root: Path, base: str, head: str, files: list[str]) -> list[
 def npm_settings(root: Path, base: str, head: str, files: list[str]) -> list[str]:
     """The keys of :data:`NPM_SETTINGS` that a ``package.json`` changes.
 
-    At the root and in every one of the own diff, a key that is at the head and
-    is not what it was: taking one away adds nothing. Shown as
+    At the root and in every one of the own diff, a key that is not what it was,
+    also one taken away: without ``overrides`` a patched version can come back
+    from the same registry, and without ``engines`` the Node pin goes. Shown as
     ``package.json[scripts]``.
     """
     found: list[str] = []
     for path in _npm_named(files, NPM_MANIFEST):
         old, new = _manifest(root, base, path), _manifest(root, head, path)
         for key in NPM_SETTINGS:
-            now = (new or {}).get(key)
-            if now is not None and (old or {}).get(key) != now:
+            if (old or {}).get(key) != (new or {}).get(key):
                 found.append(f"{path}[{key}]")
     return found
 
@@ -812,15 +814,21 @@ TEMPLATE_PATHS: dict[str, tuple[str, ...]] = {
     "typescript-node": (
         "**/.npmrc",
         "**/.node-version",
+        "**/.nvmrc",
+        "**/.tool-versions",
+        "**/mise.toml",
+        "**/.mise.toml",
         "**/npm-shrinkwrap.json",
         "**/node_modules/",
         "docs/specs/*/capturas/",
     ),
 }
-"""Paths a template protects, on top of ``rutas_protegidas``: ``.npmrc`` and
-``.node-version`` change what npm installs and which Node runs outside the
-sandbox, npm would read a shrinkwrap instead of the lock, a ``node_modules``
-does not belong in the repository, and only the closing brings captures."""
+"""Paths a template protects, on top of ``rutas_protegidas``: ``.npmrc`` changes
+what npm installs, and ``.node-version`` (the session and the CI), ``.nvmrc``,
+``.tool-versions`` and ``mise.toml`` (version managers on Pedro's machine)
+which Node runs outside the sandbox, npm would read a shrinkwrap instead of
+the lock, a ``node_modules`` does not belong in the repository, and only the
+closing brings captures."""
 SETTINGS: dict[str, _Reader] = {"typescript-node": npm_settings}
 """What a template protects inside a file: :func:`npm_settings`."""
 

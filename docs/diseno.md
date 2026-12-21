@@ -203,10 +203,11 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
 - **Seguridad web (T-17).** `politica` lee npm igual que Python: es nueva una dependencia de `package.json` o
   un paquete de `package-lock.json` cuyo nombre o fuente no estaba (el registro solo vale para el *tarball*
   de ese nombre y esa versión), y retiene lo que no se puede leer o falta en la raíz. Lo que cambia qué se
-  ejecuta o cómo instala npm queda protegido siempre, sin depender de `[autonomia]`: `.npmrc`,
-  `.node-version`, `npm-shrinkwrap.json`, `node_modules/`, las capturas del cierre y las claves `scripts`,
-  `config`, `overrides`, `workspaces`, `packageManager`, `devEngines`, `engines` y `bundleDependencies` de
-  `package.json` (en el check, `package.json[scripts]`). La plantilla ignora `.env`, `.env.*`, `*.local` y
+  ejecuta, cómo instala npm o qué Node corre queda protegido siempre, sin depender de `[autonomia]`:
+  `.npmrc`, `.node-version`, `.nvmrc`, `.tool-versions`, `mise.toml`, `npm-shrinkwrap.json`, `node_modules/`,
+  las capturas del cierre y las claves `scripts`, `config`, `overrides`, `workspaces`, `packageManager`,
+  `devEngines`, `engines`, `bundleDependencies` y `volta` de `package.json`, también si se quitan (en el
+  check, `package.json[scripts]`). La plantilla ignora `.env`, `.env.*`, `*.local` y
   `.envrc`, y trae `web/.env.example` sin valores. Una plantilla con `[revision].web` es web: `contexto` da
   esa lista en `revision.lista_web`, y `/revisar` se la pasa a `revisor-pr` solo si no está vacía. Un
   proyecto sin plantilla web decide en `politica` lo mismo que en la v3.1.1.
