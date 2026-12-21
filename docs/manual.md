@@ -202,7 +202,8 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
     branch».
   - **Con cambios pedidos o un conflicto,** lanza una sesión `corregir` en la misma rama, que pasa
     otra vez por la revisión. Como mucho dos rondas: a la tercera pone `necesita-pedro` en el issue
-    de la tarea y escala.
+    de la tarea y escala. Un PR en conflicto con `main` no espera a los checks: GitHub no lanza su
+    CI, así que se corrige en cuanto GitHub lo marca en conflicto.
 - **Qué te pide:** responder a un escalado (ver «Responder a un escalado»). La pausa del modo
   automático (`MENAIROS_PAUSA`) no la frena.
 - **Tus PR:** el ruleset del modo automático exige los cuatro checks, y los tuyos no reciben
