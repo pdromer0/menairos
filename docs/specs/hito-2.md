@@ -1793,3 +1793,112 @@ fallo inesperado de dos dueñas, y el texto de D2 (la N1 solo para si le pasan u
 
 - Conflicto con `main` (T-18) solo en este anexo: quedan las dos entradas, en el orden en que se fusionaron.
   Ningún otro fichero de T-15 cambia.
+
+### T-13 — Plugins de terceros fijados a un commit
+
+*Hecha el 2026-12-21, en local (Opus, `high`). Crítica: plan revisado por `revisor-plan` (sin bloqueantes;
+18 puntos y 5 sospechas, todos al plan), aprobado por Pedro con P1–P10, y `/code-review high`.*
+
+**Qué se hizo**
+
+- **La clave** (`plugins_terceros`): `nombre`, `repo`, `commit` (40 cifras hexadecimales), `ruta` (nueva;
+  `"."` es la raíz), `modos` y `codigo_revisado`. Las plantillas, `plugins_recomendados`.
+- **`third_party`** trae la carpeta del plugin en su commit con git:
+  - sin credenciales, *hooks* ni configuración global, solo `https`, con `fsck` y 120 s por orden;
+  - exige que el commit sea de la rama por defecto (T-13-D9);
+  - rechaza enlaces, submódulos, `..`, `.git` y nombres que no son UTF-8.
+
+  Después dice qué trae que corra fuera del *sandbox* (D2) y aplica la tabla de admisión.
+- **Actions:** el paso «Plugins de terceros», sin token, va antes de la instalación. La sesión carga los
+  plugins como un marketplace de root más, y el resumen del run da cada uno con su `repo@commit` y su
+  `ruta`. `revisar` no carga ninguno (D5, D10).
+- **Local:** `entorno repo` copia a la caché los plugins de manual y didáctico (D1), con la lista de
+  `origin/main` (D8). `contexto` pone un `--plugin-dir` por cada uno admitido en el modo de la tarea.
+
+**Cómo se cumple cada criterio** (`test_terceros.py`, 95 tests; `test_entorno_plugins.py`, 16; y otros en
+`test_contexto`, `test_sesion_init`, `test_workflow_sesion` y los esquemas)
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. Solo un commit entero | Casos de esquema: rama, etiqueta, SHA corto, mayúsculas, salto final y 41 cifras |
+| 2. Prueba real | R1 y R2 en `menairos-prueba` (abajo) |
+| 3. Tabla de admisión | Las 12 celdas, un test parametrizado por celda |
+| 4. `--comprobar` dice hooks o MCP | Una línea por plugin: lo que trae, `codigo_revisado` y cada modo; no escribe |
+| 5. Sin autorizar no carga | Otro commit o sin `codigo_revisado`: en Actions, sale con 1 y una anotación; en local, `plugin-sin-habilitar`. R3 en real |
+| 6. Plantilla web | `typescript-node` recomienda los dos, con su commit; la capa avisa con el bloque |
+| 7. Evaluación | Abajo |
+
+**Lo leído y su licencia** (commits de `git ls-remote`, el `HEAD` de `main` el 2026-12-21; D4)
+
+- **`frontend-design`** (`claude-plugins-official@c9308d8f`, `plugins/frontend-design`, 5 ficheros). Un
+  `plugin.json` sin componentes y una skill de solo texto. No ejecuta nada, no usa red ni pide permisos.
+  Apache 2.0 (la licencia de la skill no trae el *APPENDIX*).
+- **`webapp-testing`** (`skills@c82f95bc`, `skills/webapp-testing`, 6 ficheros). La skill y
+  `scripts/with_server.py`, que arranca servidores con `shell=True`, más tres ejemplos que escriben en
+  `/tmp`. Solo corre si el modelo lo lanza por Bash, en el *sandbox*. Necesita Playwright para Python, por
+  eso no va en automático. Apache 2.0.
+
+**Evaluación** (D7)
+
+- **`security-guidance`**: sus *hooks* corren fuera del *sandbox* en `SessionStart`, `UserPromptSubmit`,
+  `PostToolUse` y `Stop`.
+  - Hacen `pip install claude-agent-sdk` sin fijar (unos 450 MB).
+  - En cada `Stop` mandan el diff a `api.anthropic.com` con el token OAuth.
+  - Por commit, lanzan hasta 3 sesiones de `claude`.
+  - Escriben en `.git` y en `~/.claude/security`, y sacan métricas.
+  - **Usar:** no; rompe la barrera, y ya lo cubren `revisor-pr`, CodeQL y gitleaks.
+  - **Adaptar:** sus 43 reglas como ideas para `revisor-pr` (`abiertas.md`).
+  - **Recomendación: no usar.**
+- **`typescript-lsp`**: `lspServers` lanza un `typescript-language-server` global sin versión fija, fuera del
+  *sandbox*.
+  - En automático no hay binario, y el `typecheck` de la N1 ya lo cubre.
+  - En manual daría diagnósticos al editar.
+  - **Recomendación: no usarlo en este hito**; si se quiere, con `codigo_revisado` y el servidor instalado a
+    mano.
+
+**Prueba real** (`menairos-prueba`, rama `chore/t13-sonda`, `sesion.yml@26dffb9`)
+
+- **R1:** Sonnet `low`, la única sesión con modelo.
+  - El paso dijo `Carga frontend-design: anthropics/claude-plugins-official@c9308d8f… (plugins/frontend-design)`.
+  - El `init` trajo el plugin y la skill `frontend-design:frontend-design`, y `sesion init --terceros` dio
+    `ok`.
+  - La sesión leyó la skill desde `/usr/local/lib/menairos/terceros/` y citó «# Frontend Design».
+  - El job acabó en rojo porque la sesión hizo 4 turnos con un tope de 3, que fue un error del arnés. No se
+    repitió (D14).
+- **R2** (commit `0000…0001`) y **R3** (`security-guidance` sin `codigo_revisado`): no hubo sesión. «Plugins
+  de terceros» salió con 1, «Sesión» quedó saltada y la anotación nombró el plugin y el motivo.
+- **En local, sin modelo:**
+  - `claude plugin validate` aceptó las dos copias.
+  - En la sonda, `entorno repo --comprobar` dio las dos recomendaciones e ignoró el plugin del disco que
+    `main` no tiene.
+
+**Versiones incorrectas:** 43, todas detectadas (`.cache/menairos/t13-mutantes.py`), entre ellas:
+
+- cada barrera de git por separado, y la costura `file://` fuera de los tests;
+- el *fork*;
+- las rutas que salen de la carpeta, con `fsck` y sin él;
+- la lista del disco en vez de la de `main`;
+- `revisar` con plugins;
+- la regla `Read` sin plugins.
+
+La de «la recomendación escribe `menairos.toml`» no se puede escribir (D13).
+
+**Revisión:** `/code-review high`, 8 hallazgos. Se corrigieron 7, con su test y su versión incorrecta:
+
+- el nombre que empieza por cifra;
+- las claves del *frontmatter* entre comillas o en línea;
+- las rutas en mayúsculas;
+- `..` y `.git`;
+- un `main` sin `menairos.toml`;
+- los nombres que no son UTF-8;
+- los fallos de la caché.
+
+El octavo queda como límite (abajo). Esas correcciones pasaron de 100 líneas: la segunda revisión, ligera
+(`/code-review low`), no dio hallazgos importantes.
+
+**Límites**
+
+- **Un `bin/` de un plugin solo se dice** (P2): corre en el *sandbox*, pero un `bin/git` podría hacerse
+  pasar por una orden permitida. Si se recomienda un plugin con `bin/`, hay que mirarlo antes.
+- Una rama que quita del disco los plugins que `main` aún tiene no los prepara: `contexto` avisa (D12).
+- En la nube no se cargan (`abiertas.md`).
