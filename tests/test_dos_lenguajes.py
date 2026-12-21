@@ -59,7 +59,12 @@ def _pila(*plantillas: str) -> tuple[stacks.Template, ...]:
 
 def test_las_tres_plantillas_se_componen_con_lo_de_las_dos() -> None:
     ficheros = stacks.compose(_config())
-    assert len(ficheros) == 38
+    traidos = {
+        ruta.replace("{{paquete}}", "demo_proyecto")
+        for nombre in DOS
+        for ruta in stacks.load(nombre).files
+    }
+    assert set(ficheros) == traidos | set(stacks.GENERATED)
     assert ficheros[LISTA].text.splitlines()[3:] == [
         "python-uv .py .pyi src/ tests/",
         "typescript-node .ts .tsx .mts .cts .js .jsx .mjs .cjs web/",
@@ -100,6 +105,7 @@ def test_cada_fichero_con_duena_es_de_la_plantilla_que_lo_trae() -> None:
         "src/demo_proyecto/__init__.py": PY,
         "tests/test_humo.py": PY,
         "vite.config.ts": TS,
+        "web/e2e/captura.ts": TS,
         "web/e2e/humo.spec.ts": TS,
         "web/index.html": TS,
         "web/src/main.ts": TS,
@@ -560,6 +566,9 @@ def test_entorno_repo_prepara_los_dos_y_comprobar_sale_en_verde(tmp_path: Path) 
     assert versionados == {*compuestos, "uv.lock", "menairos.toml"}
     for ruta, fichero in compuestos.items():
         assert (raiz / ruta).read_bytes() == fichero.text.encode(), ruta
+    # Tras el primer commit, los ejemplos son del proyecto y no cuentan (#175).
+    ejemplos = sum(len(stacks.load(nombre).examples) for nombre in DOS)
+    total = len(compuestos) - ejemplos
     for _ in range(2):
         informe = _repo_entorno(sistema, raiz, comprobar=True)
         assert [(p.name, p.state) for p in informe.steps()] == [
@@ -567,7 +576,7 @@ def test_entorno_repo_prepara_los_dos_y_comprobar_sale_en_verde(tmp_path: Path) 
         ], estados(informe)
         assert informe.ok
         plantillas = paso(informe, "repo", "plantillas")
-        assert plantillas.detail == "los 38 ficheros están y son iguales"
+        assert plantillas.detail == f"los {total} ficheros están y son iguales"
 
 
 def _comprobaciones_falsas(
