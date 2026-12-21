@@ -1720,3 +1720,8 @@ fallo inesperado de dos dueñas, y el texto de D2 (la N1 solo para si le pasan u
   (`entorno repo`), como con cualquier cambio de `base`.
 - `Bash(uv run *npm* i*)` de typescript-node también pregunta (y en Actions deniega) una orden de Python
   con «npm» y después « i» (`uv run pytest tests/test_npm.py -k install`). Es de T-14 y no se toca.
+
+**Ajustes de la revisión (ronda 1)**
+
+- Conflicto con `main` (T-18) solo en este anexo: quedan las dos entradas, en el orden en que se fusionaron.
+  Ningún otro fichero de T-15 cambia.
