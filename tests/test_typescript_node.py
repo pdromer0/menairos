@@ -416,9 +416,81 @@ def test_los_scripts_de_los_paquetes_van_desactivados() -> None:
     assert "npm ci --ignore-scripts" in TS.files["AGENTS.md"]
 
 
-def test_git_ignora_los_secretos_locales_de_vite() -> None:
-    """Vite lee ``web/.env.local``, y el ``.env`` de base no lo cubre."""
-    assert "*.local" in _compuesto(NOMBRE)[".gitignore"].text.splitlines()
+SECRETOS = (
+    ".env",
+    ".env.local",
+    ".envrc",
+    "web/.env",
+    "web/.env.local",
+    "web/.env.production",
+    "web/.env.production.local",
+    "web/.env.development",
+    "web/ajustes.local",
+)
+"""Los ficheros de secretos locales: Vite lee los de ``web/`` (T-17)."""
+
+
+@pytest.mark.parametrize("pila", [(NOMBRE,), ("python-uv", NOMBRE)])
+def test_git_ignora_los_secretos_locales_y_no_el_ejemplo(
+    tmp_path: Path, pila: tuple[str, ...]
+) -> None:
+    """Con git de verdad, sobre el ``.gitignore`` compuesto (base y las de lenguaje)."""
+    (tmp_path / ".gitignore").write_text(_compuesto(*pila)[".gitignore"].text, "utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+
+    def ignorado(ruta: str) -> bool:
+        orden = ["git", "-C", str(tmp_path), "check-ignore", "-q", "--no-index", ruta]
+        return subprocess.run(orden, check=False).returncode == 0
+
+    assert {r: ignorado(r) for r in SECRETOS} == dict.fromkeys(SECRETOS, True)
+    assert not ignorado("web/.env.example")
+
+
+def test_el_ejemplo_de_variables_no_lleva_valores() -> None:
+    lineas = [
+        linea
+        for linea in TS.files["web/.env.example"].splitlines()
+        if linea.strip() and not linea.startswith("#")
+    ]
+    assert lineas
+    assert all(re.fullmatch(r"[A-Z][A-Z0-9_]*=", linea) for linea in lineas)
+    assert "web/.env.example" in TS.files["AGENTS.md"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("fichero", "texto"),
+    [
+        ("web/src/main.ts", 'export const clave = "{clave}";\n'),
+        ("web/.env.example", "VITE_CLAVE={clave}\n"),
+    ],
+)
+def test_gitleaks_detecta_una_clave_falsa_en_el_front(
+    tmp_path: Path, fichero: str, texto: str
+) -> None:
+    """Con el gitleaks de verdad y la orden del hook de pre-commit (sobre lo preparado).
+
+    El ``.env.example`` es el único de ``web/`` con variables que git no ignora: el
+    sitio donde un descuido sube una clave.
+    """
+    from menairos import spec_secrets
+    from menairos.environment.core import RealSystem
+
+    gitleaks = spec_secrets.find_gitleaks(RealSystem())
+    if gitleaks is None:
+        pytest.skip("no hay gitleaks en el PATH ni en la caché de pre-commit")
+    clave = provocations.fake_key()
+    escribir(_compuesto(NOMBRE), tmp_path)
+    (tmp_path / fichero).write_text(texto.format(clave=clave), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    orden = [gitleaks, "git", "--pre-commit", "--redact", "--staged", "--no-banner"]
+    orden += ["--report-format", "json", "--report-path", "-", str(tmp_path)]
+    hecho = subprocess.run(orden, capture_output=True, text=True, check=False)
+    assert hecho.returncode == 1, hecho.stderr
+    hallazgos = json.loads(hecho.stdout)
+    assert [(h["RuleID"], h["File"]) for h in hallazgos] == [("github-pat", fichero)]
+    assert clave not in hecho.stdout
 
 
 def test_node_es_la_misma_en_todas_partes() -> None:
@@ -569,6 +641,7 @@ def _pasos(*plantillas: str) -> list[dict[str, Any]]:
 
 
 EJEMPLOS = (
+    "web/.env.example",
     "web/e2e/humo.spec.ts",
     "web/index.html",
     "web/src/main.ts",

@@ -160,6 +160,7 @@ permitir = ["Bash(npm run *)", "Bash(npm ci --ignore-scripts)"]
 [ficheros]
 fusionables = [".gitignore", ".pre-commit-config.yaml", ".github/workflows/ci.yml", "AGENTS.md"]
 ejemplos = [
+    "web/.env.example",
     "web/index.html",
     "web/src/main.ts",
     "web/src/saludo.ts",
