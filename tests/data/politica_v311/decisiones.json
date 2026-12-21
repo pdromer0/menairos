@@ -1,0 +1,711 @@
+{
+ "casi-cierre": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": "sin-tarea",
+  "motivos": [
+   "sin-identidad"
+  ],
+  "rutas": []
+ },
+ "cierre": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "cierre"
+  ],
+  "rutas": []
+ },
+ "cierre-aprobado": {
+  "accion": "pasar",
+  "aprobacion": {
+   "conservada": false,
+   "evento": 9005,
+   "fecha": "2026-12-05T11:00:00Z"
+  },
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "cierre"
+  ],
+  "rutas": []
+ },
+ "critica": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "critica"
+  ],
+  "rutas": []
+ },
+ "critica-de-la-rama": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "critica-sin-pedro": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias-sin-pedro": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:build-system": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "[build-system]"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:capturas": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:extra": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "jsonschema"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:front": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:grupo-nuevo": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "otro"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:hook-dependencia": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "foo"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:hook-local": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "local",
+   "local/x"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:lock-nuevo": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "requests-extra"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:lock-otra-fuente": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "jsonschema",
+   "pytest"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:lock-roto": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "dependencias-ilegibles"
+  ],
+  "rutas": []
+ },
+ "dependencias:miembro": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "malo"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:node-modules": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:node-version": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:npm-bloqueo": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:npm-package-json": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:npm-roto": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:npm-scripts": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:npmrc": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:npmrc-carpeta": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:pre-commit-alias": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "dependencias-ilegibles"
+  ],
+  "rutas": []
+ },
+ "dependencias:pre-commit-numero": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "dependencias-ilegibles"
+  ],
+  "rutas": []
+ },
+ "dependencias:pre-commit-roto": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "dependencias-ilegibles"
+  ],
+  "rutas": []
+ },
+ "dependencias:pyproject-nuevo": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "nuevo-paquete"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:pyproject-roto": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "dependencias-ilegibles"
+  ],
+  "rutas": []
+ },
+ "dependencias:shrinkwrap": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:sin-build-system": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:sin-lock": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:sin-pyproject": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:subida-lock": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:subida-pyproject": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:subida-rev": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "dependencias:tool-uv": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "[tool.uv]"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:url": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "jsonschema"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dependencias:uv-toml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "[uv.toml]"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "dos-closes": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": "sin-closes",
+  "motivos": [
+   "sin-identidad"
+  ],
+  "rutas": []
+ },
+ "npmrc-sin-rutas": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "regla:**/pyproject.toml:paquetes/a/pyproject.toml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "paquetes/a/pyproject.toml"
+  ]
+ },
+ "regla:**/pyproject.toml:pyproject.toml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "pyproject.toml"
+  ]
+ },
+ "regla:./.claude/:.claude/a.json": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   ".claude/a.json"
+  ]
+ },
+ "regla:.github/workflows/*.yml:.github/workflows/x.yaml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "regla:.github/workflows/*.yml:.github/workflows/x.yml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   ".github/workflows/x.yml"
+  ]
+ },
+ "regla:/:b.txt": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "regla:paquetes/*/secretos:paquetes/a/secretos/k.txt": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "paquetes/a/secretos/k.txt"
+  ]
+ },
+ "renombrado": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "AGENTS.md"
+  ]
+ },
+ "ruta:.Claude/settings.json": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   ".Claude/settings.json"
+  ]
+ },
+ "ruta:.claude/settings.json": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   ".claude/settings.json"
+  ]
+ },
+ "ruta:.claudex/a.json": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "ruta:.github/workflows/ci.yml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   ".github/workflows/ci.yml"
+  ]
+ },
+ "ruta:AGENTS.md": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "AGENTS.md"
+  ]
+ },
+ "ruta:AGENTS.mdx": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "ruta:agents.md": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "agents.md"
+  ]
+ },
+ "ruta:docs/AGENTS.md": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "ruta:menairos.toml": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   "menairos.toml"
+  ]
+ },
+ "ruta:x/.github/workflows/a.yml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "rutas-de-main": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "rutas-protegidas"
+  ],
+  "rutas": [
+   ".claude/a.json",
+   "menairos.toml"
+  ]
+ },
+ "sin-closes": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": "sin-closes",
+  "motivos": [
+   "sin-identidad"
+  ],
+  "rutas": []
+ },
+ "sin-identidad-aprobado": {
+  "accion": "pasar",
+  "aprobacion": {
+   "conservada": false,
+   "evento": 9005,
+   "fecha": "2026-12-05T11:00:00Z"
+  },
+  "dependencias": [],
+  "identidad": "sin-closes",
+  "motivos": [
+   "sin-identidad"
+  ],
+  "rutas": []
+ },
+ "sin-lector": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [
+   "dependencias-sin-lector"
+  ],
+  "rutas": []
+ },
+ "sin-motivos": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "sin-rutas": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "solo-base-pre-commit": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "https://e/h"
+  ],
+  "identidad": null,
+  "motivos": [
+   "dependencia-nueva"
+  ],
+  "rutas": []
+ },
+ "solo-base-uv-lock": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "varios-motivos": {
+  "accion": "retener",
+  "aprobacion": null,
+  "dependencias": [
+   "requests-extra"
+  ],
+  "identidad": null,
+  "motivos": [
+   "critica",
+   "rutas-protegidas",
+   "dependencia-nueva"
+  ],
+  "rutas": [
+   "AGENTS.md"
+  ]
+ }
+}
