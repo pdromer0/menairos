@@ -8,14 +8,19 @@
   variables ``GIT_*`` heredadas, con un autor sintético.
 - ``uv_sync``: el ``uv sync`` de un proyecto generado, que salta el test sin red.
 - ``plantilla``: crea una plantilla de prueba en una carpeta.
+- ``manifiesto``, ``traidos`` y ``hooks_de``: lo que declara y trae una plantilla del
+  repo, para calcular lo que depende de ella sin pasar por la composición (#185).
 """
 
 import os
+import re
 import subprocess
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,6 +34,34 @@ FICHEROS_PYPI = "https://files.pythonhosted.org/"
 TRABAJO_CI = "ci"
 """El job de ``ci.yml`` (``GITHUB_JOB``): ahí ningún test se salta por la red.
 ``GITHUB_ACTIONS`` no vale: la sesión automática también corre en Actions."""
+
+
+def manifiesto(nombre: str) -> dict[str, Any]:
+    """El ``plantilla.toml`` de una plantilla del paquete, tal cual."""
+    fichero = stacks.PACKAGE_ROOT / nombre / stacks.MANIFEST
+    return tomllib.loads(fichero.read_text(encoding="utf-8"))
+
+
+def traidos(*nombres: str) -> set[str]:
+    """Las rutas que traen los ficheros de esas plantillas, en ``demo-proyecto``."""
+    return {
+        ruta.replace("{{paquete}}", "demo_proyecto")
+        for nombre in nombres
+        for ruta in stacks.load(nombre, RAICES).files
+    }
+
+
+def hooks_de(*nombres: str) -> list[str]:
+    """Los hooks de pre-commit que declara cada plantilla, en ese orden."""
+    return [
+        hook
+        for nombre in nombres
+        for hook in re.findall(
+            r"^ *- id: (\S+)$",
+            stacks.load(nombre, RAICES).files.get(".pre-commit-config.yaml", ""),
+            re.MULTILINE,
+        )
+    ]
 
 
 def configuracion(

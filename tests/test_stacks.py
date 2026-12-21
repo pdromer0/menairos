@@ -22,9 +22,12 @@ from ayuda_stacks import (
     RAICES,
     RAIZ,
     configuracion,
+    hooks_de,
+    manifiesto,
     manifiesto_lenguaje,
     partes,
     plantilla,
+    traidos,
 )
 
 from menairos import stacks, templates
@@ -57,7 +60,7 @@ def test_las_plantillas_del_paquete() -> None:
 def test_cada_plantilla_del_paquete_se_carga(nombre: str) -> None:
     plantilla_cargada = stacks.load(nombre)
     assert plantilla_cargada.name == nombre
-    assert plantilla_cargada.version == "1.0.0"
+    assert plantilla_cargada.version == manifiesto(nombre)["plantilla"]["version"]
 
 
 def test_todos_los_ficheros_de_las_plantillas_llevan_el_sufijo() -> None:
@@ -238,7 +241,6 @@ def test_casos_en_que_la_denegacion_casa_de_mas_y_se_acepta(orden: str) -> None:
 def test_las_reglas_de_las_etiquetas_son_doce_y_las_mismas_en_los_ajustes() -> None:
     reglas = [r for r in stacks.load("base").deny if "label" in r]
     assert len(reglas) == 12
-    assert len(stacks.load("base").deny) == 36
     for etiqueta in ETIQUETAS:
         assert sum(etiqueta in r for r in reglas) == 6
     ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text("utf-8"))
@@ -919,31 +921,7 @@ def _compuesto(*nombres: str, **opciones: str) -> dict[str, stacks.StackFile]:
 
 def test_la_composicion_de_base_y_python_uv() -> None:
     ficheros = _compuesto("base", "python-uv")
-    assert sorted(ficheros) == [
-        ".claude/settings.json",
-        ".github/ISSUE_TEMPLATE/bug.md",
-        ".github/ISSUE_TEMPLATE/config.yml",
-        ".github/ISSUE_TEMPLATE/idea.md",
-        ".github/ISSUE_TEMPLATE/tarea.md",
-        ".github/pull_request_template.md",
-        ".github/workflows/ci.yml",
-        ".gitignore",
-        ".pre-commit-config.yaml",
-        ".python-version",
-        "AGENTS.md",
-        "CLAUDE.md",
-        "SECURITY.md",
-        "pyproject.toml",
-        "scripts/entorno-nube.sh",
-        "scripts/n1.sh",
-        "scripts/n2.sh",
-        "scripts/n3.sh",
-        "scripts/stack/plantillas.txt",
-        "scripts/stack/python-uv/n1.sh",
-        "scripts/stack/python-uv/n3.sh",
-        "src/demo_proyecto/__init__.py",
-        "tests/test_humo.py",
-    ]
+    assert set(ficheros) == traidos("base", "python-uv") | set(stacks.GENERATED)
     assert tomllib.loads(ficheros["pyproject.toml"].text)["project"]["name"] == (
         "demo-proyecto"
     )
@@ -1018,13 +996,9 @@ def test_la_composicion_con_dos_plantillas_de_lenguaje() -> None:
     )
     ci = ficheros[stacks.CI_FILE].text
     pasos = yaml.safe_load(ci)["jobs"]["ci"]["steps"]
-    assert [p["name"] for p in pasos] == [
-        "Checkout",
-        "Setup uv",
-        "Sync dependencies",
-        "Juguete",
-        "N3",
-    ]
+    sin = _compuesto("base", "python-uv")[stacks.CI_FILE].text
+    nombres = [p["name"] for p in yaml.safe_load(sin)["jobs"]["ci"]["steps"]]
+    assert [p["name"] for p in pasos] == [*nombres[:-1], "Juguete", nombres[-1]]
     assert "        run: uv sync --frozen\n\n      - name: Juguete\n" in ci
     agentes = ficheros["AGENTS.md"].text
     assert agentes.index("## Python (python-uv)") < agentes.index("## Juguete")
@@ -1037,17 +1011,8 @@ def test_el_pre_commit_fusionado_tiene_los_hooks_de_todas() -> None:
     texto = _compuesto("base", "python-uv", "juguete")[".pre-commit-config.yaml"].text
     repos = load_text(texto, ".yaml")["repos"]
     ids = [hook["id"] for repo in repos for hook in repo["hooks"]]
-    assert ids == [
-        "end-of-file-fixer",
-        "trailing-whitespace",
-        "check-yaml",
-        "check-toml",
-        "gitleaks",
-        "ruff-format",
-        "ruff-check",
-        "pyright",
-        "juguete",
-    ]
+    assert ids == hooks_de("base", "python-uv", "juguete")
+    assert ids[-1] == "juguete"
     assert texto.count("repos:") == 1
     assert "\n\n  - repo: local\n    hooks:\n      - id: juguete\n" in texto
 

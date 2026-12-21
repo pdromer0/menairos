@@ -26,9 +26,12 @@ from ayuda_stacks import (
     RAICES,
     configuracion,
     escribir,
+    hooks_de,
+    manifiesto,
     manifiesto_lenguaje,
     partes,
     plantilla,
+    traidos,
 )
 from doble_sistema import FakeSystem, preparado
 from test_stacks import _casa
@@ -59,12 +62,7 @@ def _pila(*plantillas: str) -> tuple[stacks.Template, ...]:
 
 def test_las_tres_plantillas_se_componen_con_lo_de_las_dos() -> None:
     ficheros = stacks.compose(_config())
-    traidos = {
-        ruta.replace("{{paquete}}", "demo_proyecto")
-        for nombre in DOS
-        for ruta in stacks.load(nombre).files
-    }
-    assert set(ficheros) == traidos | set(stacks.GENERATED)
+    assert set(ficheros) == traidos(*DOS) | set(stacks.GENERATED)
     assert ficheros[LISTA].text.splitlines()[3:] == [
         "python-uv .py .pyi src/ tests/",
         "typescript-node .ts .tsx .mts .cts .js .jsx .mjs .cjs web/",
@@ -74,15 +72,7 @@ def test_las_tres_plantillas_se_componen_con_lo_de_las_dos() -> None:
         for repo in yaml.safe_load(ficheros[".pre-commit-config.yaml"].text)["repos"]
         for hook in repo["hooks"]
     ]
-    assert len(hooks) == 11
-    assert hooks[-6:] == [
-        "ruff-format",
-        "ruff-check",
-        "pyright",
-        "biome-format",
-        "biome-check",
-        "tsc",
-    ]
+    assert hooks == hooks_de(*DOS)
     agentes = ficheros["AGENTS.md"].text
     assert agentes.index("## Python (python-uv)") < agentes.index(
         "## TypeScript (typescript-node)"
@@ -100,26 +90,16 @@ def test_cada_fichero_con_duena_es_de_la_plantilla_que_lo_trae() -> None:
         duena = contrato.owner(ruta)
         if duena is not None:
             con_duena[ruta] = duena.name
-    assert con_duena == {
-        "playwright.config.ts": TS,
-        "src/demo_proyecto/__init__.py": PY,
-        "tests/test_humo.py": PY,
-        "vite.config.ts": TS,
-        "web/.env.example": TS,
-        "web/e2e/captura.ts": TS,
-        "web/e2e/humo.spec.ts": TS,
-        "web/index.html": TS,
-        "web/src/main.ts": TS,
-        "web/src/saludo.test.ts": TS,
-        "web/src/saludo.ts": TS,
-    }
-    for ruta, duena in con_duena.items():
-        traen = [
-            nombre
-            for nombre in (PY, TS)
-            if ruta.replace("demo_proyecto", "{{paquete}}") in stacks.load(nombre).files
-        ]
-        assert traen == [duena], ruta
+    esperadas: dict[str, str] = {}
+    for nombre in (PY, TS):
+        propiedad = manifiesto(nombre)["propiedad"]
+        for ruta in traidos(nombre):
+            if ruta.endswith(tuple(propiedad["extensiones"])) or ruta.startswith(
+                tuple(propiedad["carpetas"])
+            ):
+                esperadas[ruta] = nombre
+    assert set(esperadas.values()) == {PY, TS}
+    assert con_duena == esperadas
 
 
 @pytest.mark.parametrize(
@@ -489,9 +469,9 @@ def _ajustes(*plantillas: str) -> dict[str, list[str]]:
 
 def test_los_permisos_son_los_de_las_tres_plantillas_sin_quitar_ni_anadir() -> None:
     permisos = _ajustes()
-    for lista, cuantas in (("deny", 85), ("ask", 46), ("allow", 17)):
+    for lista in ("deny", "ask", "allow"):
         reglas = permisos[lista]
-        assert len(reglas) == len(set(reglas)) == cuantas, lista
+        assert len(reglas) == len(set(reglas)), lista
         assert set(reglas) == {r for n in DOS for r in getattr(stacks.load(n), lista)}
 
 

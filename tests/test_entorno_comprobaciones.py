@@ -20,6 +20,7 @@ from ayuda_entorno import (
     paso,
     proyecto_con_commit,
 )
+from ayuda_stacks import manifiesto
 from doble_ajustes import FakeSettingsGitHub
 from doble_sistema import FakeSystem
 
@@ -117,7 +118,14 @@ def test_las_de_pre_commit_se_prueban_con_su_control_y_la_n3_no(
     # …y la N3, una sola vez, con el test malo.
     assert sum("== 2" in v for v in herramientas.vistas) == 0
     assert sum("== 3" in v for v in herramientas.vistas) == 1
-    assert len(herramientas.vistas) == 7
+    de_pre_commit = [
+        c
+        for nombre in ("base", "python-uv")
+        for c in manifiesto(nombre)["comprobaciones"]
+        if c.get("salta") == "pre-commit"
+    ]
+    assert de_pre_commit
+    assert len(herramientas.vistas) == 2 * len(de_pre_commit) + 1
 
 
 def test_una_herramienta_que_no_salta_es_un_error(
