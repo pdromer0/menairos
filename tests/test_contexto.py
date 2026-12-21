@@ -6,8 +6,10 @@ issue lleva el cuerpo que le pondría spec publicar. GitHub es siempre el doble.
 
 import inspect
 import json
+import os
 import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -2032,3 +2034,187 @@ def test_contexto_avisa_de_los_dos_modulos_sin_efecto(
     assert len(avisos) == 2
     for nombre in ("orquestador", "auto_merge"):
         assert any(nombre in aviso["mensaje"] for aviso in avisos)
+
+
+# ── Plugins de terceros en manual y didáctico (T-13 del H2) ─────────────────
+
+COMMIT_TERCEROS = "c9308d8f85c0dd11919e9c9620743e5246980241"
+
+
+def _plugins_toml(*entradas: tuple[str, str, str]) -> str:
+    """``(nombre, modos, extra)`` por plugin, al final de menairos.toml."""
+    return "".join(
+        f'\n[[plugins_terceros]]\nnombre = "{nombre}"\nrepo = "dueno/plugins"\n'
+        f'commit = "{COMMIT_TERCEROS}"\nruta = "plugins/{nombre}"\nmodos = {modos}\n'
+        + extra
+        for nombre, modos, extra in entradas
+    )
+
+
+def _copia(casa: Path, nombre: str, modos: tuple[str, ...], mcp: bool = False) -> Path:
+    from menairos import third_party
+
+    plugin = third_party.Plugin(
+        nombre, "dueno/plugins", COMMIT_TERCEROS, f"plugins/{nombre}", modos
+    )
+    ficheros = {
+        third_party.PLUGIN_MANIFEST: third_party.File(
+            json.dumps({"name": nombre}).encode()
+        )
+    }
+    if mcp:
+        ficheros[".mcp.json"] = third_party.File(b"{}")
+    carpeta = third_party.cache_folder(plugin, third_party.cache_root(casa))
+    third_party.write_plugin(plugin, ficheros, carpeta)
+    return carpeta
+
+
+def _con_plugins(raiz: Path) -> None:
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(
+            _plugins_toml(
+                ("diseno", '["manual", "didactico"]', ""),
+                ("solo-didactico", '["didactico"]', ""),
+                ("con-mcp", '["manual"]', ""),
+                ("sin-copia", '["manual"]', ""),
+            )
+        )
+
+
+def _codigos_y_textos(contexto: Context, codigo: str) -> list[str]:
+    return [a["mensaje"] for a in contexto.warnings if a["codigo"] == codigo]
+
+
+def test_en_manual_la_orden_lleva_los_plugins_admitidos(
+    doble: FakeGitHub, raiz: Path, tmp_path: Path
+) -> None:
+    casa = tmp_path / "casa con espacio"
+    _con_plugins(raiz)
+    diseno = _copia(casa, "diseno", ("manual", "didactico"))
+    _copia(casa, "solo-didactico", ("didactico",))
+    _copia(casa, "con-mcp", ("manual",), mcp=True)
+    n = _publica(doble, raiz, "T-01")
+    contexto = build_context(raiz, n, mode="manual", environ={"HOME": str(casa)})
+    assert contexto.models is not None
+    assert contexto.models["orden"] == (
+        'claude --remote-control "menairos-prueba T-01" --model '
+        f"{SONNET['modelo']} --effort {SONNET['esfuerzo']} "
+        f"--plugin-dir '{diseno}' --permission-mode plan "
+        f'"/menairos:implementar {n} --modo manual"'
+    )
+    avisos = _codigos_y_textos(contexto, "plugin-sin-habilitar")
+    assert avisos[0] == (
+        "con-mcp no se habilita: trae servidores MCP y no tiene codigo_revisado"
+    )
+    assert avisos[1].startswith("sin-copia (dueno/plugins@")
+    assert len(avisos) == 2
+    # Sin origin/main (este proyecto no es un repo), vale el disco, con aviso.
+    [main] = _codigos_y_textos(contexto, "plugins-de-main")
+    assert main.startswith("no hay origin/main")
+
+
+def test_en_didactico_solo_los_de_didactico(
+    doble: FakeGitHub, raiz: Path, tmp_path: Path
+) -> None:
+    casa = tmp_path / "casa"
+    _con_plugins(raiz)
+    diseno = _copia(casa, "diseno", ("manual", "didactico"))
+    solo = _copia(casa, "solo-didactico", ("didactico",))
+    n = _publica(doble, raiz, "T-01")
+    contexto = build_context(raiz, n, mode="didactico", environ={"HOME": str(casa)})
+    assert contexto.models is not None
+    assert (
+        f"--plugin-dir {diseno} --plugin-dir {solo} --permission-mode"
+        in (contexto.models["orden"])
+    )
+    assert _codigos_y_textos(contexto, "plugin-sin-habilitar") == []
+
+
+def test_una_copia_cambiada_no_se_habilita(
+    doble: FakeGitHub, raiz: Path, tmp_path: Path
+) -> None:
+    casa = tmp_path / "casa"
+    _con_plugins(raiz)
+    diseno = _copia(casa, "diseno", ("manual", "didactico"))
+    (diseno / "hooks").mkdir()
+    (diseno / "hooks" / "hooks.json").write_text("{}")
+    n = _publica(doble, raiz, "T-01")
+    contexto = build_context(raiz, n, mode="didactico", environ={"HOME": str(casa)})
+    assert contexto.models is not None
+    assert "--plugin-dir" not in contexto.models["orden"]
+    assert any(
+        a.startswith("diseno (dueno/plugins@")
+        for a in _codigos_y_textos(contexto, "plugin-sin-habilitar")
+    )
+
+
+def test_en_la_nube_no_se_cargan_y_se_avisa(
+    doble: FakeGitHub, raiz: Path, tmp_path: Path
+) -> None:
+    casa = tmp_path / "casa"
+    _con_plugins(raiz)
+    _copia(casa, "diseno", ("manual", "didactico"))
+    n = _publica(doble, raiz, "T-01")
+    entorno = {"HOME": str(casa), "CLAUDE_CODE_REMOTE": "true"}
+    contexto = build_context(raiz, n, mode="manual", environ=entorno)
+    assert contexto.models is not None
+    assert "--plugin-dir" not in contexto.models["orden"]
+    assert _codigos_y_textos(contexto, "plugin-sin-habilitar") == [
+        "en la nube no se cargan los plugins de terceros: diseno, con-mcp, sin-copia"
+    ]
+
+
+def test_en_automatico_no_se_mira_la_cache(
+    doble: FakeGitHub, raiz: Path, tmp_path: Path
+) -> None:
+    _con_plugins(raiz)
+    n = _publica(doble, raiz, labels=["modo:automatico"])
+    contexto = build_context(raiz, n, environ={"HOME": str(tmp_path / "casa")})
+    assert contexto.models is not None and contexto.models["orden"] is None
+    codigos = _codigos(contexto.warnings)
+    assert "plugin-sin-habilitar" not in codigos
+    assert "plugins-de-main" not in codigos
+
+
+def _git_contexto(raiz: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(raiz), *args],
+        check=True,
+        capture_output=True,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": "/nonexistent",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_AUTHOR_NAME": "Prueba",
+            "GIT_AUTHOR_EMAIL": "prueba@example.com",
+            "GIT_COMMITTER_NAME": "Prueba",
+            "GIT_COMMITTER_EMAIL": "prueba@example.com",
+        },
+    )
+
+
+def test_vale_la_lista_de_origin_main_no_la_de_la_rama(
+    doble: FakeGitHub, raiz: Path, tmp_path: Path
+) -> None:
+    """Una rama que añade codigo_revisado no habilita el plugin con MCP (P9)."""
+    casa = tmp_path / "casa"
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(_plugins_toml(("con-mcp", '["manual"]', "")))
+    _git_contexto(raiz, "init", "-q", "-b", "main")
+    _git_contexto(raiz, "add", "-A")
+    _git_contexto(raiz, "commit", "-q", "-m", "main")
+    _git_contexto(raiz, "update-ref", "refs/remotes/origin/main", "HEAD")
+    with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
+        fichero.write(f'codigo_revisado = "{COMMIT_TERCEROS}"\n')
+    _copia(casa, "con-mcp", ("manual",), mcp=True)
+    n = _publica(doble, raiz, "T-01")
+    contexto = build_context(raiz, n, mode="manual", environ={"HOME": str(casa)})
+    assert contexto.models is not None
+    assert "--plugin-dir" not in contexto.models["orden"]
+    assert _codigos_y_textos(contexto, "plugins-de-main") == [
+        "plugins_terceros del disco no es el de origin/main: vale el de main"
+    ]
+    assert _codigos_y_textos(contexto, "plugin-sin-habilitar") == [
+        "con-mcp no se habilita: trae servidores MCP y no tiene codigo_revisado"
+    ]
