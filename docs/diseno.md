@@ -200,6 +200,10 @@ plantilla declara además los dominios de documentación a los que puede ir `Web
   `typescript-node` está denegado, también con las abreviaturas de npm y con `uv run`. Añadir una
   dependencia pregunta. Excepción conocida: `uv run --with` en `python-uv` (anexo de T-14).
 - **Invariante:** la sesión de un proyecto solo Python hace lo mismo que antes del H2.
+- **Una plantilla puede recomendar plugins de terceros** (`[[plugins_recomendados]]`, con las claves de
+  `plugins_terceros` salvo `codigo_revisado`; T-13). `menairos entorno repo` avisa de los que faltan en
+  `plugins_terceros`, con su bloque, y nunca escribe `menairos.toml`. `typescript-node` recomienda
+  `frontend-design` (los tres modos) y `webapp-testing` (manual y didáctico).
 - **El contrato de `typescript-node` son cinco scripts del `package.json`**, no herramientas concretas:
 
   | Script | Qué comprueba | Nivel |
@@ -425,7 +429,7 @@ cambie el esquema (un test los compara).
 | Clave | Qué es | Por defecto |
 | --- | --- | --- |
 | `sesion.dominios_documentacion` | Dominios de documentación del proyecto. En Actions se suman a los de las plantillas | Ninguno |
-| `plugins_terceros` | Lista de plugins ajenos: `nombre`, `repo`, `commit` (el SHA entero, nunca una rama ni una etiqueta), `modos` en los que carga y, si trae código que corre fuera del *sandbox*, `codigo_revisado`: el commit que Pedro autorizó | Ninguno |
+| `plugins_terceros` | Lista de plugins ajenos: `nombre`, `repo` de GitHub, `commit` (el SHA entero de su rama por defecto, nunca una rama ni una etiqueta), `ruta` (la carpeta del plugin o de una skill suelta; `"."`, la raíz), `modos` en los que carga y, si trae código que corre fuera del *sandbox*, `codigo_revisado`: el commit que Pedro autorizó | Ninguno |
 | `modelos.solucionador_spec` | Modelo de `solucionador-spec` | Opus `high` |
 | `guardarrailes.max_turnos.implementacion` | Tope de turnos | 250 (antes, 100) |
 | `guardarrailes.max_turnos.revision` | Tope de turnos | 25 (antes, 20) |
@@ -433,9 +437,15 @@ cambie el esquema (un test los compara).
 - **Las dos primeras amplían lo que la sesión puede leer o ejecutar.** Valen las de `main`, y cambiarlas
   pasa por Pedro, porque `menairos.toml` es una ruta protegida.
 - **Un plugin ajeno se admite según lo que trae:** el conocimiento entra; lo que corre fuera del
-  *sandbox* (hooks, MCP) entra solo con su código revisado, en todos los modos; un proceso de trabajo
-  completo no entra. La autorización es de un commit concreto: si `codigo_revisado` falta o no es igual a
-  `commit`, el plugin no carga en ningún modo.
+  *sandbox* (hooks, también los de un *frontmatter*, servidores MCP y LSP, monitores) o amplía los
+  permisos (`allowed-tools`) entra solo con su código revisado, en todos los modos; un proceso de trabajo
+  completo no entra (`dependencies` o un `settings.json` en su raíz no se admiten nunca). La autorización
+  es de un commit concreto: si `codigo_revisado` falta o no es igual a `commit`, el plugin no carga en
+  ningún modo. Las órdenes `` !`…` `` y los `bin/` corren por Bash, en el *sandbox*: solo se dicen.
+- **Dónde carga** (T-13): en Actions, el paso «Plugins de terceros» los trae antes de la sesión y, si uno
+  está bloqueado, la sesión no arranca; `revisar` no carga ninguno. En manual y didáctico,
+  `menairos entorno repo` deja una copia en `~/.cache/menairos/terceros/` y `menairos contexto` pone un
+  `--plugin-dir` por cada uno en la orden; en la nube no se cargan.
 - **`modulos.orquestador` y `modulos.auto_merge` no tienen efecto:** siguen en el esquema hasta la
   próxima versión mayor, la CLI lo avisa y el informe no los da por inactivos.
 - **Ajustes del cierre:** subir un tope se propone siempre. Bajarlo, solo con 10 sesiones o más de ese

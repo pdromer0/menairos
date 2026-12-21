@@ -158,6 +158,19 @@ Pedro, 2026-12-20), y `--no-build` impediría instalar el propio proyecto. Opcio
 con paquetes sin *wheel*, o construir dentro de *bubblewrap*. Se decide cuando un proyecto real necesite un
 paquete así, o antes de abrir Menairos a otros usuarios.
 
+### ¿Cómo se cargan los plugins de terceros en una sesión manual en la nube?
+
+**Justificación:** T-13 los habilita en local con `--plugin-dir` sobre una copia en la caché del usuario,
+y en Actions con el paso del workflow; en la nube de Claude Code no hay ni esa caché ni esa orden, y
+`menairos contexto` solo avisa de que no se cargan (decisión de Pedro, P6). Se decide cuando una tarea
+manual en la nube necesite uno.
+
+### ¿Se adaptan las reglas de `security-guidance` a la lista de seguridad web de `revisor-pr`?
+
+**Justificación:** T-13 recomienda no usar el plugin (sus hooks corren fuera del *sandbox*, con red y el
+token; anexo de T-13), pero sus 43 reglas, con licencia Apache 2.0, son ideas para lo que `revisor-pr`
+mira en un proyecto web. Se decide con el piloto web, si la revisión deja pasar fallos de esas clases.
+
 ### ¿Funciona Docker en las sesiones en la nube de Claude Code y de Codex?
 
 **Justificación:** sin verificar. No bloquea el H2: Docker no entra en él, porque la sesión de Actions
