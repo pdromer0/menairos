@@ -266,6 +266,12 @@ def test_si_uv_sync_falla_es_un_aviso(nube: Nube) -> None:
     assert f"aviso: uv sync falló en {raiz}" in hecho.stdout
 
 
+def test_sin_web_el_script_es_el_de_antes() -> None:
+    """T-19: la copia se hizo con el código de antes de la tarea, byte a byte."""
+    congelado = Path(__file__).parent / "data" / "entorno_nube_sin_web.sh"
+    assert _script("3.1.0", repo="ejemplo/demo-app") == congelado.read_text("utf-8")
+
+
 def test_sin_plantillas_de_uv_no_hay_uv_sync() -> None:
     configuracion = load_text(menairos_toml(), ".toml")
     con_uv = stacks.resolve(configuracion)
