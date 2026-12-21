@@ -138,7 +138,40 @@ def validate(name: SchemaName, document: Any) -> list[Issue]:
     for error in Draft202012Validator(schema).iter_errors(document):
         found.extend(_from_error(error))
     found.extend(_strict(document, schema, schema, ()))
+    if name in ("menairos", "plantilla"):
+        found.extend(_repeated_plugins(document, name))
     return _issues(found)
+
+
+PLUGIN_LISTS: Mapping[str, str] = {
+    "menairos": "plugins_terceros",
+    "plantilla": "plugins_recomendados",
+}
+"""The list of third-party plugins of each schema that has one (T-13 of milestone 2)."""
+
+
+def _repeated_plugins(document: Any, name: SchemaName) -> Iterator[_Found]:
+    """A plugin name appears once in its list: the schema cannot say it by key."""
+    key = PLUGIN_LISTS[name]
+    plugins = document.get(key) if isinstance(document, dict) else None
+    if not isinstance(plugins, list):
+        return
+    first: dict[str, int] = {}
+    for index, plugin in enumerate(plugins):  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        if not isinstance(plugin, dict):
+            continue
+        plugin_name = plugin.get("nombre")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if not isinstance(plugin_name, str):
+            continue
+        if plugin_name in first:
+            yield (
+                (key, index, "nombre"),
+                "unique_name",
+                f"el plugin {_show(plugin_name)} ya está en "
+                f"{key}[{first[plugin_name]}]",
+            )
+        else:
+            first[plugin_name] = index
 
 
 def apply_defaults(name: SchemaName, document: Any) -> Any:

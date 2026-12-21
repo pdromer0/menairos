@@ -1,0 +1,61 @@
+# Inválido: una rama, una etiqueta, un SHA corto, uno en mayúsculas, uno con salto final y uno de 41 cifras.
+# regla: plugins_terceros
+# error: plugins_terceros[0].commit pattern
+# error: plugins_terceros[1].commit pattern
+# error: plugins_terceros[2].commit pattern
+# error: plugins_terceros[3].commit pattern
+# error: plugins_terceros[4].commit pattern
+# error: plugins_terceros[5].commit pattern
+# error: plugins_terceros[5].codigo_revisado pattern
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[[plugins_terceros]]
+nombre = "rama"
+repo = "anthropics/claude-plugins-official"
+commit = "main"
+ruta = "plugins/frontend-design"
+modos = ["automatico"]
+
+[[plugins_terceros]]
+nombre = "etiqueta"
+repo = "anthropics/claude-plugins-official"
+commit = "v1.0.0"
+ruta = "plugins/frontend-design"
+modos = ["automatico"]
+
+[[plugins_terceros]]
+nombre = "corto"
+repo = "anthropics/claude-plugins-official"
+commit = "c9308d8"
+ruta = "plugins/frontend-design"
+modos = ["automatico"]
+
+[[plugins_terceros]]
+nombre = "mayusculas"
+repo = "anthropics/claude-plugins-official"
+commit = "C9308D8F85C0DD11919E9C9620743E5246980241"
+ruta = "plugins/frontend-design"
+modos = ["automatico"]
+
+[[plugins_terceros]]
+nombre = "salto"
+repo = "anthropics/claude-plugins-official"
+commit = "c9308d8f85c0dd11919e9c9620743e5246980241\n"
+ruta = "plugins/frontend-design"
+modos = ["automatico"]
+
+[[plugins_terceros]]
+nombre = "cuarenta-y-una"
+repo = "anthropics/claude-plugins-official"
+commit = "c9308d8f85c0dd11919e9c9620743e5246980241a"
+ruta = "plugins/frontend-design"
+modos = ["automatico"]
+codigo_revisado = "main"

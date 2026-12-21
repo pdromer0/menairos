@@ -1,0 +1,18 @@
+# Válido: una plantilla que recomienda plugins ajenos fijados a un commit.
+# regla: plugins_recomendados
+[plantilla]
+nombre = "base"
+version = "1.0.0"
+tipo = "base"
+
+[ordenes]
+n1 = "scripts/n1.sh {rutas}"
+n2 = "scripts/n2.sh"
+n3 = "scripts/n3.sh"
+
+[[plugins_recomendados]]
+nombre = "frontend-design"
+repo = "anthropics/claude-plugins-official"
+commit = "c9308d8f85c0dd11919e9c9620743e5246980241"
+ruta = "plugins/frontend-design"
+modos = ["automatico", "manual", "didactico"]

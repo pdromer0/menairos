@@ -35,6 +35,60 @@
           "registry.npmjs.org"
         ]
       }
+    },
+    "commit": {
+      "description": "Un commit de git: el SHA entero, 40 cifras hexadecimales en minúsculas. Nunca una rama, una etiqueta ni un SHA corto.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "plugin_recomendado": {
+      "description": "Un plugin ajeno de GitHub que la plantilla recomienda, fijado a un commit. Es solo una recomendación: el proyecto lo usa si lo copia a plugins_terceros de menairos.toml, donde decide además codigo_revisado.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nombre",
+        "repo",
+        "commit",
+        "ruta",
+        "modos"
+      ],
+      "properties": {
+        "nombre": {
+          "description": "El nombre del plugin, el de su plugin.json (o el que recibe una skill suelta): minúsculas, dígitos y guiones sueltos. No puede ser menairos, y no se repite en la lista.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(?!menairos$)[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "repo": {
+          "description": "Repositorio público de GitHub del plugin: dueño/repo, sin el sufijo .git.",
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/(?!\\.\\.?$)(?![A-Za-z0-9._-]*\\.git$)[A-Za-z0-9._-]+$"
+        },
+        "commit": {
+          "description": "El commit del que carga.",
+          "$ref": "#/$defs/commit"
+        },
+        "ruta": {
+          "description": "La carpeta del plugin (con .claude-plugin/plugin.json) o de la skill (con SKILL.md) dentro del repo, con / entre tramos; «.» es la raíz. Sin «..», sin barra al principio ni al final.",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:\\.|(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+(?:/(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+)*)$"
+        },
+        "modos": {
+          "description": "Los modos en los que carga; en los demás se omite.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "automatico",
+              "manual",
+              "didactico"
+            ]
+          }
+        }
+      }
     }
   },
   "properties": {
@@ -270,6 +324,14 @@
       "uniqueItems": true,
       "items": {
         "$ref": "#/$defs/dominio"
+      },
+      "default": []
+    },
+    "plugins_recomendados": {
+      "description": "Plugins ajenos que recomienda la plantilla (T-13 del H2). menairos entorno avisa de los que no están en plugins_terceros; nunca los añade.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/plugin_recomendado"
       },
       "default": []
     },

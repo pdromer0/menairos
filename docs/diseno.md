@@ -317,6 +317,8 @@ un cambio de esquema que rompa la compatibilidad es una versión mayor (punto 19
 ### `menairos.toml` (ejemplo)
 
 ```toml
+plugins_terceros = []           # antes de la primera tabla; o un [[plugins_terceros]] por plugin, al final
+
 [menairos]
 version = "3.0.0"
 

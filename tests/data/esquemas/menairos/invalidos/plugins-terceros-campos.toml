@@ -1,0 +1,115 @@
+# Inválido: el nombre menairos, uno repetido, repos y rutas que no valen, modos vacío o repetido y una clave de más.
+# regla: plugins_terceros
+# error: plugins_terceros[0].nombre pattern
+# error: plugins_terceros[2].nombre unique_name
+# error: plugins_terceros[2].repo pattern
+# error: plugins_terceros[3].repo pattern
+# error: plugins_terceros[4].ruta pattern
+# error: plugins_terceros[5].ruta pattern
+# error: plugins_terceros[6].ruta pattern
+# error: plugins_terceros[7].ruta pattern
+# error: plugins_terceros[8].modos minItems
+# error: plugins_terceros[9].modos uniqueItems
+# error: plugins_terceros[10].modos[0] enum
+# error: plugins_terceros[11].version additionalProperties
+# error: plugins_terceros[12].ruta required
+[menairos]
+version = "3.2.0"
+
+[proyecto]
+nombre = "ejemplo"
+repo = "ejemplo/proyecto"
+
+[stack]
+plantillas = ["base"]
+
+[[plugins_terceros]]
+nombre = "menairos"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "con-git"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "con-git"
+repo = "anthropics/skills.git"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "url"
+repo = "https://github.com/anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "sube"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/../.."
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "absoluta"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "/skills/webapp-testing"
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "barra-final"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing/"
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "vacia"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = ""
+modos = ["manual"]
+
+[[plugins_terceros]]
+nombre = "sin-modos"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = []
+
+[[plugins_terceros]]
+nombre = "modos-repetidos"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual", "manual"]
+
+[[plugins_terceros]]
+nombre = "modo-raro"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["nube"]
+
+[[plugins_terceros]]
+nombre = "de-mas"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual"]
+version = "1.0.0"
+
+[[plugins_terceros]]
+nombre = "sin-ruta"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+modos = ["manual"]
