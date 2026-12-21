@@ -468,6 +468,37 @@ def test_llama_a_la_fusion_con_relanzar_y_su_evento(p: Proyecto) -> None:
     assert (llamada["relaunch"], llamada["event"]) == (True, "workflow_dispatch")
 
 
+FALTAN = (
+    ("ci", "falta"),
+    ("revision", "falta"),
+    ("politica", "falta"),
+    ("CodeQL", "falta"),
+)
+
+
+def test_un_pr_en_conflicto_sin_ci_es_candidato_a_corregir(p: Proyecto) -> None:
+    """#184: sin ningún check, la fusión lo corrige; no se relanza revisar."""
+    p.issue(1)
+    pr = p.pr(1)
+    p.fusion.pon(pr, "corregir", "en-conflicto", checks=FALTAN, conflict=True)
+    d = p.decide()
+    assert d.merge == sweep.Merge(pr, CABEZA, "corregir", "en-conflicto")
+    assert d.session is None or d.session.role != "revisar"
+
+
+def test_en_conflicto_con_la_correccion_viva_no_relanza_revisar(p: Proyecto) -> None:
+    """La corrección trae una cabeza nueva, y esa es la que se revisa (#184)."""
+    p.issue(1)
+    pr = p.pr(1)
+    p.fusion.pon(pr, "nada", "correccion-viva", checks=FALTAN, conflict=True)
+    p.doble.workflow_runs["revisar.yml"] = []
+    _revisar_cortada(p, 300, "2026-12-09T09:00:00Z")
+    d = p.decide()
+    assert d.merge is None
+    assert d.session is None or d.session.role != "revisar"
+    assert not d.raises
+
+
 def test_la_red_de_seguridad_lanza_el_job_y_no_fusiona(p: Proyecto) -> None:
     p.issue(1)
     pr = p.pr(1)
