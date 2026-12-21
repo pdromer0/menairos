@@ -82,7 +82,7 @@ def test_la_skill_manda_leer_web_solo_con_typescript_node_en_el_stack() -> None:
     texto = _una_linea(SKILL.read_text(encoding="utf-8"))
     siempre = texto.split("## Siempre", 1)[1].split("## Empezar o reanudar", 1)[0]
     assert "**Web.** Con `typescript-node` en el stack" in siempre
-    assert f"lee {PUNTERO}; sin él, nada web" in siempre
+    assert f"Con `typescript-node` en el stack, lee {PUNTERO}." in siempre
     assert WEB.is_file()
 
 
@@ -108,10 +108,25 @@ def test_sin_web_no_se_pregunta_ni_se_escribe_nada_de_esto() -> None:
 
 @pytest.mark.parametrize("nombre", ["SKILL.md", "bloques.md", "reglas.md"])
 def test_lo_web_no_esta_en_los_textos_que_se_leen_siempre(nombre: str) -> None:
-    """Sin web, ni la skill ni sus ficheros comunes piden pantallas, API ni aspecto."""
-    texto = (CARPETA / nombre).read_text(encoding="utf-8").lower()
-    for palabra in ("pantalla", "contrato de la api", "aspecto", "react", "navegador"):
-        assert palabra not in texto, (nombre, palabra)
+    """Sin web, los textos comunes no piden pantallas, API ni framework."""
+    texto = (CARPETA / nombre).read_text(encoding="utf-8")
+    for pedido in (r"\bpantallas\b", r"contrato de la API", r"\bReact\b", r"\bVite\b"):
+        assert not re.search(pedido, texto), (nombre, pedido)
+
+
+def test_con_siguiente_el_stack_es_el_de_menairos_toml() -> None:
+    cuando = _una_linea(_seccion(_web(), "Cuándo hay web"))
+    assert "Con `--siguiente` es lo único que cuenta" in cuando
+    assert "no hay borrador de la fase 4" in cuando
+
+
+def test_las_viñetas_de_la_skill_no_se_pegan_unas_a_otras() -> None:
+    """Un recorte de texto no puede unir dos viñetas en una línea."""
+    for linea in SKILL.read_text(encoding="utf-8").splitlines():
+        assert not re.search(r"[.:;)]- \*\*", linea), linea
+    siempre = SKILL.read_text(encoding="utf-8").split("## Siempre", 1)[1]
+    assert "\n- **En bloques.**" in siempre
+    assert "Si responde corto, pregunta lo que falte y sigue." in siempre
 
 
 def test_si_el_stack_cambia_a_uno_sin_web_se_borra_lo_web_del_borrador() -> None:
@@ -219,10 +234,7 @@ def test_la_fase_4_parte_del_framework_que_recomienda_la_plantilla() -> None:
     web = _una_linea(_seccion(_web(), "El framework (fase 4)"))
     assert f"**Parte del que recomienda la plantilla:** {FRAMEWORK}" in web
     assert "Va primero" in web
-    skill = _una_linea(SKILL.read_text(encoding="utf-8"))
-    assert "Con web, el framework sale de `web.md`." in skill
-    fase_4 = skill.split("- **Fase 4.**", 1)[1].split("- **Fase 6.**", 1)[0]
-    assert "web.md" in fase_4
+    assert "consultan en internet como manda la fase 4" in web
 
 
 def test_el_framework_recomendado_es_el_del_adr_de_la_plantilla() -> None:

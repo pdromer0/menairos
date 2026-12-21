@@ -4,7 +4,7 @@
 tarea: T-18
 decisiones:
   - id: T-18-D1
-    decision: 'Lo web va en un fichero nuevo, plugin/skills/crear-spec/web.md, que la skill lee solo con web; SKILL.md lleva únicamente el puntero condicionado («sin él, nada web») y una frase en la fase 4'
+    decision: 'Lo web va en un fichero nuevo, plugin/skills/crear-spec/web.md, que la skill lee solo con web; SKILL.md lleva únicamente una viñeta con el puntero, condicionada a typescript-node en el stack; el resto de SKILL.md queda como estaba'
     motivo: 'SKILL.md estaba a 113 caracteres de su tope de 11 000 (el de «cabe tras compactar»); es el mismo patrón que bloques.md (T-09-D1) y siguiente.md. Que el fichero no se lea sin web hace que «sin plantilla web no pregunta nada» sea cierto por construcción'
     alternativas:
       - Meter lo web en SKILL.md y subir el tope (pierde la garantía de que cabe tras compactar)

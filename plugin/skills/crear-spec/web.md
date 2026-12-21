@@ -7,6 +7,7 @@ nada de push) sigue valiendo. **Sin web no preguntas ni escribes nada de esto**,
 ## Cuándo hay web
 
 - `stack.plantillas` de `menairos.toml` lleva `typescript-node`, la única plantilla web de esta versión.
+  Con `--siguiente` es lo único que cuenta: el stack ya está decidido y no hay borrador de la fase 4.
 - Antes de que esté en `menairos.toml` (el borrador de la fase 4), la opción de stack que recomiendas o la
   que Pedro elige lleva esa plantilla. Si su respuesta la quita, borra del borrador todo lo de aquí antes de
   cerrar ninguna fase.
