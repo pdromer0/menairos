@@ -16,7 +16,14 @@ from ayuda_revision import hallazgo, secciones
 from ayuda_spec import proyecto, rellenar
 from doble_codex import DobleCodex, instalar
 
-from menairos import markdown, spec_review_rounds, spec_state, spec_tables, stacks
+from menairos import (
+    markdown,
+    spec_metrics,
+    spec_review_rounds,
+    spec_state,
+    spec_tables,
+    stacks,
+)
 from menairos.cli import main
 from menairos.spec_validation import validate_spec
 
@@ -176,6 +183,19 @@ def test_nada_de_esto_se_da_por_decidido_si_pedro_no_contesta() -> None:
     web = _una_linea(_web())
     assert "Nada de esto se da por decidido porque Pedro no conteste" in web
     assert "a la lista de su bloque (`bloques.md`)" in web
+
+
+def test_el_tiempo_de_lo_web_cuenta_en_el_bloque_de_cada_fase() -> None:
+    """T-11 mide cuatro bloques: lo web no abre otro, va en los mismos tramos."""
+    web = _una_linea(_web())
+    assert (
+        "su tiempo cuenta en ese bloque con las mismas órdenes `menairos spec tiempo`"
+        in web
+    )
+    assert "no hay un bloque web" in web
+    assert {"producto", "tecnico-a", "tecnico-b", "reabiertas"} == set(
+        spec_metrics.BLOCKS
+    )
 
 
 def test_con_siguiente_solo_se_pide_en_la_fase_8() -> None:

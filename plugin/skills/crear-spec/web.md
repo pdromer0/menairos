@@ -13,8 +13,9 @@ nada de push) sigue valiendo. **Sin web no preguntas ni escribes nada de esto**,
 
 ## Qué se pide y dónde va
 
-Cada punto va a la lista de su bloque (`bloques.md`), con su clase si es técnico. **Nada de esto se da por
-decidido porque Pedro no conteste.**
+Cada punto va a la lista de su bloque (`bloques.md`), con su clase si es técnico, y su tiempo cuenta en ese
+bloque con las mismas órdenes `menairos spec tiempo`: no hay un bloque web. **Nada de esto se da por decidido
+porque Pedro no conteste.**
 
 | Qué | Fase y bloque | Quién decide | Documento |
 | --- | --- | --- | --- |

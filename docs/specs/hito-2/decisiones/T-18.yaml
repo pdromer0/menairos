@@ -1,0 +1,69 @@
+# Registro de decisiones de T-18 (/crear-spec para proyectos web). Formato: decisiones.schema.json.
+# Sesión automática: el plan no lo aprobó Pedro, así que todas van con decidido_por: agente y su
+# por_que_no_escalo.
+tarea: T-18
+decisiones:
+  - id: T-18-D1
+    decision: 'Lo web va en un fichero nuevo, plugin/skills/crear-spec/web.md, que la skill lee solo con web; SKILL.md lleva únicamente el puntero condicionado («sin él, nada web») y una frase en la fase 4'
+    motivo: 'SKILL.md estaba a 113 caracteres de su tope de 11 000 (el de «cabe tras compactar»); es el mismo patrón que bloques.md (T-09-D1) y siguiente.md. Que el fichero no se lea sin web hace que «sin plantilla web no pregunta nada» sea cierto por construcción'
+    alternativas:
+      - Meter lo web en SKILL.md y subir el tope (pierde la garantía de que cabe tras compactar)
+      - Meterlo en bloques.md, que se lee siempre (con un stack sin web el modelo vería preguntas que no le tocan)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es un texto que se mueve en un commit, no cambia ningún contrato y la especificación no dice dónde va dentro de /crear-spec
+
+  - id: T-18-D2
+    decision: '«Plantilla web» es typescript-node en stack.plantillas de menairos.toml (o en la opción de stack que se propone en el borrador de la fase 4); no se añade ningún campo al manifiesto de las plantillas'
+    motivo: 'Es la única plantilla web de esta versión (la única que instala navegadores; un test lo fija), y un campo nuevo en plantilla.toml cambiaría el esquema, las plantillas ya escritas y la CLI en una tarea que solo toca texto de skill. Si llega otra plantilla web, el test falla y obliga a revisar web.md'
+    alternativas:
+      - Un campo «web = true» en el manifiesto de la plantilla y una orden que lo lea (cambia el esquema y la CLI; es del alcance de T-19, que también necesita saber si hay web)
+      - Que la skill pregunte a Pedro si el proyecto es web (otra pregunta, y se podría contradecir con el stack)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible, de impacto bajo y no toca el esquema ni la CLI; T-19 puede sustituirlo por un campo del manifiesto si lo necesita
+
+  - id: T-18-D3
+    decision: 'El framework de partida (React 19 con React Router 8 en modo SPA) está escrito en web.md, y un test lo compara con la tabla de decisión del ADR 0036; apartarse de él pide un ADR de tipo stack propio con el motivo de Pedro en Contexto y el recomendado en Alternativas'
+    motivo: 'El ADR 0036 dice que la recomendación «la usa /crear-spec», pero un proyecto nuevo no tiene los ADR de Menairos y plantilla.toml no tiene dónde llevarla. Un ADR aparte, y no una línea más en el del stack, deja el motivo de apartarse localizable y cumple «pide un ADR con su motivo»'
+    alternativas:
+      - Añadir la recomendación al manifiesto de la plantilla (cambia el esquema; mismo motivo que D2)
+      - Escribir el motivo de apartarse solo en el ADR del stack (no se distingue de una elección normal)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es texto de skill con un test que lo ata al ADR, reversible y de impacto bajo; la especificación pide el ADR pero no su forma
+
+  - id: T-18-D4
+    decision: 'Cada cosa va en su fase y su documento: el framework en la fase 4 (diseno.md §Stack y su ADR), el contrato de la API y el aspecto en la fase 5 (diseno.md §Componentes), y las pantallas, los flujos y la tabla de estados de cada página en la fase 8 (hito-N.md); producto.md no se toca'
+    motivo: 'Las fases de producto (1 a 3) se cierran antes de saber el stack, y reabrirlas por lo web rompería el bloque; la regla 1 de reglas.md admite lo que ve el usuario y los contratos en diseno.md, y lo que comparten las tareas en hito-N.md. La tabla de estados va en hito-N.md porque E17 la mira ahí y los criterios de las tareas la citan'
+    alternativas:
+      - Pantallas y flujos en producto.md §Casos de uso (el stack aún no se conoce al cerrar la fase 2, y habría que reabrirla)
+      - Todo lo web en la fase 8 (el contrato de la API es una decisión de arquitectura que condiciona las tareas y va con la fase 5)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es texto de skill, reversible, y respeta las reglas de contenido de T-04 y el orden de bloques de T-09; la especificación pide que la skill diga dónde va cada cosa, no dónde
+
+  - id: T-18-D5
+    decision: 'El encargo del revisor gana un punto 9 en «Qué revisas», igual en el agente revisor-spec y en el prompt de la CLI (el que lleva Codex): cada página con formulario o carga de datos tiene su tabla de estados y el front y el back usan el mismo contrato; faltar es B1 si sin ello no se puede hacer bien, y si no, una mejora'
+    motivo: 'Las dos copias tienen que decir lo mismo (test_reglas_de_contenido) y las tablas ausentes ya eran B1 o mejora por la regla 4: el punto 9 no crea otro caso de bloqueante. Va condicionado a que la especificación tenga un front, para no pedirlo a un proyecto sin web'
+    alternativas:
+      - Un tercer fichero de instrucciones solo para web (el revisor lee solo los documentos del encargo, no un texto aparte)
+      - Que el revisor marque siempre como bloqueante lo que falte (iría contra la regla 2, que solo admite B1 a B4)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es texto de un prompt en sus dos copias, con tests que las mantienen iguales, y no cambia el formato del informe ni la CLI
+
+  - id: T-18-D6
+    decision: 'Lo web no abre un bloque nuevo ni cambia las marcas de hora: sus preguntas van en las listas del técnico A y del técnico B, y su tiempo cuenta con las mismas órdenes menairos spec tiempo'
+    motivo: 'T-11 dejó escrito que «la parte web de las marcas es de T-18». Las marcas son por bloque (producto, tecnico-a, tecnico-b, reabiertas) y lo web ya cae dentro de esas listas, así que no hay nada que anotar aparte y el informe del hito sigue midiendo lo mismo'
+    alternativas:
+      - Un bloque «web» con sus marcas (cambia spec_metrics y el informe, y rompe la regla de una sola lista por bloque de T-09)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es reversible y de impacto bajo, y deja un test que fija los cuatro bloques de T-11
