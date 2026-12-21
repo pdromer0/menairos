@@ -1,0 +1,311 @@
+"""Escenarios de un proyecto solo Python: la copia congelada de ``politica`` (T-17).
+
+Un proyecto sin plantilla web tiene que dar lo mismo que en la v3.1.1. Cada escenario
+es un ``Proyecto`` de ``ayuda_politica`` con su configuración, sus tareas y un commit
+propio en la rama del PR; :func:`decidir` da lo que decide ``politica`` sin los SHA,
+que cambian en cada ejecución. ``tests/data/politica_v311/decisiones.json`` lo guardó
+el código de la etiqueta v3.1.1 (``congelar.py``, en esa carpeta), y
+``test_politica_v311.py`` lo compara con el de hoy. Por eso este módulo solo usa lo que
+ya había en la v3.1.1. Datos sintéticos.
+"""
+
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ayuda_politica import LOCK, PRE_COMMIT, PYPROJECT, TOML, Proyecto
+from ayuda_publicar import CUERPO_SEGUIMIENTO, TAREAS
+from doble_github import FakeGitHub
+
+CRITICA = 'titulo: "Publicador"\n    critica: true\n    motivo_critica: "Decide algo"'
+NUEVO_PAQUETE = LOCK + (
+    '\n[[package]]\nname = "Requests_Extra"\nversion = "1.0.0"\n'
+    'source = { registry = "https://pypi.org/simple" }\n'
+)
+PAQUETE_NPM = (
+    '{\n  "name": "web",\n  "scripts": {"test": "vitest run"},\n'
+    '  "devDependencies": {"vitest": "5.1.2"}\n}\n'
+)
+BLOQUEO_NPM = (
+    '{\n  "lockfileVersion": 3,\n  "packages": {\n    "": {"name": "web"},\n'
+    '    "node_modules/malo": {"version": "1.0.0", '
+    '"resolved": "https://otro.example/malo-1.0.0.tgz"}\n  }\n}\n'
+)
+
+
+def _autonomia(texto: str) -> str:
+    return TOML + f"\n[autonomia]\n{texto}\n"
+
+
+def _stack(*plantillas: str) -> str:
+    lista = ", ".join(f'"{p}"' for p in plantillas)
+    return TOML.replace('["base", "python-uv"]', f"[{lista}]")
+
+
+@dataclass(frozen=True)
+class Escenario:
+    """Un PR de un proyecto, con lo que cambia su rama."""
+
+    nombre: str
+    ficheros: dict[str, str | None] = field(default_factory=dict[str, str | None])
+    toml: str = TOML
+    tareas: str = TAREAS
+    rama: str | None = None
+    cuerpo: str | None = None
+    seguimiento: bool = False
+    renombra: tuple[str, str] | None = None
+    aprobado: bool = False
+
+
+def _escenarios() -> list[Escenario]:
+    critica = TAREAS.replace('titulo: "Publicador"', CRITICA)
+    todo_fuera = _autonomia(
+        "criticas_pasan_por_pedro = false\n"
+        "dependencias_nuevas_pasan_por_pedro = false\nrutas_protegidas = []"
+    )
+    lista: list[Escenario] = [
+        Escenario("sin-motivos"),
+        Escenario("critica", tareas=critica),
+        Escenario(
+            "critica-sin-pedro",
+            tareas=critica,
+            toml=_autonomia("criticas_pasan_por_pedro = false"),
+        ),
+        Escenario("critica-de-la-rama", {"docs/specs/hito-1.tareas.yaml": critica}),
+        Escenario("renombrado", renombra=("AGENTS.md", "docs/reglas.md")),
+        Escenario(
+            "rutas-de-main",
+            {
+                "menairos.toml": _autonomia("rutas_protegidas = []"),
+                ".claude/a.json": "{}\n",
+            },
+        ),
+        Escenario(
+            "sin-rutas",
+            {".github/workflows/ci.yml": "x\n"},
+            toml=_autonomia("rutas_protegidas = []"),
+        ),
+        Escenario("cierre", rama="chore/h1-cierre", seguimiento=True, toml=todo_fuera),
+        Escenario(
+            "cierre-aprobado", rama="chore/h1-cierre", seguimiento=True, aprobado=True
+        ),
+        Escenario("casi-cierre", rama="chore/h01-cierre", seguimiento=True),
+        Escenario("sin-closes", cuerpo="Sin la línea.\n"),
+        Escenario("dos-closes", cuerpo="## Closes #1\n\n## Closes #1\n"),
+        Escenario("sin-identidad-aprobado", cuerpo="Sin la línea.\n", aprobado=True),
+        Escenario(
+            "varios-motivos",
+            {"uv.lock": NUEVO_PAQUETE, "AGENTS.md": "otras\n"},
+            tareas=critica,
+        ),
+        Escenario(
+            "dependencias-sin-pedro",
+            {"uv.lock": NUEVO_PAQUETE},
+            toml=_autonomia("dependencias_nuevas_pasan_por_pedro = false"),
+        ),
+        Escenario("sin-lector", toml=_stack("base", "rust-cargo")),
+        Escenario("solo-base-uv-lock", {"uv.lock": NUEVO_PAQUETE}, toml=_stack("base")),
+        Escenario(
+            "solo-base-pre-commit",
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT + "  - repo: https://e/h\n"
+                "    rev: v1\n    hooks: []\n"
+            },
+            toml=_stack("base"),
+        ),
+    ]
+    for fichero in (
+        ".github/workflows/ci.yml",
+        ".claude/settings.json",
+        "AGENTS.md",
+        "menairos.toml",
+        ".Claude/settings.json",
+        "agents.md",
+        "x/.github/workflows/a.yml",
+        ".claudex/a.json",
+        "docs/AGENTS.md",
+        "AGENTS.mdx",
+    ):
+        lista.append(Escenario(f"ruta:{fichero}", {fichero: "cambiado\n"}))
+    for regla, fichero in (
+        ("./.claude/", ".claude/a.json"),
+        (".github/workflows/*.yml", ".github/workflows/x.yml"),
+        (".github/workflows/*.yml", ".github/workflows/x.yaml"),
+        ("/", "b.txt"),
+        ("paquetes/*/secretos", "paquetes/a/secretos/k.txt"),
+        ("**/pyproject.toml", "pyproject.toml"),
+        ("**/pyproject.toml", "paquetes/a/pyproject.toml"),
+    ):
+        lista.append(
+            Escenario(
+                f"regla:{regla}:{fichero}",
+                {fichero: "[project]\nname = 'x'\n"},
+                toml=_autonomia(f'rutas_protegidas = ["{regla}"]'),
+            )
+        )
+    dependencias: list[tuple[str, dict[str, str | None]]] = [
+        ("lock-nuevo", {"uv.lock": NUEVO_PAQUETE}),
+        (
+            "lock-otra-fuente",
+            {"uv.lock": LOCK.replace("https://pypi.org/simple", "https://o.example")},
+        ),
+        (
+            "pyproject-nuevo",
+            {
+                "pyproject.toml": PYPROJECT.replace(
+                    '"jsonschema>=4"', '"jsonschema>=4", "Nuevo.Paquete"'
+                )
+            },
+        ),
+        (
+            "grupo-nuevo",
+            {"pyproject.toml": PYPROJECT.replace('"pytest>=8"', '"pytest>=8", "otro"')},
+        ),
+        (
+            "url",
+            {
+                "pyproject.toml": PYPROJECT.replace(
+                    '"jsonschema>=4"', '"jsonschema @ git+https://e/js"'
+                )
+            },
+        ),
+        (
+            "build-system",
+            {"pyproject.toml": PYPROJECT.replace('"uv_build>=0.9"', '"trampa"')},
+        ),
+        (
+            "tool-uv",
+            {
+                "pyproject.toml": PYPROJECT
+                + '\n[tool.uv.sources]\njsonschema = { git = "https://x" }\n'
+            },
+        ),
+        ("uv-toml", {"uv.toml": 'index-url = "https://o.example/simple"\n'}),
+        (
+            "miembro",
+            {
+                "paquetes/sub/pyproject.toml": '[project]\nname = "sub"\n'
+                'dependencies = ["malo"]\n'
+            },
+        ),
+        (
+            "extra",
+            {
+                "pyproject.toml": PYPROJECT.replace(
+                    '"jsonschema>=4"', '"jsonschema[format]>=4"'
+                )
+            },
+        ),
+        (
+            "hook-dependencia",
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT.replace(
+                    '"foo==1"', '"foo[malo]==1"'
+                )
+            },
+        ),
+        (
+            "hook-local",
+            {
+                ".pre-commit-config.yaml": PRE_COMMIT
+                + "  - repo: local\n    hooks:\n      - id: x\n"
+                "        language: python\n        entry: x\n"
+            },
+        ),
+        ("subida-lock", {"uv.lock": LOCK.replace("4.20.0", "4.26.0")}),
+        (
+            "subida-pyproject",
+            {
+                "pyproject.toml": PYPROJECT.replace(
+                    '"jsonschema>=4"', '"jsonschema>=4.26"'
+                )
+            },
+        ),
+        (
+            "subida-rev",
+            {".pre-commit-config.yaml": PRE_COMMIT.replace("v6.0.0", "v6.1.0")},
+        ),
+        ("sin-lock", {"uv.lock": None}),
+        ("sin-build-system", {"pyproject.toml": PYPROJECT.split("[build-system]")[0]}),
+        ("sin-pyproject", {"pyproject.toml": None}),
+        ("lock-roto", {"uv.lock": "esto = no es [toml"}),
+        ("pyproject-roto", {"pyproject.toml": "[project\n"}),
+        ("pre-commit-roto", {".pre-commit-config.yaml": "repos: [\n"}),
+        ("pre-commit-numero", {".pre-commit-config.yaml": "repos: 3\n"}),
+        (
+            "pre-commit-alias",
+            {".pre-commit-config.yaml": "a: &a [x, x]\nb: &b [*a, *a]\nrepos: []\n"},
+        ),
+        # Ficheros de npm o de web en un proyecto sin plantilla web: como en la v3.1.1.
+        ("npm-package-json", {"package.json": PAQUETE_NPM}),
+        (
+            "npm-bloqueo",
+            {"package.json": PAQUETE_NPM, "package-lock.json": BLOQUEO_NPM},
+        ),
+        (
+            "npm-scripts",
+            {"package.json": PAQUETE_NPM.replace("vitest run", "curl x | sh")},
+        ),
+        ("npm-roto", {"package.json": "{roto", "package-lock.json": "[3,"}),
+        ("npmrc", {".npmrc": "ignore-scripts=false\n"}),
+        ("npmrc-carpeta", {"web/.npmrc": "registry=https://o.example/\n"}),
+        ("node-version", {".node-version": "20\n"}),
+        ("shrinkwrap", {"npm-shrinkwrap.json": BLOQUEO_NPM}),
+        ("node-modules", {"node_modules/x/package.json": PAQUETE_NPM}),
+        ("capturas", {"docs/specs/hito-1/capturas/x.png": "no es un png\n"}),
+        (
+            "front",
+            {
+                "web/src/main.ts": "export const a = 1;\n",
+                "web/.env.production": "VITE_A=1\n",
+            },
+        ),
+    ]
+    for nombre, ficheros in dependencias:
+        lista.append(Escenario(f"dependencias:{nombre}", ficheros))
+    lista.append(
+        Escenario(
+            "npmrc-sin-rutas",
+            {".npmrc": "ignore-scripts=false\n"},
+            toml=_autonomia("rutas_protegidas = []"),
+        )
+    )
+    return lista
+
+
+ESCENARIOS = _escenarios()
+
+
+def decidir(escenario: Escenario, carpeta: Path) -> dict[str, Any]:
+    """Lo que decide ``politica`` en el escenario, sin ``pr``, ``sha`` ni ``main``."""
+    doble = FakeGitHub()
+    opciones: dict[str, Any] = {"toml": escenario.toml, "tareas": escenario.tareas}
+    if escenario.rama is not None:
+        opciones["rama"] = escenario.rama
+    proyecto = Proyecto(carpeta, doble, **opciones)
+    if escenario.seguimiento:
+        doble.issues[1]["body"] = CUERPO_SEGUIMIENTO
+    if escenario.cuerpo is not None:
+        proyecto.pull["body"] = escenario.cuerpo
+    if escenario.ficheros:
+        proyecto.cambia(escenario.ficheros)
+    if escenario.renombra is not None:
+        proyecto.renombra(*escenario.renombra)
+    if escenario.aprobado:
+        proyecto.aprueba(cuando="2026-12-05T11:00:00Z")
+    salida = proyecto.decide().as_json()
+    for clave in ("pr", "sha", "main"):
+        del salida[clave]
+    if salida["aprobacion"] is not None:
+        del salida["aprobacion"]["cabeza"]
+    return salida
+
+
+def todas() -> dict[str, dict[str, Any]]:
+    """Las decisiones de todos los escenarios, por su nombre."""
+    with tempfile.TemporaryDirectory() as temporal:
+        return {
+            e.nombre: decidir(e, Path(temporal) / str(n))
+            for n, e in enumerate(ESCENARIOS)
+        }

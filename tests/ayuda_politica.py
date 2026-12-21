@@ -92,6 +92,7 @@ class Proyecto:
         rama: str = RAMA,
         tareas: str = TAREAS,
         toml: str = TOML,
+        iniciales: dict[str, str] | None = None,
     ) -> None:
         self.raiz = raiz
         self.doble = doble
@@ -105,6 +106,8 @@ class Proyecto:
         self.escribe("pyproject.toml", PYPROJECT)
         self.escribe("uv.lock", LOCK)
         self.escribe(".pre-commit-config.yaml", PRE_COMMIT)
+        for nombre, texto in (iniciales or {}).items():
+            self.escribe(nombre, texto)
         self.main = self.commit("chore: inicio")
         git(raiz, "switch", "-q", "-c", rama)
         self.escribe("b.txt", "b\n")
@@ -138,6 +141,14 @@ class Proyecto:
             else:
                 self.escribe(nombre, texto)
         return self._sube(self.commit("feat: propio"), cuando)
+
+    def enlaza(self, nombre: str, destino: str, cuando: str = hora(30)) -> str:
+        """Un commit propio: ``nombre`` pasa a ser un enlace simbólico a ``destino``."""
+        git(self.raiz, "switch", "-q", self.rama)
+        ruta = self.raiz / nombre
+        ruta.unlink(missing_ok=True)
+        ruta.symlink_to(destino)
+        return self._sube(self.commit("feat: enlace"), cuando)
 
     def renombra(self, viejo: str, nuevo: str, cuando: str = hora(30)) -> str:
         git(self.raiz, "switch", "-q", self.rama)

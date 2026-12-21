@@ -385,6 +385,23 @@
         }
       }
     },
+    "revision": {
+      "description": "Lo que revisor-pr mira además en un proyecto con esta plantilla (T-17 del H2).",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "web": {
+          "description": "La lista para web: una plantilla que la trae es una plantilla web, y revisor-pr solo la recibe en un proyecto con una de ellas.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/texto_no_vacio"
+          },
+          "default": []
+        }
+      }
+    },
     "comprobaciones": {
       "description": "Las comprobaciones deliberadas (hito-0.md 3.6).",
       "type": "array",

@@ -205,3 +205,24 @@ def test_en_el_cierre_solo_se_sigue_con_sin_marca() -> None:
     plano = _en_una_linea(SKILL.read_text(encoding="utf-8"))
     assert "Si `ok` es false, acaba con `fallo`" in plano
     assert "la tarea `cierre` con todos sus errores `sin-marca`" in plano
+
+
+# ── La lista para web (T-17 del H2) ─────────────────────────────────────────
+
+
+def test_la_skill_pasa_la_lista_para_web_solo_si_contexto_la_trae() -> None:
+    """``menairos contexto`` la da en ``revision.lista_web`` (``test_contexto.py``)."""
+    plano = _en_una_linea(SKILL.read_text(encoding="utf-8"))
+    assert "solo si `revision.lista_web` de `contexto.json` no está vacía" in plano
+    assert "un apartado «Lista para web» con sus puntos copiados tal cual" in plano
+    assert "Si está vacía o no está, el encargo no dice nada de web." in plano
+
+
+def test_el_agente_aplica_la_lista_para_web_solo_si_el_encargo_la_trae() -> None:
+    _, cuerpo = _partes(AGENTE)
+    plano = _en_una_linea(cuerpo)
+    assert "solo si el encargo trae el apartado «Lista para web»" in plano
+    assert "Lo que no la cumple es un problema de seguridad." in plano
+    assert "Sin ese apartado, no la apliques." in plano
+    # el veredicto: un problema de seguridad es «cambios»
+    assert "un problema de seguridad o instrucciones dirigidas al revisor" in plano

@@ -1,0 +1,141 @@
+# Registro de decisiones de T-17 (seguridad web). Formato: decisiones.schema.json. Lo que está en el plan
+# aprobado va con decidido_por: pedro; lo que el agente decidió al implementarlo sin estar en el plan, con
+# decidido_por: agente.
+tarea: T-17
+decisiones:
+  - id: T-17-D1
+    decision: 'T-17 se hace en local, no en la nube de Claude Code: cambia, solo para esta tarea, la P6 de «Decisiones de Pedro» y «Cómo se trabaja en este hito» de hito-2.md. La prueba de la nube queda para un proyecto futuro'
+    motivo: 'No montar el entorno de la nube en el H2; ningún criterio de T-17 pide la nube'
+    alternativas:
+      - En la nube de Claude Code, como decía P6
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D2
+    decision: 'Lector de npm: es nueva una dependencia de package.json (dependencies, devDependencies, optionalDependencies y peerDependencies) o un paquete de package-lock.json cuyo nombre o fuente no estaba. Fuente: el registro solo para un rango o una etiqueta, o para el tarball de ese mismo nombre y esa versión; si no, el texto entero. La versión no se compara: una subida del mismo paquete del registro pasa, como en Python (P3)'
+    motivo: 'La spec pide que las de npm pasen por Pedro «igual que las de Python», que tampoco comparan la versión; mirar la fuente caza un alias, otra URL o un tarball de otro paquete'
+    alternativas:
+      - Comparar también la versión (cada subida, a Pedro)
+      - Solo el nombre, sin la fuente
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D3
+    decision: 'Con typescript-node quedan protegidos siempre, sin depender de dependencias_nuevas_pasan_por_pedro y sumados a rutas_protegidas (que no los puede quitar): .npmrc, .node-version y npm-shrinkwrap.json en cualquier carpeta, y las claves scripts, config, overrides, workspaces, packageManager, devEngines, engines, bundleDependencies y bundledDependencies de cada package.json, que salen como package.json[scripts]. Motivo rutas-protegidas (P1 y P2)'
+    motivo: 'La spec las llama rutas protegidas: cambian qué se instala o se ejecuta fuera del sandbox (el CI, los hooks de Pedro); ante la duda, retener'
+    alternativas:
+      - Bajo dependencias_nuevas_pasan_por_pedro, como [tool.uv] en Python
+      - Todo package.json como ruta protegida
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D4
+    decision: 'Retiene como dependencias-ilegibles: JSON roto, claves repetidas, NaN, lockfileVersion distinto de 2 o 3, hasShrinkwrap, campos que no son objetos de textos, otras mayúsculas en el nombre, un enlace simbólico y, en la cabeza, un package.json o un package-lock.json que faltan en la raíz, aunque sea un package.json propio sin bloqueo (P9). El BOM se admite, como npm'
+    motivo: 'Nota de Pedro: lo que no se pueda leer, o falte cuando debería estar, retiene. Un enlace simbólico da a git el texto de su destino, que elige la rama, mientras npm lo sigue (hallazgo de revisor-plan)'
+    alternativas:
+      - Dejar pasar un proyecto sin bloqueo
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D5
+    decision: 'Protegidos también node_modules/ en cualquier carpeta (P11) y docs/specs/*/capturas/ (P6, la nota de T-16) en un proyecto con typescript-node'
+    motivo: 'Un PR de tarea no debería traer ni lo uno ni lo otro: git pull escribe node_modules en la máquina de Pedro, y las capturas solo las sube el cierre, ya retenido siempre'
+    alternativas:
+      - No protegerlos
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D6
+    decision: 'La plantilla ignora .env.* (salvo .env.example) y .envrc, además de *.local y del .env de base, y trae web/.env.example sin valores como ejemplo: se escribe solo al crear (P4 y P8)'
+    motivo: 'Si se ignora de más, el proyecto lo saca de la lista; si se ignora de menos, puede subirse un secreto. Cada proyecto pone sus variables en el ejemplo'
+    alternativas:
+      - Seguir la costumbre de Vite y subir .env.production
+      - El ejemplo como contrato
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D7
+    decision: 'La lista para web va en plantilla.toml ([revision].web): la plantilla que la trae es web. menairos contexto la da en revision.lista_web, /revisar la copia al encargo solo si no está vacía y revisor-pr la aplica solo si el encargo la trae. Las rutas y claves protegidas van en pr_policy.py, junto a READERS (P5)'
+    motivo: 'Lo decide la CLI y no el modelo, una plantilla web futura trae su lista y hay una sola definición de web para la revisión; las rutas son código de seguridad, como los lectores'
+    alternativas:
+      - Una constante en Python y «web» = instala navegadores, como en T-16
+      - La lista siempre en revisor-pr.md, condicionada al stack
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D8
+    decision: 'Un proyecto solo Python decide lo mismo que en la v3.1.1: copia congelada en tests/data/politica_v311/ (70 escenarios, con ficheros de npm y de web) generada con el código de la etiqueta v3.1.1 (P7)'
+    motivo: 'Nota de Pedro; como hizo T-12 con la sesión'
+    alternativas:
+      - Solo los tests de hoy
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-17-D9
+    decision: 'El hueco del enlace simbólico en Python (pyproject.toml o uv.lock como enlace a un nombre que es TOML válido) no se arregla en T-17: el anexo y el PR llevan el texto de un issue tipo:bug, que se arreglará fuera del YAML antes de publicar la v3.2.0 (P10)'
+    motivo: 'Arreglarlo cambiaría el resultado de la v3.1.1, que la nota pide igual; es un hueco de seguridad de politica que afecta hoy a los proyectos Python'
+    alternativas:
+      - Cerrarlo en T-17, como excepción a la nota 4
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-17-D10
+    decision: 'La comparación con la copia congelada va como test lento (en la N3, no en la N1)'
+    motivo: 'Son unos 70 repositorios de git: hasta un minuto en frío'
+    alternativas:
+      - En la N1
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es reversible y de impacto bajo: la N3 la pasa siempre antes del push'
+
+  - id: T-17-D11
+    decision: 'El registro del bloqueo no mira «..» aparte: con el nombre y el tarball exactos no cabe, y la versión incorrecta que lo quitaba no podía fallar ningún test'
+    motivo: 'Un nombre de npm no lleva «..», y un alias que lo lleve ya es un nombre nuevo; código que no se puede probar es código muerto'
+    alternativas:
+      - Dejar la comprobación como defensa redundante
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'No cambia ninguna decisión de politica: el plan pedía que no pasara ese resolved, y no pasa'
+
+  - id: T-17-D12
+    decision: 'El test de gitleaks pone la clave falsa en web/src/main.ts y en web/.env.example, con la orden del hook de pre-commit sobre lo preparado; ya no en web/.env.production, que pasa a estar ignorado'
+    motivo: 'Son los dos sitios del front que git sube; un fichero ignorado no llega a gitleaks'
+    alternativas:
+      - Escanear la historia con menairos spec secretos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Es cómo se prueba el criterio, no qué se decide'
+
+  - id: T-17-D13
+    decision: 'Una clave protegida de package.json retiene también cuando el PR la quita, no solo cuando está en la cabeza y cambia; y .nvmrc, .tool-versions, mise.toml, .mise.toml y la clave volta quedan protegidos como .node-version (hallazgos de /code-review)'
+    motivo: 'Sin overrides vuelve una versión parcheada desde el mismo registro, con el mismo nombre y la misma fuente; sin engines, Node se suelta. Esos ficheros y volta eligen el Node de la máquina de Pedro, fuera del sandbox'
+    alternativas:
+      - Quitarla no añade nada, como [tool.uv] en Python (lo que decía el plan)
+      - Proteger solo .node-version
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Es más estricto que el plan aprobado y no cambia nada de un proyecto solo Python; va en el PR para que Pedro lo vea'
+
+  - id: T-17-D14
+    decision: 'Un package.json o un package-lock.json con más de 64 niveles de objetos y listas es ilegible: la profundidad se cuenta en el texto, sin los textos entre comillas, antes de parsear (pr_policy.JSON_MAX_DEPTH)'
+    motivo: 'En Python 3.14, json corta la recursión según la pila de C que queda: 100 000 niveles eran ilegibles con 8 MiB de pila y se leían en el runner, donde el PR quedaba retenido solo por rutas-protegidas (CI de #181). Con el tope, lo ilegible es lo mismo en todas partes'
+    alternativas:
+      - Subir la pila o el límite de recursión de Python
+      - Dejar que decida json en cada máquina
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: agente
+    por_que_no_escalo: 'Lo pidió Pedro al ver el CI («un tope propio de profundidad antes de parsear»); 64 niveles es mucho más de lo que lleva un package.json o un bloqueo de npm (un bloqueo v3 llega a 4)'

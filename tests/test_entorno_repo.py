@@ -662,6 +662,7 @@ def test_una_plantilla_sin_preparacion_va_directa_al_commit(tmp_path: Path) -> N
 
 TS = ("base", "typescript-node")
 EJEMPLOS = [
+    "web/.env.example",
     "web/e2e/humo.spec.ts",
     "web/index.html",
     "web/src/main.ts",
@@ -688,19 +689,24 @@ def _commit(sistema: FakeSystem, raiz: Path) -> None:
 def test_una_carpeta_vacia_con_typescript_lleva_ejemplos_y_bloqueo(
     tmp_path: Path,
 ) -> None:
-    """Al crear se escriben los 33; después los 5 ejemplos ya no cuentan: 28."""
+    """Al crear se escriben todos; después los ejemplos ya no cuentan.
+
+    Los recuentos salen de la composición: cambian cada vez que cambia una plantilla.
+    """
     sistema = preparado(tmp_path)
     raiz = proyecto(sistema, plantillas=TS)
+    compuestos = _compuestos(raiz)
+    total = len(compuestos)
+    sin_ejemplos = total - sum(1 for f in compuestos.values() if f.example_of)
     primera = paso(_repo(sistema, raiz), "repo", "plantillas")
     assert primera.state == "hecho"
-    assert "de 33 ficheros, 33 escritos" in primera.detail
-    compuestos = _compuestos(raiz)
+    assert f"de {total} ficheros, {total} escritos" in primera.detail
     for ruta in [*EJEMPLOS, "package-lock.json", "package.json"]:
         assert (raiz / ruta).read_bytes() == compuestos[ruta].text.encode(), ruta
     segunda = paso(_repo(sistema, raiz), "repo", "plantillas")
     assert (segunda.state, segunda.detail) == (
         "ok",
-        "los 28 ficheros están y son iguales",
+        f"los {sin_ejemplos} ficheros están y son iguales",
     )
 
 

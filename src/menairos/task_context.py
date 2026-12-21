@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from menairos import app_comments, labels, markdown, task_files, third_party
+from menairos import app_comments, labels, markdown, stacks, task_files, third_party
 from menairos.environment.github_settings import APP_BOT_ID, APP_ID, APP_NAME
 from menairos.github import API_ROOT, ForbiddenRequest, GitHub, GitHubError
 from menairos.inert_keys import inert_keys
@@ -655,6 +655,7 @@ class _Builder:
             "critica": critical,
             "revisor_plan": critical and reviewer,
             "code_review": "high" if critical else "medium",
+            "lista_web": stacks.web_review(self.config),
         }
 
     def _capped(self, value: str | Mapping[str, Any], where: str) -> dict[str, str]:

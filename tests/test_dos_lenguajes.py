@@ -105,6 +105,7 @@ def test_cada_fichero_con_duena_es_de_la_plantilla_que_lo_trae() -> None:
         "src/demo_proyecto/__init__.py": PY,
         "tests/test_humo.py": PY,
         "vite.config.ts": TS,
+        "web/.env.example": TS,
         "web/e2e/captura.ts": TS,
         "web/e2e/humo.spec.ts": TS,
         "web/index.html": TS,

@@ -1794,6 +1794,78 @@ fallo inesperado de dos dueñas, y el texto de D2 (la N1 solo para si le pasan u
 - Conflicto con `main` (T-18) solo en este anexo: quedan las dos entradas, en el orden en que se fusionaron.
   Ningún otro fichero de T-15 cambia.
 
+### T-17 — Seguridad web
+
+*Hecha el 2026-12-21.* **En local, no en la nube de Claude Code:** decisión de Pedro (T-17-D1), que cambia solo
+para esta tarea la P6 y «Cómo se trabaja en este hito»; la prueba de la nube queda para un proyecto futuro. Con
+Claude Code (Opus 5.5 `high`), en modo manual; plan aprobado por Pedro con P1 a P11, revisado antes por
+`revisor-plan` (un bloqueante, el enlace simbólico, y cuatro importantes, todos al plan).
+
+**Qué se hizo**
+
+- **`politica` lee npm** (`READERS["typescript-node"]`): es nueva una dependencia de `package.json` o un paquete de
+  `package-lock.json` (raíz y los del diff) cuyo nombre o fuente no estaba. El registro solo vale para un rango o
+  para el *tarball* de ese nombre y esa versión; la versión no se compara, como en Python. Retiene como ilegible
+  el JSON roto o con claves repetidas, `lockfileVersion` distinto de 2 o 3, `hasShrinkwrap`, otras mayúsculas, un
+  enlace simbólico (`pr_diff.file_mode`) y el `package.json` o el bloqueo que faltan en la raíz.
+- **Protegido siempre con `typescript-node`**, sin depender de `[autonomia]` ni poder quitarse (`TEMPLATE_PATHS` y
+  `SETTINGS`): `.npmrc`, `.node-version`, `.nvmrc`, `.tool-versions`, `mise.toml`, `npm-shrinkwrap.json`,
+  `node_modules/`, `docs/specs/*/capturas/` y las claves de `package.json` que cambian qué se ejecuta o cómo
+  instala npm, también si se quitan (`package.json[scripts]` en el check).
+- **Plantilla:** ignora `.env.*` (salvo `.env.example`) y `.envrc`, además de `*.local` y el `.env` de base;
+  `web/.env.example` es un ejemplo sin valores.
+- **`revisor-pr`:** `[revision].web` en `plantilla.toml` (la plantilla que la trae es web), `revision.lista_web`
+  en `contexto`, y `/revisar` la pasa al encargo solo si no está vacía.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. Dependencia de npm (directa o solo en el bloqueo) e ilegible | `test_politica_npm.py` (104 tests) |
+| 2. Scripts y configuración del gestor | El mismo: cada clave, cada ruta, quitarla, `rutas_protegidas = []` y `dependencias_nuevas_pasan_por_pedro = false` |
+| 3. Solo Python, igual que la v3.1.1 | Los tests de hoy sin cambiar y `test_politica_v311.py`: 70 escenarios (con ficheros de npm y web) congelados con el código de la etiqueta (`tests/data/politica_v311/congelar.py`) |
+| 4. Ignorar, ejemplo y gitleaks | `test_typescript_node.py`: `git check-ignore` con una y dos plantillas; gitleaks de verdad (lento) da `github-pat` en `web/src/main.ts` y en `web/.env.example` |
+| 5. La lista solo con plantilla web | `test_contexto.py` (cinco stacks) y `test_revisar.py` (la skill y el agente) |
+
+**Versiones incorrectas:** 61, todas detectadas. Siete vivieron a la primera. Tres estaban mal planteadas y se
+replantearon: la fuente solo con el host, el lector de Python y las rutas bajo la autonomía. Tres tenían tests
+flojos, que se reforzaron: `lockfileVersion` 1, un *tarball* con otro nombre y `*.local`. La séptima era código
+muerto (`..` en `resolved`, que el nombre exacto ya excluye) y se quitó (D11).
+
+**Revisión:** `/code-review high`, 2 hallazgos, corregidos (D13): quitar `overrides` o `engines` pasaba, y
+`.nvmrc`, `.tool-versions`, `mise.toml` y `volta` no estaban protegidos.
+
+**Límites**
+
+- Un proyecto con `typescript-node` sin `package-lock.json` en la raíz (un `package.json` propio, #175) retiene
+  todos sus PR hasta que lo sube (P9).
+- Un proyecto ya generado verá su `.gitignore` como cambiado (`--comprobar`) hasta repetir `entorno repo`; no
+  recibe `web/.env.example`, que es de ejemplo.
+- Nada de esto se ha probado contra GitHub de verdad: `politica` usa el doble, como en T-09.
+
+**Issue para antes de la v3.2.0** (lo abre Pedro; etiqueta `tipo:bug`; T-17-D9). Título: «`politica` lee el
+destino de un enlace simbólico como `pyproject.toml` o `uv.lock`».
+
+> **Fallo.** `pr_diff.read_file` da el texto del destino de un enlace simbólico, que elige la rama. Un PR que
+> cambia `uv.lock` por un enlace a un fichero llamado `version=1` (TOML válido) deja a `politica` sin paquetes
+> nuevos, mientras `uv` sigue el enlace hasta el bloqueo de verdad: una dependencia nueva pasa sin Pedro.
+>
+> **Afecta hoy** a los proyectos Python (`pyproject.toml`, `uv.lock`, `uv.toml` y `.pre-commit-config.yaml`).
+> T-17 lo cierra para npm con `pr_diff.file_mode` y no lo cambió en Python para que decidiera lo mismo que en
+> la v3.1.1.
+>
+> **Arreglo.** Que `_parsed` trate como ilegible un fichero sin modo `100644` o `100755`, con su test, y
+> regenerar la copia congelada de `tests/data/politica_v311/` con los escenarios del enlace.
+
+**Decisiones del diff:** T-17-D1 a D9, de Pedro; D10 a D14, del agente.
+
+**Ajustes de la revisión (ronda 1)**
+
+- El CI falló en un solo caso: el `package.json` de 100 000 niveles. Python 3.14 corta la recursión de `json`
+  según la pila de C: con 8 MiB era ilegible, y en el runner se leía y solo quedaba `rutas-protegidas`. Ahora hay
+  un tope propio de 64 niveles, contado en el texto antes de parsear (D14). Tests en el tope y uno más, con una
+  clave protegida cambiada y sin el lector; las versiones incorrectas se pasaron con la pila sin límite.
+
 ### T-13 — Plugins de terceros fijados a un commit
 
 *Hecha el 2026-12-21, en local (Opus, `high`). Crítica: plan revisado por `revisor-plan` (sin bloqueantes;
@@ -1901,3 +1973,9 @@ pide `codigo_revisado`, como los hooks y MCP (D15).
 
 - Una rama que quita del disco los plugins que `main` aún tiene no los prepara: `contexto` avisa (D12).
 - En la nube no se cargan (`abiertas.md`).
+
+**Ajustes de la revisión (ronda 1)**
+
+- Conflicto con `main` (T-17) en `stacks.py`, `task_context.py`, `diseno.md` y este anexo: quedan las dos
+  tareas (`web_review` y `plugins_recomendados` en `Template`; los dos módulos en el import de `contexto`;
+  las dos viñetas de plantillas en el diseño) y las dos entradas, en el orden en que se fusionaron.

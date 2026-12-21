@@ -156,6 +156,26 @@ def read_file(repo: Path, commit: str, path: str) -> bytes | None:
     return _ok(repo, "cat-file", "blob", spec)
 
 
+def file_mode(repo: Path, commit: str, path: str) -> str | None:
+    """The git mode of ``path`` at ``commit`` (``100644``, ``120000``…), or ``None``.
+
+    A symbolic link is a blob too: :func:`read_file` gives the text of its
+    target, which the author of the branch chooses, while a program on disk
+    follows it. Its mode is ``120000``.
+    """
+    _check_sha(commit)
+    folder, _, name = path.rpartition("/")
+    tree = f"{commit}:{folder}" if folder else f"{commit}^{{tree}}"
+    done = _git(repo, "ls-tree", "-z", tree)
+    if done.returncode != 0:
+        return None
+    for entry in done.stdout.split(b"\0"):
+        meta, _, entry_name = entry.partition(b"\t")
+        if entry and entry_name.decode("utf-8", "replace") == name:
+            return meta.split(b" ")[0].decode("ascii", "replace")
+    return None
+
+
 def own_fingerprint(repo: Path, main: str, head: str) -> str:
     """The SHA-256 of :func:`own_patch`, in hex."""
     return hashlib.sha256(own_patch(repo, main, head)).hexdigest()

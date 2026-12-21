@@ -22,6 +22,12 @@ read as git objects (:mod:`menairos.pr_diff`), never run.
 - with ``autonomia.dependencias_nuevas_pasan_por_pedro``, a new dependency, as
   each stack template reads it (:data:`READERS`). A file that cannot be read,
   or a template with no reader, holds too.
+- what a template of the stack protects on its own (T-17 of the H2), whatever
+  ``[autonomia]`` says: its paths (:data:`TEMPLATE_PATHS`), on top of
+  ``rutas_protegidas``, and what changes what runs or how the package manager
+  installs (:data:`SETTINGS`), shown as ``package.json[scripts]``. Only
+  ``typescript-node`` has them: a project with no web template decides what it
+  decided in v3.1.1 (``tests/data/politica_v311/``).
 
 **The approval** (:func:`current_approval`), from the events, not from the
 label being there. Of the ``labeled`` and ``unlabeled`` events of
@@ -39,6 +45,7 @@ what is there (T-09, P6). Anything unclear holds.
 """
 
 import fnmatch
+import json
 import re
 import tomllib
 from collections.abc import Callable, Mapping
@@ -238,12 +245,27 @@ def reasons(
         ):
             needs.reasons.append(CRITICAL)
     files = pr_diff.own_files(root, main, sha)
-    needs.paths = protected(files, autonomy["rutas_protegidas"])
+    templates: list[str] = config["stack"]["plantillas"]
+    rules = [*autonomy["rutas_protegidas"]]
+    for template in templates:
+        rules.extend(TEMPLATE_PATHS.get(template, ()))
+    needs.paths = protected(files, rules)
+    guarded = [template for template in templates if template in SETTINGS]
+    if guarded:
+        base = pr_diff.merge_base(root, main, sha)
+        for template in guarded:
+            try:
+                changed = SETTINGS[template](root, base, sha, files)
+            except _Unreadable:
+                if UNREADABLE not in needs.reasons:
+                    needs.reasons.append(UNREADABLE)
+                continue
+            needs.paths.extend(p for p in changed if p not in needs.paths)
     if needs.paths:
         needs.reasons.append(PROTECTED)
     if autonomy["dependencias_nuevas_pasan_por_pedro"]:
         base = pr_diff.merge_base(root, main, sha)
-        found = new_dependencies(root, config["stack"]["plantillas"], base, sha, files)
+        found = new_dependencies(root, templates, base, sha, files)
         needs.packages = found.packages
         needs.reasons.extend(r for r in found.reasons if r not in needs.reasons)
     order = list(REASONS)
@@ -561,8 +583,281 @@ def base_template(root: Path, base: str, head: str, files: list[str]) -> list[st
     return sorted({shown for key, shown in new.items() if key not in old})
 
 
-READERS: dict[str, _Reader] = {"base": base_template, "python-uv": python_uv}
+# ── npm (``typescript-node``, T-17 of the H2) ───────────────────────────────
+
+NPM_MANIFEST = "package.json"
+NPM_LOCK = "package-lock.json"
+NPM_DEPENDENCIES = (
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+    "peerDependencies",
+)
+"""What npm installs from ``package.json`` (npm 7 and later installs the peers)."""
+NPM_SETTINGS = (
+    "scripts",
+    "config",
+    "overrides",
+    "workspaces",
+    "packageManager",
+    "devEngines",
+    "engines",
+    "bundleDependencies",
+    "bundledDependencies",
+    "volta",
+)
+"""The keys of ``package.json`` that change what runs or how npm installs, and
+``volta``, which chooses the Node of Pedro's machine."""
+_NPM_LOCK_VERSIONS = (2, 3)
+_REGULAR = ("100644", "100755")
+JSON_MAX_DEPTH = 64
+"""The deepest nesting of objects and arrays a ``package.json`` or a lock may
+have. Without it, how deep ``json`` gets depends on the C stack of the machine
+(Python 3.14): the same file would be unreadable on one and read on another."""
+_JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.DOTALL)
+_JSON_BRACKET = re.compile(r"[\[\]{}]")
+_RANGE = re.compile(r"[A-Za-z0-9 .^~<>=|*+-]*")
+_ARCHIVE = re.compile(r".*\.(?:tgz|tar|tar\.gz)", re.IGNORECASE)
+_TARBALL = re.compile(r"(https://[^/?#%]+/)([^?#%]+)/-/([A-Za-z0-9._+-]+)\.tgz")
+
+
+def _json(root: Path, commit: str, path: str) -> Any:
+    """``path`` at ``commit`` as JSON, the way npm reads it; ``None`` if absent.
+
+    A BOM is fine (npm drops it). A repeated key, ``NaN`` or ``Infinity``,
+    nesting deeper than :data:`JSON_MAX_DEPTH` or a symbolic link (whose text
+    is the target the branch chose, while npm follows it) is
+    :class:`_Unreadable`.
+    """
+    if "\ufffd" in path:
+        raise _Unreadable(path)
+    data = pr_diff.read_file(root, commit, path)
+    if data is None:
+        return None
+    if pr_diff.file_mode(root, commit, path) not in _REGULAR:
+        raise _Unreadable(path)
+
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        keys = [key for key, _ in items]
+        if len(set(keys)) != len(keys):
+            raise ValueError("una clave repetida")
+        return dict(items)
+
+    def constant(name: str) -> Any:
+        raise ValueError(name)
+
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise _Unreadable(path) from None
+    if json_depth(text) > JSON_MAX_DEPTH:
+        raise _Unreadable(path)
+    try:
+        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    except Exception:
+        raise _Unreadable(path) from None
+
+
+def json_depth(text: str) -> int:
+    """How deep the objects and arrays of ``text`` nest, brackets in strings aside.
+
+    Counted on the text, before parsing, so that the limit is the same on every
+    machine. Broken JSON gets a number too: :func:`json.loads` refuses it after.
+    """
+    deepest = depth = 0
+    for bracket in _JSON_BRACKET.findall(_JSON_STRING.sub("", text)):
+        if bracket in "[{":
+            depth += 1
+            deepest = max(deepest, depth)
+        else:
+            depth -= 1
+    return deepest
+
+
+def _npm_named(files: list[str], name: str) -> list[str]:
+    """:func:`_named`, refusing ``name`` with other capitals in the own diff."""
+    for path in files:
+        last = path.rpartition("/")[2]
+        if last != name and last.lower() == name:
+            raise _Unreadable(path)
+    return _named(files, name)
+
+
+def _manifest(root: Path, commit: str, path: str) -> dict[str, Any] | None:
+    """A ``package.json`` whose dependencies are all ``{name: text}``."""
+    document = _json(root, commit, path)
+    if document is None:
+        return None
+    if not isinstance(document, dict):
+        raise _Unreadable(path)
+    for key in NPM_DEPENDENCIES:
+        value = document.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if value is None:
+            continue
+        if not isinstance(value, dict) or not all(
+            isinstance(spec, str)
+            for spec in value.values()  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        ):
+            raise _Unreadable(path)
+    return document  # pyright: ignore[reportUnknownVariableType]
+
+
+def npm_source(spec: str) -> str:
+    """Where a dependency of ``package.json`` comes from: ``registro`` or itself.
+
+    A range or a tag is the registry; anything else (``npm:`` aliases, git,
+    ``user/repo``, URLs, ``file:``, ``link:``, ``workspace:``, a path or an
+    archive such as ``x.tgz``) is its own source, so a change to it is new.
+    """
+    clean = spec.strip()
+    if (
+        _RANGE.fullmatch(spec)
+        and not clean.startswith(".")
+        and not _ARCHIVE.fullmatch(clean)
+    ):
+        return "registro"
+    return spec
+
+
+def _declared(document: Mapping[str, Any] | None) -> set[tuple[str, str]]:
+    found: set[tuple[str, str]] = set()
+    for key in NPM_DEPENDENCIES:
+        for name, spec in ((document or {}).get(key) or {}).items():
+            found.add((name, npm_source(spec)))
+    return found
+
+
+def _locked_npm(path: str, key: str, entry: Mapping[str, Any]) -> tuple[str, str]:
+    """A package of ``package-lock.json`` as (its real name, its source)."""
+    parts = key.split("/")
+    if "node_modules" not in parts:
+        return key, "carpeta"  # a folder of the repository: a workspace
+    last = len(parts) - 1 - parts[::-1].index("node_modules")
+    alias = entry.get("name")
+    if alias is not None and not isinstance(alias, str):
+        raise _Unreadable(path)
+    real = alias or "/".join(parts[last + 1 :])
+    resolved = entry.get("resolved")
+    if resolved is None:
+        return real, "enlace" if entry.get("link") else "empaquetado"
+    if not isinstance(resolved, str):
+        raise _Unreadable(path)
+    if entry.get("link"):
+        return real, f"enlace:{resolved}"
+    version = entry.get("version")
+    tarball = _TARBALL.fullmatch(resolved)
+    if (
+        tarball is not None
+        and tarball[2] == real
+        and isinstance(version, str)
+        and tarball[3] == f"{real.rpartition('/')[2]}-{version}"
+    ):
+        return real, f"registro:{tarball[1]}"
+    return real, resolved
+
+
+def _lock(root: Path, commit: str, path: str) -> set[tuple[str, str]] | None:
+    """Every package of a ``package-lock.json`` of version 2 or 3."""
+    document = _json(root, commit, path)
+    if document is None:
+        return None
+    if not isinstance(document, dict):
+        raise _Unreadable(path)
+    version = document.get("lockfileVersion")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    packages = document.get("packages")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if (
+        type(version) is not int
+        or version not in _NPM_LOCK_VERSIONS
+        or not isinstance(packages, dict)
+    ):
+        raise _Unreadable(path)
+    found: set[tuple[str, str]] = set()
+    for key, entry in packages.items():  # pyright: ignore[reportUnknownVariableType]
+        if not isinstance(entry, dict) or entry.get("hasShrinkwrap"):  # pyright: ignore[reportUnknownMemberType]
+            raise _Unreadable(path)
+        if key:
+            found.add(_locked_npm(path, str(key), entry))  # pyright: ignore[reportUnknownArgumentType]
+    return found
+
+
+def typescript_node(root: Path, base: str, head: str, files: list[str]) -> list[str]:
+    """New dependencies of the ``typescript-node`` template.
+
+    In ``package.json`` at the root and in every one of the own diff, a
+    dependency (:data:`NPM_DEPENDENCIES`) whose name or source
+    (:func:`npm_source`) is new. In ``package-lock.json`` at the root and in
+    every one of the own diff, a package whose real name (its ``name``, for an
+    alias) or source is new: the registry only for the tarball of that very
+    name and version (which leaves no room for ``..``), anything else its
+    whole ``resolved``. The version is not
+    compared, as in ``python-uv``. Without ``package.json`` or its lock at the
+    root of the head, the pull request holds.
+    """
+    found: list[str] = []
+
+    def add(name: str) -> None:
+        if name not in found:
+            found.append(name)
+
+    for path in _npm_named(files, NPM_LOCK):
+        old, new = _lock(root, base, path), _lock(root, head, path)
+        if new is None and path == NPM_LOCK:
+            raise _Unreadable(path)
+        for name in sorted({n for n, _ in (new or set()) - (old or set())}):
+            add(name)
+    for path in _npm_named(files, NPM_MANIFEST):
+        old, new = _manifest(root, base, path), _manifest(root, head, path)
+        if new is None and path == NPM_MANIFEST:
+            raise _Unreadable(path)
+        for name, _ in sorted(_declared(new) - _declared(old)):
+            add(name)
+    return found
+
+
+def npm_settings(root: Path, base: str, head: str, files: list[str]) -> list[str]:
+    """The keys of :data:`NPM_SETTINGS` that a ``package.json`` changes.
+
+    At the root and in every one of the own diff, a key that is not what it was,
+    also one taken away: without ``overrides`` a patched version can come back
+    from the same registry, and without ``engines`` the Node pin goes. Shown as
+    ``package.json[scripts]``.
+    """
+    found: list[str] = []
+    for path in _npm_named(files, NPM_MANIFEST):
+        old, new = _manifest(root, base, path), _manifest(root, head, path)
+        for key in NPM_SETTINGS:
+            if (old or {}).get(key) != (new or {}).get(key):
+                found.append(f"{path}[{key}]")
+    return found
+
+
+READERS: dict[str, _Reader] = {
+    "base": base_template,
+    "python-uv": python_uv,
+    "typescript-node": typescript_node,
+}
 """The dependency reader of each stack template; one with none always holds."""
+TEMPLATE_PATHS: dict[str, tuple[str, ...]] = {
+    "typescript-node": (
+        "**/.npmrc",
+        "**/.node-version",
+        "**/.nvmrc",
+        "**/.tool-versions",
+        "**/mise.toml",
+        "**/.mise.toml",
+        "**/npm-shrinkwrap.json",
+        "**/node_modules/",
+        "docs/specs/*/capturas/",
+    ),
+}
+"""Paths a template protects, on top of ``rutas_protegidas``: ``.npmrc`` changes
+what npm installs, and ``.node-version`` (the session and the CI), ``.nvmrc``,
+``.tool-versions`` and ``mise.toml`` (version managers on Pedro's machine)
+which Node runs outside the sandbox, npm would read a shrinkwrap instead of
+the lock, a ``node_modules`` does not belong in the repository, and only the
+closing brings captures."""
+SETTINGS: dict[str, _Reader] = {"typescript-node": npm_settings}
+"""What a template protects inside a file: :func:`npm_settings`."""
 
 
 # ── The approval ────────────────────────────────────────────────────────────
