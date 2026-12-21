@@ -1,0 +1,126 @@
+# Registro de decisiones de T-13 (plugins de terceros fijados a un commit). Formato: decisiones.schema.json.
+# Pedro aprobó el plan con las recomendaciones de P1 a P10 (2026-12-21T10:23:23Z): esas van con
+# decidido_por: pedro; lo que salió al implementar, con agente.
+tarea: T-13
+decisiones:
+  - id: T-13-D1
+    decision: 'En manual y didáctico, menairos entorno repo deja una copia de cada plugin admitido en ~/.cache/menairos/terceros/<nombre>-<huella>/ y menairos contexto pone un --plugin-dir por cada uno en la orden de lanzar la sesión, según el modo efectivo de la tarea (P1)'
+    motivo: 'settings.local.json no sirve en los worktrees ni distingue manual de didáctico, y dejarlo solo en Actions incumple las celdas de manual de la tabla'
+    alternativas:
+      - Escribir .claude/settings.local.json
+      - Habilitarlos solo en Actions
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+  - id: T-13-D2
+    decision: 'Piden codigo_revisado los hooks (también los del frontmatter de cualquier .md), los servidores MCP y LSP, los monitores y allowed-tools en un frontmatter. dependencies y un settings.json en la raíz del plugin no se admiten nunca. Las órdenes !`…`, los bin/ y los subagentes cuentan como conocimiento: --comprobar dice los dos primeros (P2)'
+    motivo: 'Es lo que corre fuera del sandbox o amplía los permisos según la documentación de Claude Code (plugins, hooks, skills); las órdenes inyectadas y bin/ pasan por Bash y sus permisos, y los subagentes de un plugin ignoran hooks, mcpServers y permissionMode'
+    alternativas:
+      - Solo hooks y MCP, como nombra la especificación
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+  - id: T-13-D3
+    decision: 'Clave nueva ruta, obligatoria: la carpeta del plugin o de una skill suelta, con "." para la raíz. Una skill suelta se envuelve en un plugin que genera Menairos (plugin.json con su nombre y skills/<nombre>/) (P3)'
+    motivo: 'Los dos plugins recomendados viven en repos con muchos; webapp-testing entra sin las otras skills de su repo'
+    alternativas:
+      - Un plugin por repo, sin ruta
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+  - id: T-13-D4
+    decision: 'typescript-node recomienda frontend-design en los tres modos y webapp-testing solo en manual y didáctico, los dos en el HEAD de main de su repo (git ls-remote, 2026-12-21) (P4)'
+    motivo: 'Los scripts de webapp-testing necesitan Playwright para Python, que la sesión de Actions de un proyecto Node no instala'
+    alternativas:
+      - Los dos en los tres modos
+      - Fijar el último commit que tocó cada ruta
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+  - id: T-13-D5
+    decision: 'revisar no carga plugins de terceros, aunque su lista tenga automatico (P5)'
+    motivo: 'La revisión solo lee y tiene la barrera más estrecha; ningún plugin recomendado le sirve'
+    alternativas:
+      - Cargarlos también en revisar, como dice la tabla sin hablar de papeles
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+  - id: T-13-D6
+    decision: 'En la nube de Claude Code no se cargan: menairos contexto avisa con plugin-sin-habilitar, y la pregunta va a abiertas.md (P6)'
+    motivo: 'Allí no hay ni la caché ni la orden de lanzar; ninguna tarea del H2 lo necesita'
+    alternativas:
+      - Preparar la copia en el script de entorno de la nube
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+  - id: T-13-D7
+    decision: 'security-guidance: no usar; sus 43 reglas, como idea para revisor-pr, van a abiertas.md. typescript-lsp: no usar en este hito (P7)'
+    motivo: 'Los hooks de security-guidance corren fuera del sandbox, instalan un paquete sin fijar y mandan el diff con el token OAuth; typescript-lsp lanza un binario global sin fijar fuera del sandbox, y en Actions el typecheck de la N1 ya lo cubre'
+    alternativas:
+      - Usar cualquiera de los dos con codigo_revisado
+      - Adaptar security-guidance ya
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+  - id: T-13-D8
+    decision: 'En local vale plugins_terceros de origin/main:menairos.toml; sin origin/main, el del disco con un aviso, y si el disco difiere de main, otro aviso (P9)'
+    motivo: 'Solo main pasa por Pedro (menairos.toml es una ruta protegida): una rama no puede autorizar código con su codigo_revisado'
+    alternativas:
+      - Leer siempre el del disco
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+  - id: T-13-D9
+    decision: 'El commit tiene que ser antecesor de la rama por defecto del repo: lo comprueba git, sin token, con fetch --filter=tree:0 de HEAD y merge-base --is-ancestor. Si no lo es, el plugin queda sin poder obtener su commit (P10)'
+    motivo: 'GitHub sirve por SHA los objetos de los forks desde el repo padre: sin esto, repo@sha podría ser código de un desconocido'
+    alternativas:
+      - Confiar en el SHA sin mirar la historia
+      - Preguntarlo a la API con token
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+  - id: T-13-D10
+    decision: 'El paso de Actions corre siempre, también con revisar: así sus salidas mercados y plugins existen siempre, y sin plugins valen /usr/local/lib/menairos/repo y menairos@menairos, lo mismo que en la v3.1.1'
+    motivo: 'Con un paso saltado, las expresiones de la acción tendrían que llevar un valor por defecto; con el paso siempre, si algo falla la sesión no arranca'
+    alternativas:
+      - Saltar el paso con revisar y poner el valor por defecto en la expresión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Sin plugins la acción recibe lo mismo que en la v3.1.1, y lo prueba un test que ejecuta el paso
+  - id: T-13-D11
+    decision: 'sesion ajustes decide la regla Read de la carpeta de terceros por la configuración (algún plugin con automatico y un papel que no es revisar), no mirando si la carpeta existe'
+    motivo: 'Los ajustes siguen sin leer nada del disco salvo menairos.toml y las plantillas; si un plugin está bloqueado la sesión no arranca, así que la regla nunca abre una carpeta vacía'
+    alternativas:
+      - Pasar una opción --terceros desde el workflow
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Sin plugins los ajustes son los congelados de la v3.1.1 (test), y con ellos solo se suma esa regla
+  - id: T-13-D12
+    decision: 'El paso «plugins de terceros» de la capa repo solo aparece si menairos.toml del disco trae plugins o una plantilla los recomienda; no lanza git show antes del paso git'
+    motivo: 'En una carpeta dentro de otro repo, git show leería el main del repo de fuera; y los proyectos sin plugins ven los mismos pasos que antes'
+    alternativas:
+      - El paso siempre, mirando también origin/main
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: 'Solo deja fuera una rama que quitó del disco los plugins que main aún tiene; contexto avisa entonces de que están sin preparar'
+  - id: T-13-D13
+    decision: 'La versión incorrecta 23 (la recomendación escribe menairos.toml) no se puede escribir: el paso no recibe la ruta del proyecto, solo git y la casa del usuario. La 2 (salto final) se prueba quitando la regla general de schemas.py, porque el esquema no la puede expresar'
+    motivo: 'Quedan 33 versiones incorrectas y todas hacen fallar su test (script en .cache/menairos/t13-mutantes.py)'
+    alternativas:
+      - Añadir un test de que menairos.toml no cambia tras entorno repo
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es una afirmación sobre cómo se prueba, no un cambio de comportamiento
+  - id: T-13-D14
+    decision: 'La prueba real fue una sesión con modelo (R1) y dos runs sin sesión (R2 y R3). R1 acabó en rojo solo porque la sesión gastó 4 turnos con un tope de 3, que era del arnés; no se repitió (R1′)'
+    motivo: 'R1 comprobó todo lo previsto: el paso nombra repo@commit y ruta, el init trae el plugin y su skill y sesion init --terceros da ok, y la sesión citó «# Frontend Design»; repetirla solo pondría el job en verde'
+    alternativas:
+      - Lanzar R1′ con más turnos
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: El plan reservaba R1′ para comprobar lo que R1 no hubiera podido; no faltó nada
