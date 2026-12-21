@@ -318,6 +318,21 @@ def test_por_debajo_del_umbral_no_avisa_y_dice_lo_que_tarda(proyecto: Path) -> N
     )
 
 
+def test_sin_reloj_de_bash_5_la_n3_sigue_sin_medir_ni_avisar(proyecto: Path) -> None:
+    """Un bash 4 no tiene ``EPOCHREALTIME``: con ``set -u`` no puede tumbar la N3."""
+    _umbral(proyecto, 0)
+    parte = proyecto / "scripts" / "stack" / NOMBRE / "n3.sh"
+    texto = parte.read_text("utf-8")
+    parte.write_text(
+        texto.replace("\numbral_e2e=0\n", "\numbral_e2e=0\nunset EPOCHREALTIME\n"),
+        "utf-8",
+    )
+    codigo, resumen, _ = _lanza(proyecto, "n3")
+    assert codigo == 0
+    assert resumen[-1] == "OK     npm run test:e2e"
+    assert "tardó" not in _salida_n3(proyecto).stdout
+
+
 def test_el_umbral_es_un_minuto() -> None:
     assert "\numbral_e2e=60\n" in TS.files[f"scripts/stack/{NOMBRE}/n3.sh"]
 

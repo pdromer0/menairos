@@ -51,8 +51,10 @@ ejecuta() {
         npm run "$1"
         return
     fi
-    local inicio fin codigo milisegundos segundos linea falta=0
-    inicio=${EPOCHREALTIME/[.,]/}
+    local inicio fin codigo milisegundos=-1 segundos linea falta=0
+    # EPOCHREALTIME es de bash 5: con uno anterior no se mide ni se avisa.
+    inicio=${EPOCHREALTIME:-}
+    inicio=${inicio/[.,]/}
     shopt -s lastpipe
     npm run test:e2e 2>&1 | while IFS= read -r linea || [ -n "$linea" ]; do
         printf '%s\n' "$linea"
@@ -61,10 +63,13 @@ ejecuta() {
         fi
     done
     codigo=${PIPESTATUS[0]}
-    fin=${EPOCHREALTIME/[.,]/}
-    milisegundos=$(((fin - inicio) / 1000))
-    segundos="$((milisegundos / 1000)),$(((milisegundos % 1000) / 100))"
-    echo "N3 · npm run test:e2e tardó ${segundos} s"
+    fin=${EPOCHREALTIME:-}
+    fin=${fin/[.,]/}
+    if [ -n "$inicio" ] && [ -n "$fin" ]; then
+        milisegundos=$(((10#$fin - 10#$inicio) / 1000))
+        segundos="$((milisegundos / 1000)),$(((milisegundos % 1000) / 100))"
+        echo "N3 · npm run test:e2e tardó ${segundos} s"
+    fi
     if [ "$codigo" -ne 0 ] && [ "$falta" -eq 1 ]; then
         echo "Falta el navegador de Playwright. Instálalo con: ${navegador}"
         nota=" (falta el navegador: ${navegador})"
