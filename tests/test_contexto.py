@@ -635,6 +635,7 @@ def test_todos_los_campos(doble: FakeGitHub, raiz: Path) -> None:
         "modo": None,
         "especificacion": ["hito-0.md#12-lectura", "hito-0.md"],
         "criterios_aceptacion": ["Lee los datos de T-01"],
+        "anexo": "docs/specs/hito-0/anexo/T-02.md",
     }
     assert contexto.dependencies is not None
     assert [d["numero"] for d in contexto.dependencies] == [previa]
