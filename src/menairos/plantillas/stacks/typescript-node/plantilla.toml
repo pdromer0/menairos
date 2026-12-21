@@ -169,6 +169,16 @@ ejemplos = [
 ]
 bloqueos = [{ bloqueo = "package-lock.json", manifiesto = "package.json" }]
 
+# La lista para web de revisor-pr (hito-2.md, T-17): con ella, esta es una plantilla web. menairos
+# contexto la da en revision.lista_web, y /revisar la pasa al revisor solo si no está vacía.
+[revision]
+web = [
+    "Entradas sin validar: lo que llega de fuera (formularios, parámetros de la URL, cuerpo y cabeceras de una petición, respuestas de otra API) se valida en el back antes de usarlo; la validación del front no cuenta.",
+    "Permisos: cada operación del back comprueba quién la pide y si puede hacerla con ese dato; ocultar un botón o una ruta del front no es un permiso.",
+    "Secretos en el front: nada de lo que se sirve al navegador (el código de web/, las variables VITE_, lo construido) lleva claves, tokens ni contraseñas; van en el entorno del back y en ficheros que git ignora.",
+    "Contenido ajeno sin escapar: lo que viene del usuario o de otra fuente no se pinta como HTML (innerHTML, outerHTML, insertAdjacentHTML, document.write, enlaces javascript:) sin escaparlo o sanearlo.",
+]
+
 # Comprobaciones deliberadas (hito-0.md 3.6). Los mensajes se comprobaron provocando cada fallo en un
 # proyecto generado (2026-12-20). Las de la N3 exigen además una señal propia del fallo provocado.
 [[comprobaciones]]

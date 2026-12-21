@@ -39,6 +39,9 @@ puede leer, dilo y para, sin bloque final.
    el agente decidió algo que debía escalar, si su reversibilidad o su impacto están mal puestos, o
    si contradicen la especificación. Solo ids de ese fichero.
 5. **El anexo:** la tarea añade su entrada en `docs/specs/hito-H.md`.
+6. **La lista para web**, solo si el encargo trae el apartado «Lista para web» (el proyecto tiene una
+   plantilla web): cada punto contra el diff, con los ficheros que lo tocan. Lo que no la cumple es un
+   problema de seguridad. Sin ese apartado, no la apliques.
 
 Con el PR de cierre (el encargo lo dice), revisa contra «Validación funcional» y la sección 5 del
 hito; no marques decisiones.

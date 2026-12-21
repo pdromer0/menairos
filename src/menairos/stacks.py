@@ -141,6 +141,8 @@ class Template:
     files: Mapping[str, str]
     examples: frozenset[str] = frozenset()
     locks: Mapping[str, str] = field(default_factory=dict[str, str])
+    web_review: tuple[str, ...] = ()
+    """``[revision].web``: what ``revisor-pr`` also checks; a web template has it."""
 
 
 @dataclass(frozen=True)
@@ -197,6 +199,23 @@ def _folders(roots: Sequence[Traversable]) -> dict[str, Traversable]:
     return found
 
 
+def web_review(config: Mapping[str, Any]) -> list[str]:
+    """The web list of ``revisor-pr`` for the stack (T-17 of the H2).
+
+    The items of ``[revision].web`` of its templates, in the order of the stack and
+    each once; empty if no template is web. A template that cannot be read adds
+    nothing: the stack's own checks say it.
+    """
+    found: list[str] = []
+    for name in config["stack"]["plantillas"]:
+        try:
+            template = load(name)
+        except StackError:
+            continue
+        found.extend(item for item in template.web_review if item not in found)
+    return found
+
+
 def _read_template(name: str, folder: Traversable) -> Template:
     where = f"{name}/{MANIFEST}"
     try:
@@ -240,6 +259,7 @@ def _read_template(name: str, folder: Traversable) -> Template:
             for c in data["comprobaciones"]
         ),
         files=_read_files(name, folder.joinpath(FILES_DIR)),
+        web_review=tuple(data["revision"]["web"]),
     )
     problems = _template_problems(template, name)
     if problems:
