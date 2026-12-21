@@ -98,7 +98,11 @@ def npm_step(
     if done.code != 0:
         return make("error", f"npm ci falló:\n{done.tail()}")
     if not dependencies_in_place(root):
-        return make("error", f"tras npm ci, node_modules sigue sin casar con {lock}")
+        return make(
+            "error",
+            f"tras npm ci, node_modules sigue sin casar con {lock}; si npm omite "
+            "las de desarrollo (omit=dev o NODE_ENV=production), quítalo y repite",
+        )
     return make("hecho", f"dependencias de {lock} instaladas, sin sus scripts")
 
 
@@ -107,7 +111,9 @@ def dependencies_in_place(root: Path) -> bool:
 
     Every dependency of the lock that is not optional has to be there in its
     version, and nothing that the lock does not have. Without dependencies, npm
-    does not even make ``node_modules``.
+    does not even make ``node_modules``. Each installed package, but a link, has
+    to keep its ``package.json``: npm's lock says nothing of a folder removed by
+    hand.
     """
     wanted = _dependencies(root / session_install.NPM_LOCK)
     if wanted is None:
@@ -122,6 +128,8 @@ def dependencies_in_place(root: Path) -> bool:
         if name not in wanted or any(
             entry.get(key) != wanted[name].get(key) for key in COMPARED
         ):
+            return False
+        if not entry.get("link") and not (root / name / "package.json").is_file():
             return False
     return all(name in there or _optional(e) for name, e in wanted.items())
 
@@ -163,7 +171,7 @@ def browsers_step(
         folders = browser_folders(root, browsers, folder)
     except ValueError as error:
         return make("error", str(error))
-    validates = not system.getenv(SKIP_VALIDATION)
+    validates = not skips_validation(system)
     missing, unchecked = _pending(folders, validates)
     if not missing and not unchecked:
         return make("ok", f"{shown}, en {folder}")
@@ -195,6 +203,19 @@ def browsers_step(
             dependencies_order(browsers),
         )
     return make("hecho", f"{shown}, en {folder}")
+
+
+def skips_validation(system: System) -> bool:
+    """Whether Playwright skips the system's validation, as it reads its variable.
+
+    The variable, or npm's one (``npm_config_`` in lowercase) without it. ``false``
+    and ``0`` count as not set: if Playwright took ``0`` as set, the step asks for
+    the order of the system without need, and never gives as done a browser that
+    Playwright did not validate.
+    """
+    names = (SKIP_VALIDATION, f"npm_config_{SKIP_VALIDATION.lower()}")
+    value = next((v for name in names if (v := system.getenv(name)) is not None), None)
+    return bool(value) and value not in ("false", "0")
 
 
 def dependencies_order(browsers: Sequence[str]) -> str:

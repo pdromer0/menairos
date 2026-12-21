@@ -27,7 +27,7 @@ decisiones:
     por_que_no_escalo: Aplica en local lo que Pedro ya decidió para Actions (T-12), sin relajarlo; es más estricto que lo que pedía el manual
 
   - id: T-19-D3
-    decision: 'Los navegadores en local los instala el instalador de Playwright (node node_modules/playwright-core/cli.js install <navegadores del manifiesto>), solo si faltan, nunca con --with-deps y sin bubblewrap. Están cuando su carpeta de Playwright tiene INSTALLATION_COMPLETE y DEPENDENCIES_VALIDATED; la carpeta se calcula como Playwright (PLAYWRIGHT_BROWSERS_PATH o npm_config_playwright_browsers_path, XDG_CACHE_HOME o ~/.cache) y las variables las da System.getenv'
+    decision: 'Los navegadores en local los instala el instalador de Playwright (node node_modules/playwright-core/cli.js install <navegadores del manifiesto>), solo si faltan, nunca con --with-deps y sin bubblewrap. Están cuando su carpeta de Playwright tiene INSTALLATION_COMPLETE y DEPENDENCIES_VALIDATED; la carpeta se calcula como Playwright (PLAYWRIGHT_BROWSERS_PATH o npm_config_playwright_browsers_path, XDG_CACHE_HOME o ~/.cache) y las variables las da System.getenv. Con PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS (o su npm_config_ en minúsculas) basta la primera marca; «false», «0» o vacía cuentan como sin poner'
     motivo: 'El motivo de encerrarlo en Actions (T-12-D1) es que el mismo job recibe después el secreto de la sesión. En el portátil, la N3 ya ejecuta ese código sin encerrar (playwright test), y confined exige un Node en /usr, que con nvm no está. Las marcas son lo que Playwright mira para no volver a descargar; las variables por System hacen que ningún test escriba en la caché real'
     alternativas:
       - Encerrarlo en bubblewrap también en local (pide bwrap y un Node en /usr en el portátil, y no protege nada que la N3 no ejecute ya)
@@ -81,3 +81,14 @@ decisiones:
     impacto: bajo
     decidido_por: agente
     por_que_no_escalo: Cumple el criterio sin tocar el script de un proyecto sin web; lo que no hace queda como límite en el anexo
+
+  - id: T-19-D8
+    decision: '/sincronizar no gana la entrada de typescript-node en DEPENDENCY_FILES: si main cambia package-lock.json, el paso de dependencias sigue sin lanzar npm, y entorno repo --comprobar dice que node_modules no casa, con la orden menairos entorno repo'
+    motivo: 'Salió en /code-review (el anexo de T-14 lo dejaba para T-19), pero no está en los criterios del issue ni en el plan que revisó revisor-plan. Lanzar npm ci desde /sincronizar pide las mismas comprobaciones del bloqueo y de Node que entorno repo, y el paso de dependencias hoy para tras la primera plantilla: es código de terceros desde otra orden, sin plan revisado'
+    alternativas:
+      - 'Añadir ("package.json", "package-lock.json") con la orden npm ci de la sesión (sin comprobar el bloqueo ni Node antes)'
+      - Que /sincronizar llame al paso npm ci de entorno repo (otra orden que instala código de terceros, fuera del plan)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es la opción conservadora (no cambia qué ejecuta /sincronizar) y entorno repo cubre el hueco; queda en el anexo para una tarea con su plan

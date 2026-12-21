@@ -108,6 +108,9 @@ def _escribir_bloqueos(
     if oculto is not None:
         (raiz / "node_modules").mkdir(exist_ok=True)
         (raiz / web.HIDDEN_LOCK).write_text(json.dumps({"packages": oculto}), "utf-8")
+        for nombre in oculto:
+            (raiz / nombre).mkdir(parents=True, exist_ok=True)
+            (raiz / nombre / "package.json").write_text("{}", "utf-8")
 
 
 def test_las_ordenes_que_se_esperan_son_las_de_la_sesion() -> None:
@@ -261,6 +264,7 @@ def test_un_npm_ci_que_no_deja_nada_no_se_da_por_hecho(tmp_path: Path) -> None:
     npm = paso(_repo(sistema, raiz), "repo", "npm ci")
     assert npm.state == "error"
     assert npm.detail.startswith("tras npm ci, node_modules sigue sin casar")
+    assert "omit=dev o NODE_ENV=production" in npm.detail
 
 
 def test_con_un_shrinkwrap_no_se_lanza_npm(tmp_path: Path) -> None:
@@ -374,6 +378,20 @@ def test_cuando_casan_node_modules_y_el_bloqueo(
     assert web.dependencies_in_place(tmp_path) is casa
 
 
+def test_una_carpeta_borrada_a_mano_no_casa(tmp_path: Path) -> None:
+    """El bloqueo oculto sigue diciendo que está: falta su package.json."""
+    _escribir_bloqueos(tmp_path, {"node_modules/a": A}, {"node_modules/a": A})
+    shutil.rmtree(tmp_path / "node_modules" / "a")
+    assert web.dependencies_in_place(tmp_path) is False
+
+
+def test_un_enlace_no_pide_su_package_json(tmp_path: Path) -> None:
+    enlace = {"resolved": "paquetes/a", "link": True}
+    _escribir_bloqueos(tmp_path, {"node_modules/a": enlace}, {"node_modules/a": enlace})
+    shutil.rmtree(tmp_path / "node_modules" / "a")
+    assert web.dependencies_in_place(tmp_path) is True
+
+
 def test_un_bloqueo_oculto_roto_no_casa(tmp_path: Path) -> None:
     _escribir_bloqueos(tmp_path, {"node_modules/a": A}, {"node_modules/a": A})
     (tmp_path / web.HIDDEN_LOCK).write_text("{roto", encoding="utf-8")
@@ -413,12 +431,29 @@ def test_lo_que_pide_administrador_es_un_paso_manual_que_no_se_ejecuta(
     assert informe.ok, estados(informe)
 
 
-def test_sin_validar_el_sistema_basta_la_instalacion(tmp_path: Path) -> None:
+SALTA_NPM = f"npm_config_{web.SKIP_VALIDATION.lower()}"
+
+
+@pytest.mark.parametrize(
+    ("variables", "estado"),
+    [
+        ({web.SKIP_VALIDATION: "1"}, "hecho"),
+        ({SALTA_NPM: "true"}, "hecho"),
+        ({web.SKIP_VALIDATION: "false"}, "manual"),
+        ({web.SKIP_VALIDATION: "0"}, "manual"),
+        ({web.SKIP_VALIDATION: ""}, "manual"),
+        ({web.SKIP_VALIDATION: "false", SALTA_NPM: "1"}, "manual"),
+    ],
+    ids=["la-suya", "la-de-npm", "false", "cero", "vacia", "la-suya-manda"],
+)
+def test_sin_validar_el_sistema_basta_la_instalacion(
+    tmp_path: Path, variables: Mapping[str, str], estado: str
+) -> None:
     sistema = preparado(tmp_path)
-    sistema.environ[web.SKIP_VALIDATION] = "1"
+    sistema.environ.update(variables)
     sistema.respond(INSTALADOR, instalar_navegador(sistema, valida=False))
     raiz = proyecto(sistema, plantillas=TS)
-    assert paso(_repo(sistema, raiz), "repo", "navegadores").state == "hecho"
+    assert paso(_repo(sistema, raiz), "repo", "navegadores").state == estado
 
 
 @pytest.mark.parametrize(

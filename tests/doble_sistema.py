@@ -371,9 +371,11 @@ def npm_ci(cwd: Path | None) -> Result:
     modulos.mkdir()
     oculto = {"name": "web", "lockfileVersion": 3, "packages": instalados}
     (modulos / ".package-lock.json").write_text(json.dumps(oculto), "utf-8")
+    for nombre in instalados:
+        (cwd / nombre).mkdir(parents=True, exist_ok=True)
+        (cwd / nombre / "package.json").write_text("{}", "utf-8")
     if "node_modules/playwright-core" in instalados:
         nucleo = modulos / "playwright-core"
-        nucleo.mkdir()
         (nucleo / "browsers.json").write_text(browsers_json(), "utf-8")
     return Result(0)
 
