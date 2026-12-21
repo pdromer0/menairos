@@ -10,7 +10,9 @@ examples of a template are written only until it is in ``HEAD``, and a lock
 only next to the template's manifest (#175). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
 python-uv) and makes the first commit of a new repo, on ``main``, without a
-push. The layer stops at its first step that is not ``ok`` or ``hecho``.
+push. Last, when plugins are listed or recommended, it prepares the third-party
+plugins (:mod:`menairos.environment.plugins`). The layer stops at its first step
+that is not ``ok`` or ``hecho``.
 """
 
 import shlex
@@ -22,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import stacks
+from menairos.environment import plugins
 from menairos.environment.core import (
     GREEN,
     Layer,
@@ -94,6 +97,20 @@ def repo_layer(
             (name, partial(make, repo)) for name, make in PREPARE.get(template.name, ())
         ]
     steps.append(("primer commit", partial(first_commit_step, repo)))
+    if plugins.wanted(config, stack):
+        steps.append(
+            (
+                plugins.NAME,
+                partial(
+                    plugins.plugins_step,
+                    repo.git,
+                    system.home(),
+                    check_only,
+                    config,
+                    stack,
+                ),
+            )
+        )
 
     layer = Layer(LAYER)
     for index, (_, run) in enumerate(steps):

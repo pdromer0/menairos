@@ -205,3 +205,23 @@ nombre = "e2e"
 provoca = "un test de navegador que falla"
 salta = "n3"
 mensaje = "FALLO  npm run test:e2e"
+
+# Plugins de terceros que se recomiendan a un proyecto web (hito-2.md, T-13). Menairos no los añade:
+# «menairos entorno repo» avisa de los que faltan en plugins_terceros, con su bloque. Los dos son
+# solo conocimiento (una skill, sin hooks ni MCP), así que no piden codigo_revisado. Commits: el HEAD
+# de main de cada repo según git ls-remote el 2026-12-21; lo leído, en el anexo de T-13.
+# webapp-testing no va en automático: sus scripts necesitan Playwright para Python, que la sesión de
+# Actions de un proyecto Node no instala.
+[[plugins_recomendados]]
+nombre = "frontend-design"
+repo = "anthropics/claude-plugins-official"
+commit = "c9308d8f85c0dd11919e9c9620743e5246980241"
+ruta = "plugins/frontend-design"
+modos = ["automatico", "manual", "didactico"]
+
+[[plugins_recomendados]]
+nombre = "webapp-testing"
+repo = "anthropics/skills"
+commit = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+ruta = "skills/webapp-testing"
+modos = ["manual", "didactico"]

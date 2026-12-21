@@ -625,22 +625,52 @@ def test_en_local_se_copian_los_admitidos_y_se_reutilizan(tmp_path: Path) -> Non
     estados: dict[str, tuple[dict[str, File], Contents] | Unobtainable] = {
         "diseno": (_manif("diseno"), Contents((), (), ())),
         "guardia": (_manif("guardia"), Contents((tp.MCP,), (), ())),
+        "solo-auto": (_manif("solo-auto"), Contents((tp.HOOKS,), (), ())),
     }
     obtener, vistos = _obtener(estados)
     raiz = tmp_path / "cache"
-    hechos = tp.prepare_local(config, raiz, obtener)
-    assert [(h.plugin.name, h.decision.outcome, h.written) for h in hechos] == [
-        ("diseno", LOAD, True),
-        ("guardia", BLOCK, False),
+    hechos = tp.prepare_local(config, raiz, True, obtener)
+    assert [
+        (h.plugin.name, {m: d.outcome for m, d in h.decisions.items()}, h.written)
+        for h in hechos
+    ] == [
+        ("diseno", {"manual": LOAD, "automatico": LOAD}, True),
+        ("guardia", {"didactico": BLOCK}, False),
+        ("solo-auto", {"automatico": BLOCK}, False),
     ]
-    assert vistos == ["diseno", "guardia"]
+    assert vistos == ["diseno", "guardia", "solo-auto"]
     plugins = tp.plugins(config)
     assert tp.cache_folder(plugins[0], raiz).is_dir()
     assert not tp.cache_folder(plugins[1], raiz).exists()
+    assert not tp.cache_folder(plugins[2], raiz).exists(), "solo automatico: sin copia"
     # Otra vez: la copia buena no se vuelve a descargar.
     obtener, vistos = _obtener(estados)
-    tp.prepare_local(config, raiz, obtener)
-    assert vistos == ["guardia"]
+    hechos = tp.prepare_local(config, raiz, True, obtener)
+    assert vistos == ["guardia", "solo-auto"]
+    assert not hechos[0].written
+
+
+def test_con_comprobar_no_se_escribe_nada(tmp_path: Path) -> None:
+    config = {"plugins_terceros": [_entrada("diseno", ["manual"])]}
+    obtener, vistos = _obtener({"diseno": (_manif("diseno"), Contents((), (), ()))})
+    raiz = tmp_path / "cache"
+    [hecho] = tp.prepare_local(config, raiz, False, obtener)
+    assert hecho.decisions["manual"].outcome == LOAD and not hecho.written
+    assert vistos == ["diseno"]
+    assert not raiz.exists()
+
+
+def test_una_copia_vieja_se_sustituye(tmp_path: Path) -> None:
+    config = {"plugins_terceros": [_entrada("diseno", ["manual"])]}
+    raiz = tmp_path / "cache"
+    carpeta = tp.cache_folder(tp.plugins(config)[0], raiz)
+    carpeta.mkdir(parents=True)
+    (carpeta / "a-medias.md").write_text("x")
+    obtener, _ = _obtener({"diseno": (_manif("diseno"), Contents((), (), ()))})
+    [hecho] = tp.prepare_local(config, raiz, True, obtener)
+    assert hecho.written
+    assert tp.read_copy(tp.plugins(config)[0], carpeta) == _manif("diseno")
+    assert [p.name for p in raiz.iterdir()] == [carpeta.name], "sin restos"
 
 
 def test_la_orden_de_cada_modo_solo_lleva_lo_suyo(tmp_path: Path) -> None:
@@ -721,7 +751,7 @@ def test_en_local_vale_el_de_origin_main(tmp_path: Path) -> None:
         "menairos",
         tp.tomllib.loads(TOML + PLUGIN_TOML.format(commit=COMMIT)),
     )
-    config, avisos = tp.main_config(raiz, disco)
+    config, avisos = tp.main_config(tp.read_main(raiz), disco)
     assert avisos == []
     assert config["plugins_terceros"][0]["commit"] == COMMIT
     rama = tp.apply_defaults(
@@ -734,7 +764,7 @@ def test_en_local_vale_el_de_origin_main(tmp_path: Path) -> None:
             + '"\n'
         ),
     )
-    config, avisos = tp.main_config(raiz, rama)
+    config, avisos = tp.main_config(tp.read_main(raiz), rama)
     assert "codigo_revisado" not in config["plugins_terceros"][0]
     assert avisos == [
         "plugins_terceros del disco no es el de origin/main: vale el de main"
@@ -744,14 +774,14 @@ def test_en_local_vale_el_de_origin_main(tmp_path: Path) -> None:
 def test_sin_origin_main_vale_el_del_disco_con_aviso(tmp_path: Path) -> None:
     raiz = _proyecto(tmp_path, None)
     disco = {"plugins_terceros": [_entrada("diseno", ["manual"])]}
-    config, avisos = tp.main_config(raiz, disco)
+    config, avisos = tp.main_config(tp.read_main(raiz), disco)
     assert config is disco
     assert avisos and "no hay origin/main" in avisos[0]
 
 
 def test_un_main_que_no_vale_no_habilita_nada(tmp_path: Path) -> None:
     raiz = _proyecto(tmp_path, TOML + PLUGIN_TOML.format(commit="main"))
-    config, avisos = tp.main_config(raiz, {"plugins_terceros": []})
+    config, avisos = tp.main_config(tp.read_main(raiz), {"plugins_terceros": []})
     assert config == {"plugins_terceros": []}
     assert "no es válido" in avisos[0]
 

@@ -635,30 +635,6 @@ def _walk(folder: Path) -> Iterable[str | None]:
 # ── The three uses ──────────────────────────────────────────────────────────
 
 
-@dataclass(frozen=True)
-class Report:
-    """One plugin: what it brings (or why it cannot be had) and each mode."""
-
-    plugin: Plugin
-    state: Contents | Unobtainable
-    decisions: Mapping[str, Decision] = field(default_factory=dict[str, Decision])
-
-
-def check(
-    config: Mapping[str, Any],
-    obtain_plugin: Callable[[Plugin], tuple[Files, Contents] | Unobtainable] = obtain,
-) -> list[Report]:
-    """``--comprobar``: every plugin, with the decision in each mode of its list."""
-    reports: list[Report] = []
-    for plugin in plugins(config):
-        got = obtain_plugin(plugin)
-        state = got if isinstance(got, Unobtainable) else got[1]
-        reports.append(
-            Report(plugin, state, {m: admit(plugin, state, m) for m in plugin.modes})
-        )
-    return reports
-
-
 def for_session(config: Mapping[str, Any], role: str) -> list[Any]:
     """The entries of ``plugins_terceros`` an automatic session of ``role`` loads.
 
@@ -716,10 +692,9 @@ def prepare_session(
     )
 
 
-def cache_root() -> Path:
+def cache_root(home: Path) -> Path:
     """Where the copies of the manual and didactic sessions live."""
-    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return Path(base) / "menairos" / "terceros"
+    return home / ".cache" / "menairos" / "terceros"
 
 
 def cache_folder(plugin: Plugin, root: Path) -> Path:
@@ -728,51 +703,75 @@ def cache_folder(plugin: Plugin, root: Path) -> Path:
 
 
 @dataclass(frozen=True)
-class LocalResult:
-    """A plugin of a manual or didactic mode after ``menairos entorno repo``."""
+class Report:
+    """One plugin: what it brings (or why it cannot be had) and each of its modes."""
 
     plugin: Plugin
-    decision: Decision
+    state: Contents | Unobtainable
+    decisions: Mapping[str, Decision] = field(default_factory=dict[str, Decision])
     written: bool = False
+
+    @property
+    def blocked(self) -> list[str]:
+        """The modes it is blocked in (all of its list, or none)."""
+        return [m for m, d in self.decisions.items() if d.outcome == BLOCK]
 
 
 def prepare_local(
     config: Mapping[str, Any],
     root: Path,
+    write: bool,
     obtain_plugin: Callable[[Plugin], tuple[Files, Contents] | Unobtainable] = obtain,
-) -> list[LocalResult]:
-    """Copy into ``root`` the plugins of the manual and didactic modes.
+) -> list[Report]:
+    """Every plugin with the decision in each of its modes (``entorno repo``).
 
-    A copy that is already right is kept (no network). A blocked plugin gets no
-    copy, and an old copy of it stays where it is: :func:`local_dirs` checks it
-    again before giving it to a session.
+    A plugin of the manual or didactic mode with a right copy in ``root`` is not
+    fetched again. With ``write``, an admitted one without it gets its copy; a
+    blocked one never does, and an old copy of it stays where it is:
+    :func:`local_dirs` checks it again before giving it to a session. Without
+    ``write`` (``--comprobar``) nothing is written.
     """
-    results: list[LocalResult] = []
+    reports: list[Report] = []
     for plugin in plugins(config):
-        modes = [m for m in LOCAL_MODES if m in plugin.modes]
-        if not modes:
-            continue
+        local = any(m in plugin.modes for m in LOCAL_MODES)
         folder = cache_folder(plugin, root)
-        files = read_copy(plugin, folder)
-        if files is not None:
-            decision = admit(plugin, inspect(plugin, files), modes[0])
-            results.append(LocalResult(plugin, decision))
-            continue
-        got = obtain_plugin(plugin)
+        copy = read_copy(plugin, folder) if local else None
+        got: tuple[Files, Contents] | Unobtainable
+        got = (
+            (copy, inspect(plugin, copy)) if copy is not None else obtain_plugin(plugin)
+        )
         state = got if isinstance(got, Unobtainable) else got[1]
-        decision = admit(plugin, state, modes[0])
-        if decision.outcome == LOAD and not isinstance(got, Unobtainable):
-            if folder.exists():
+        decisions = {m: admit(plugin, state, m) for m in plugin.modes}
+        written = False
+        if (
+            write
+            and local
+            and copy is None
+            and not isinstance(got, Unobtainable)
+            and all(d.outcome == LOAD for d in decisions.values())
+        ):
+            _replace_copy(plugin, got[0], folder)
+            written = True
+        reports.append(Report(plugin, state, decisions, written))
+    return reports
+
+
+def _replace_copy(plugin: Plugin, files: Files, folder: Path) -> None:
+    """Write the copy next to ``folder`` and put it in its place."""
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{plugin.name}-", dir=folder.parent))
+    try:
+        staging.rmdir()
+        write_plugin(plugin, files, staging)
+        if folder.exists() or folder.is_symlink():
+            if folder.is_symlink() or not folder.is_dir():
+                folder.unlink()
+            else:
                 shutil.rmtree(folder)
-            root.mkdir(parents=True, exist_ok=True)
-            staging = Path(tempfile.mkdtemp(prefix=f".{plugin.name}-", dir=root))
-            staging.rmdir()
-            write_plugin(plugin, got[0], staging)
-            staging.rename(folder)
-            results.append(LocalResult(plugin, decision, written=True))
-        else:
-            results.append(LocalResult(plugin, decision))
-    return results
+        staging.rename(folder)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
 
 
 def local_dirs(
@@ -804,34 +803,46 @@ def local_dirs(
     return folders, warnings
 
 
-def main_config(
-    root: Path, disk: Mapping[str, Any]
-) -> tuple[Mapping[str, Any], list[str]]:
-    """The ``plugins_terceros`` that count in local: those of ``origin/main``.
+MAIN_CONFIG = "origin/main:menairos.toml"
+"""What ``git show`` reads: the configuration that went through Pedro."""
 
-    ``disk`` is the ``menairos.toml`` of the working copy, with its defaults. Only
-    ``main`` went through Pedro (it is a protected path), so a branch cannot
-    authorise code (P9). Without ``origin/main`` (a project not pushed yet) the
-    disk counts, with a warning; with a ``menairos.toml`` there that is not
-    valid, no plugin does.
-    """
+
+def read_main(root: Path) -> str | None:
+    """The text of :data:`MAIN_CONFIG` in the repo at ``root``, if there is one."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(root), "show", "origin/main:menairos.toml"],
+            ["git", "-C", str(root), "show", MAIN_CONFIG],
             capture_output=True,
             timeout=GIT_TIMEOUT,
             check=False,
         )
     except OSError, subprocess.TimeoutExpired:
-        done = None
-    if done is None or done.returncode != 0:
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", "replace")
+
+
+def main_config(
+    shown: str | None, disk: Mapping[str, Any]
+) -> tuple[Mapping[str, Any], list[str]]:
+    """The ``plugins_terceros`` that count in local: those of ``origin/main``.
+
+    ``shown`` is the text of :data:`MAIN_CONFIG` (``None`` if there is none) and
+    ``disk`` the ``menairos.toml`` of the working copy, with its defaults. Only
+    ``main`` went through Pedro (it is a protected path), so a branch cannot
+    authorise code (P9). Without ``origin/main`` (a project not pushed yet) the
+    disk counts, with a warning; with a ``menairos.toml`` there that is not
+    valid, no plugin does.
+    """
+    if shown is None:
         return disk, [
             "no hay origin/main: los plugins de terceros salen del menairos.toml del "
             "disco"
         ]
     try:
-        document = tomllib.loads(done.stdout.decode("utf-8-sig"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        document = tomllib.loads(shown.removeprefix("\ufeff"))
+    except tomllib.TOMLDecodeError as error:
         return {"plugins_terceros": []}, [
             f"el menairos.toml de origin/main no se puede leer ({error}): no se "
             "habilita ningún plugin de terceros"

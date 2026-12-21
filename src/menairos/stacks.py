@@ -141,6 +141,9 @@ class Template:
     files: Mapping[str, str]
     examples: frozenset[str] = frozenset()
     locks: Mapping[str, str] = field(default_factory=dict[str, str])
+    recommended: tuple[Mapping[str, Any], ...] = ()
+    """``plugins_recomendados``: third-party plugins the project may add to its
+    ``plugins_terceros`` (T-13 of milestone 2). Menairos only says them."""
 
 
 @dataclass(frozen=True)
@@ -240,6 +243,7 @@ def _read_template(name: str, folder: Traversable) -> Template:
             for c in data["comprobaciones"]
         ),
         files=_read_files(name, folder.joinpath(FILES_DIR)),
+        recommended=tuple(data["plugins_recomendados"]),
     )
     problems = _template_problems(template, name)
     if problems:
