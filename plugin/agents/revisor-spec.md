@@ -71,6 +71,10 @@ Cómo las aplicas tú:
 8. **Tablas de estados:** todo lo que tenga dos estados o más tiene su tabla, sin celdas vacías
    (regla 4). Una tabla que falta es B1 si sin ella no se puede hacer bien; si no, una mejora, y
    solo si cumple la regla 3.
+9. **Web (solo si la especificación tiene un front):** cada página con formulario o carga de datos
+   tiene su tabla de estados (al menos Vacía, Cargando, Con datos y Con error), y el front y el back
+   usan el mismo contrato de la API: está escrito una vez en `diseno.md` y las tareas de los dos lados
+   lo citan sin cambiarlo. Lo que falta es B1 si sin ello no se puede hacer bien; si no, una mejora.
 
 **Si dos hallazgos se contradicen** (o dos documentos piden cosas opuestas y no se sabe cuál vale),
 van los dos a «Preguntas para Pedro».
