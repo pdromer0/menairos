@@ -206,6 +206,43 @@ def artefacto_json(identificador: int, nombre: str) -> dict[str, Any]:
     return json.loads(artefacto(identificador)[nombre])
 
 
+def registro(trabajo: int) -> str:
+    """El registro de un job de la demo, sin los colores (``GET`` con ``gh api``)."""
+    salida = subprocess.run(
+        [
+            "gh",
+            "api",
+            "--allow-escape-sequences",
+            f"repos/{REPO_DEMO}/actions/jobs/{trabajo}/logs",
+        ],
+        capture_output=True,
+        check=True,
+        timeout=120,
+        text=True,
+    ).stdout
+    return re.sub(r"\x1b\[[0-9;]*m", "", salida)
+
+
+def ordenes_de_sesiones(gh: GitHub) -> dict[int, tuple[str, str, list[str]]]:
+    """Por ejecución con artefacto de sesión vivo: su tarea, su papel y sus órdenes."""
+    todas: dict[int, tuple[str, str, list[str]]] = {}
+    for item in artefactos(gh):
+        if not item["name"].startswith("sesion-") or item["expired"]:
+            continue
+        ficheros = artefacto(item["id"])
+        if "metricas.json" not in ficheros or "salida.json" not in ficheros:
+            continue
+        salida = json.loads(ficheros["salida.json"])
+        metricas = json.loads(ficheros["metricas.json"])
+        ordenes = [str(o.get("orden", "")) for o in metricas.get("ordenes", [])]
+        todas[item["workflow_run"]["id"]] = (
+            str(salida.get("tarea")),
+            str(salida.get("papel")),
+            ordenes,
+        )
+    return todas
+
+
 def ejecuciones(gh: GitHub, **filtros: Any) -> list[dict[str, Any]]:
     """Todas las ejecuciones de Actions de la demo, la más reciente primero."""
     return paginas(gh, f"repos/{REPO_DEMO}/actions/runs", "workflow_runs", filtros)
