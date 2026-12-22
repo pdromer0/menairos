@@ -318,7 +318,7 @@ def test_el_informe_enseña_lo_de_pedro_y_deja_que_la_cli_aplique_sus_respuestas
     assert "**Las aplica la CLI, no tú:**" in informe
     assert "`menairos spec bucle responder --de FICHERO --json`" in informe
     assert "`.cache/menairos/bucle/respuestas.md`" in informe
-    for forma in ("`V4-R-13: b`", "`V4-R-13: otra cosa: …`", "`revoco V4-R-12: …`"):
+    for forma in ("`V4-R-13: b`", "`V4-R-14: otra cosa: …`", "`revoco V4-R-12: …`"):
         assert forma in informe, forma
     assert "**otra validación**, `menairos spec bucle empezar --json`" in informe
 

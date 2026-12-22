@@ -7,6 +7,7 @@ bucle entero sin modelo. Datos sintéticos.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,7 @@ from ayuda_bucle import (
     suyo,
 )
 
-from menairos import spec_metrics, spec_report, spec_solver
+from menairos import spec_answers, spec_metrics, spec_report, spec_solver
 
 
 @pytest.fixture
@@ -396,3 +397,53 @@ def test_unas_marcas_de_antes_sin_preguntas_ni_escaladas_se_leen_y_no_cambian() 
     leido = spec_metrics._ledger(json.loads(antes))  # pyright: ignore[reportPrivateUsage]
     assert (leido.questions, leido.escalated) == ((), ())
     assert spec_metrics.dump(leido) == antes
+
+
+# ── Las respuestas de Pedro, una por línea ──────────────────────────────────
+
+
+def _ejemplo_de_la_skill() -> list[str]:
+    """Las respuestas del ejemplo: un punto de lista por línea, con su forma entre
+    acentos graves (como se lo enseña la sesión a Pedro)."""
+    informe_ = SKILL.read_text(encoding="utf-8").split("## El informe", 1)[1]
+    puntos = re.findall(r"^[ \t]*- `([^`]+)`[ \t]*$", informe_, re.MULTILINE)
+    assert puntos
+    return [f"- {punto}" for punto in puntos]
+
+
+def test_el_ejemplo_de_respuestas_de_la_skill_va_una_por_linea_y_vale() -> None:
+    lineas = _ejemplo_de_la_skill()
+    respuestas, rechazadas = spec_answers.parse_message("\n".join(lineas))
+    assert rechazadas == ()
+    assert len(respuestas) == len(lineas)
+    assert sorted(spec_answers.KINDS) == sorted({r.kind for r in respuestas})
+
+
+@pytest.mark.parametrize(
+    "linea",
+    [
+        "V1-R-01: a, V1-R-02: b",
+        "V1-R-01: a; revoco V1-R-02: otra cosa",
+        "V1-R-01: a) V1-R-02: b",
+    ],
+)
+def test_varias_respuestas_en_una_linea_no_aplican_ninguna_y_dicen_por_que(
+    linea: str,
+) -> None:
+    respuestas, rechazadas = spec_answers.parse_message(linea)
+    assert respuestas == ()
+    assert [r.why for r in rechazadas] == [spec_answers.SEVERAL]
+
+
+def test_un_texto_libre_que_cita_otro_id_sigue_valiendo() -> None:
+    respuestas, rechazadas = spec_answers.parse_message(
+        "V1-R-03: otra cosa: lo mismo que V1-R-01: a"
+    )
+    assert rechazadas == ()
+    assert [(r.id, r.kind, r.text) for r in respuestas] == [
+        ("V1-R-03", "texto", "lo mismo que V1-R-01: a")
+    ]
+
+
+def test_el_mensaje_de_las_formas_dice_una_por_linea() -> None:
+    assert spec_answers.FORMS.startswith("una por línea: ")

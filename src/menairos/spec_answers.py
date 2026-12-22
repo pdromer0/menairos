@@ -43,9 +43,16 @@ _OTHER = re.compile(r"otra[ \t]+cosa[ \t]*:[ \t]*(?P<text>.*)", re.IGNORECASE)
 _ID = re.compile(r"V(?P<v>[0-9]+)-R-(?P<n>[0-9]+)", re.IGNORECASE)
 _SHOWN = 60
 FORMS = (
-    "la letra de una opción («V4-R-13: b»), texto libre («V4-R-13: otra cosa: …») o "
-    "«revoco V4-R-12: …»"
+    "una por línea: la letra de una opción («V4-R-13: b»), texto libre («V4-R-13: "
+    "otra cosa: …») o «revoco V4-R-12: …»"
 )
+_SEVERAL = re.compile(
+    r"[a-z][ \t]*[).]?(?:[ \t]*[,;][ \t]*|[ \t]+)"
+    r"(?:revoco[ \t]+)?V[0-9]+-R-[0-9]+[ \t]*:",
+    re.IGNORECASE,
+)
+"""A letter followed by another answer on the same line (``a, V1-R-02: b``)."""
+SEVERAL = "van varias respuestas en una línea: escribe una por línea"
 
 
 @dataclass(frozen=True)
@@ -188,6 +195,8 @@ def _answer(found: re.Match[str], line: int) -> Answer | Refused:
     other = _OTHER.fullmatch(rest)
     if other and other["text"].strip():
         return Answer(line, name, TEXT, text=other["text"].strip())
+    if _SEVERAL.match(rest):
+        return Refused(shown, SEVERAL, line)
     return Refused(shown, f"no se entiende; usa {FORMS}", line)
 
 

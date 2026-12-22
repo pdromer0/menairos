@@ -62,8 +62,7 @@ es una fase de `/crear-spec` a revisar.
 
 Repite hasta que `accion` sea `informe` o `cerrado`. Cada orden se pide con `--json`; si `ok` es
 false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuentan`) y sus `avisos`.
-Si trae `escaladas`, dile que la CLI se las pasa sin aplicarlas: son suyas aunque las decidiera el
-solucionador.
+Si trae `escaladas`, dile que la CLI se las pasa a él sin aplicarlas.
 Antes de escribir en `.cache/menairos/bucle/` un fichero que ya existe y no has leído en esta
 sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
 
@@ -101,8 +100,12 @@ tú. Con `estado`, el bucle no está en ese paso: vuelve a `siguiente`.
    métricas, con su tiempo medido por marcas de hora que anota la CLI (cota superior: cuenta sus
    pausas). Si no cuadra, puede cambiar esa línea por «N min (corregido por Pedro; medido: M min)»:
    la CLI la respeta y lo deja dicho.
-2. Sus respuestas, todas en un mensaje, de tres formas: `V4-R-13: b`, `V4-R-13: otra cosa: …` y
-   `revoco V4-R-12: …`. **Las aplica la CLI, no tú:** escribe su mensaje tal cual, sin
+2. Sus respuestas, en un mensaje y **una por línea** (enséñaselo así, con sus ids):
+   - `V4-R-13: b`
+   - `V4-R-14: otra cosa: …`
+   - `revoco V4-R-12: …`
+
+   **Las aplica la CLI, no tú:** escribe su mensaje tal cual, sin
    interpretarlo, en `.cache/menairos/bucle/respuestas.md` y ejecuta
    `menairos spec bucle responder --de FICHERO --json`. No toques los documentos por él.
 3. Enséñale lo que da: `rechazadas` (una mala o de un id desconocido no cambia nada y las demás sí
