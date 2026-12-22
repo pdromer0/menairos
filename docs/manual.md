@@ -549,6 +549,31 @@ Un parche (vX.Y.Z+1) arregla algo sin abrir un hito: no pasa por `/crear-spec` n
 
 5. **Actualizas** las instalaciones como en «Actualizar», más arriba.
 
+## Pasar un proyecto a la v3.2.0
+
+Lo nuevo de la v3.2.0 está en `docs/versiones.md`. Un proyecto creado con una versión anterior no lo recibe solo: `menairos entorno repo` nunca sobrescribe un fichero, y los workflows finos siguen fijados al commit de antes. En este orden:
+
+1. **CLI y plugin, juntos**, como en «Actualizar», más arriba. Comprueba la CLI con `menairos --version` (`3.2.0`): con el plugin nuevo y la CLI de antes, `/implementar` no avisa de que falta `tarea.anexo`.
+2. **`menairos.toml`**: `version = "3.2.0"`. Quita los topes de `[guardarrailes.max_turnos]` que estén por debajo de los nuevos por defecto (`implementacion` 250 y `revision` 25; antes, 100 y 20); si son iguales al defecto, sobran. Claves nuevas, opcionales: `sesion.dominios_documentacion`, `plugins_terceros` y `guardarrailes.repaso_horas`.
+3. **Los workflows finos, regenerados** con `menairos entorno actions`, y en un PR tuyo. Sin esto, el proyecto sigue sin despertar los PR tras una fusión y con el repaso cada 3 h:
+   - `seguimiento` gana el `push` a `main`;
+   - `despertar` es nuevo: tras cada fusión, actualiza el PR atrasado de la App y pasa a corrección el que quedó en conflicto (`menairos despertar` da lo que haría, sin escribir);
+   - `repaso` corre cada hora, el nuevo valor por defecto, salvo que `menairos.toml` fije `repaso_horas`.
+4. **El paso 6 del `AGENTS.md`**, copiado a mano de la plantilla `base`: la entrada del anexo va en el fichero que da `contexto` en `tarea.anexo`.
+5. **Con `typescript-node`**, dos líneas de `.pre-commit-config.yaml` dejan el alias de YAML. En el hook `biome-format`, `files: &web ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$` pasa a `files: ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$`, y en `biome-check`, `files: *web` pasa a esa misma línea. `menairos entorno --comprobar` avisa del alias con su línea.
+
+Lo que cambia sin tocar nada:
+
+- **La pausa al publicar.** La primera publicación de un hito (`menairos spec publicar`) pone `MENAIROS_PAUSA` y lo avisa; ninguna tarea arranca hasta que la quitas y lanzas el orquestador con `workflow_dispatch`. Una republicación a mitad de hito no la toca.
+- **`/preparar-entorno`, en otro orden.** `menairos entorno github` va primero y, con la App sin instalar, para antes de crear el ruleset con un 422 («Invalid integration ids»): es lo esperado. Después instalas la App, pones los dos secretos (`MENAIROS_APP_PRIVATE_KEY` y `CLAUDE_CODE_OAUTH_TOKEN`) y la variable (`MENAIROS_APP_CLIENT_ID`), y lo repites. `--comprobar` mira que existan por su nombre, nunca sus valores.
+- **Los navegadores.** La marca `DEPENDENCIES_VALIDATED` ya no se usa: `install-deps --dry-run` lista lo que falta, sin imprimir `sudo`, y `--comprobar` lanza esa simulación (la única vez que no solo lee ficheros).
+- **`politica` retiene un enlace simbólico** en `pyproject.toml`, `uv.lock` o `uv.toml`: todo PR de un proyecto con uno se queda para ti (solo `python-uv`; ver «Problemas conocidos»).
+- **`/validar-spec`:**
+  - lo tuyo que el solucionador decide (una clase de Pedro, o una pregunta del revisor que no estaba respondida) te llega igual: la CLI lo escala, deshace su arreglo y lo cuenta en la línea «Preguntas que escaló la CLI» del resumen;
+  - si la respuesta del solucionador no vale, la skill la reintenta con el error exacto, dos veces como mucho, y si no, te lo dice y para;
+  - tus respuestas van **una por línea**: varias en una línea no aplican ninguna y dicen por qué.
+- **La fusión, con un check ausente.** Si un check obligatorio no tiene ninguna ejecución en la cabeza del PR durante más de 20 min, la App lo relanza una vez con un commit vacío; si sigue faltando, el PR pasa a `necesita-pedro` con el motivo `check-ausente`.
+
 ## Solución de problemas
 
 Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves, por qué y qué haces.
@@ -581,6 +606,7 @@ La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la pr
 | Problema | Qué hacer mientras | Cuándo se arregla |
 | --- | --- | --- |
 | `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | Más adelante (`docs/hitos.md`): cuando un proyecto cambie sin querer un fichero del contrato |
+| `politica` solo retiene los enlaces simbólicos de `python-uv` (`pyproject.toml`, `uv.lock` y `uv.toml`, v3.2.0): con `typescript-node`, un enlace a un miembro de workspace de npm no se retiene | Revisa tú los PR que añadan un enlace simbólico en `web/` | Cuando un proyecto `typescript-node` use workspaces de npm |
 
 **El hito 1 de Menairos** trajo el **modo automático** (la v3.1.0): un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo.
 
