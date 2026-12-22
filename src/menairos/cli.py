@@ -3343,6 +3343,7 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         "commit": done.commit,
         "evento": done.event,
         "cuentan": done.counting,
+        "escaladas": list(done.escalated),
         "motivo": None,
         "errores": [],
     }

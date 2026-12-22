@@ -59,7 +59,7 @@ se basó la lista, cuando lo hay.
 | `ya-cubierto` | Solucionador | Lo descartas citando dónde está cubierto | Pide decir qué pasa si falta el fichero, y la sección «Lectura» ya lo dice (piloto: V1 R-08, V1 R-32) |
 | `detalle` | Solucionador | Lo pasas a un criterio de la tarea o lo descartas con «lo resuelve la tarea» | Pide el nombre de la función que lee la configuración (piloto: V1 R-11, V2 R-03) |
 | `refuerza` | Solucionador | Es un hueco que **refuerza** una regla de Pedro: añades una frase a la especificación | Pedro decidió que nada se borra sin su OK y la orden de limpieza no lo dice; o falta una tabla de estados (regla 4) (piloto: V1 R-06, V1 R-07) |
-| `contradiccion-interna` | Solucionador | Sin efecto visible: eliges la versión coherente con las decisiones de Pedro | Un documento dice tres reintentos y otro dos, y el usuario no lo nota (piloto: V1 R-33) |
+| `contradiccion-interna` | Solucionador | Solo sin efecto visible y sin una decisión de Pedro de por medio: eliges la versión coherente con el resto | Un documento dice tres reintentos y otro dos, y el usuario no lo nota (piloto: V1 R-33) |
 | `jurisprudencia` | Solucionador | Ya lo respondió una decisión anterior de Pedro: la aplicas citándola | Pregunta si se avisa por correo, y una decisión de Pedro de un hito anterior dijo que no (piloto: la marca 0, ↓ contra el suelo) |
 | `mejora` | Solucionador | Solo si cabe en el tope de cinco por vuelta; si no, la descartas con su motivo | Un criterio para la lista vacía, que cuesta una frase y evita un fallo probable (piloto: V2 R-27 a R-32) |
 | `contradice-pedro` | Pedro | Contradice una decisión de Pedro o la preparación del hito | Pide guardar todo el historial, y Pedro decidió guardar solo el último cambio (piloto: —) |
@@ -74,6 +74,10 @@ se basó la lista, cuando lo hay.
 - **Primero, las decisiones de Pedro** del encargo, de este hito y de los anteriores: si una ya lo
   responde, es `jurisprudencia` y la aplicas citándola; si el hallazgo pide lo contrario, es
   `contradice-pedro`.
+- **Una contradicción con una decisión de Pedro es suya, también cuando la salida obvia es quedarte con
+  lo que decidió:** no sabes si el texto que la contradice refleja que Pedro cambió de opinión. Es
+  `contradice-pedro`, no `contradiccion-interna` ni `jurisprudencia`. Si la contradicción cambia lo que
+  ve el usuario y no hay ninguna decisión suya de por medio, tampoco es tuya: es `opciones`.
 - **Reforzar una regla de Pedro lo decides tú; cambiarla, Pedro** (`riesgo`, o `contradice-pedro`). Vale
   también para un bloqueante B3: un B3 `abierto` que refuerza una regla suya es `refuerza`.
 - **Un hallazgo `sin-resolver` no lo decides nunca:** su `estado` es `de-pedro`, con la clase que tenga.
@@ -116,6 +120,16 @@ Lo que marca el bucle en un hallazgo:
   la que tenía el hallazgo, o la más cercana.
 
 En el bucle, la `recomendacion` empieza por la letra de una opción: «a), porque…».
+
+**Lo que la CLI le pasa a Pedro sin aplicarlo**, al clasificar:
+
+- lo que das por `resuelto` o `descartado` y es de una clase de Pedro (o un `no-converge` que toca
+  alguna);
+- lo que el revisor planteó como pregunta para Pedro, salvo que lo cierres como `ya-cubierto` o
+  `jurisprudencia`. No sabes cuáles son: decide como siempre.
+
+Tu decisión le llega como la opción a), la recomendada, para que pueda responder con una letra:
+escríbela como una propuesta concreta, qué escribirías y dónde.
 
 ## Qué devuelves
 

@@ -26,8 +26,8 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +77,14 @@ RESOLVED = "resuelto"
 DISCARDED = "descartado"
 FOR_PEDRO = "de-pedro"
 VERDICTS = (RESOLVED, DISCARDED, FOR_PEDRO)
+
+QUESTION_CLASSES = ("ya-cubierto", "jurisprudencia")
+"""The only classes with which the solver closes what the reviewer asked Pedro: it is
+already covered, or one of his decisions already answers it (#191)."""
+ESCALATED_CLASS = "clase"
+ESCALATED_QUESTION = "pregunta"
+"""Why the CLI passes Pedro a finding the solver decided: its class is his, or the
+reviewer asked it as a question for him."""
 
 OPTIONS_MIN = 2
 OPTIONS_MAX = 6
@@ -476,15 +484,25 @@ class Answer:
 
 
 def check_answer(
-    text: str, findings: Sequence[Finding], *, loop: bool = False
+    text: str,
+    findings: Sequence[Finding],
+    *,
+    loop: bool = False,
+    questions: Collection[str] = (),
+    escalate: bool = False,
 ) -> Answer:
     """What the solver returned for ``findings``, checked.
 
     Raises :class:`~menairos.spec_review_rounds.ReviewRefused` (``respuesta``)
     with every problem: a finding of Pedro's (by its class, by the simplification
-    of a ``no-converge`` or because it is ``sin-resolver``) that it decides, one
-    without what it rests on, more than five accepted improvements, and anything
-    out of the format.
+    of a ``no-converge``, because it is ``sin-resolver`` or because the reviewer
+    asked it as a question, its id in ``questions``) that it decides, one without
+    what it rests on, more than five accepted improvements, and anything out of
+    the format.
+
+    With ``escalate`` (the loop, classifying), what it decides of Pedro's by its
+    class or as a question is not refused: :func:`escalate` passes it to Pedro. A
+    ``sin-resolver`` it decides is refused anyway.
     """
     problems: list[str] = []
     items = read_blocks(_unfenced(text), problems)
@@ -505,7 +523,7 @@ def check_answer(
             continue
         if verdict is None:  # its problems are already said
             continue
-        problems += _who_decides(verdict, finding)
+        problems += _who_decides(verdict, finding, number in questions, escalate)
         if loop:
             problems += _loop_rules(verdict, finding)
         verdicts.append(verdict)
@@ -513,11 +531,12 @@ def check_answer(
     if missing:
         problems.append(f"faltan hallazgos del encargo: {', '.join(missing)}")
     answer = Answer(tuple(verdicts))
-    # What Pedro decided is not an improvement the solver accepts.
+    # What Pedro decided, or what goes to him, is not an improvement the solver accepts.
     accepted = sum(
         v.cls == IMPROVEMENT
         and v.state == RESOLVED
         and by_id[v.id].pedro_decision is None
+        and not (escalate and v.id in questions)
         for v in verdicts
     )
     if accepted > MAX_IMPROVEMENTS:
@@ -590,8 +609,13 @@ def _verdict(
     )
 
 
-def _who_decides(verdict: Verdict, finding: Finding) -> list[str]:
-    """Whether the verdict respects who decides the finding (hito-2.md)."""
+def _who_decides(
+    verdict: Verdict, finding: Finding, question: bool = False, escalate: bool = False
+) -> list[str]:
+    """Whether the verdict respects who decides the finding (hito-2.md).
+
+    With ``escalate``, what is Pedro's by its class or as a ``question`` and the solver
+    decides is no problem here: :func:`escalate` passes it to him."""
     where, cls, state = verdict.id, verdict.cls, verdict.state
     if finding.pedro_decision is not None:
         if state == FOR_PEDRO:
@@ -612,8 +636,17 @@ def _who_decides(verdict: Verdict, finding: Finding) -> list[str]:
             f"{where}: es {what}: el solucionador no lo decide, lo cierra Pedro "
             f"(«{FOR_PEDRO}», no «{state}»)"
         ]
+    if escalate and escalation_reason(verdict, finding, question) is not None:
+        return []
     if CLASSES[cls] == PEDRO and state != FOR_PEDRO:
         return [f"{where}: «{cls}» es de Pedro: «{FOR_PEDRO}», no «{state}»"]
+    if question and cls not in QUESTION_CLASSES and state != FOR_PEDRO:
+        listed = " o ".join(f"«{c}»" for c in QUESTION_CLASSES)
+        return [
+            f"{where}: el revisor lo planteó como pregunta para Pedro: el "
+            f"solucionador solo lo cierra como {listed}; si no, «{FOR_PEDRO}», no "
+            f"«{state}»"
+        ]
     if cls == NO_CONVERGE:
         touched = ", ".join(f"«{c}»" for c in verdict.touches or ())
         if touched and state != FOR_PEDRO:
@@ -637,6 +670,105 @@ def _who_decides(verdict: Verdict, finding: Finding) -> list[str]:
     if cls in ("refuerza", "contradiccion-interna") and state != RESOLVED:
         return [f"{where}: «{cls}» se resuelve: escribe el arreglo"]
     return []
+
+
+def escalation_reason(
+    verdict: Verdict, finding: Finding, question: bool = False
+) -> str | None:
+    """Why the CLI passes Pedro a finding the solver decided, or ``None``: its class is
+    his (:data:`ESCALATED_CLASS`), or the reviewer asked it as a ``question`` and the
+    solver did not close it with one of :data:`QUESTION_CLASSES`
+    (:data:`ESCALATED_QUESTION`). Never what Pedro already decided."""
+    if verdict.state == FOR_PEDRO or finding.pedro_decision is not None:
+        return None
+    if finding.state == UNRESOLVED:
+        return None  # the solver never decides it: refused, not escalated
+    if question and verdict.cls not in QUESTION_CLASSES:
+        return ESCALATED_QUESTION
+    if CLASSES[verdict.cls] == PEDRO or (
+        verdict.cls == NO_CONVERGE and verdict.touches
+    ):
+        return ESCALATED_CLASS
+    return None
+
+
+@dataclass(frozen=True)
+class Escalation:
+    """A finding the solver decided and the CLI passed to Pedro."""
+
+    id: str
+    reason: str
+    """:data:`ESCALATED_CLASS` or :data:`ESCALATED_QUESTION`."""
+
+
+def escalate(
+    answer: Answer, findings: Sequence[Finding], questions: Collection[str] = ()
+) -> tuple[Answer, tuple[Escalation, ...]]:
+    """``answer`` with what is Pedro's and the solver decided passed to him
+    (:func:`escalation_reason`), and which ones.
+
+    Nothing of it is applied. Its question gets the solver's proposal as option a),
+    the one recommended, so Pedro can answer it with a letter; option b) is to leave
+    the documents as they are or, if the solver discarded it, what the reviewer
+    proposes."""
+    by_id = {finding.id: finding for finding in findings}
+    verdicts: list[Verdict] = []
+    found: list[Escalation] = []
+    for verdict in answer.verdicts:
+        finding = by_id[verdict.id]
+        reason = escalation_reason(verdict, finding, verdict.id in questions)
+        if reason is None:
+            verdicts.append(verdict)
+            continue
+        verdicts.append(_escalated(verdict, finding, reason))
+        found.append(Escalation(verdict.id, reason))
+    return Answer(tuple(verdicts)), tuple(found)
+
+
+def _escalated(verdict: Verdict, finding: Finding, reason: str) -> Verdict:
+    why = (
+        "el revisor lo planteó como pregunta para Pedro"
+        if reason == ESCALATED_QUESTION
+        else f"«{verdict.cls}» es de Pedro, aunque el solucionador lo diera por "
+        f"«{verdict.state}»"
+    )
+    proposal = _one_line(verdict.decision)
+    if verdict.state == RESOLVED:
+        options = (
+            Option(
+                f"a) {proposal}",
+                "Se escribe en la pasada, como propone el solucionador.",
+            ),
+            Option(
+                "b) Dejar los documentos como están",
+                "No cambia nada: lo que señala el hallazgo sigue como está.",
+            ),
+        )
+    else:
+        options = (
+            Option(
+                f"a) Dejarlo como está: {proposal}",
+                "No cambia nada, como propone el solucionador.",
+            ),
+            Option(
+                f"b) Lo que propone el revisor: {_one_line(finding.change)}",
+                "Se escribe en la pasada.",
+            ),
+        )
+    return replace(
+        verdict,
+        state=FOR_PEDRO,
+        decision="¿Vale lo que propone el solucionador (la opción a)?",
+        context=f"La CLI te lo pasa: {why}.",
+        options=options,
+        recommendation=(
+            f"a), es lo que propone el solucionador: {_one_line(verdict.support)}"
+        ),
+    )
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 def _loop_rules(verdict: Verdict, finding: Finding) -> list[str]:

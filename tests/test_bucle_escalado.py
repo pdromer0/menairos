@@ -6,24 +6,35 @@ solucionador es un texto escrito en el test, como en `ayuda_bucle`: se recorre e
 bucle entero sin modelo. Datos sintéticos.
 """
 
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from ayuda_bucle import (
+    DOC,
+    arreglar,
     crear_raiz,
     de_pedro,
     empezar,
+    encargo_solucionador,
     estado_bucle,
+    estados,
     guardar,
     hallazgo,
+    informe,
     limpio,
     orden,
+    pregunta,
+    responder,
     respuesta,
     revision,
+    siguiente,
+    solucion,
     suyo,
 )
 
-from menairos import spec_solver
+from menairos import spec_metrics, spec_report, spec_solver
 
 
 @pytest.fixture
@@ -97,5 +108,242 @@ SKILL = Path(__file__).parents[1] / "plugin/skills/validar-spec/SKILL.md"
 
 def test_la_skill_pasa_el_reintento_literal_dos_veces_como_mucho() -> None:
     texto = " ".join(SKILL.read_text(encoding="utf-8").split())
-    assert "pásale **el campo `reintento`, literal y nada más**" in texto
+    assert "otro con **el campo `reintento`, literal y nada más**" in texto
     assert "**Dos reintentos como mucho:**" in texto
+
+
+# ── Lo de Pedro que el solucionador da por decidido llega a Pedro ───────────
+
+CLASES_DE_PEDRO = (
+    "contradice-pedro",
+    "alcance-coste-autonomia",
+    "riesgo",
+    "opciones",
+    "duda",
+)
+PROPUESTA = 'Quito el último criterio de T-02, el que pide "elegir la fecha".'
+APOYO = "CU-02 dice que la fecha es siempre la de hoy."
+
+
+def _decide(numero: str, clase: str, estado: str = "resuelto") -> dict[str, Any]:
+    return {
+        "id": numero,
+        "clase": clase,
+        "estado": estado,
+        "decision": PROPUESTA,
+        "apoyo": APOYO,
+    }
+
+
+def _clasifica(
+    raiz: Path, capsys: pytest.CaptureFixture[str], texto: str, *veredictos: Any
+) -> dict[str, Any]:
+    empezar(raiz, capsys)
+    orden(raiz, capsys, "siguiente")
+    codigo, datos = guardar(raiz, capsys, "revision", texto)
+    assert (codigo, datos["paso"]) == (0, "clasificar"), datos
+    return solucion(raiz, capsys, *veredictos)
+
+
+def test_contradice_a_pedro_resuelto_acaba_escalado_y_lo_delegable_se_resuelve(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """El caso de #191: el solucionador intenta resolver lo que contradice a Pedro."""
+    texto = revision([hallazgo(1)], [hallazgo(2, "Anexo", "Falta una frase.")])
+    delegable = suyo("V1-R-02") | {"decision": 'Añado "la frase" en «Anexo».'}
+    datos = _clasifica(
+        raiz, capsys, texto, _decide("V1-R-01", "contradice-pedro"), delegable
+    )
+    assert (datos["paso"], datos["escaladas"]) == ("aplicar", ["V1-R-01"])
+    assert estados(raiz) == {"V1-R-01": "de-pedro", "V1-R-02": "abierto"}
+    escalado = informe(raiz).find("V1-R-01")
+    assert escalado is not None
+    assert (escalado.kind, escalado.decided_by) == ("contradice-pedro", "sin-decidir")
+    assert [(o.letter, o.text) for o in escalado.options] == [
+        ("a", PROPUESTA),
+        ("b", "Dejar los documentos como están"),
+    ]
+    assert escalado.recommendation == (
+        f"a), es lo que propone el solucionador: {APOYO}"
+    )
+    assert "La CLI te lo pasa: «contradice-pedro» es de Pedro" in escalado.problem
+    # Al aplicar solo le llega lo delegable, y solo se escribe su arreglo.
+    assert [h["id"] for h in encargo_solucionador(siguiente(raiz, capsys))] == [
+        "V1-R-02"
+    ]
+    arreglar(raiz, "La frase del Anexo.")
+    solucion(raiz, capsys, delegable)
+    assert estados(raiz) == {"V1-R-01": "de-pedro", "V1-R-02": "resuelto"}
+    documento = (raiz / DOC).read_text(encoding="utf-8")
+    assert "La frase del Anexo." in documento
+    assert "elegir la fecha" not in documento
+
+
+@pytest.mark.parametrize("clase", CLASES_DE_PEDRO)
+@pytest.mark.parametrize("estado", ["resuelto", "descartado"])
+def test_toda_clase_de_pedro_decidida_se_escala(
+    raiz: Path, capsys: pytest.CaptureFixture[str], clase: str, estado: str
+) -> None:
+    texto = revision((), [hallazgo(1, problema="Algo.", cambio="Decirlo claro.")])
+    datos = _clasifica(raiz, capsys, texto, _decide("V1-R-01", clase, estado))
+    assert datos["escaladas"] == ["V1-R-01"]
+    escalado = informe(raiz).find("V1-R-01")
+    assert escalado is not None
+    assert (escalado.state, escalado.kind) == ("de-pedro", clase)
+    a, b = escalado.options
+    if estado == "resuelto":
+        assert (a.text, b.text) == (PROPUESTA, "Dejar los documentos como están")
+    else:
+        assert a.text == f"Dejarlo como está: {PROPUESTA}"
+        assert b.text == "Lo que propone el revisor: Decirlo claro."
+    assert escalado.recommendation.startswith("a), es lo que propone el solucionador")
+
+
+def test_un_no_converge_que_toca_a_pedro_decidido_se_escala() -> None:
+    (hallazgo_,) = spec_solver.read_findings(
+        json.dumps(
+            {
+                "hallazgos": [
+                    {
+                        "id": "V1-R-01",
+                        "bloqueante": None,
+                        "documento": DOC,
+                        "seccion": "Objetivo",
+                        "problema": "Otra vez.",
+                        "cambio": "Simplificar.",
+                        "estado": "abierto",
+                        "no_converge": True,
+                    }
+                ]
+            }
+        )
+    )
+    veredicto = _decide("V1-R-01", "no-converge") | {"toca": ["riesgo"]}
+    texto = respuesta(veredicto)
+    with pytest.raises(spec_solver.ReviewRefused):  # sin escalar, como hoy
+        spec_solver.check_answer(texto, [hallazgo_], loop=True)
+    leida = spec_solver.check_answer(texto, [hallazgo_], loop=True, escalate=True)
+    escalada, motivos = spec_solver.escalate(leida, [hallazgo_])
+    assert motivos == (spec_solver.Escalation("V1-R-01", "clase"),)
+    assert escalada.verdicts[0].state == "de-pedro"
+
+
+# ── Lo que el revisor le pregunta a Pedro ───────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("clase", "estado"),
+    [
+        ("contradiccion-interna", "resuelto"),  # el de la demo de T-21
+        ("refuerza", "resuelto"),
+        ("detalle", "descartado"),
+        ("mejora", "resuelto"),
+    ],
+)
+def test_una_pregunta_del_revisor_que_decide_el_solucionador_llega_a_pedro(
+    raiz: Path, capsys: pytest.CaptureFixture[str], clase: str, estado: str
+) -> None:
+    datos = _clasifica(
+        raiz, capsys, revision((), (), [pregunta(1)]), _decide("V1-R-01", clase, estado)
+    )
+    assert datos["escaladas"] == ["V1-R-01"]
+    escalado = informe(raiz).find("V1-R-01")
+    assert escalado is not None
+    assert (escalado.state, escalado.kind) == ("de-pedro", clase)
+    assert "el revisor lo planteó como pregunta para Pedro" in escalado.problem
+    assert escalado.options[0].text.endswith(PROPUESTA)
+    assert escalado.recommendation.startswith("a), ")
+
+
+@pytest.mark.parametrize(
+    ("clase", "estado", "paso"),
+    [("ya-cubierto", "descartado", None), ("jurisprudencia", "resuelto", "aplicar")],
+)
+def test_una_pregunta_ya_cubierta_o_respondida_por_pedro_la_cierra_el_solucionador(
+    raiz: Path,
+    capsys: pytest.CaptureFixture[str],
+    clase: str,
+    estado: str,
+    paso: str | None,
+) -> None:
+    datos = _clasifica(
+        raiz, capsys, revision((), (), [pregunta(1)]), _decide("V1-R-01", clase, estado)
+    )
+    assert (datos["escaladas"], datos["paso"]) == ([], paso)
+    assert estados(raiz)["V1-R-01"] == ("abierto" if paso else "descartado")
+
+
+def test_las_preguntas_quedan_anotadas_para_la_pasada(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _clasifica(
+        raiz,
+        capsys,
+        revision([hallazgo(1)], (), [pregunta(2)]),
+        suyo("V1-R-01"),
+        de_pedro("V1-R-02"),
+    )
+    assert spec_metrics.read(raiz, 1).questions == ("V1-R-02",)
+
+
+def test_una_pregunta_desaparcada_en_la_pasada_tambien_se_escala(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La revisión que la trajo ya no está en el estado: la regla sigue igual."""
+    datos = _clasifica(
+        raiz,
+        capsys,
+        revision((), (), [pregunta(1), pregunta(2)]),
+        _decide("V1-R-01", "jurisprudencia"),
+        de_pedro("V1-R-02"),
+    )
+    assert (datos["estado"], datos["escaladas"]) == ("informe", [])
+    assert estados(raiz) == {"V1-R-01": "aparcado", "V1-R-02": "de-pedro"}
+    codigo, datos = responder(raiz, capsys, "V1-R-02: a")
+    assert codigo == 0, datos
+    assert [h["id"] for h in encargo_solucionador(siguiente(raiz, capsys))] == [
+        "V1-R-01"
+    ]
+    datos = solucion(raiz, capsys, _decide("V1-R-01", "contradiccion-interna"))
+    assert datos["escaladas"] == ["V1-R-01"]
+    assert estados(raiz)["V1-R-01"] == "de-pedro"
+
+
+# ── Al aplicar no se escala: se rechaza ─────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("texto", "clasificado", "aplicado", "error"),
+    [
+        (
+            revision((), [hallazgo(1, problema="Algo.")]),
+            suyo("V1-R-01"),
+            _decide("V1-R-01", "contradice-pedro"),
+            "V1-R-01: «contradice-pedro» es de Pedro: «de-pedro», no «resuelto»",
+        ),
+        (
+            revision((), (), [pregunta(1)]),
+            _decide("V1-R-01", "jurisprudencia"),
+            _decide("V1-R-01", "contradiccion-interna"),
+            "V1-R-01: el revisor lo planteó como pregunta para Pedro",
+        ),
+    ],
+)
+def test_al_aplicar_lo_de_pedro_decidido_se_rechaza_y_se_deshace(
+    raiz: Path,
+    capsys: pytest.CaptureFixture[str],
+    texto: str,
+    clasificado: dict[str, Any],
+    aplicado: dict[str, Any],
+    error: str,
+) -> None:
+    datos = _clasifica(raiz, capsys, texto, clasificado)
+    assert datos["paso"] == "aplicar"
+    arreglar(raiz, "Arreglo que no vale.")
+    codigo, datos = guardar(raiz, capsys, "solucion", respuesta(aplicado))
+    assert (codigo, datos["motivo"]) == (1, "respuesta")
+    assert any(e.startswith(error) for e in datos["errores"]), datos["errores"]
+    assert datos["reintento"]
+    assert limpio(raiz)
+    assert estado_bucle(raiz)["paso"] == "aplicar"
+    assert informe(raiz).find("V1-R-01").state == spec_report.OPEN  # type: ignore[union-attr]

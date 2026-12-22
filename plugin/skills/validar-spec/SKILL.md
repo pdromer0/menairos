@@ -62,6 +62,8 @@ es una fase de `/crear-spec` a revisar.
 
 Repite hasta que `accion` sea `informe` o `cerrado`. Cada orden se pide con `--json`; si `ok` es
 false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuentan`) y sus `avisos`.
+Si trae `escaladas`, dile que la CLI se las pasa sin aplicarlas: son suyas aunque las decidiera el
+solucionador.
 Antes de escribir en `.cache/menairos/bucle/` un fichero que ya existe y no has leído en esta
 sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
 
@@ -79,10 +81,9 @@ sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
 2. **`clasificar`** y **`aplicar`:** lanza el subagente `menairos:solucionador-spec` con el `modelo`
    que da la orden y pásale **el campo `encargo`, literal y nada más**. Escribe su respuesta en
    `.cache/menairos/bucle/solucion.md` y ejecuta `menairos spec bucle solucion --de FICHERO --json`. Con `motivo`
-   `respuesta`, lanza otro `menairos:solucionador-spec` y pásale **el campo `reintento`, literal y
-   nada más** (el encargo con los `errores` exactos y su respuesta anterior); guarda lo que devuelva
-   igual. **Dos reintentos como mucho:** si el segundo tampoco vale, o `reintento` es `null`, di a
-   Pedro el motivo y los `errores` y para.
+   `respuesta`, lanza otro con **el campo `reintento`, literal y nada más** (lleva los `errores` y su
+   respuesta) y guarda lo que devuelva igual. **Dos reintentos como mucho:** si el segundo falla, o
+   `reintento` es `null`, di los `errores` a Pedro y para.
 3. Vuelve a `menairos spec bucle siguiente --json`.
 
 **El bucle para con su motivo** cuando un arreglo deja la capa 1 en rojo (`capa-1`) o el
