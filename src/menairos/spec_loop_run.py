@@ -968,6 +968,9 @@ def record_answer(
         raise LoopRefused("respuesta", refusal.problems, stash, retry) from None
     if classifying:
         answer, escalated = spec_solver.escalate(answer, findings, marks.questions)
+        marks = marks.escalate(
+            e.id for e in escalated if e.reason == spec_solver.ESCALATED_QUESTION
+        )
         if loop.state == State.PASS and loop.current.part == DECIDE:
             report, loop = _classified_pass(loop, report, answer, _head(root))
         else:

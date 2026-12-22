@@ -306,6 +306,18 @@ def _close_finding(finding: Finding, answer: Answer) -> tuple[Finding, Applied] 
     )
 
 
+_CHOSEN = re.compile(r"Decisión de Pedro \(responde\): opción (?P<letter>[a-z])\) ")
+
+
+def chosen_option(finding: Finding) -> str | None:
+    """The letter of the option Pedro answered ``finding`` with, as :func:`apply` wrote
+    it; ``None`` if he did not answer it with an option (#191)."""
+    if finding.decided_by != spec_report.PEDRO:
+        return None
+    found = _CHOSEN.match(finding.change)
+    return found["letter"] if found else None
+
+
 def _not_answerable(finding: Finding) -> str:
     """Why a finding takes no plain answer, or ``""``."""
     state = finding.state

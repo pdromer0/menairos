@@ -347,3 +347,52 @@ def test_al_aplicar_lo_de_pedro_decidido_se_rechaza_y_se_deshace(
     assert limpio(raiz)
     assert estado_bucle(raiz)["paso"] == "aplicar"
     assert informe(raiz).find("V1-R-01").state == spec_report.OPEN  # type: ignore[union-attr]
+
+
+# ── El recuento, para calibrar si la regla se puede relajar ─────────────────
+
+LINEA = "Preguntas que escaló la CLI"
+
+
+def _linea(raiz: Path) -> str | None:
+    prefijo = f"- **{LINEA}:** "
+    lineas = [x for x in informe(raiz).summary if x.startswith(prefijo)]
+    assert len(lineas) <= 1, lineas
+    return lineas[0].removeprefix(prefijo) if lineas else None
+
+
+@pytest.mark.parametrize(("letra", "aceptadas"), [("a", 1), ("b", 0)])
+def test_el_informe_cuenta_las_preguntas_escaladas_y_las_aceptadas_tal_cual(
+    raiz: Path, capsys: pytest.CaptureFixture[str], letra: str, aceptadas: int
+) -> None:
+    datos = _clasifica(
+        raiz,
+        capsys,
+        revision((), (), [pregunta(1)]),
+        _decide("V1-R-01", "contradiccion-interna"),
+    )
+    assert datos["estado"] == "informe"
+    assert _linea(raiz) == "1 (0 con la propuesta del solucionador)"
+    codigo, datos = responder(raiz, capsys, f"V1-R-01: {letra}")
+    assert codigo == 0, datos
+    assert _linea(raiz) == f"1 ({aceptadas} con la propuesta del solucionador)"
+    assert spec_metrics.read(raiz, 1).escalated == ("V1-R-01",)
+
+
+def test_lo_escalado_por_su_clase_no_cuenta_en_el_recuento(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texto = revision((), [hallazgo(1, problema="Algo.")])
+    datos = _clasifica(raiz, capsys, texto, _decide("V1-R-01", "riesgo"))
+    assert datos["escaladas"] == ["V1-R-01"]
+    assert _linea(raiz) is None
+    assert spec_metrics.read(raiz, 1).escalated == ()
+
+
+def test_unas_marcas_de_antes_sin_preguntas_ni_escaladas_se_leen_y_no_cambian() -> None:
+    antes = spec_metrics.dump(spec_metrics.Ledger(revoked=("V1-R-01",)))
+    assert "preguntas" not in antes
+    assert "escaladas" not in antes
+    leido = spec_metrics._ledger(json.loads(antes))  # pyright: ignore[reportPrivateUsage]
+    assert (leido.questions, leido.escalated) == ((), ())
+    assert spec_metrics.dump(leido) == antes
