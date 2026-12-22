@@ -4,6 +4,7 @@ Cada test construye un proyecto mínimo válido en una carpeta temporal y le cam
 lo que prueba. Los datos son sintéticos.
 """
 
+import argparse
 import copy
 import json
 from collections.abc import Callable
@@ -15,7 +16,11 @@ import yaml
 from ayuda_spec_repo import sin_primer_cierre
 
 from menairos import attempts, pr_rounds, spec_validation, yaml_inline
-from menairos.cli import _translate, main  # pyright: ignore[reportPrivateUsage]
+from menairos.cli import (  # pyright: ignore[reportPrivateUsage]
+    _translate,
+    build_parser,
+    main,
+)
 from menairos.inert_keys import ATTEMPTS, PLAN_ROUNDS, ROUNDS
 from menairos.schemas import load_schema
 from menairos.spec_validation import (
@@ -1146,6 +1151,14 @@ def test_cli_falta_un_fichero_sale_con_2(
     assert "«docs/abiertas.md»" in err
 
 
+def _ordenes_de_primer_nivel() -> list[str]:
+    """Las órdenes que registra el parser, en su orden."""
+    [ordenes] = [
+        a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)
+    ]
+    return list(ordenes.choices)
+
+
 @pytest.mark.parametrize(
     ("argv", "mensaje"),
     [
@@ -1164,10 +1177,10 @@ def test_cli_falta_un_fichero_sale_con_2(
         ),
         (
             ["nada"],
-            "orden no válida: 'nada' (se admite: 'spec', 'decisiones', 'salida', "
-            "'sesion', 'publicar', 'politica', 'fusion', 'informe', 'cierre', "
-            "'entorno', 'contexto', 'estado', 'seguimiento', 'siguiente', 'repaso', "
-            "'consumo', 'sincronizar', 'hook')",
+            # Otras tareas añaden órdenes (#193): la lista sale de argparse.
+            "orden no válida: 'nada' (se admite: "
+            + ", ".join(repr(o) for o in _ordenes_de_primer_nivel())
+            + ")",
         ),
     ],
 )
