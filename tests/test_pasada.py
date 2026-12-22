@@ -6,7 +6,6 @@ El bucle se deja en el informe con los hallazgos de cada test; el revisor y el
 solucionador son los textos del test. Datos sintéticos.
 """
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +27,7 @@ from ayuda_bucle import (
     orden,
     pregunta,
     responder,
+    respuesta,
     revision,
     siguiente,
     solucion,
@@ -306,16 +306,12 @@ def test_un_arreglo_de_la_pasada_que_deja_la_capa_1_en_rojo_se_deshace_y_para(
         raiz,
         capsys,
         "solucion",
-        '{"hallazgos": [' + _json(_de_pedro_resuelto("V1-R-01")) + "]}",
+        respuesta(_de_pedro_resuelto("V1-R-01")),
     )
     assert (codigo, datos["motivo"]) == (1, "capa-1")
     assert limpio(raiz)
     # Al reanudar se repite el paso, con lo mismo.
     assert siguiente(raiz, capsys)["accion"] == "aplicar"
-
-
-def _json(dato: dict[str, Any]) -> str:
-    return json.dumps(dato, ensure_ascii=False)
 
 
 def test_una_decision_de_pedro_no_vuelve_a_pedro(
@@ -327,7 +323,7 @@ def test_una_decision_de_pedro_no_vuelve_a_pedro(
         raiz,
         capsys,
         "solucion",
-        '{"hallazgos": [' + _json(de_pedro("V1-R-01", "duda")) + "]}",
+        respuesta(de_pedro("V1-R-01", "duda")),
     )
     assert (codigo, datos["motivo"]) == (1, "respuesta")
     assert "Pedro ya lo decidió" in datos["errores"][0]

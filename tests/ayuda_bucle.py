@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from ayuda_informe2 import informe2
+from ayuda_respuesta import bloques
 from ayuda_revision import secciones
 from ayuda_spec import proyecto, rellenar
 from ayuda_stacks import git
@@ -126,7 +127,7 @@ def no_converge(numero: str, toca: Sequence[str] = ()) -> dict[str, Any]:
 
 
 def respuesta(*veredictos: dict[str, Any]) -> str:
-    return json.dumps({"hallazgos": list(veredictos)}, ensure_ascii=False)
+    return bloques(*veredictos)
 
 
 def guardar(
