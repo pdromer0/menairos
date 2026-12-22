@@ -380,13 +380,12 @@ def npm_ci(cwd: Path | None) -> Result:
     return Result(0)
 
 
-def instalar_navegador(
-    system: FakeSystem, *, valida: bool = True, deja: bool = True
-) -> Effect:
-    """El instalador de Playwright: deja sus marcas donde las busca menairos.
+def instalar_navegador(system: FakeSystem, *, deja: bool = True) -> Effect:
+    """El instalador de Playwright: deja su marca donde la busca menairos.
 
-    Sin ``valida``, al sistema le falta algo y no deja ``DEPENDENCIES_VALIDATED``;
-    sin ``deja``, sale con 0 sin instalar nada.
+    Sin ``deja``, sale con 0 sin instalar nada. Lo que el sistema tiene para el
+    navegador no lo dice el instalador, sino ``install-deps --dry-run``
+    (:data:`DEPENDENCIAS`).
     """
 
     def efecto(cwd: Path | None) -> Result:
@@ -396,14 +395,15 @@ def instalar_navegador(
             sitio = web.browser_folders(cwd, [NAVEGADOR], carpeta)[NAVEGADOR][0]
             sitio.mkdir(parents=True, exist_ok=True)
             (sitio / web.INSTALLED_MARK).write_text("", "utf-8")
-            if valida:
-                (sitio / web.VALIDATED_MARK).write_text("", "utf-8")
         return Result(0, "", "")
 
     return efecto
 
 
 INSTALADOR = [*web.INSTALLER, "install", NAVEGADOR]
+DEPENDENCIAS = [*web.INSTALLER, "install-deps", "--dry-run", NAVEGADOR]
+TODO_PRESENTE = "All system dependencies are installed.\n"
+FALTA_ALGO = "Missing system dependencies (2):\n  libuno\n  libdos\n"
 
 
 def entorno_web(system: FakeSystem) -> None:
@@ -413,3 +413,4 @@ def entorno_web(system: FakeSystem) -> None:
     system.install("pre-commit", "pre-commit 4.7.0")
     system.respond(list(npm_order("registry.npmjs.org")), npm_ci)
     system.respond(INSTALADOR, instalar_navegador(system))
+    system.answer(DEPENDENCIAS, out=TODO_PRESENTE)

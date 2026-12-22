@@ -6,10 +6,11 @@ Menairos: se saltan salvo con su variable. La orden, también en el anexo::
     MENAIROS_PRUEBAS_NODE=1 uv run pytest -m node tests/test_entorno_web_real.py
 
 Comprueban lo que los tests con el doble dan por supuesto y en la sesión de T-19 no
-se pudo probar sin red: dónde deja Playwright el navegador y sus dos marcas
-(``INSTALLATION_COMPLETE`` y ``DEPENDENCIES_VALIDATED``), y que el bloqueo oculto de
-``npm ci`` casa con el de la plantilla. El navegador va a la carpeta de Playwright de
-la máquina, como en ``test_typescript_node_real``.
+se pudo probar sin red: dónde deja Playwright el navegador y su marca
+(``INSTALLATION_COMPLETE``; la otra, ``DEPENDENCIES_VALIDATED``, no la escribe con
+chromium, #195), que ``install-deps --dry-run`` dice si el sistema lo tiene, y que el
+bloqueo oculto de ``npm ci`` casa con el de la plantilla. El navegador va a la
+carpeta de Playwright de la máquina, como en ``test_typescript_node_real``.
 """
 
 from pathlib import Path
