@@ -1,8 +1,8 @@
 """The steps of the repo layer for a template with npm (T-19 of the H2).
 
 ``npm ci`` and the browsers of the template, on the user's machine. Both check
-first, by reading files and without running any program of the packages, and
-with ``--comprobar`` they stop there.
+first, by reading files, and with ``--comprobar`` they stop there; the one
+exception is the system check of the browsers (below).
 
 - **npm ci:** the same order and the same checks of ``package-lock.json`` as the
   session of Actions (:mod:`menairos.session_install`): no script of any package,
@@ -226,8 +226,8 @@ def system_problem(root: Path, system: System, browsers: Sequence[str]) -> str |
         return None
     if not done.ran:
         return (
-            f"no se pudo comprobar lo que necesita {shown} en {DEPENDENCIES_TIMEOUT} s "
-            f"({done.tail()}). {ask}"
+            f"no se pudo comprobar lo que necesita {shown} (límite de "
+            f"{DEPENDENCIES_TIMEOUT} s): {done.tail()}. {ask}"
         )
     return (
         f"al sistema le falta lo que necesita {shown}, o no se pudo comprobar, y eso "
