@@ -11,7 +11,9 @@ only next to the template's manifest (#175). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
 python-uv; ``npm ci``, the browsers and ``pre-commit install`` for
 typescript-node, in :mod:`menairos.environment.web`) and makes the first commit
-of a new repo, on ``main``, without a push. Last, when plugins are listed or
+of a new repo, on ``main``, without a push. In the automatic mode in Actions, before
+that commit, it checks that ``politica`` can read ``.pre-commit-config.yaml``
+(:mod:`menairos.environment.pre_commit_yaml`, #192). Last, when plugins are listed or
 recommended, it prepares the third-party plugins
 (:mod:`menairos.environment.plugins`). The layer stops at its first step
 that is not ``ok`` or ``hecho``.

@@ -57,7 +57,7 @@ def pre_commit_yaml_step(root: Path) -> Step:
     except yaml.YAMLError as error:
         detail = (
             f"politica no leerá {FILE} (no es YAML válido) y retendrá todos los PR: "
-            f"{str(error).splitlines()[0]}"
+            f"{next(iter(str(error).splitlines()), '')}"
         )
         return make("manual", detail, ORDER_UNREADABLE)
     if not found:
