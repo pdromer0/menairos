@@ -1,6 +1,6 @@
 [project]
 name = "menairos"
-version = "3.1.1"
+version = "3.2.0"
 description = "Método de desarrollo con agentes de IA, distribuido como plugin de Claude Code"
 requires-python = ">=3.14"
 dependencies = [
@@ -22,6 +22,7 @@ markers = [
     "slow: tests lentos, excluibles con -m 'not slow'",
     "externa: prueba externa contra GitHub real (T-20); solo con MENAIROS_PRUEBAS_EXTERNAS=1",
     "node: prueba con Node y red (T-14 del H2); solo con MENAIROS_PRUEBAS_NODE=1",
+    "contra_la_demo: comprobación contra la demo del H2 (T-21); solo con --contra-la-demo",
 ]
 
 [tool.ruff]

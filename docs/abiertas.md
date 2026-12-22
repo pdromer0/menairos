@@ -71,6 +71,10 @@ hubo 18 sesiones de 20 en un día, pero ninguna local a la vez. En el H2, que me
 automáticas, sigue contando solo Actions (decisión de Pedro, 2026-12-19); T-21 recoge si las sesiones a mano
 afectaron a la cuota, y se decide al cierre con ese dato.
 
+**Datos de la demo del H2 (T-21), según Pedro:** la cuota de Max estaba al 7 % al empezar T-21, al 10 %
+al empezar la construcción en automático y al 12 % al terminarla. En ese tramo corrieron 14 sesiones de
+Actions (7 de implementar o corregir y 7 revisiones) y ninguna sesión a mano trabajó a la vez.
+
 ## Repo de Menairos
 
 ### ¿Qué licencia lleva Menairos?
@@ -147,6 +151,11 @@ con **el primer proyecto que salga de un MVP** (el piloto salió de una idea), c
 **Justificación:** son de partida y sin medir: cinco mejoras aceptadas por vuelta, tarea «grande» con más
 de 8 criterios o más de una pieza con estados nueva, y unas 4 revisiones de la cuota de Codex por
 especificación. Se miden en la demo del H2 y se ajustan con su cierre y con el piloto web.
+
+**Datos de la demo del H2 (T-21):** una validación con 5 vueltas (1, 2, 3, final y revisión corta) y
+una pasada tras las respuestas, así que **6 revisiones de Codex**, no 4. Mejoras aceptadas por vuelta:
+3, 1, 0, 1 y 0, con lo que nunca se llegó al tope de cinco. Ninguna tarea salió marcada como
+«grande». Los datos salen del historial y del informe de revisión de `menairos-demo-h2`.
 
 ### ¿Debe la sesión automática impedir que `uv sync` ejecute código de los paquetes?
 

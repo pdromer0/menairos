@@ -4,6 +4,17 @@ Una sección por versión, la más reciente arriba. La CLI y el plugin van siemp
 versión: cada una la fija `pyproject.toml` y la repite `plugin/.claude-plugin/plugin.json`. Para
 instalar o actualizar, ver `docs/manual.md`.
 
+## v3.2.0
+
+El hito 2 entero: **especificación dinámica y web**. Especificar un hito cuesta menos (en la demo, 26 min de Pedro de un tope de 45), Menairos construye aplicaciones web con front y back, y quedan arreglados los fallos que dejó el H1 en los guardarraíles, las métricas y el arranque. Se probó en un repo de demo de punta a punta, con un acta por paso (`docs/specs/hito-2/actas/`). Para pasar un proyecto, «Pasar un proyecto a la v3.2.0» en `docs/manual.md`.
+
+- **`/validar-spec` en bucle.** Un revisor de contexto limpio encuentra y el subagente `solucionador-spec` decide cada hallazgo con doce clases: arregla lo que no es tuyo y te deja lo tuyo con sus opciones y una recomendación. Te llega un único informe; lo respondes en bloque, una respuesta por línea, y puedes revocar lo que decidió el solucionador. Lo tuyo que decidiera el solucionador lo escala la CLI.
+- **`/crear-spec` con propuestas en bloque**, cambios como diff al especificar el hito siguiente, reglas de contenido que comparten el autor y el revisor, y las métricas de la especificación en el informe del hito.
+- **Proyectos web:** la plantilla `typescript-node`, repos con dos lenguajes, la sesión automática para cualquier stack, la comprobación con navegador y capturas en el cierre, la seguridad web y `/crear-spec` y `/preparar-entorno` para proyectos web. Los servicios con Docker no entraron.
+- **Plugins de terceros fijados a un commit** (`plugins_terceros`).
+- **Arreglos heredados y del recorrido de la demo:** la pausa al publicar la primera vez, la App antes del ruleset, los secretos del automático comprobados por su nombre, el solucionador que escala lo de Pedro (#191), la plantilla `typescript-node` sin alias de YAML (#192), `despertar` tras una fusión y el check ausente (#193), y el entorno y `politica` (#194, #195 y #188).
+- **Los proyectos ya generados** regeneran sus workflows finos con `menairos entorno actions` para tener `despertar` y el repaso cada hora, y cambian a mano lo que dice el manual.
+
 ## v3.1.1
 
 Parche de la v3.1.0, previo al piloto ([#129](https://github.com/pdromer0/menairos/issues/129)). Ajusta la validación de la especificación, los permisos de las sesiones locales y la fase del stack; no cambia el modo automático.

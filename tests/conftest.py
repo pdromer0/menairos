@@ -17,6 +17,10 @@
 - ``externa`` (marcador, T-20): las pruebas externas de ``tests/demo/test_h1_*.py``
   se saltan salvo con ``MENAIROS_PRUEBAS_EXTERNAS=1`` y, solo a ellas, se les quitan
   las barreras de ``gh`` y de la máquina real.
+- ``contra_la_demo`` (marcador, T-21 del H2): las comprobaciones de
+  ``tests/demo/test_h2_*.py`` contra ``menairos-demo-h2`` solo corren con la opción
+  ``--contra-la-demo``; un token o una variable no bastan. Solo a ellas se les quitan
+  las barreras de ``gh`` y de la máquina real.
 - ``node`` (marcador, T-14 del H2): las pruebas que necesitan Node y la red se saltan
   salvo con ``MENAIROS_PRUEBAS_NODE=1``: la N3 pasa en una máquina sin ellos.
 - ``_sesion_local`` (autouse): sin ``CLAUDE_CODE_REMOTE`` ni ``GITHUB_ACTIONS``, los
@@ -48,8 +52,30 @@ A_MANO = {
 }
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Salta las pruebas ``externa`` y ``node`` salvo con su variable a ``1``."""
+CONTRA_LA_DEMO = "--contra-la-demo"
+"""La opción que lanza las comprobaciones contra la demo del H2 y escribe sus actas."""
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        CONTRA_LA_DEMO,
+        action="store_true",
+        default=False,
+        help="comprueba tests/demo/test_h2_*.py contra la demo del H2",
+    )
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Salta ``externa`` y ``node`` sin su variable, y ``contra_la_demo`` sin opción."""
+    if not config.getoption(CONTRA_LA_DEMO):
+        saltar = pytest.mark.skip(
+            reason=f"contra la demo: se lanza con {CONTRA_LA_DEMO}"
+        )
+        for item in items:
+            if item.get_closest_marker("contra_la_demo"):
+                item.add_marker(saltar)
     for marca, (variable, motivo) in A_MANO.items():
         if os.environ.get(variable) == "1":
             continue
@@ -60,7 +86,10 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 def _es_externa(request: pytest.FixtureRequest) -> bool:
-    return request.node.get_closest_marker("externa") is not None
+    return any(
+        request.node.get_closest_marker(marca) is not None
+        for marca in ("externa", "contra_la_demo")
+    )
 
 
 @pytest.fixture(autouse=True)

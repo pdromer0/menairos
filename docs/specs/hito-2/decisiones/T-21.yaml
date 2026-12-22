@@ -1,0 +1,146 @@
+# Registro de decisiones de T-21 (demo del H2 y versión 3.2.0). Formato: decisiones.schema.json.
+# Pedro aprobó el plan con P1-P11 (con sus ajustes de P7 y P8) y, el 2026-12-22, el plan de E6 y E7
+# con P12-P16, más lo que decidió al seguir E6 y E7 ese día: esas van con decidido_por: pedro; lo que
+# salió al implementar, con agente.
+tarea: T-21
+decisiones:
+  - id: T-21-D1
+    decision: 'Los workflows finos, la CLI y el plugin de la demo, fijados a 37c8b1e (cabeza de main, con #186, #187 y #188 debajo); la CLI en una carpeta aparte y un lanzador que apaga el plugin del marketplace solo en esa sesión (P1 y P2)'
+    motivo: 'Un commit de main no se pierde al borrar ramas (lo que pasó en el H1), y lo que cambia T-21 no toca nada que corra en la demo; la CLI aparte no toca el menairos de Pedro'
+    alternativas:
+      - Fijarla a la rama de T-21 (se pierde al fusionar por squash)
+      - Reinstalar el menairos global de Pedro
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-21-D2
+    decision: 'Las actas van en docs/specs/hito-2/actas/<paso>.md, con cabecera YAML (paso, fecha, commit de la demo, commit de Menairos, resultado y enlaces); la comprobación contra la demo se pide con la opción de pytest --contra-la-demo y ningún token o variable la lanza (P4 y P5)'
+    motivo: 'Una opción solo la pone quien lanza las pruebas a propósito; una variable o un token pueden estar puestos sin querer, también en el cierre en Actions'
+    alternativas:
+      - Una variable de entorno, como MENAIROS_PRUEBAS_EXTERNAS del H1
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-21-D3
+    decision: 'La siembra va sellada en un fichero ignorado por git, del que Pedro solo ve el sha256 hasta que sale el informe; al salir, el agente le dice qué id revocar (P6). La denegación sembrada es un curl con una clave falsa en un criterio de T-01 de la demo, que gitleaks no dispara (P7)'
+    motivo: 'Pedro no puede saber cuál es su hallazgo antes del informe, y la medida de su tiempo no cuenta el rato de la siembra; ningún commit se para por la clave falsa'
+    alternativas:
+      - Decirle a Pedro la siembra antes de validar
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D4
+    decision: 'La demo lleva Codex como revisor de la especificación y guardarrailes.sesiones_dia = 20 (P8); el dato de la cuota es el porcentaje de Max que apunta Pedro al empezar T-21, al empezar la construcción en automático y al terminarla (P11)'
+    motivo: 'Es lo que pide medir la demo (revisiones de Codex y cuota), y con 20 sesiones al día la demo no se para un día'
+    alternativas:
+      - El tope por defecto (15)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D5
+    decision: 'La repetición del bucle que pedía el fallo del solucionador (el hallazgo sembrado de Pedro, V1-R-11, lo resolvió él) se sustituye por un test automático en el propio arreglo (#191); el acta de bucle sale «sustituida», con el test que la sustituye, que en local tiene que existir en el repo'
+    motivo: 'Un test del arreglo comprueba lo mismo cada vez y no gasta otra validación de la demo; el acta dice que el primer intento falló'
+    alternativas:
+      - Repetir la prueba del bucle en la demo con una siembra nueva y otra referencia
+      - Dejar el acta como «falla»
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-21-D6
+    decision: 'El paso de plugins queda «sin probar»: la plantilla typescript-node solo recomienda frontend-design y la demo no lo añadió a plugins_terceros; se probará en el piloto web. Contra la demo, el acta sale «sin-probar» si la demo no lo tiene, y se comprueba de verdad si lo tiene'
+    motivo: 'Añadirlo a la demo a estas alturas no prueba lo que hará un proyecto nuevo; el piloto web lo trae desde el principio'
+    alternativas:
+      - Añadirlo a la demo y lanzar otra sesión
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D7
+    decision: 'Los dos resultados nuevos de las actas valen cada uno en un solo paso («sustituida» en bucle y «sin-probar» en plugins), llevan enlaces de la demo como «pasa» y pasan en local diciendo qué son (P16); la tabla de «La demo» de hito-2.md no se toca: las dos filas van en los tests y en el anexo'
+    motivo: 'Un resultado que valiera en cualquier paso dejaría pasar un paso sin comprobar; la especificación es de Pedro'
+    alternativas:
+      - Sin enlace en «sin-probar», como «no-aplica»
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-21-D8
+    decision: 'La evidencia de la preparación y la pausa va en un issue de la demo abierto después, que dice que está reconstruido: un comentario por momento, con la hora y su fuente (la API de GitHub o el registro de Pedro), sin valores de secretos (P12)'
+    motivo: 'El agente no abrió el issue mientras se preparaba el entorno; reconstruido y dicho así, cada momento queda enlazable sin hacerlo pasar por lo que no fue'
+    alternativas:
+      - Dejar entorno y pausa sin evidencia en un issue
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-21-D9
+    decision: 'El escenario del conflicto tuvo dos intentos de Pedro: el #13 (el meta() del título) no provocó conflicto porque T-04 puso el año desde otro fichero, y el #15 (as const en useLecturas) dejó en conflicto el PR de T-04 ya abierto; el acta del conflicto, aparte de las ocho, lo cuenta así'
+    motivo: 'El PR de la tarea entró en conflicto con sus checks en verde, que es el caso límite previsto, y sigue probando que la corrección conserva los dos cambios'
+    alternativas:
+      - Repetir el escenario con otra tarea
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D10
+    decision: 'La idea «Diseño de la interfaz en los proyectos web» va como una sola fila de «Más adelante» en docs/hitos.md, diciendo que amplía el ### Aspecto que ya pregunta la fase 5 (P15)'
+    motivo: 'Las ideas del método viven ahí, como pieza y disparador; no hay docs/ideas'
+    alternativas:
+      - 'Una línea en «Después: el piloto web» para la maqueta y la fila para el resto'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D11
+    decision: 'Antes de escribir las actas, una copia de todos los artefactos de la demo en su .cache/menairos/artefactos/, fuera de los dos repos; las actas de heredados y automatico guardan lo que leen del artefacto (la orden tapada y las ejecuciones que lanzaron la N3) y, si el artefacto caducó, usan lo que guardó el acta anterior'
+    motivo: 'Los artefactos de las sesiones duran 7 días (los primeros caducan el 2026-12-28) y la orden explícita tiene que poder repetirse después'
+    alternativas:
+      - Escribir solo las actas, sin copia
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es dónde se guarda un dato de lectura, fuera del repo y sin nada que publicar; lo pide el caso límite del plan
+
+  - id: T-21-D12
+    decision: 'En automatico, que la N3 pasa en la sesión se prueba con dos datos: la orden scripts/n3.sh en las órdenes de la sesión de cada tarea y, en la cabeza de su PR, el ci en verde con el OK de cada plantilla de lenguaje y de npm run test:e2e en su registro'
+    motivo: 'La sesión no deja el resultado de su N3 en el artefacto; el ci ejecuta la misma scripts/n3.sh sobre el mismo código'
+    alternativas:
+      - Solo el ci
+      - Pedir a la sesión que guarde su N3 (cambia Menairos, fuera de T-21)
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: agente
+    por_que_no_escalo: Es cómo se lee un dato que ya existe, sin cambiar qué se exige; el acta lo dice y Pedro lo ve en el PR
+
+  - id: T-21-D13
+    decision: 'La prueba real del #201 en menairos-prueba (la matriz sobre un reutilizable, el commit vacío de la App y la cadena push, seguimiento y despertar) es condición para cerrar el H2: /cerrar-hito 2 --aprobar no se lanza hasta que su acta salga bien. Va en el «Pendiente» del PR de T-21'
+    motivo: 'Lo nuevo del #201 no se ha probado contra GitHub, y las dos pruebas tocarían a la vez la pausa, los hitos y las ramas de menairos-prueba'
+    alternativas:
+      - Publicar la v3.2.0 y probarlo en el piloto
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro
+
+  - id: T-21-D14
+    decision: 'El manual lleva en «Problemas conocidos» que la retención de enlaces simbólicos de politica (#199) solo cubre python-uv: con typescript-node, un enlace a un miembro de workspace de npm no se retiene'
+    motivo: 'Es un límite que dejó el #199 y quien use typescript-node tiene que saberlo antes que el piloto web'
+    alternativas:
+      - 'Dejarlo solo en el PR del #199'
+    reversibilidad: reversible
+    impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D15
+    decision: 'Sin ensayo de cierre --seco en menairos-prueba (cambia P3): el criterio 6 lo cubre menairos cierre 2 --seco real, sobre el informe del H2 que prepara la v3.1.1, que solo lee y se lanza antes de /cerrar-hito 2 --aprobar; si falla, se arregla con un PR antes de --aprobar'
+    motivo: 'El ensayo duplica el cierre real y costaba más de una hora y cinco pasos de Pedro'
+    alternativas:
+      - 'El ensayo en menairos-prueba con un hito 4 sintético y los finos en la v3.1.1 (P3 a)'
+      - 'Un informe de la v3.1.1 en local, sin sesión (P3 b)'
+    reversibilidad: reversible
+    impacto: alto
+    decidido_por: pedro

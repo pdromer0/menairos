@@ -75,9 +75,16 @@ def test_la_version_mas_reciente_es_la_del_paquete() -> None:
 
 
 def test_menairos_toml_del_repo_lleva_la_version_del_paquete() -> None:
-    """El repo usa la versión publicada que construye (T-01 del H1, T-01-D3)."""
+    """El repo usa la versión publicada que construye (T-01 del H1, T-01-D3).
+
+    Entre la subida del paquete y su publicación, también la anterior, la última
+    publicada: la segunda sección de ``versiones.md`` (P8 de T-21).
+    """
     texto = (RAIZ / "menairos.toml").read_text(encoding="utf-8")
-    assert f'version = "{_version_del_paquete()}"' in texto
+    encontrada = re.search(r'^version = "([^"]+)"', texto, re.MULTILINE)
+    assert encontrada is not None
+    publicada = list(_secciones())[1].removeprefix("v")
+    assert encontrada[1] in {_version_del_paquete(), publicada}
 
 
 def test_el_manual_describe_la_version_del_paquete() -> None:

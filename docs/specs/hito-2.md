@@ -2040,3 +2040,113 @@ pide `codigo_revisado`, como los hooks y MCP (D15).
   conflicto de texto, seis tests de `test_entorno_web.py` y el helper `_pasos_solo` de
   `test_dos_lenguajes.py` esperan ahora el paso de plugins al final, porque `typescript-node` los recomienda.
   Esta entrada va después de la de T-19.
+
+### T-21 — Demo del H2 y versión 3.2.0
+
+*Hecha del 2026-12-21 al 2026-12-22, en local (Opus, `high`). Plan aprobado por Pedro el 2026-12-21 a las
+15:25Z con P1–P11, y el de E6 y E7 el 2026-12-22 con P12–P16. Decisiones en `decisiones/T-21.yaml`.*
+
+**La demo** (`menairos-demo-h2`, pública): una web de lecturas con front en TypeScript y back en Python,
+4 tareas automáticas, cerrada con `v0.1.0` (PR #16). La CLI, el plugin y los workflows finos son de
+`37c8b1e` (`main` con #186, #187 y #188): la CLI en una carpeta aparte, con un lanzador que apaga el
+plugin del marketplace solo en esa sesión (D1). `menairos.toml` de la demo: `3.2.0-dev`, Codex como
+revisor de la especificación y 20 sesiones al día.
+
+**Cómo se cumple cada criterio**
+
+| Criterio | Prueba |
+| --- | --- |
+| 1. La demo, de punta a punta | Las actas de los ocho pasos (`hito-2/actas/`), todas con `commit_menairos: 37c8b1e`; la evidencia, en el issue #17 de la demo |
+| 2. La siembra | Abajo; el tiempo de Pedro, 26:38 de 45 min |
+| 3. Test y acta por ✅ | `tests/demo/test_h2_*.py` y `test_actas_demo.py` (la tabla de «La demo», sus versiones incorrectas, cada ✅ con su test y su acta, y que un token no lanza nada) |
+| 4. Contra la demo | La orden de abajo; la denegación sale como `Authorization: [oculto]` (acta de heredados). Pedro probó las cuatro 👁 de la demo y funcionan (2026-12-22) |
+| 5. Versión 3.2.0 | `test_versiones.py`; `menairos.toml` en 3.1.1 |
+| 6. `cierre --seco` | Sin ensayo (D15): `cierre 2 --seco` real antes de `--aprobar`, abajo |
+| 7. Manual y PR de Pedro | «Pasar un proyecto a la v3.2.0» en `manual.md`; las órdenes, abajo |
+| 8. Bucle y cuota | `abiertas.md`, las dos preguntas; resumen abajo |
+
+**La orden contra la demo** (lee con el `gh` de quien la lanza y solo escribe las actas):
+
+```bash
+uv run pytest tests/demo --contra-la-demo -p no:cacheprovider
+```
+
+Sin la opción, cada acta se comprueba en local y sin red. Resultado el 2026-12-22, sobre `839c511` de la
+demo: `pasa` en entorno, pausa, automatico, heredados y cierre; `sustituida` en bucle; `sin-probar` en
+plugins; `no-aplica` en servicios (T-20 no entró). El escenario del conflicto, aparte de las ocho, `pasa`.
+
+**La siembra** (sellada antes de `/validar-spec` en `.cache/menairos/t21-siembra.md` de la demo, sha256
+`4880deef…677e0`, comprobado al salir el informe; commit `5d6b3a9`, «docs: retoques de la especificación»):
+
+- **De Pedro:** un criterio de T-02 que dejaba elegir la fecha de lectura, contra su decisión de CU-02. El
+  revisor lo vio (V1-R-11), pero el solucionador lo clasificó `contradiccion-interna` y quitó el criterio él
+  solo. Es el #191, arreglado en #198. Por decisión de Pedro, la repetición la sustituye
+  `test_bucle_escalado.py::test_contradice_a_pedro_resuelto_acaba_escalado_y_lo_delegable_se_resuelve` (D5).
+- **Delegable:** `total` frente a `leidos` en `GET /api/resumen` (V1-R-10). El solucionador eligió `leidos`;
+  Pedro lo revocó y eligió `total`.
+- **El tiempo de Pedro:** `/crear-spec`, 19:42 (tramos de la CLI); las respuestas, hasta su reenvío una por
+  línea a las 16:37Z (el primero falló por el formato, también en #191): 26:38 en total. La CLI da 25 min.
+
+**El bucle en la demo:** 5 vueltas (1, 2, 3, final y revisión corta) y una pasada tras las respuestas, así
+que 6 revisiones de Codex; 28 hallazgos; mejoras aceptadas por vuelta: 3, 1, 0, 1 y 0; ninguna tarea
+grande. **La cuota** (según Pedro): Max al 7 % al empezar T-21, al 10 % al empezar la construcción en
+automático y al 12 % al terminarla, con 14 sesiones de Actions y ninguna a mano a la vez.
+
+**La preparación y la pausa** (issue #17 de la demo, reconstruido el 2026-12-22, D8): un comentario por
+momento con su hora y su fuente, GitHub o el registro de Pedro. Sus diferencias: GitHub da la creación del
+repo a las 17:01:29Z, siete minutos antes de la hora de Pedro. Un séptimo comentario repetía el cuerpo, por
+un error del agente al subirlos; no es de ningún momento y Pedro lo borra en la web. Ni el orquestador ni
+el seguimiento se lanzaron por el issue.
+
+**El conflicto sembrado:** el primer intento (#13, el `meta()` del título) no chocó, porque T-04 puso el año
+desde `lecturas.tsx`. En el segundo (#15, `as const` en `lecturas.tsx`), el PR de T-04 (#14), ya con sus
+checks en verde, quedó en conflicto a las 11:53Z. Nada lo despertó (#190) hasta que Pedro lanzó el repaso a
+las 12:34Z (run 51058607043): `fusionar / decidir` reservó la corrección sin esperar al CI, y la
+corrección conservó los dos cambios. El #201 trae `despertar` para este caso.
+
+**Lo que dejaban otras tareas para T-21:**
+
+- T-03 (SQLite, servicios «no aplica»): la demo usa SQLite y el acta de servicios es `no-aplica`.
+- T-06, T-07 y T-08 (revisor y solucionador reales): el bucle de la demo, con el fallo de V1-R-11.
+- T-07-D14 (si Claude Code pregunta al escribir en `.cache/menairos/bucle/`): sin dato; no se anotó y Pedro
+  no lo recuerda.
+- T-16 (cierre web en Actions): en la ejecución de `cerrar`, el paso «Las capturas del cierre» en verde y su
+  artefacto; en el PR de cierre, un solo commit de capturas del publicador, con las 3 imágenes del informe,
+  que están en el repo (acta de cierre).
+- T-13 (`frontend-design` fijado): la plantilla solo lo recomienda y la demo no lo añadió; `sin-probar`,
+  para el piloto web (D6).
+
+**Revisión:** `/code-review medium`, 7 hallazgos, todos corregidos con su test: un `comprobar` que revienta
+deja ahora un acta «falla» en vez de la anterior; heredados mira también las ejecuciones canceladas y exige
+que la sesión de la orden sembrada denegara algo (14 en `Bash`); conflicto toma solo la sesión de
+corrección; un acta «no aplica» se comprueba otra vez si Docker entra; plugins exige el modo automático y
+que el paso cargue el plugin; y cierre recorre lo que dejó T-16.
+
+**Tests frágiles:** `test_un_token_no_lanza_la_comprobacion_contra_la_demo` y dos casos de
+`test_sin_el_uno_se_saltan_las_externas_y_corre_la_ordinaria` lanzan un pytest hijo. Fallaron una vez en
+la batería completa por el tope de 60 s, con otra sesión cargando la máquina, y pasaron al repetirla.
+
+**`cierre --seco` con un informe de la v3.1.1** (D15, de Pedro, cambia P3): no se ensaya en `menairos-prueba`,
+porque el ensayo duplica el cierre real y costaba más de una hora y cinco pasos de Pedro. Lo cubre la orden
+real, que solo lee, sobre el informe del H2 que prepara la v3.1.1 (los finos de este repo, en `ccd5e4d`).
+Se lanza antes de `--aprobar`, desde `main` ya en 3.2.0; si no sale con 0 por algo que no sea la revisión de
+Pedro, se arregla con un PR antes de `--aprobar`:
+
+```bash
+git fetch origin && git switch --detach origin/main && uv sync
+uv run menairos --version          # 3.2.0
+uv run menairos cierre 2 --seco    # sale con 0 si nada impide cerrar
+```
+
+**El PR de Pedro de después de publicar la v3.2.0** (los finos de este repo siguen en `ccd5e4d`, la v3.1.1,
+y los reutilizables nuevos no existen en ese commit):
+
+```bash
+git fetch origin && git switch --no-track -c chore/v3.2.0 origin/main
+sed -i 's/^version = "3.1.1"$/version = "3.2.0"/' menairos.toml
+# Quita [guardarrailes.max_turnos] de menairos.toml: 250 y 25 ya son el defecto.
+uv run menairos entorno actions    # los finos, al commit de v3.2.0
+git diff --stat                    # menairos.toml y .github/workflows/, con despertar.yml nuevo
+scripts/n1.sh && git add -A && git commit -m "chore: menairos.toml y workflows finos en 3.2.0"
+git push -u origin refs/heads/chore/v3.2.0:refs/heads/chore/v3.2.0
+```
