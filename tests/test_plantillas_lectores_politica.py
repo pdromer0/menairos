@@ -17,6 +17,7 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 
 import pytest
+import yaml
 from ayuda_stacks import (
     configuracion,
     escribir,
@@ -116,7 +117,7 @@ def test_un_alias_de_yaml_en_una_plantilla_nueva_lo_atrapa_el_test(
     roots = (stacks.PACKAGE_ROOT, carpeta)
     plantillas = (BASE, "con-alias")
     base, cabeza, ficheros = _cabeza(tmp_path / "proyecto", plantillas, roots)
-    with pytest.raises(Exception, match=PRE_COMMIT):
+    with pytest.raises(pr_policy._Unreadable, match=PRE_COMMIT):  # pyright: ignore[reportPrivateUsage]
         _leer(tmp_path / "proyecto", plantillas, base, cabeza, ficheros)
 
 
@@ -127,5 +128,18 @@ def test_un_alias_en_el_fichero_generado_es_ilegible(tmp_path: Path) -> None:
     texto = "repos:\n  - repo: local\n    hooks:\n      - id: a\n        files: &x y\n"
     texto += "      - id: b\n        files: *x\n"
     malo = _cabeza(tmp_path / "malo", (BASE, LENGUAJE), cambios={PRE_COMMIT: texto})
-    with pytest.raises(Exception, match=PRE_COMMIT):
+    with pytest.raises(pr_policy._Unreadable, match=PRE_COMMIT):  # pyright: ignore[reportPrivateUsage]
         _leer(tmp_path / "malo", (BASE, LENGUAJE), *malo)
+
+
+def test_las_dos_reglas_de_biome_llevan_la_misma_lista_de_ficheros() -> None:
+    """Sin ancla, la lista está escrita dos veces: que no se separen."""
+    texto = stacks.load("typescript-node").files[PRE_COMMIT]
+    hooks = {
+        hook["id"]: hook["files"]
+        for repo in yaml.safe_load(texto)["repos"]
+        for hook in repo["hooks"]
+        if hook["id"] in ("biome-format", "biome-check")
+    }
+    assert sorted(hooks) == ["biome-check", "biome-format"]
+    assert hooks["biome-format"] == hooks["biome-check"]

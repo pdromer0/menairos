@@ -4,7 +4,10 @@
 pull request with a YAML reader that does not admit aliases (``_NoAliases``: a few
 lines of anchors can expand to billions of values). A file with an alias, or that does
 not parse, is unreadable, and ``politica`` holds every pull request of the project
-(``dependencias-ilegibles``). The step reads the file on disk and tells it; it never
+(``dependencias-ilegibles``). The step reads the file on disk (the copy of the
+project, not the commit ``politica`` reads from git: a fix not yet committed counts)
+and tells it; it checks what ``politica`` rejects in YAML itself, the aliases and
+the syntax, and nothing of what the reader then does with the document. It never
 writes. It only exists in the automatic mode in Actions, the only place where
 ``politica`` runs. An anchor with no alias reads fine and is not a finding.
 """

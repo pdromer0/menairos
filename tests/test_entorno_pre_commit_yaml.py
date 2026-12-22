@@ -9,9 +9,11 @@ hallazgo. Datos sintéticos.
 from pathlib import Path
 
 import pytest
+import yaml
 from ayuda_entorno import estados, foto, paso, proyecto
 from doble_sistema import FakeSystem, preparado
 
+from menairos import pr_policy
 from menairos.environment import Report, pre_commit_yaml, run_environment
 
 PASO = pre_commit_yaml.NAME
@@ -230,3 +232,32 @@ def test_el_automatico_fuera_de_actions_no_tiene_politica(tmp_path: Path) -> Non
     )
     (raiz / FICHERO).write_text(CON_ALIAS, encoding="utf-8")
     assert PASO not in _nombres(_repo(sistema, raiz))
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        CON_ALIAS,
+        DOS_ALIAS,
+        "a: &x 1\n",
+        "a: 1  # *x\n",
+        'a: "*x"\n',
+        "a: ^web/|*x\n",
+        "a: *.ts\n",
+        "a: [\n",
+        "repos: []\n",
+        "",
+    ],
+)
+def test_el_paso_dice_manual_justo_cuando_el_lector_de_politica_no_lee(
+    tmp_path: Path, texto: str
+) -> None:
+    """Paridad con ``_NoAliases`` en lo que el paso comprueba: alias y sintaxis."""
+    try:
+        yaml.load(texto, Loader=pr_policy._NoAliases)  # pyright: ignore[reportPrivateUsage]
+        lee = True
+    except yaml.YAMLError:
+        lee = False
+    (tmp_path / FICHERO).write_text(texto, encoding="utf-8")
+    estado = pre_commit_yaml.pre_commit_yaml_step(tmp_path).state
+    assert estado == ("ok" if lee else "manual")
