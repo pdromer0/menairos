@@ -119,45 +119,44 @@ En el bucle, la `recomendacion` empieza por la letra de una opción: «a), porqu
 
 ## Qué devuelves
 
-Solo un objeto JSON, sin texto alrededor (puede ir en un único bloque de código `json`): `hallazgos`,
-con un elemento por cada hallazgo del encargo, ni uno más ni uno menos, y en cada uno:
+Solo los bloques, sin texto alrededor (pueden ir en un único bloque de código): uno por cada hallazgo
+del encargo, ni uno más ni uno menos. Cada bloque empieza con `## ` y el id del hallazgo, igual, y
+lleva una línea `clave: valor` por campo:
 
-- `id`: el del hallazgo, igual.
 - `clase`: una de las doce.
 - `estado`: `resuelto` (lo arreglaste), `descartado` (no hace falta cambiar nada) o `de-pedro`.
 - `decision`: con `resuelto`, lo que escribiste y dónde; con `descartado`, por qué; con `de-pedro`, la
   pregunta para Pedro.
 - `apoyo`: en qué se apoya la decisión (la decisión de Pedro, la sección o la regla), nunca vacío.
-- Con `de-pedro`, además: `contexto` (dos líneas como mucho), `opciones` (de 2 a 6, cada una con
-  `texto` y `consecuencia`) y `recomendacion`.
-- Con `no-converge`, además: `toca`, la lista de las clases de Pedro que toca la simplificación (vacía
-  si no toca ninguna). Si no está vacía, es `de-pedro`.
+- Con `de-pedro`, además: `contexto` (dos líneas como mucho), de 2 a 6 opciones, cada una con su línea
+  `opcion` y, justo debajo, su `consecuencia`, y `recomendacion`.
+- Con `no-converge`, además: `toca`, las clases de Pedro que toca la simplificación, separadas por
+  comas, o `ninguna`. Si toca alguna, es `de-pedro`.
 
-Ningún otro campo. Por ejemplo:
+El valor es el resto de la línea, tal cual: **no se escapa nada**, y las comillas van como las
+escribirías. Si un valor sigue en otra línea, esa línea va sangrada con dos espacios. Ningún otro
+campo ni otra línea. Por ejemplo:
 
-```json
-{
-  "hallazgos": [
-    {
-      "id": "V1-R-01",
-      "clase": "refuerza",
-      "estado": "resuelto",
-      "decision": "Añadida en docs/specs/hito-1.md, «Lectura»: «Si el fichero no existe, la orden para y lo dice».",
-      "apoyo": "Decisión de Pedro «Nada falla en silencio» (docs/specs/hito-1.md, Decisiones de Pedro)."
-    },
-    {
-      "id": "V1-R-02",
-      "clase": "opciones",
-      "estado": "de-pedro",
-      "decision": "¿El filtro guarda la última búsqueda o empieza vacío?",
-      "apoyo": "Las dos opciones son razonables y quien usa la aplicación nota la diferencia.",
-      "contexto": "La pantalla de búsqueda no dice qué ve el usuario al volver a ella.\nHoy el filtro se pierde al salir.",
-      "opciones": [
-        {"texto": "a) Guarda la última búsqueda", "consecuencia": "Vuelve donde estaba; hay que guardar el filtro."},
-        {"texto": "b) Empieza vacío", "consecuencia": "Más simple; el usuario repite la búsqueda."}
-      ],
-      "recomendacion": "a), porque la misma búsqueda se repite a menudo."
-    }
-  ]
-}
+```text
+## V1-R-01
+clase: refuerza
+estado: resuelto
+decision: Añadida en docs/specs/hito-1.md, «Lectura»: "Si el fichero no existe, la orden para y lo dice".
+apoyo: Decisión de Pedro «Nada falla en silencio» (docs/specs/hito-1.md, Decisiones de Pedro).
+
+## V1-R-02
+clase: opciones
+estado: de-pedro
+decision: ¿El filtro guarda la última búsqueda o empieza vacío?
+apoyo: Las dos opciones son razonables y quien usa la aplicación nota la diferencia.
+contexto: La pantalla de búsqueda no dice qué ve el usuario al volver a ella.
+  Hoy el filtro se pierde al salir.
+opcion: a) Guarda la última búsqueda
+consecuencia: Vuelve donde estaba; hay que guardar el filtro.
+opcion: b) Empieza vacío
+consecuencia: Más simple; el usuario repite la búsqueda.
+recomendacion: a), porque la misma búsqueda se repite a menudo.
 ```
+
+Si la CLI rechaza tu respuesta, te llega otra vez el encargo con sus errores, literales, y lo que
+devolviste: corrígelo y devuelve la respuesta entera.

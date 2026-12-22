@@ -137,7 +137,7 @@ _PEDRO_KEYS = ("contexto", "opciones", "recomendacion")
 _TOUCHES = "toca"
 _OPTION_KEYS = ("texto", "consecuencia")
 _FENCE = re.compile(
-    r"```[ \t]*(?:json)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL | re.IGNORECASE
+    r"```[ \t]*(?:[\w-]+)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL | re.IGNORECASE
 )
 _SHOWN = 60
 TIMEOUT = 120
@@ -487,7 +487,7 @@ def check_answer(
     out of the format.
     """
     problems: list[str] = []
-    items = _items(_unfenced(text), "la respuesta", problems)
+    items = read_blocks(_unfenced(text), problems)
     by_id = {finding.id: finding for finding in findings}
     verdicts: list[Verdict] = []
     seen: set[str] = set()
@@ -717,6 +717,126 @@ def _touches(value: object, where: str, problems: list[str]) -> tuple[str, ...]:
         else:
             found.append(cls)
     return tuple(found)
+
+
+# ── The answer, in blocks ───────────────────────────────────────────────────
+
+ANSWER_FIELDS = (
+    "clase",
+    "estado",
+    "decision",
+    "apoyo",
+    "contexto",
+    "opcion",
+    "consecuencia",
+    "recomendacion",
+    _TOUCHES,
+)
+"""The keys of a block, as ``clave: valor`` lines (``opcion`` and ``consecuencia`` go in
+pairs, one pair per option)."""
+NONE_TOUCHED = "ninguna"
+"""``toca: ninguna``: the simplification touches no class of Pedro."""
+_OPTION = "opcion"
+_CONSEQUENCE = "consecuencia"
+_MULTILINE = "contexto"
+"""The only field whose lines are kept apart: it is counted in lines."""
+_HEADER = re.compile(r"##[ \t]+(?P<id>\S+)[ \t]*")
+_FIELD = re.compile(r"(?P<key>[a-z_]+)[ \t]*:(?:[ \t]*(?P<value>.*?))?[ \t]*")
+
+
+def read_blocks(text: str, problems: list[str]) -> list[dict[str, Any]]:
+    """The blocks of an answer of the solver, as the fields of each verdict.
+
+    A block starts with ``## V1-R-01`` and has one ``clave: valor`` line per field.
+    Nothing is escaped: the value is the rest of the line, quotes included. A line
+    indented with two spaces or a tab goes on with the field before it (joined with a
+    space, but ``contexto`` keeps its lines). Blank lines do not count. Any other line
+    is a problem that says its number.
+    """
+    items: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    last: tuple[dict[str, Any], str] | None = None
+    for number, raw in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
+        line = raw.rstrip()
+        where = f"la respuesta, línea {number}"
+        if not line.strip():
+            continue
+        if line[:1] in (" ", "\t"):
+            if last is None:
+                problems.append(
+                    f"{where}: va sangrada, pero no sigue a ningún campo "
+                    f"({_shown(line)})"
+                )
+                continue
+            target, key = last
+            joint = "\n" if key == _MULTILINE else " "
+            target[key] = f"{target[key]}{joint}{line.strip()}".strip()
+            continue
+        header = _HEADER.fullmatch(line)
+        if header:
+            current = {"id": header["id"]}
+            items.append(current)
+            last = None
+            continue
+        if current is None:
+            problems.append(
+                f"{where}: antes del primer «## V1-R-01» no va nada ({_shown(line)})"
+            )
+            continue
+        last = _block_field(line, current, where, problems)
+    if not items and not problems:
+        problems.append("la respuesta no trae ningún bloque «## V1-R-01»")
+    return items
+
+
+def _block_field(
+    line: str, block: dict[str, Any], where: str, problems: list[str]
+) -> tuple[dict[str, Any], str] | None:
+    """Put one ``clave: valor`` line in ``block``; where the next indented line goes."""
+    found = _FIELD.fullmatch(line)
+    if found is None or found["key"] not in ANSWER_FIELDS:
+        listed = ", ".join(f"«{key}»" for key in ANSWER_FIELDS)
+        problems.append(
+            f"{where}: no es «clave: valor» con una de estas claves: {listed}; si "
+            f"sigue al campo de antes, va sangrada con dos espacios ({_shown(line)})"
+        )
+        return None
+    key, value = found["key"], found["value"] or ""
+    if key == _OPTION:
+        option = {"texto": value}
+        block.setdefault("opciones", []).append(option)
+        return option, "texto"
+    if key == _CONSEQUENCE:
+        options = block.get("opciones") or []
+        if not options or _CONSEQUENCE in options[-1]:
+            problems.append(
+                f"{where}: «{_CONSEQUENCE}» va justo después de su «opcion»"
+            )
+            return None
+        options[-1][_CONSEQUENCE] = value
+        return options[-1], _CONSEQUENCE
+    if key in block:
+        problems.append(f"{where}: «{key}» está repetida en {block['id']}")
+        return None
+    if key == _TOUCHES:
+        block[key] = _touched(value, where, problems)
+        return None
+    block[key] = value
+    return block, key
+
+
+def _touched(value: str, where: str, problems: list[str]) -> list[str]:
+    """``toca: ninguna`` or the classes, separated by commas."""
+    if value == NONE_TOUCHED:
+        return []
+    listed = [part.strip() for part in value.split(",")]
+    if not value or not all(listed):
+        problems.append(
+            f"{where}: «{_TOUCHES}» es «{NONE_TOUCHED}» o las clases de Pedro "
+            "separadas por comas"
+        )
+        return []
+    return listed
 
 
 # ── What it changed ─────────────────────────────────────────────────────────

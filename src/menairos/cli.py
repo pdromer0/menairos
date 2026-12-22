@@ -1876,7 +1876,7 @@ def _solver_parsers(actions: argparse._SubParsersAction[_Parser]) -> None:
         "respuesta",
         help="comprueba lo que devolvió el solucionador",
         description=(
-            "Comprueba la respuesta de solucionador-spec a sus hallazgos: un elemento "
+            "Comprueba la respuesta de solucionador-spec a sus hallazgos: un bloque "
             "por hallazgo, con su clase, su estado y en qué se apoya. La rechaza si "
             "decide un hallazgo de Pedro (por su clase, por la simplificación de un "
             "no-converge o porque está sin-resolver), si no dice en qué se apoya o si "
