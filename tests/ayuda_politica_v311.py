@@ -7,7 +7,8 @@ que cambian en cada ejecución. ``tests/data/politica_v311/decisiones.json`` lo 
 el código de la etiqueta v3.1.1 (``congelar.py``, en esa carpeta), y
 ``test_politica_v311.py`` lo compara con el de hoy. Por eso este módulo solo usa lo que
 ya había en la v3.1.1. Los escenarios ``enlace:`` (#182) se congelaron después, con el
-mismo código de la v3.1.1: ahí registran el fallo. Datos sintéticos.
+mismo código de la v3.1.1: ahí registran el fallo; los de ``_enlaces_188`` (#188) se
+congelaron igual. Datos sintéticos.
 """
 
 import tempfile
@@ -60,6 +61,10 @@ class Escenario:
     aprobado: bool = False
     enlaces: dict[str, str] = field(default_factory=dict[str, str])
     """Ficheros que pasan a ser un enlace simbólico a su destino, en el mismo commit."""
+    enlaces_main: dict[str, str] = field(default_factory=dict[str, str])
+    """Enlaces que ya están en ``main`` (#188); ``base`` trae sus destinos."""
+    base: dict[str, str] = field(default_factory=dict[str, str])
+    """Ficheros que ``main`` ya tiene cuando se abre la rama (con ``enlaces_main``)."""
 
 
 def _escenarios() -> list[Escenario]:
@@ -322,6 +327,56 @@ def _enlaces() -> list[Escenario]:
             enlaces={"uv.lock": "version=1"},
         ),
     ]
+    return lista + _enlaces_188()
+
+
+def _enlaces_188() -> list[Escenario]:
+    """Un enlace que ``main`` ya tiene, o a una carpeta, que ``uv`` sigue (#188).
+
+    Como en ``_enlaces``, el destino se llama ``version=1``: su texto es TOML
+    válido, y la v3.1.1 lo lee como si fuera el fichero de dependencias.
+    """
+    viejo = 'index-url = "https://a.example/simple"\n'
+    nuevo = 'index-url = "https://o.example/simple"\n'
+    miembro = '[project]\nname = "sub"\ndependencies = ["malo"]\n'
+    lista = [
+        Escenario(
+            "enlace:main:uv.toml",
+            {"version=1": nuevo},
+            enlaces_main={"uv.toml": "version=1"},
+            base={"version=1": viejo},
+        ),
+        Escenario(
+            "enlace:main:miembro:pyproject.toml",
+            {"paquetes/sub/version=1": miembro},
+            enlaces_main={"paquetes/sub/pyproject.toml": "version=1"},
+            base={"paquetes/sub/version=1": '[project]\nname = "sub"\n'},
+        ),
+        Escenario(
+            "enlace:main:miembro:uv.lock",
+            {"paquetes/sub/version=1": NUEVO_PAQUETE},
+            enlaces_main={"paquetes/sub/uv.lock": "version=1"},
+            base={"paquetes/sub/version=1": LOCK},
+        ),
+        Escenario(
+            "enlace:main:miembro:uv.toml",
+            {"paquetes/sub/version=1": nuevo},
+            enlaces_main={"paquetes/sub/uv.toml": "version=1"},
+            base={"paquetes/sub/version=1": viejo},
+        ),
+        Escenario(
+            "enlace:carpeta:miembro-de-workspace",
+            {},
+            enlaces={"paquetes/nuevo": "../herramientas/x"},
+            base={"herramientas/x/pyproject.toml": miembro},
+        ),
+        Escenario("enlace:propio:ajeno", {}, enlaces={"docs/leeme": "../AGENTS.md"}),
+        Escenario(
+            "enlace:main:ajeno",
+            {"b.txt": "otro\n"},
+            enlaces_main={"docs/leeme": "../AGENTS.md"},
+        ),
+    ]
     return lista
 
 
@@ -339,6 +394,17 @@ def decidir(escenario: Escenario, carpeta: Path) -> dict[str, Any]:
         doble.issues[1]["body"] = CUERPO_SEGUIMIENTO
     if escenario.cuerpo is not None:
         proyecto.pull["body"] = escenario.cuerpo
+    if escenario.enlaces_main or escenario.base:
+        git(carpeta, "switch", "-q", "main")
+        for nombre, texto in escenario.base.items():
+            proyecto.escribe(nombre, texto)
+        for nombre, destino in escenario.enlaces_main.items():
+            ruta = carpeta / nombre
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.unlink(missing_ok=True)
+            ruta.symlink_to(destino)
+        proyecto.main = proyecto.commit("chore: lo que main ya tiene")
+        proyecto.actualiza()  # la rama lo recibe: es parte de su base
     if escenario.enlaces:
         git(carpeta, "switch", "-q", proyecto.rama)
         for nombre, destino in escenario.enlaces.items():

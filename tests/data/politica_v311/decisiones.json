@@ -417,7 +417,55 @@
   "motivos": [],
   "rutas": []
  },
+ "enlace:carpeta:miembro-de-workspace": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
  "enlace:dependencias-sin-pedro": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:main:ajeno": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:main:miembro:pyproject.toml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:main:miembro:uv.lock": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:main:miembro:uv.toml": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
+  "rutas": []
+ },
+ "enlace:main:uv.toml": {
   "accion": "pasar",
   "aprobacion": null,
   "dependencias": [],
@@ -451,6 +499,14 @@
   "motivos": [
    "dependencia-nueva"
   ],
+  "rutas": []
+ },
+ "enlace:propio:ajeno": {
+  "accion": "pasar",
+  "aprobacion": null,
+  "dependencias": [],
+  "identidad": null,
+  "motivos": [],
   "rutas": []
  },
  "enlace:pyproject.toml": {

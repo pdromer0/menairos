@@ -807,3 +807,179 @@ def test_en_un_repo_de_organizacion_siempre_retiene(retenido: Proyecto) -> None:
 def test_una_fecha_ilegible_retiene(retenido: Proyecto) -> None:
     retenido.aprueba("ayer")
     assert retenido.decide().action == "retener"
+
+
+# ── Enlaces que uv sigue (R1 y R2 del #188) ─────────────────────────────────
+
+_INDICE = 'index-url = "https://o.example/simple"\n'
+_PROYECTO_COMUN = '[project]\nname = "sub"\ndependencies = []\n'
+RETENIDO = ("retener", ("dependencias-ilegibles",), ())
+
+
+def _veredicto(decision: Any) -> tuple[Any, ...]:
+    return (decision.action, decision.reasons, decision.packages)
+
+
+@pytest.mark.parametrize(
+    ("enlace", "destino", "iniciales", "cambio"),
+    [
+        (
+            "uv.toml",
+            "config/indice",
+            {"config/indice": 'index-url = "https://a.example/simple"\n'},
+            {"config/indice": _INDICE},
+        ),
+        (
+            "paquetes/sub/pyproject.toml",
+            "../../comun/proyecto.toml",
+            {"comun/proyecto.toml": _PROYECTO_COMUN},
+            {"comun/proyecto.toml": _MIEMBRO},
+        ),
+        (
+            "paquetes/sub/uv.lock",
+            "../../comun/uv.lock",
+            {"comun/uv.lock": LOCK},
+            {"comun/uv.lock": _NUEVO_LOCK},
+        ),
+        (
+            "paquetes/sub/uv.toml",
+            "../../comun/uv.toml",
+            {"comun/uv.toml": "version=1"},
+            {"comun/uv.toml": _INDICE},
+        ),
+        (
+            "pyproject.toml",
+            "comun/proyecto.toml",
+            {"comun/proyecto.toml": PYPROJECT},
+            {
+                "comun/proyecto.toml": PYPROJECT.replace(
+                    '"jsonschema>=4"', '"jsonschema>=4", "malo"'
+                )
+            },
+        ),
+        (
+            ".pre-commit-config.yaml",
+            "comun/pre-commit.yaml",
+            {"comun/pre-commit.yaml": PRE_COMMIT},
+            {
+                "comun/pre-commit.yaml": PRE_COMMIT
+                + "  - repo: https://e/h\n    rev: v1\n    hooks: []\n"
+            },
+        ),
+    ],
+    ids=[
+        "uv.toml-raiz",
+        "pyproject-de-miembro",
+        "uv.lock-de-miembro",
+        "uv.toml-de-miembro",
+        "pyproject-raiz",
+        "pre-commit-raiz",
+    ],
+)
+def test_un_enlace_de_main_que_el_pr_no_toca_retiene_si_cambia_su_destino(
+    tmp_path: Path,
+    doble_github: FakeGitHub,
+    enlace: str,
+    destino: str,
+    iniciales: dict[str, str],
+    cambio: dict[str, str | None],
+) -> None:
+    """R1: ``uv`` sigue el enlace y lee lo que el PR cambió en su destino."""
+    enlazado = Proyecto(
+        tmp_path / "enlazado",
+        doble_github,
+        iniciales=iniciales,
+        enlaces={enlace: destino},
+    )
+    assert enlace in pr_diff.symlinks(enlazado.raiz, enlazado.main)
+    enlazado.cambia(cambio)
+    assert enlace not in pr_diff.own_files(
+        enlazado.raiz, enlazado.main, enlazado.cabeza
+    )
+    assert _veredicto(enlazado.decide()) == RETENIDO
+
+
+def test_un_enlace_a_una_carpeta_que_añade_un_miembro_de_workspace_retiene(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    """R2: el PR solo añade ``paquetes/nuevo``; ``uv sync`` instalaría ``malo``."""
+    enlazado = Proyecto(
+        tmp_path / "enlazado",
+        doble_github,
+        iniciales={"herramientas/x/pyproject.toml": _MIEMBRO},
+    )
+    assert _veredicto(enlazado.decide())[0] == "pasar"
+    enlazado.enlaza("paquetes/nuevo", "../herramientas/x")
+    assert _veredicto(enlazado.decide()) == RETENIDO
+
+
+def test_cualquier_enlace_del_diff_propio_retiene_con_python_uv(
+    proyecto: Proyecto,
+) -> None:
+    proyecto.enlaza("docs/leeme", "../AGENTS.md")
+    assert _veredicto(proyecto.decide()) == RETENIDO
+
+
+def test_un_enlace_ajeno_que_el_pr_no_toca_no_retiene(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    enlazado = Proyecto(
+        tmp_path / "enlazado", doble_github, enlaces={"docs/leeme": "../AGENTS.md"}
+    )
+    enlazado.cambia({"b.txt": "otro\n"})
+    assert _veredicto(enlazado.decide())[0] == "pasar"
+
+
+def test_un_fichero_regular_con_nombre_de_dependencias_no_retiene(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    regular = Proyecto(
+        tmp_path / "regular",
+        doble_github,
+        iniciales={"paquetes/sub/pyproject.toml": _PROYECTO_COMUN},
+    )
+    regular.cambia({"b.txt": "otro\n"})
+    assert _veredicto(regular.decide())[0] == "pasar"
+    assert pr_diff.symlinks(regular.raiz, regular.cabeza) == []
+
+
+def test_borrar_el_enlace_no_retiene_por_si_mismo(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    enlazado = Proyecto(
+        tmp_path / "enlazado",
+        doble_github,
+        iniciales={"config/indice": _INDICE},
+        enlaces={"uv.toml": "config/indice"},
+    )
+    enlazado.cambia({"uv.toml": None})
+    assert pr_diff.symlinks(enlazado.raiz, enlazado.cabeza) == []
+    assert _veredicto(enlazado.decide())[0] == "pasar"
+
+
+def test_sin_python_uv_los_enlaces_no_cambian_nada(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    solo_base = TOML.replace('["base", "python-uv"]', '["base"]')
+    otro = Proyecto(
+        tmp_path / "otro",
+        doble_github,
+        toml=solo_base,
+        enlaces={"uv.toml": "AGENTS.md"},
+    )
+    otro.enlaza("docs/leeme", "../AGENTS.md")
+    assert _veredicto(otro.decide())[0] == "pasar"
+
+
+def test_symlinks_lista_solo_enlaces_de_todo_el_arbol(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    enlazado = Proyecto(
+        tmp_path / "enlazado",
+        doble_github,
+        iniciales={"a/b/real.txt": "x\n"},
+        enlaces={"z.link": "a", "a/b/otro.link": "real.txt"},
+    )
+    assert pr_diff.symlinks(enlazado.raiz, enlazado.main) == ["a/b/otro.link", "z.link"]
+    with pytest.raises(DiffError):
+        pr_diff.symlinks(enlazado.raiz, "main")
