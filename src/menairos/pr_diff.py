@@ -26,6 +26,7 @@ import hashlib
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +119,17 @@ def parents(repo: Path, sha: str) -> list[str]:
     found = _ok(repo, "rev-list", "--parents", "-n", "1", sha).decode("ascii").split()
     _check_sha(*found)
     return found[1:]
+
+
+def commit_time(repo: Path, sha: str) -> datetime | None:
+    """The committer date of commit ``sha``, aware, or ``None`` if unreadable."""
+    _check_sha(sha)
+    text = _ok(repo, "show", "-s", "--format=%cI", sha).decode("ascii").strip()
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
 
 
 def tree(repo: Path, sha: str) -> str:

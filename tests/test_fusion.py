@@ -8,7 +8,7 @@ checks se ponen con su App: ``ci`` de GitHub Actions, ``revision`` y
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from menairos.environment.github_apps import (
     APP_ID,
     CODE_SCANNING_APP_ID,
 )
+from menairos.environment.github_ruleset import AUTOMATIC_CHECKS
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.pr_merge import Decision, Kept
 
@@ -1028,18 +1029,70 @@ def test_relanzar_sube_un_commit_vacio_una_sola_vez(proyecto: Proyecto) -> None:
     assert len(proyecto.doble.comments[proyecto.pr]) == 1
 
 
+def registro(p: Proyecto, desde: str, escalado: int = 0) -> None:
+    """El registro de un relanzamiento desde ``desde``, como lo deja la App."""
+    marca = ac.Mark(
+        "fusion", 1, "T-05", "fusion", 1, 999, pr_merge.relaunch_digest(desde, escalado)
+    )
+    p.doble.add_comment(p.pr, f"{marca.text}\nRelanzado.", APP_BOT)
+
+
 def test_cortado_antes_de_mover_la_rama_relanza_sin_otro_registro(
     proyecto: Proyecto,
 ) -> None:
     sin(proyecto, "CodeQL")
+    registro(proyecto, proyecto.cabeza)  # el job anterior se cortó aquí
     decision = decide_a(proyecto, 30)
-    rama = proyecto.pull["head"]["ref"]
-    proyecto.pull["head"]["ref"] = "otra/rama"  # el PATCH da 422: la rama no está
-    assert aplica(proyecto, decision).reason == "cabeza-cambiada"
-    proyecto.pull["head"]["ref"] = rama
-    assert decide_a(proyecto, 31).action == "relanzar"
+    assert decision.action == "relanzar"
     assert aplica(proyecto, decision).result == "relanzado"
     assert len(proyecto.doble.comments[proyecto.pr]) == 1
+    assert len(relanzamientos(proyecto.doble)) == 1
+
+
+def test_si_github_no_deja_mover_la_rama_escala(proyecto: Proyecto) -> None:
+    """Hallazgo de /code-review: sin esto, relanzaría para siempre sin avisar."""
+    sin(proyecto, "CodeQL")
+    vieja = proyecto.cabeza
+    decision = decide_a(proyecto, 30)
+    rama = proyecto.pull["head"]["ref"]
+    proyecto.pull["head"]["ref"] = "otra/rama"  # el PATCH da 422; la cabeza, igual
+    resultado = aplica(proyecto, decision)
+    proyecto.pull["head"]["ref"] = rama
+    assert (resultado.result, resultado.reason) == ("escalado", "check-ausente")
+    assert proyecto.pull["head"]["sha"] == vieja
+    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+    (escalado,) = proyecto.doble.comments[1]
+    assert "nodejóalaAppmoverlarama" in re.sub(r"\s", "", escalado["body"])
+
+
+def test_sin_ninguna_ejecucion_cuenta_desde_la_fecha_del_commit(
+    proyecto: Proyecto,
+) -> None:
+    """Hallazgo de /code-review: en el commit vacío, solo con la revision
+    conservada (sin ejecución), los 20 min salen de la fecha de su commit."""
+    revisa(proyecto, proyecto.cabeza)
+    vieja = proyecto.cabeza
+    nueva = proyecto.vacio(hora(31))
+    fecha = git(proyecto.raiz, "show", "-s", "--format=%cI", nueva).strip()
+    ahora = datetime.fromisoformat(fecha) + timedelta(minutes=21)
+
+    def a_las(momento: datetime) -> Decision:
+        return pr_merge.decide(
+            proyecto.raiz, REPO, proyecto.pr, client=lector(proyecto), now=momento
+        )
+
+    assert a_las(ahora - timedelta(minutes=2)).reason == "esperando"
+    decision = a_las(ahora)
+    # Todos los obligatorios menos revision, calculados (los pone T-10).
+    otros = {c["context"] for c in AUTOMATIC_CHECKS} - {"revision"}
+    assert (decision.action, set(decision.absent), decision.minutes) == (
+        "relanzar",
+        otros,
+        21,
+    )
+    assert decision.kept == Kept(vieja, "success")
+    registro(proyecto, vieja)
+    assert a_las(ahora).action == "escalar"
 
 
 def test_si_sigue_faltando_en_el_commit_vacio_escala(proyecto: Proyecto) -> None:

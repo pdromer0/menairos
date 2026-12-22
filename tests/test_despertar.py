@@ -99,7 +99,11 @@ def test_si_sigue_desconocido_decide_igual_tras_las_esperas(p: Proyecto) -> None
     hecho = despierta(p, esperas)
     assert esperas == list(pr_wake.WAITS)
     assert sum(esperas) == 65
-    assert [c.action for c in hecho.merges] == ["actualizar"]
+    # Puede dar con un conflicto: va al job que puede lanzar la sesión.
+    assert hecho.correction == pr_wake.Candidate(
+        p.pr, p.cabeza, "actualizar", "desfasada"
+    )
+    assert hecho.merges == ()
     assert any("aún no sabe" in linea for linea in hecho.waiting)
 
 
@@ -153,6 +157,19 @@ def test_una_correccion_por_despertar_y_las_demas_fusiones(
     ]
     assert any(f"#{otros[0]}: su corrección espera" in w for w in hecho.waiting)
     assert set(fusion.eventos) == {pr_wake.EVENT}
+
+
+def test_una_actualizacion_a_ciegas_no_quita_el_sitio_a_una_correccion(
+    p: Proyecto, doble_github: FakeGitHub
+) -> None:
+    otro = doble_github.add_pull("feat/h1-otro", "PR", author=APP_BOT)["number"]
+    p.pull["mergeable"] = None  # el primero, sin saberse tras las esperas
+    fusion = Fusion()
+    fusion.pon(p.pr, "actualizar", "desfasada")
+    fusion.pon(otro, "corregir", "en-conflicto")
+    hecho = despierta(p, pull_decider=fusion)
+    assert hecho.correction is not None and hecho.correction.pr == otro
+    assert [(c.pr, c.action) for c in hecho.merges] == [(p.pr, "actualizar")]
 
 
 def test_la_cli_solo_con_el_repo_del_proyecto(

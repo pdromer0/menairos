@@ -12,13 +12,15 @@ merge jobs to launch:
    default branch, oldest first.
 2. While GitHub does not know yet whether it is mergeable (``mergeable``
    ``null``: it computes it in the background after ``main`` moves), it is
-   read again, after :data:`WAITS`; then it is decided anyway (an update that
-   meets a conflict is a round too).
+   read again, after :data:`WAITS`; then it is decided anyway. An update that
+   meets a conflict is a round too, so that update goes in ``correccion`` if
+   it is free (the job that can start the session).
 3. :func:`menairos.pr_merge.decide` with the ``workflow_run`` event, as the
    repaso does: anything to do (or a kept verdict) makes it a **candidate**.
 4. The first candidate that corrects goes in ``correccion``, with the session
-   (one per run: the outputs of a matrix cannot carry one per pull request);
-   the other corrections wait for the next merge or the repaso. The rest go in
+   (one per run: the outputs of a matrix cannot carry one per pull request),
+   or, with none, the first update of point 2; the other corrections wait for
+   the next merge or the repaso. The rest go in
    ``fusiones``, for merge jobs whose event cannot start a session
    (:data:`NO_SESSION`), so that none reserves a correction without one.
 """
@@ -104,14 +106,14 @@ def decide(
         )
     reader = client if client is not None else GitHub(read_only=True)
     decider = pull_decider if pull_decider is not None else pr_merge.decide
-    merges: list[Candidate] = []
-    correction: Candidate | None = None
+    found: list[tuple[Candidate, bool]] = []
     waiting: list[str] = []
     for number in open_pulls(reader, repo):
         try:
-            if not settled(reader, repo, number, waits):
+            known = settled(reader, repo, number, waits)
+            if not known:
                 waiting.append(f"#{number}: GitHub aún no sabe si se puede fusionar")
-            found = decider(root, repo, number, client=reader, event=EVENT)
+            decision = decider(root, repo, number, client=reader, event=EVENT)
         except (
             UsageError,
             GitHubError,
@@ -122,20 +124,28 @@ def decide(
         ):
             waiting.append(f"#{number}: no se pudo decidir su fusión")
             continue
-        if found.sha is None or (
-            found.action == pr_merge.NOTHING and found.kept is None
+        if decision.sha is None or (
+            decision.action == pr_merge.NOTHING and decision.kept is None
         ):
             continue
-        candidate = Candidate(number, found.sha, found.action, found.reason)
-        if found.action != pr_merge.CORRECT:
-            merges.append(candidate)
-        elif correction is None:
-            correction = candidate
-        else:
+        candidate = Candidate(number, decision.sha, decision.action, decision.reason)
+        found.append((candidate, known))
+    corrections = [c for c, _ in found if c.action == pr_merge.CORRECT]
+    # With no correction, an update while GitHub still does not know may meet a
+    # conflict: in the session's job, its round starts at once.
+    blind = [c for c, known in found if c.action == pr_merge.UPDATE and not known]
+    correction = (corrections or blind or [None])[0]
+    merges: list[Candidate] = []
+    for candidate, _ in found:
+        if candidate is correction:
+            continue
+        if candidate.action == pr_merge.CORRECT:
             waiting.append(
-                f"#{number}: su corrección espera a la siguiente fusión o al repaso "
-                "(una sesión por despertar)"
+                f"#{candidate.pr}: su corrección espera a la siguiente fusión o al "
+                "repaso (una sesión por despertar)"
             )
+        else:
+            merges.append(candidate)
     return Wake(tuple(merges), correction, tuple(waiting))
 
 

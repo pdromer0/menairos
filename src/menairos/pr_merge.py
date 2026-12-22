@@ -47,11 +47,13 @@ writes with the App's (:func:`apply`), as ``politica`` does.
 7. **A required check that never started** (#193): ``revision`` green, every
    other check green or with no run at all at the head, and more than
    :data:`ABSENT_MINUTES` since the head was pushed (the oldest ``started_at``
-   of its required runs). GitHub may not launch a check, and then no event
+   of its required runs or, with none, the date of the head's commit). GitHub
+   may not launch a check, and then no event
    ever comes: the App **relaunches** them once, with an empty commit on the
    branch (the head's tree, the head as its only parent: the own diff does
    not change, so ``revision`` and ``politica`` are kept). If the head is that
-   empty commit and the check is still missing, it **escalates** instead.
+   empty commit and the check is still missing, or if GitHub does not let the
+   App move the branch, it **escalates** instead.
    Closing and reopening the pull request does not relaunch ``CodeQL``.
 
 The squash title comes from the tasks file of ``main`` (Pedro's text), never
@@ -369,6 +371,10 @@ def decide(
     more: dict[str, Any] = {"escalation": escalation, "session": session}
 
     states, pushed = read_checks_since(reader, repo, sha)
+    if pushed is None:
+        # No run at all (only a kept revision, written later): the date of the
+        # head, whose commit GitHub or the App made when pushing it (#193).
+        pushed = pr_diff.commit_time(root, sha)
     kept = None
     if states[REVIEW_CHECK] == MISSING:
         kept = kept_verdict(reader, repo, root, number, main, sha)
@@ -1024,9 +1030,10 @@ def relaunch_checks(
     First the record of the relaunch in the pull request (once per head and
     escalation), then the commit (the head's tree, the head as its only
     parent) and the branch moved to it with no force: if the branch moved
-    meanwhile, GitHub refuses it and nothing more is done. Cut between the
-    record and the branch, the next look relaunches from the same head and
-    does not write the record again.
+    meanwhile, GitHub refuses it and nothing more is done; if it refuses it
+    with the head as it was, the relaunch cannot work and it escalates. Cut
+    between the record and the branch, the next look relaunches from the same
+    head and does not write the record again.
     """
     number, sha = decision.pull, decision.sha or ""
     branch = decision.branch or ""
@@ -1072,9 +1079,23 @@ def relaunch_checks(
             f"repos/{repo}/git/refs/heads/{branch}", {"sha": new, "force": False}
         )
     except GitHubError as error:
-        if error.status == 422:
+        if error.status != 422:
+            raise
+        if _dig(client.get(f"repos/{repo}/pulls/{number}"), "head", "sha") != sha:
             return Outcome(NOTHING, "cabeza-cambiada", number, sha, kept)
-        raise
+        # GitHub refuses to move the branch with the head as it was (a rule of
+        # the branch): relaunching again would fail the same way, for ever.
+        escalate(
+            client,
+            repo,
+            decision,
+            pr_rounds.CHANGES,
+            run,
+            ABSENT,
+            root=root,
+            refused=True,
+        )
+        return Outcome("escalado", ABSENT, number, sha, kept)
     return Outcome("relanzado", ABSENT, number, sha, kept)
 
 
@@ -1085,18 +1106,24 @@ def absent_text(
     minutes: int,
     *,
     relaunched: str | None = None,
+    refused: bool = False,
     blocked: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The escalation of a check still absent after its relaunch: fixed text.
 
-    ``relaunched`` is the head the empty commit relaunched, if it is known."""
+    ``relaunched`` is the head the empty commit relaunched, if it is known;
+    ``refused``, that GitHub did not let the App move the branch to it."""
     since = f" desde la cabeza {relaunched}" if relaunched else ""
+    why = (
+        "y GitHub no dejó a la App mover la rama al commit vacío que lo relanzaría"
+        if refused
+        else f"y esa cabeza ya es el commit vacío que lo relanzó{since}"
+    )
     return {
         "contexto": (
             f"Falta {_listed(names)} en la cabeza {head} del PR #{number} desde "
-            f"hace {minutes} min, sin ninguna ejecución, y esa cabeza ya es el "
-            f"commit vacío que lo relanzó{since} (motivo `{ABSENT}`: "
-            f"{REASONS[ABSENT]})."
+            f"hace {minutes} min, sin ninguna ejecución, {why} (motivo "
+            f"`{ABSENT}`: {REASONS[ABSENT]})."
         ),
         "pregunta": "¿Cómo sigue el PR?",
         "opciones": [
@@ -1174,6 +1201,7 @@ def escalate(
     why: str,
     *,
     root: Path | None = None,
+    refused: bool = False,
 ) -> None:
     """``necesita-pedro`` with an escalation of fixed text: first the comment.
 
@@ -1187,7 +1215,8 @@ def escalate(
     head and escalation, #193) or ``escalado-sin-etiqueta`` to put only the
     label. ``root`` is
     the checkout of ``main``: the tasks that depend on this one, for
-    ``bloquea``.
+    ``bloquea``. ``refused``: with :data:`ABSENT`, GitHub did not let the App
+    move the branch to the empty commit.
     """
     issue = decision.issue or 0
     sha = decision.sha or ""
@@ -1231,6 +1260,7 @@ def escalate(
                     decision.absent,
                     decision.minutes,
                     relaunched=above[0] if len(above) == 1 else None,
+                    refused=refused,
                     blocked=blocked,
                 )
             elif why in AGAIN_REASONS:
