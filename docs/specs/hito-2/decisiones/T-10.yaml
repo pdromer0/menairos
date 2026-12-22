@@ -69,6 +69,7 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Cumple «una fase que el diff no toca no vuelve a a revisar» para las fases cuyos documentos puede tocar el diff y, ante la duda, marca más, no menos. La revisión (ronda 1) la ve razonable, pero contraria a la letra del criterio. La ronda de corrección no la escala, porque un escalado no sube sus correcciones, y la deja marcada para Pedro en el PR. Si Pedro elige la letra, el cambio es quitar «number not in DIFF_PHASES» en spec_state.reopen'
 
   - id: T-10-D7

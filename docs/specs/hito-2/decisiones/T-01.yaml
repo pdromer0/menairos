@@ -12,6 +12,7 @@ decisiones:
   reversibilidad: reversible
   impacto: alto
   decidido_por: pedro
+  revision: aceptada
 - id: T-01-D2
   decision: 'Falla cerrado: si la sesión falló y no hay metricas.json, o falta el plugin o la skill, el job de la sesión queda en rojo'
   motivo: Con continue-on-error, un fallo del que nadie dejara constancia acabaría en verde
@@ -20,6 +21,7 @@ decisiones:
   reversibilidad: reversible
   impacto: alto
   decidido_por: pedro
+  revision: aceptada
 - id: T-01-D3
   decision: Un fallo declarado por la sesión pone el run en rojo, también por cuota, que sigue sin gastar intento. Un escalado o un plan rechazado siguen en verde si la sesión acaba sola (P1)
   motivo: La especificación dice que sin entregar el run acaba en rojo, y hasta ahora salía en verde
@@ -45,6 +47,7 @@ decisiones:
   reversibilidad: reversible
   impacto: alto
   decidido_por: pedro
+  revision: aceptada
 - id: T-01-D6
   decision: El comentario de métricas y el informe del cierre cuentan las órdenes denegadas por programa, con la primera palabra de cada una y sin argumentos. Cuenta como otro si lleva un signo igual, si no es un nombre simple o si parece una clave (P2)
   motivo: El comentario es permanente y no puede llevar secretos, y así el dato llega al cierre aunque caduque el artefacto
@@ -54,6 +57,7 @@ decisiones:
   reversibilidad: reversible
   impacto: alto
   decidido_por: pedro
+  revision: aceptada
 - id: T-01-D7
   decision: El publicador escribe las tres líneas de Métricas del PR. Plan aprobado y N3 los toma del cuerpo que deja la sesión, si son válidos; si no, escribe sin dato y avisa. En una corrección manda el Plan aprobado del PR; la N3, solo la nueva, y sin ella sin dato y aviso (P6)
   motivo: 'Solo la sesión conoce esos dos datos. En el piloto, una corrección borró el Plan aprobado. La N3 del PR es la de un commit anterior: darla por buena diría que se comprobó un código que no'
@@ -80,6 +84,7 @@ decisiones:
   reversibilidad: reversible
   impacto: alto
   decidido_por: pedro
+  revision: aceptada
 - id: T-01-D10
   decision: 'Los avisos de una tarea entregada son cuatro códigos cerrados, con texto fijo: en el run como warning, en el comentario de métricas y contados en el informe. Los datos del cierre pasan a la versión 3'
   motivo: La especificación pide que cuenten en las métricas del informe, y el informe lee los comentarios de la App
@@ -124,3 +129,4 @@ decisiones:
   reversibilidad: reversible
   impacto: alto
   decidido_por: pedro
+  revision: aceptada

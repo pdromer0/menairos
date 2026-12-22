@@ -63,6 +63,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Es la tabla del bucle de hito-2.md. Se marca de impacto alto para que Pedro la mire: cambia qué se revisa tras sus respuestas'
 
   - id: T-08-D7

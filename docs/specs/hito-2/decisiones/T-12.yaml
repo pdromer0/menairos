@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D2
     decision: 'uv sync sigue como en la v3.1.1, aunque construya los paquetes que solo se publican como fuente; queda en abiertas.md (P2)'
@@ -21,6 +22,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D3
     decision: 'Que «uv run npm» pase sin que npm esté permitido queda anotado, no se cierra (P3)'
@@ -31,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D4
     decision: 'registry.npmjs.org es un error como dominio de documentación, en menairos.toml y en el manifiesto de una plantilla (P4)'
@@ -40,6 +43,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D5
     decision: 'Las pruebas reales van en la rama chore/t12-sonda de menairos-prueba, que se queda como evidencia, con la rama de la tarea subida antes de la N3 y una sesión con modelo como mucho (P5)'
@@ -58,6 +62,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D7
     decision: 'Con npm, la instalación para si un paquete de package-lock.json no sale del registro con su huella ni del propio repo, o si hay un npm-shrinkwrap.json'
@@ -67,6 +72,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-12-D8
     decision: 'La anotación ::error la escribe menairos sesion instalar cuando corre en Actions, no el workflow'

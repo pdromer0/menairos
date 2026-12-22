@@ -21,6 +21,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D3
     decision: 'Con typescript-node quedan protegidos siempre, sin depender de dependencias_nuevas_pasan_por_pedro y sumados a rutas_protegidas (que no los puede quitar): .npmrc, .node-version y npm-shrinkwrap.json en cualquier carpeta, y las claves scripts, config, overrides, workspaces, packageManager, devEngines, engines, bundleDependencies y bundledDependencies de cada package.json, que salen como package.json[scripts]. Motivo rutas-protegidas (P1 y P2)'
@@ -31,6 +32,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D4
     decision: 'Retiene como dependencias-ilegibles: JSON roto, claves repetidas, NaN, lockfileVersion distinto de 2 o 3, hasShrinkwrap, campos que no son objetos de textos, otras mayúsculas en el nombre, un enlace simbólico y, en la cabeza, un package.json o un package-lock.json que faltan en la raíz, aunque sea un package.json propio sin bloqueo (P9). El BOM se admite, como npm'
@@ -40,6 +42,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D5
     decision: 'Protegidos también node_modules/ en cualquier carpeta (P11) y docs/specs/*/capturas/ (P6, la nota de T-16) en un proyecto con typescript-node'
@@ -49,6 +52,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D6
     decision: 'La plantilla ignora .env.* (salvo .env.example) y .envrc, además de *.local y del .env de base, y trae web/.env.example sin valores como ejemplo: se escribe solo al crear (P4 y P8)'
@@ -69,6 +73,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D8
     decision: 'Un proyecto solo Python decide lo mismo que en la v3.1.1: copia congelada en tests/data/politica_v311/ (70 escenarios, con ficheros de npm y de web) generada con el código de la etiqueta v3.1.1 (P7)'
@@ -87,6 +92,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-17-D10
     decision: 'La comparación con la copia congelada va como test lento (en la N3, no en la N1)'
@@ -127,6 +133,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Es más estricto que el plan aprobado y no cambia nada de un proyecto solo Python; va en el PR para que Pedro lo vea'
 
   - id: T-17-D14
@@ -138,4 +145,5 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Lo pidió Pedro al ver el CI («un tope propio de profundidad antes de parsear»); 64 niveles es mucho más de lo que lleva un package.json o un bloqueo de npm (un bloqueo v3 llega a 4)'

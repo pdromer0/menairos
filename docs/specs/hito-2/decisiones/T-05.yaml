@@ -11,6 +11,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Es reversible mientras ningún informe real esté en formato 2, y la especificación pide los campos pero deja la sintaxis a quien implementa; el impacto es alto porque T-06, T-07 y T-08 la leen, y por eso va marcada para que Pedro la mire en el PR
 
   - id: T-05-D2

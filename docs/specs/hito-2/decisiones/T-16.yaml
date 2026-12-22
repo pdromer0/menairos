@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D2
     decision: 'Solo se aceptan PNG, reconocidos por su firma y su estructura, nunca por la extensión; ni JPEG, ni WebP, ni SVG (P2)'
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D3
     decision: 'Un PNG con cualquier bloque que no sea IHDR, IDAT seguidos e IEND se rechaza: no se limpia ni se rehace (P3)'
@@ -31,6 +33,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D4
     decision: 'Límites: 1 MiB por captura (mirado con fstat antes de leer), 10 por cierre y 1920×4320 píxeles como mucho, y una carpeta de 100 entradas como mucho (P4)'
@@ -88,6 +91,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D10
     decision: 'Las capturas no van en el bundle: el workflow las copia al artefacto y el publicador sube las válidas que enseña el informe en un commit suyo, con la identidad de la App y la fecha de la punta de la sesión, solo con cerrar (P10)'
@@ -98,6 +102,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D11
     decision: 'El navegador de los tests de la plantilla va por un proxy que no existe (127.0.0.1:9) con excepción solo para el servidor local, y el AGENTS.md de la plantilla dice que no se amplíe'
@@ -107,6 +112,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-16-D12
     decision: 'Si test:e2e falla porque falta el navegador, la N3 da la orden que lo instala (node_modules/.bin/playwright install chromium-headless-shell), la misma del manifiesto'
@@ -125,6 +131,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Sin ella, la lista de P9 rechazaría la corrección del PR de cierre, que ya existe; no abre ninguna ruta a contenido nuevo'
 
   - id: T-16-D14

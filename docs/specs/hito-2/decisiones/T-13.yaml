@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
   - id: T-13-D2
     decision: 'Piden codigo_revisado los hooks (también los del frontmatter de cualquier .md), los servidores MCP y LSP, los monitores y allowed-tools en un frontmatter. dependencies y un settings.json en la raíz del plugin no se admiten nunca. Las órdenes !`…`, los bin/ y los subagentes cuentan como conocimiento: --comprobar dice los dos primeros (P2; bin/ cambió en T-13-D15)'
     motivo: 'Es lo que corre fuera del sandbox o amplía los permisos según la documentación de Claude Code (plugins, hooks, skills); las órdenes inyectadas y bin/ pasan por Bash y sus permisos, y los subagentes de un plugin ignoran hooks, mcpServers y permissionMode'
@@ -20,6 +21,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
   - id: T-13-D3
     decision: 'Clave nueva ruta, obligatoria: la carpeta del plugin o de una skill suelta, con "." para la raíz. Una skill suelta se envuelve en un plugin que genera Menairos (plugin.json con su nombre y skills/<nombre>/) (P3)'
     motivo: 'Los dos plugins recomendados viven en repos con muchos; webapp-testing entra sin las otras skills de su repo'
@@ -28,6 +30,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
   - id: T-13-D4
     decision: 'typescript-node recomienda frontend-design en los tres modos y webapp-testing solo en manual y didáctico, los dos en el HEAD de main de su repo (git ls-remote, 2026-12-21) (P4)'
     motivo: 'Los scripts de webapp-testing necesitan Playwright para Python, que la sesión de Actions de un proyecto Node no instala'
@@ -62,6 +65,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
   - id: T-13-D8
     decision: 'En local vale plugins_terceros de origin/main:menairos.toml; sin origin/main, el del disco con un aviso, y si el disco difiere de main, otro aviso (P9)'
     motivo: 'Solo main pasa por Pedro (menairos.toml es una ruta protegida): una rama no puede autorizar código con su codigo_revisado'
@@ -70,6 +74,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
   - id: T-13-D9
     decision: 'El commit tiene que ser antecesor de la rama por defecto del repo: lo comprueba git, sin token, con fetch --filter=tree:0 de HEAD y merge-base --is-ancestor. Si no lo es, el plugin queda sin poder obtener su commit (P10)'
     motivo: 'GitHub sirve por SHA los objetos de los forks desde el repo padre: sin esto, repo@sha podría ser código de un desconocido'
@@ -79,6 +84,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
   - id: T-13-D10
     decision: 'El paso de Actions corre siempre, también con revisar: así sus salidas mercados y plugins existen siempre, y sin plugins valen /usr/local/lib/menairos/repo y menairos@menairos, lo mismo que en la v3.1.1'
     motivo: 'Con un paso saltado, las expresiones de la acción tendrían que llevar un valor por defecto; con el paso siempre, si algo falla la sesión no arranca'
@@ -133,3 +139,4 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada

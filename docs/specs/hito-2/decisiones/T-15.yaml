@@ -10,6 +10,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Conserva una decisión de Pedro sin contradecir la especificación del H2; la otra lectura la habría cambiado
   - id: T-15-D2
     decision: 'Con un scripts/stack/plantillas.txt editado a mano, una plantilla repetida es un error de scripts/n1.sh y de stacks.contract. Dos líneas que reclaman la misma extensión o carpetas solapadas son un error de contract siempre, con el texto de resolve, y de la N1 cuando le pasan una ruta que cae en el solape: nombra la ruta y las dos plantillas y no ejecuta nada'
@@ -39,6 +40,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Es lo más conservador, deja la decisión en la tarea que la tiene asignada y se dice en el anexo
   - id: T-15-D5
     decision: '«--comprobar en verde» se prueba con menairos entorno repo --comprobar, la capa que compara cada fichero con lo que compone su plantilla, tras entorno repo con las tres plantillas y con el sistema falso de los tests'
@@ -57,4 +59,5 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: No cambia ninguna regla de la barrera; solo la prueba
