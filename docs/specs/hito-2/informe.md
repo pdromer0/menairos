@@ -4,7 +4,7 @@
 
 Cambia `Versión: pendiente` por la versión que se publica (`X.Y.Z`): la etiqueta y la Release serán `vX.Y.Z`.
 
-Versión: pendiente
+Versión: 3.2.0
 
 ## Decisiones marcadas
 
@@ -24,7 +24,7 @@ Cambia cada `Veredicto: pendiente` por `aceptada`, `corregir` o `elevar-a-adr`.
 > - Subir el tope hasta que no salte
 > - Un paso nuevo en los workflows finos que mire el PR
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-01-D2
 
@@ -37,7 +37,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Fiarse de que el publicador lo note por salida.json
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-01-D5
 
@@ -51,7 +51,7 @@ Veredicto: pendiente
 > - Guardarla también en el comentario
 > - Alargar la vida del artefacto
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-01-D6
 
@@ -65,7 +65,7 @@ Veredicto: pendiente
 > - Saltar las asignaciones del principio: podría publicar un trozo de su valor
 > - Dejar el dato solo en el artefacto
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-01-D9
 
@@ -79,7 +79,7 @@ Veredicto: pendiente
 > - Usar el mismo patrón
 > - Cambiar también el de las plantillas
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-01-D14
 
@@ -93,7 +93,7 @@ Veredicto: pendiente
 > - Leer el papel de una variable de entorno del job
 > - Dos pasos de sesión, uno por clase de papel
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D1
 
@@ -106,7 +106,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Darlo por bueno con el reenviador y abrir la red del sandbox hacia el runner (T-20 lo construye)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D2
 
@@ -119,7 +119,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Darlo por fallido y parar antes de T-12 hasta elegir entre alternativas
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D4
 
@@ -132,7 +132,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Probar también ajustes que relajen el sandbox y anotar su coste
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-03-D5
 
@@ -145,7 +145,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Terminar las pruebas y contarlo en el anexo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-05-D1
 
@@ -159,7 +159,7 @@ Veredicto: pendiente
 > - Un bloque YAML por hallazgo (más fácil de leer por máquina, pero Pedro lo lee y lo responde en el informe)
 > - Una tabla markdown por hallazgo (E17 miraría sus celdas como si fuera de estados)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D1
 
@@ -173,7 +173,7 @@ Veredicto: pendiente
 > - Sin Bash, y la capa 1 la pasa la sesión al recibir la respuesta (un arreglo con la capa 1 en rojo pararía el bucle, sin que el solucionador pueda corregirlo)
 > - Bash(menairos spec validar *) en tools: no se pudo comprobar que Claude Code admita patrones en el tools de un subagente
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D4
 
@@ -187,7 +187,7 @@ Veredicto: pendiente
 > - Solo el B3 sin-resolver (dejaría al solucionador cerrar uno que la tabla no le deja)
 > - Rechazar un sin-resolver en la entrada (pararía el bucle en vez de mandárselo a Pedro)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D5
 
@@ -201,7 +201,7 @@ Veredicto: pendiente
 > - Un campo aparte en la respuesta para marcar las tablas (más formato para lo mismo)
 > - Contar todas las mejoras resueltas (rechazaría una respuesta correcta)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-06-D11
 
@@ -215,7 +215,7 @@ Veredicto: pendiente
 > - B: Bash restringido a la capa 1 con un patrón en tools (Bash(menairos spec validar:*)); si Claude Code no lo admite, sin Bash
 > - C: dejarlo como estaba, con Bash entero, y la red, git y GitHub frenados solo por las instrucciones, los permisos de la sesión y la comprobación del diff
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D1
 
@@ -229,7 +229,7 @@ Veredicto: pendiente
 > - Un solo paso, y deshacer después lo que no tocaba (se pierde trabajo y el diff de la vuelta mezcla lo aplicado y lo deshecho)
 > - Un solo paso, y que el solucionador decida la celda (la tabla dejaría de ser de la CLI y no se podría probar sin modelo)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D8
 
@@ -242,7 +242,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Una sección nueva en el informe (cambia el formato que leen T-05 y Codex)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-07-D11
 
@@ -255,7 +255,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Seguir pidiendo permiso para codex (hasta cinco preguntas por validación, en contra del criterio)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-08-D6
 
@@ -268,7 +268,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Una revisión completa tras las respuestas (gasta cuota y vuelve a encontrar lo ya resuelto)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-10-D6
 
@@ -283,7 +283,7 @@ Veredicto: pendiente
 > - Tratar la 7 y la 8 como no tocadas (dejaría sin revisar las tareas tras un cambio de diseño)
 > - Marcar cualquier fase tocada, dependa o no de la reabierta (cambia qué significa reabrir y la especificación no lo pide)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-11-D5
 
@@ -297,7 +297,7 @@ Veredicto: pendiente
 > - Una orden spec tiempo corregir (otra forma de hacer lo mismo y otro permiso)
 > - Aceptar cualquier texto como corrección (no se sabría qué número leer)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D1
 
@@ -311,7 +311,7 @@ Veredicto: pendiente
 > - playwright install --with-deps suelto en el runner, como decía el anexo de T-03
 > - Que Menairos baje los navegadores sin ejecutar Playwright
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D2
 
@@ -324,7 +324,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Rechazar un uv.lock con paquetes sin wheel
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D3
 
@@ -338,7 +338,7 @@ Veredicto: pendiente
 > - Denegar uv run npm y uv run npx
 > - Cambiar Bash(uv run *) por una lista de órdenes
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D4
 
@@ -351,7 +351,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Fiarse de que nadie lo ponga
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D6
 
@@ -364,7 +364,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Que cada plantilla escriba su orden de instalación
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-12-D7
 
@@ -377,7 +377,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Declararlo y no comprobarlo, como con uv
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D1
 
@@ -391,7 +391,7 @@ Veredicto: pendiente
 > - Escribir .claude/settings.local.json
 > - Habilitarlos solo en Actions
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D2
 
@@ -404,7 +404,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Solo hooks y MCP, como nombra la especificación
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D3
 
@@ -417,7 +417,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Un plugin por repo, sin ruta
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D7
 
@@ -431,7 +431,7 @@ Veredicto: pendiente
 > - Usar cualquiera de los dos con codigo_revisado
 > - Adaptar security-guidance ya
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D8
 
@@ -444,7 +444,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Leer siempre el del disco
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D9
 
@@ -458,7 +458,7 @@ Veredicto: pendiente
 > - Confiar en el SHA sin mirar la historia
 > - Preguntarlo a la API con token
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-13-D15
 
@@ -472,7 +472,7 @@ Veredicto: pendiente
 > - Dejarlo como en P2, solo dicho
 > - Rechazar solo los nombres de órdenes permitidas
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D1
 
@@ -488,7 +488,7 @@ Veredicto: pendiente
 > - ESLint con TypeScript 6
 > - Next.js, SvelteKit, Nuxt o Astro
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D2
 
@@ -503,7 +503,7 @@ Veredicto: pendiente
 > - Un paso setup-node en sesion.yml, que cambia los pasos de un proyecto Python
 > - Poner en el PATH la carpeta de la caché, sin copiarla
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D4
 
@@ -517,7 +517,7 @@ Veredicto: pendiente
 > - Denegar solo los nombres completos
 > - No decir nada de npm install, que el modo auto podría aprobar
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D5
 
@@ -530,7 +530,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Pasar la preparación a una orden del manifiesto con la segunda plantilla de lenguaje, como decía T-11-D1
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D6
 
@@ -543,7 +543,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Traer ya React y React Router
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D7
 
@@ -556,7 +556,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Añadir nodejs.org y los de los frameworks
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-14-D8
 
@@ -570,7 +570,7 @@ Veredicto: pendiente
 > - Usar src/, como es costumbre en la web
 > - Todo el proyecto de npm dentro de web/
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-15-D1
 
@@ -583,7 +583,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Que una extensión de una plantilla dentro de la carpeta de otra sea un error
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-15-D4
 
@@ -596,7 +596,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Añadir npm ci a PREPARE en esta tarea
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-15-D6
 
@@ -609,7 +609,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Comprobar solo que no se pierde ninguna denegación, como el test de T-14
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D1
 
@@ -623,7 +623,7 @@ Veredicto: pendiente
 > - En cada N3 de tarea, con las imágenes en el PR de la tarea
 > - Un paso aparte del workflow, fuera de la sesión
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D2
 
@@ -637,7 +637,7 @@ Veredicto: pendiente
 > - PNG y JPEG
 > - PNG, JPEG y WebP
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D3
 
@@ -650,7 +650,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Quitar los bloques de texto y publicar el PNG rehecho
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D9
 
@@ -664,7 +664,7 @@ Veredicto: pendiente
 > - Mirar solo el diff neto
 > - Mirar solo las imágenes
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D10
 
@@ -678,7 +678,7 @@ Veredicto: pendiente
 > - Que la sesión las commitee y el publicador valide el bundle
 > - Rechazar la rama entera si una captura no vale
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D11
 
@@ -691,7 +691,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Solo la regla escrita en el AGENTS.md
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-16-D13
 
@@ -704,7 +704,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Rechazar todo lo que no esté en la lista
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D2
 
@@ -718,7 +718,7 @@ Veredicto: pendiente
 > - Comparar también la versión (cada subida, a Pedro)
 > - Solo el nombre, sin la fuente
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D3
 
@@ -732,7 +732,7 @@ Veredicto: pendiente
 > - Bajo dependencias_nuevas_pasan_por_pedro, como [tool.uv] en Python
 > - Todo package.json como ruta protegida
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D4
 
@@ -745,7 +745,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar pasar un proyecto sin bloqueo
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D5
 
@@ -758,7 +758,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - No protegerlos
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D7
 
@@ -772,7 +772,7 @@ Veredicto: pendiente
 > - Una constante en Python y «web» = instala navegadores, como en T-16
 > - La lista siempre en revisor-pr.md, condicionada al stack
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D9
 
@@ -785,7 +785,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Cerrarlo en T-17, como excepción a la nota 4
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D13
 
@@ -799,7 +799,7 @@ Veredicto: pendiente
 > - Quitarla no añade nada, como [tool.uv] en Python (lo que decía el plan)
 > - Proteger solo .node-version
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-17-D14
 
@@ -813,7 +813,7 @@ Veredicto: pendiente
 > - Subir la pila o el límite de recursión de Python
 > - Dejar que decida json en cada máquina
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-18-D4
 
@@ -827,7 +827,7 @@ Veredicto: pendiente
 > - Pantallas y flujos en producto.md §Casos de uso (el stack aún no se conoce al cerrar la fase 2, y habría que reabrirla)
 > - Todo lo web en la fase 8 (el contrato de la API es una decisión de arquitectura que condiciona las tareas y va con la fase 5)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D2
 
@@ -841,7 +841,7 @@ Veredicto: pendiente
 > - npm ci --ignore-scripts a secas, como el CI de la plantilla (deja pasar el prepare de una dependencia de git)
 > - Sin comprobar el bloqueo en local (un bloqueo que Actions rechaza se instalaría en el portátil)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D3
 
@@ -856,7 +856,7 @@ Veredicto: pendiente
 > - Lanzar siempre el instalador (más código de terceros en cada ejecución)
 > - Leer el aviso del instalador en vez de las marcas (depende de un texto que puede cambiar)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-19-D7
 
@@ -871,7 +871,7 @@ Veredicto: pendiente
 > - Comprobar el bloqueo con una orden nueva de la CLI antes de npm ci (fuera del alcance de la tarea)
 > - Que un fallo de npm ci haga salir al script con 1 (un proyecto sin red al registro no podría ni abrir la sesión)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D1
 
@@ -885,7 +885,7 @@ Veredicto: pendiente
 > - Fijarla a la rama de T-21 (se pierde al fusionar por squash)
 > - Reinstalar el menairos global de Pedro
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D2
 
@@ -898,7 +898,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Una variable de entorno, como MENAIROS_PRUEBAS_EXTERNAS del H1
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D5
 
@@ -912,7 +912,7 @@ Veredicto: pendiente
 > - Repetir la prueba del bucle en la demo con una siembra nueva y otra referencia
 > - Dejar el acta como «falla»
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D7
 
@@ -925,7 +925,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Sin enlace en «sin-probar», como «no-aplica»
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D8
 
@@ -938,7 +938,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Dejar entorno y pausa sin evidencia en un issue
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D13
 
@@ -951,7 +951,7 @@ Veredicto: pendiente
 > **Alternativas:**
 > - Publicar la v3.2.0 y probarlo en el piloto
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ### T-21-D15
 
@@ -965,7 +965,7 @@ Veredicto: pendiente
 > - El ensayo en menairos-prueba con un hito 4 sintético y los finos en la v3.1.1 (P3 a)
 > - Un informe de la v3.1.1 en local, sin sesión (P3 b)
 
-Veredicto: pendiente
+Veredicto: aceptada
 
 ## Validación funcional
 
@@ -973,16 +973,16 @@ El agente ha ejecutado cada ✅: `[x]` es que su orden pasó. Las 👁 son tuyas
 
 En el PR de cierre de Actions, marca cada ✅ por su id en tu «Request changes»: `V2: al siguiente hito` para una que falla, y `V3: relanzar`, `V3: pasa` o `V3: falla` para una no-ejecutada.
 
-- [ ] 👁 `/preparar-entorno` para y dice a Pedro lo que le toca: él instala la App y pone los dos secretos y la variable.
+- [x] 👁 `/preparar-entorno` para y dice a Pedro lo que le toca: él instala la App y pone los dos secretos y la variable. nota: en la demo, con el orden corregido después en el #199 (#194): primero entorno github, y la App y los secretos tras su 422.
 - [x] ✅ `/preparar-entorno` en automático con las tres plantillas: la App antes del ruleset, los secretos pedidos y `--comprobar` en verde — `uv run pytest tests/demo/test_h2_entorno.py`
   Comprobación `V1`: pasa <!-- menairos:comprobacion id=V1 resultado=pasa -->
-- [ ] 👁 `/crear-spec` propone las respuestas en bloque. Entre esto y el informe, Pedro dedica 45 minutos como mucho.
+- [x] 👁 `/crear-spec` propone las respuestas en bloque. Entre esto y el informe, Pedro dedica 45 minutos como mucho. nota: 26 min 38 s según el anexo de T-21, con ayuda del chat.
 - [x] ✅ `/validar-spec` termina solo, con un informe único e ids con prefijo; el hallazgo de Pedro sembrado le llega sin que lo resuelva el solucionador — `uv run pytest tests/demo/test_h2_bucle.py`
   Comprobación `V2`: pasa <!-- menairos:comprobacion id=V2 resultado=pasa -->
-- [ ] 👁 Pedro responde en bloque y revoca una decisión; la pasada revisa solo lo cambiado, y Pedro da su OK para publicar.
+- [x] 👁 Pedro responde en bloque y revoca una decisión; la pasada revisa solo lo cambiado, y Pedro da su OK para publicar.
 - [x] ✅ La primera publicación deja la pausa puesta y ninguna tarea arranca hasta que Pedro lanza el orquestador; se comprueba con lo que queda en GitHub, también después de quitarla — `uv run pytest tests/demo/test_h2_pausa.py`
   Comprobación `V3`: pasa <!-- menairos:comprobacion id=V3 resultado=pasa -->
-- [ ] 👁 Pedro quita la pausa y lanza el orquestador.
+- [x] 👁 Pedro quita la pausa y lanza el orquestador.
 - [x] ✅ El hito se construye en automático: la N3 de los dos lenguajes y los tests con navegador pasan en la sesión — `uv run pytest tests/demo/test_h2_automatico.py`
   Comprobación `V4`: pasa <!-- menairos:comprobacion id=V4 resultado=pasa -->
 - [x] ✅ Si Docker entra, el back usa una base de datos con Docker en el CI y en la sesión; si no, el acta dice que no aplica — `uv run pytest tests/demo/test_h2_servicios.py`
@@ -993,7 +993,7 @@ En el PR de cierre de Actions, marca cada ✅ por su id en tu «Request changes�
   Comprobación `V7`: pasa <!-- menairos:comprobacion id=V7 resultado=pasa -->
 - [x] ✅ El informe de cierre de la demo trae las métricas de la especificación y capturas de la web — `uv run pytest tests/demo/test_h2_cierre.py`
   Comprobación `V8`: pasa <!-- menairos:comprobacion id=V8 resultado=pasa -->
-- [ ] 👁 Pedro abre la web en su máquina, tras arrancar los servicios si Docker entra, y funciona como dicen las capturas. Después cierra el hito de la demo con `--aprobar`.
+- [x] 👁 Pedro abre la web en su máquina, tras arrancar los servicios si Docker entra, y funciona como dicen las capturas. Después cierra el hito de la demo con `--aprobar`.
 
 ## Métricas
 
@@ -1165,4 +1165,7 @@ Los propone un script sin modelo. Acepta o rechaza cada uno en tu «Request chan
 
 Cambia «Ninguna.» por una lista, con un elemento `- …` por lección sobre Menairos: `menairos cierre --aprobar` abre un issue por cada una en el repo de Menairos.
 
-Ninguna.
+- El informe de cierre marca «pasa» en una ✅ cuyo acta dice «sustituida» o «sin-probar» (V2 y V7 del H2): parece probado lo que no lo está, como que frontend-design llega a la sesión.
+- El commit que hace menairos cierre --aprobar en la rama de cierre invalida siempre la aprobación de Pedro (aprobado-pedro va con la cabeza), y hay que volver a ponerla y repetir.
+- Un fallo pasajero de la API de GitHub (un 503) en politica o en revisar deja el PR parado hasta el repaso: no es un check ausente, sino uno en rojo o sin sesión, y nada lo reintenta antes.
+- La skill /validar-spec está en 9 925 de 10 000 caracteres: cualquier añadido tiene que quitar algo o partirla.
