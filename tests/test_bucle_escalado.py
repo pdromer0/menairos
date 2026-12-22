@@ -310,6 +310,20 @@ def test_una_pregunta_desaparcada_en_la_pasada_tambien_se_escala(
     assert estados(raiz)["V1-R-01"] == "de-pedro"
 
 
+def test_una_parada_que_decide_el_solucionador_no_se_escala(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Las paradas siguen como antes de #191 (decisión de Pedro): solo las preguntas."""
+    parada = hallazgo(1, problema="Puede parar.", cambio="¿Dos o tres? Tres.")
+    texto = revision().replace(
+        "## Predicción de paradas\n\nNinguno.", f"## Predicción de paradas\n\n{parada}"
+    )
+    assert parada in texto
+    datos = _clasifica(raiz, capsys, texto, _decide("V1-R-01", "contradiccion-interna"))
+    assert (datos["escaladas"], datos["paso"]) == ([], "aplicar")
+    assert spec_metrics.read(raiz, 1).questions == ()
+
+
 # ── Al aplicar no se escala: se rechaza ─────────────────────────────────────
 
 
@@ -425,6 +439,8 @@ def test_el_ejemplo_de_respuestas_de_la_skill_va_una_por_linea_y_vale() -> None:
         "V1-R-01: a, V1-R-02: b",
         "V1-R-01: a; revoco V1-R-02: otra cosa",
         "V1-R-01: a) V1-R-02: b",
+        "V1-R-01: otra cosa: guardar solo el último, V1-R-02: b",
+        "revoco V1-R-01: lo dejo así; V1-R-02: a",
     ],
 )
 def test_varias_respuestas_en_una_linea_no_aplican_ninguna_y_dicen_por_que(

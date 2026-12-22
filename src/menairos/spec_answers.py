@@ -52,6 +52,10 @@ _SEVERAL = re.compile(
     re.IGNORECASE,
 )
 """A letter followed by another answer on the same line (``a, V1-R-02: b``)."""
+_ANOTHER = re.compile(
+    r"[,;][ \t]*(?:revoco[ \t]+)?V[0-9]+-R-[0-9]+[ \t]*:", re.IGNORECASE
+)
+"""Another answer after a free text or a revocation (``…, V1-R-02: b``)."""
 SEVERAL = "van varias respuestas en una línea: escribe una por línea"
 
 
@@ -181,6 +185,8 @@ def _answer(found: re.Match[str], line: int) -> Answer | Refused:
     rest = found["rest"].strip()
     revoke = found["revoke"] is not None
     shown = _shown(found.string.strip())
+    if _ANOTHER.search(rest):
+        return Refused(shown, SEVERAL, line)
     if revoke:
         if not rest:
             return Refused(
