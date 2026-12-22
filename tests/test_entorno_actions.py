@@ -65,8 +65,8 @@ PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
 PUBLICADA = "3.4.5"
 """La versión publicada de los casos con etiqueta, que es también la de la CLI."""
-CRON = "23 */3 * * *"
-"""El cron del repaso con repaso_horas por defecto (3)."""
+CRON = "23 */1 * * *"
+"""El cron del repaso con repaso_horas por defecto (1, #193): cada hora."""
 
 
 @pytest.fixture(autouse=True)
@@ -948,13 +948,14 @@ def test_cambiar_repaso_horas_se_ve_al_comprobar_y_se_regenera(
     raiz = proyecto(doble_sistema, version=DEV)
     _capa(raiz, ref="feat/h1-workflows-finos")
     with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
-        fichero.write("\n[guardarrailes]\nrepaso_horas = 1\n")
+        fichero.write("\n[guardarrailes]\nrepaso_horas = 2\n")
     [repaso] = [p for p in _capa(raiz, comprobar=True).steps if p.name == "repaso"]
     assert repaso.state != "ok"
     assert "plantilla" not in repaso.detail
     [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
     assert repaso.state in ("hecho", "ok")
-    assert '- cron: "23 */1 * * *"' in _repaso_texto(raiz)
+    # 2 h, distinto del valor por defecto (1 h desde #193).
+    assert '- cron: "23 */2 * * *"' in _repaso_texto(raiz)
     assert actions.pinned_commits(_repaso_texto(raiz)) == {RAMA}
 
 
