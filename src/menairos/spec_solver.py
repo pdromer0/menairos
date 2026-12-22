@@ -789,6 +789,37 @@ def read_blocks(text: str, problems: list[str]) -> list[dict[str, Any]]:
     return items
 
 
+def retry_brief(brief: str, problems: Sequence[str], answer: str, undone: bool) -> str:
+    """The encargo of a solver that tries again: ``brief`` as it was, the problems of
+    its answer, word for word, and the answer itself, between marks a line of it
+    cannot close. ``undone``: the changes it made were set aside."""
+    mark = f"respuesta anterior · {hashlib.sha256(answer.encode()).hexdigest()[:16]}"
+    lines = [
+        brief.rstrip("\n"),
+        "",
+        "## Tu respuesta anterior no vale",
+        "",
+        *(f"- {problem}" for problem in problems),
+        "",
+    ]
+    if undone:
+        lines += [
+            "Los cambios que hiciste en los documentos se han deshecho: vuelve a "
+            "hacerlos.",
+            "",
+        ]
+    lines += [
+        "Esto es lo que devolviste:",
+        "",
+        f"<<<<<< {mark}",
+        answer.rstrip("\n"),
+        f">>>>>> {mark}",
+        "",
+        "Devuelve la respuesta entera, corregida, y solo la respuesta.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def _block_field(
     line: str, block: dict[str, Any], where: str, problems: list[str]
 ) -> tuple[dict[str, Any], str] | None:

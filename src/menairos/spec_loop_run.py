@@ -111,15 +111,21 @@ class LoopRefused(Exception):
     ``estado`` (no loop, or another step), ``formato`` (a review that is not valid),
     ``respuesta`` (an answer of the solver that is not valid), ``capa-1`` or
     ``cambios`` (a fix that was set aside) or ``git``. ``set_aside`` is the stash
-    where an undone fix went.
+    where an undone fix went. ``retry``, with ``respuesta``, is the encargo for a solver
+    that tries again: the same one, with the problems and the answer (#191).
     """
 
     def __init__(
-        self, reason: str, problems: Sequence[str], set_aside: str | None = None
+        self,
+        reason: str,
+        problems: Sequence[str],
+        set_aside: str | None = None,
+        retry: str | None = None,
     ) -> None:
         self.reason = reason
         self.problems = tuple(problems)
         self.set_aside = set_aside
+        self.retry = retry
         super().__init__("\n".join(self.problems))
 
 
@@ -947,7 +953,8 @@ def record_answer(
         stash = None
         if found.changed:
             stash = _set_aside(root, found.changed, f"respuesta de la {name}")
-        raise LoopRefused("respuesta", refusal.problems, stash) from None
+        retry = _retry(root, milestone, loop, findings, refusal.problems, text, stash)
+        raise LoopRefused("respuesta", refusal.problems, stash, retry) from None
     if loop.step == CLASSIFY:
         if loop.state == State.PASS and loop.current.part == DECIDE:
             report, loop = _classified_pass(loop, report, answer, _head(root))
@@ -985,6 +992,27 @@ def record_answer(
     message = f"docs: arreglos de la {name} (V{loop.validation}) del hito {milestone}"
     commit = _save(root, loop, report, _loop_paths(milestone), message, found.changed)
     return _progress(loop, commit)
+
+
+def _retry(
+    root: Path,
+    milestone: int,
+    loop: Loop,
+    findings: Sequence[spec_solver.Finding],
+    problems: Sequence[str],
+    answer: str,
+    stash: str | None,
+) -> str | None:
+    """The encargo of the step again, with what was wrong in ``answer``; ``None`` if it
+    cannot be prepared (layer 1 red, for instance): the loop stops with its reason."""
+    payload = json.dumps(
+        {"hallazgos": [f.as_json() for f in findings]}, ensure_ascii=False
+    )
+    try:
+        brief = spec_solver.prepare(root, payload, milestone, loop.step)
+    except ReviewRefused, UsageError, spec_solver.FindingsInvalid:
+        return None
+    return spec_solver.retry_brief(brief.text, problems, answer, stash is not None)
 
 
 def _classified(

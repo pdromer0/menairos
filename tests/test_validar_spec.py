@@ -287,7 +287,6 @@ def test_un_informe_mal_formado_se_pide_una_sola_vez_mas() -> None:
     bucle = _seccion("El bucle")
     assert "**una sola vez** más" in bucle
     assert "Si vuelve a fallar, di los problemas a Pedro y para" in bucle
-    assert "pídesela **una sola vez** más, igual que al revisor" in bucle
 
 
 def test_sin_codex_se_ofrece_claude_y_solo_con_ok() -> None:

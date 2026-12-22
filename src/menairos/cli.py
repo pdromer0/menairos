@@ -3292,6 +3292,19 @@ def _loop_refused(
     return 2 if reason in ("git", "codex") else 1
 
 
+def _loop_retry(refusal: spec_loop_run.LoopRefused) -> int:
+    """A refused answer of the solver, in JSON, with the encargo to try again (#191)."""
+    data = {
+        "ok": False,
+        "motivo": refusal.reason,
+        "errores": list(refusal.problems),
+        "guardado": refusal.set_aside,
+        "reintento": refusal.retry,
+    }
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 1
+
+
 def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
     """Run one order of the loop and say what it left, or why it stopped."""
     try:
@@ -3300,6 +3313,8 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         print(f"menairos {order}: error: {error}", file=sys.stderr)
         return 2
     except spec_loop_run.LoopRefused as refusal:
+        if refusal.retry is not None and args.json:
+            return _loop_retry(refusal)
         return _loop_refused(
             order, refusal.reason, refusal.problems, args.json, refusal.set_aside
         )
