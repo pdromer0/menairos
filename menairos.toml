@@ -2,7 +2,7 @@
 # El resto de claves toma su valor por defecto de src/menairos/esquemas/menairos.schema.json.
 
 [menairos]
-version = "3.1.1"
+version = "3.2.0"
 
 [proyecto]
 nombre = "menairos"
@@ -29,10 +29,6 @@ automatico = "actions"
 # valores por defecto de la v3.2.0: entonces sobran aquí.
 [guardarrailes]
 sesiones_dia = 30
-
-[guardarrailes.max_turnos]
-implementacion = 250
-revision = 25
 
 [modulos]
 revisor_plan = "activo"

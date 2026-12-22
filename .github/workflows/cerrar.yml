@@ -1,5 +1,5 @@
-# Lo genera «menairos entorno» para Menairos 3.1.1, fijado al commit
-# ccd5e4d514ca3528c341bdbde8529b3ec689278e.
+# Lo genera «menairos entorno» para Menairos 3.2.0, fijado al commit
+# f6663022e66d1a4f594a60bd8e16b2e8c4d6136b.
 # No se edita: cambiar de versión es regenerarlo (menairos entorno actions).
 
 # El cierre de un hito (hito-1.md 5.1, T-18): la sesión que ejecuta las ✅ de la
@@ -73,7 +73,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/preparar-cierre.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/preparar-cierre.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ github.event.issue.number }}
       app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
@@ -89,7 +89,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       prompt: /menairos:cerrar-hito ${{ needs.preparar.outputs.hito }}
       skill: cerrar-hito
@@ -116,7 +116,7 @@ jobs:
       && needs.preparar.outputs.seguir == 'true'
     permissions:
       contents: read
-    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.preparar.outputs.issue) }}
       tarea: cierre
@@ -142,7 +142,7 @@ jobs:
       && startsWith(github.event.pull_request.head.ref, 'chore/h')
       && endsWith(github.event.pull_request.head.ref, '-cierre')
     permissions: {}
-    uses: pdromer0/menairos/.github/workflows/pedir-correccion-cierre.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/pedir-correccion-cierre.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       pr: ${{ github.event.pull_request.number }}
       revision: ${{ github.event.review.id }}
@@ -156,7 +156,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/preparar-correccion-cierre.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/preparar-correccion-cierre.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       pr: ${{ fromJSON(inputs.pr) }}
       revision: ${{ fromJSON(inputs.revision) }}
@@ -170,7 +170,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       prompt: /menairos:cerrar-hito ${{ needs.preparar-correccion.outputs.hito }}
       skill: cerrar-hito
@@ -201,7 +201,7 @@ jobs:
       && needs.preparar-correccion.outputs.seguir == 'true'
     permissions:
       contents: read
-    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.preparar-correccion.outputs.issue) }}
       tarea: cierre

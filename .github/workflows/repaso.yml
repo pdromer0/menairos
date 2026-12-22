@@ -1,5 +1,5 @@
-# Lo genera «menairos entorno» para Menairos 3.1.1, fijado al commit
-# ccd5e4d514ca3528c341bdbde8529b3ec689278e.
+# Lo genera «menairos entorno» para Menairos 3.2.0, fijado al commit
+# f6663022e66d1a4f594a60bd8e16b2e8c4d6136b.
 # No se edita: cambiar de versión es regenerarlo (menairos entorno actions).
 
 # El repaso (hito-1.md 3.3, T-13): cada guardarrailes.repaso_horas, termina lo que
@@ -30,7 +30,7 @@ name: repaso
 
 on:
   schedule:
-    - cron: "23 */3 * * *"
+    - cron: "23 */1 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -52,7 +52,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/repasar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/repasar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       pausa: ${{ vars.MENAIROS_PAUSA }}
       evento: ${{ github.event_name }}
@@ -67,7 +67,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/preparar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/preparar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.repasar.outputs.issue) }}
       intento: ${{ fromJSON(needs.repasar.outputs.intento) }}
@@ -83,7 +83,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       prompt: /menairos:implementar ${{ needs.repasar.outputs.issue }}
       skill: implementar
@@ -111,7 +111,7 @@ jobs:
       && needs.sesion.outputs.tope != 'ilegible'
     permissions:
       contents: read
-    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.repasar.outputs.issue) }}
       tarea: ${{ needs.preparar.outputs.tarea }}
@@ -132,7 +132,7 @@ jobs:
       issues: read
       pull-requests: read
       checks: read
-    uses: pdromer0/menairos/.github/workflows/preparar-revision.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/preparar-revision.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       pr: ${{ fromJSON(needs.repasar.outputs.pr) }}
       sha: ${{ needs.repasar.outputs.sha }}
@@ -149,7 +149,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       prompt: /menairos:revisar ${{ needs.preparar-revision.outputs.issue }}
       skill: revisar
@@ -177,7 +177,7 @@ jobs:
       && needs.preparar-revision.outputs.seguir == 'true'
     permissions:
       contents: read
-    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.preparar-revision.outputs.issue) }}
       tarea: ${{ needs.preparar-revision.outputs.tarea }}
@@ -200,7 +200,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/fusionar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/fusionar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       evento: ${{ github.event_name }}
       sha: ${{ needs.repasar.outputs.fusion }}
@@ -218,7 +218,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       prompt: /menairos:implementar ${{ needs.fusionar.outputs.issue }}
       skill: implementar
@@ -247,7 +247,7 @@ jobs:
     if: always() && needs.fusionar.result == 'success' && needs.fusionar.outputs.resultado == 'corregir'
     permissions:
       contents: read
-    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.fusionar.outputs.issue) }}
       tarea: ${{ needs.fusionar.outputs.tarea }}
@@ -269,7 +269,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/preparar-cierre.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/preparar-cierre.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       hito: ${{ fromJSON(needs.repasar.outputs.cierre) }}
       app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
@@ -285,7 +285,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/sesion.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       prompt: /menairos:cerrar-hito ${{ needs.preparar-cierre.outputs.hito }}
       skill: cerrar-hito
@@ -312,7 +312,7 @@ jobs:
       && needs.preparar-cierre.outputs.seguir == 'true'
     permissions:
       contents: read
-    uses: pdromer0/menairos/.github/workflows/publicar.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       issue: ${{ fromJSON(needs.preparar-cierre.outputs.issue) }}
       tarea: cierre
@@ -338,7 +338,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/avisar-orquestador.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/avisar-orquestador.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       avisos: ${{ needs.repasar.outputs.avisos || '[]' }}
       orquestar: ${{ needs.repasar.result }}

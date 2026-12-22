@@ -1,5 +1,5 @@
-# Lo genera «menairos entorno» para Menairos 3.1.1, fijado al commit
-# ccd5e4d514ca3528c341bdbde8529b3ec689278e.
+# Lo genera «menairos entorno» para Menairos 3.2.0, fijado al commit
+# f6663022e66d1a4f594a60bd8e16b2e8c4d6136b.
 # No se edita: cambiar de versión es regenerarlo (menairos entorno actions).
 
 # El issue de seguimiento de cada hito y su tabla de estado, sin modelo
@@ -9,9 +9,13 @@
 #
 # Se regenera cuando cambian las etiquetas o el estado de un issue (solo si lo
 # hace el dueño o la App), cuando acaba ci, implementar, revisar, politica,
-# fusion, orquestador o repaso, y a mano (solo el dueño). Sin pull_request_target: con
+# fusion, orquestador o repaso, con cada push a la rama por defecto (una fusión),
+# y a mano (solo el dueño). Sin pull_request_target: con
 # estos eventos, GitHub lee este fichero de la rama por defecto, y el ci de un
 # PR basta para verlo abierto. Un PR cerrado sin fusionar se ve en el siguiente evento.
+#
+# El fino despertar sale del fin de un seguimiento lanzado por ese push (#193):
+# tras cada fusión, el job de fusión de los demás PR abiertos de la App.
 
 name: seguimiento
 
@@ -21,6 +25,8 @@ on:
   workflow_run:
     workflows: [ci, implementar, revisar, politica, fusion, orquestador, repaso]
     types: [completed]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       hito:
@@ -42,12 +48,14 @@ jobs:
       || (github.event_name == 'workflow_run'
       && github.event.workflow_run.conclusion != 'skipped'
       && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event_name == 'push'
+      && github.ref_name == github.event.repository.default_branch)
     permissions:
       checks: read
       contents: read
       issues: read
       pull-requests: read
-    uses: pdromer0/menairos/.github/workflows/regenerar-seguimiento.yml@ccd5e4d514ca3528c341bdbde8529b3ec689278e
+    uses: pdromer0/menairos/.github/workflows/regenerar-seguimiento.yml@f6663022e66d1a4f594a60bd8e16b2e8c4d6136b
     with:
       hito: ${{ inputs.hito || '' }}
       app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
