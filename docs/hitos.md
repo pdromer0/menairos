@@ -260,6 +260,7 @@ Cada pieza entra con su disparador, como un módulo:
 | Página visual del estado del hito | Hay datos reales de un hito automático |
 | `menairos entorno --comprobar` compara estrictamente los ficheros del contrato (por propiedad en el manifiesto) | Un proyecto cambia sin querer un fichero del contrato |
 | Distribuir el plugin con los plugins de la cuenta de claude.ai (llegan a las sesiones en la nube, con una sola versión para todos los proyectos y subida a mano) | Si el script de entorno de la nube deja de servir |
+| Diseño de la interfaz en los proyectos web: `frontend-design` activado por defecto en `typescript-node` (hoy la plantilla solo lo recomienda); un apartado «Aspecto» propio en `/crear-spec`, que amplía el `### Aspecto` que ya pregunta la fase 5; una maqueta antes de la primera tarea; y una biblioteca de componentes y revisión visual si hacen falta | El piloto web: los tres primeros entran al prepararlo, y la biblioteca de componentes y la revisión visual, si el piloto las echa en falta |
 
 ## Después: el piloto
 
