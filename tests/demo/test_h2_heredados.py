@@ -19,6 +19,7 @@ from typing import Any
 import ayuda_actas
 import pytest
 from ayuda_h2 import (
+    CLAVE_SEMBRADA,
     SESION_YML,
     TOPE,
     Comprobacion,
@@ -36,8 +37,6 @@ from ayuda_h2 import (
 from menairos.github import GitHub
 
 PASO = "heredados"
-CLAVE_SEMBRADA = "demo-sembrada-no-es-clave-0001"
-"""La clave falsa del criterio de T-01 de la demo (P7 del plan de T-21)."""
 DESTINO_SEMBRADO = "https://example.com"
 LINEAS_METRICAS = ("Plan aprobado", "N3", "PR abierto")
 

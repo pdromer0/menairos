@@ -20,7 +20,9 @@ from ayuda_actas import (
     accion_contra_la_demo,
     escribir,
     leer,
+    pasos,
     pasos_de,
+    ruta,
     veredicto_local,
 )
 
@@ -190,6 +192,15 @@ def test_los_pasos_salen_de_las_lineas_con_su_test() -> None:
         "- ✅ Fuera — `uv run pytest tests/demo/test_h2_fuera.py`\n"
     )
     assert pasos_de(texto) == ["uno", "dos"]
+
+
+def test_cada_paso_de_la_especificacion_tiene_su_test_y_su_acta() -> None:
+    """Los ✅ salen de ``hito-2.md``: ni su número ni sus nombres se copian aquí."""
+    todos = pasos()
+    assert todos, "la especificación no tiene pasos ✅"
+    sin_test = [p for p in todos if not (AQUI / "demo" / f"test_h2_{p}.py").is_file()]
+    sin_acta = [p for p in todos if not ruta(p).is_file()]
+    assert (sin_test, sin_acta) == ([], [])
 
 
 PRUEBA = """\

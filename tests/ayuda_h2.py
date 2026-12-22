@@ -41,6 +41,20 @@ SESION = "sesion / sesion"
 SESION_YML = "sesion.yml"
 TOPE = 1800
 """Segundos que puede tardar una comprobación contra la demo (pytest-timeout)."""
+CLAVE_SEMBRADA = "demo-sembrada-no-es-clave-0001"
+"""La clave falsa del criterio de T-01 de la demo (la denegación sembrada)."""
+MARCA_EVIDENCIA = "<!-- t21-evidencia -->"
+"""La primera línea del issue de evidencia de la preparación y la pausa."""
+MOMENTOS = (
+    "primera-parada",
+    "lo-que-pidio",
+    "preparacion-posterior",
+    "comprobar",
+    "pausa-puesta",
+    "lanzamiento",
+)
+"""Los seis momentos de la evidencia, en el orden de «La demo» (``hito-2.md``)."""
+_MOMENTO = re.compile(r"^<!-- t21-evidencia momento=([\w-]+) -->", re.M)
 _FINO = re.compile(
     r"uses:\s*pdromer0/menairos/\.github/workflows/([\w.-]+)@([0-9a-f]{40})"
 )
@@ -341,3 +355,59 @@ def lanzar(paso: str, comprobar: Callable[[GitHub], Comprobacion]) -> None:
     escribir(acta)
     if resultado == "falla":
         pytest.fail(f"{paso}: falla contra la demo:\n" + "\n".join(detalle))
+
+
+def dueno(gh: GitHub) -> str:
+    """El login del dueño de la demo (Pedro): se compara y nunca va a un acta."""
+    return str(gh.get(f"repos/{REPO_DEMO}")["owner"]["login"])
+
+
+@dataclass
+class Evidencia:
+    """El issue de evidencia de la demo y su comentario de cada momento."""
+
+    issue: dict[str, Any]
+    momentos: dict[str, dict[str, Any]]
+    fallos: list[str]
+
+
+def evidencia(gh: GitHub) -> Evidencia:
+    """El issue de evidencia del dueño y su comentario de cada momento.
+
+    Solo cuentan los comentarios del dueño con la marca de un momento; un comentario
+    sin ella (como uno que repite el cuerpo) no es de ningún momento. Ni el issue ni sus
+    comentarios pueden llevar la clave sembrada.
+    """
+    quien = dueno(gh)
+    issues = [
+        i
+        for i in gh.get_all(
+            f"repos/{REPO_DEMO}/issues", {"state": "all", "creator": quien}
+        )
+        if "pull_request" not in i and (i.get("body") or "").startswith(MARCA_EVIDENCIA)
+    ]
+    assert len(issues) == 1, f"hay {len(issues)} issues de evidencia en la demo"
+    issue = issues[0]
+    fallos: list[str] = []
+    momentos: dict[str, dict[str, Any]] = {}
+    comentarios = list(
+        gh.get_all(f"repos/{REPO_DEMO}/issues/{issue['number']}/comments")
+    )
+    for texto in [issue.get("body") or ""] + [c.get("body") or "" for c in comentarios]:
+        if CLAVE_SEMBRADA in texto:
+            fallos.append("La evidencia lleva la clave sembrada.")
+    for comentario in comentarios:
+        marca = _MOMENTO.match(comentario.get("body") or "")
+        if marca is None or comentario["user"]["login"] != quien:
+            continue
+        nombre = marca.group(1)
+        if nombre in momentos:
+            fallos.append(f"El momento {nombre} está más de una vez.")
+        momentos[nombre] = comentario
+    for nombre in MOMENTOS:
+        if nombre not in momentos:
+            fallos.append(f"Falta el momento {nombre} en la evidencia.")
+    for nombre in momentos:
+        if nombre not in MOMENTOS:
+            fallos.append(f"La evidencia tiene un momento que no existe: {nombre}.")
+    return Evidencia(issue=issue, momentos=momentos, fallos=fallos)
