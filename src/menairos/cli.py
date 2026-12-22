@@ -35,6 +35,7 @@ from menairos import (
     pr_merge,
     pr_policy,
     pr_rounds,
+    pr_wake,
     session_bundle,
     session_complete,
     session_correct,
@@ -1216,6 +1217,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _root_option(merge)
     merge.set_defaults(run=_merge)
+    wake: _Parser = commands.add_parser(
+        "despertar",
+        help="tras una fusión en main, los PR de la App cuyo job de fusión se lanza",
+        description=(
+            "Tras una fusión en main (#193), con un token de lectura: recorre los PR "
+            "abiertos de la App, espera mientras GitHub no sabe si se pueden fusionar"
+            " (como mucho 65 s por PR) y decide cada uno como menairos fusion con el "
+            "evento workflow_run. Da en JSON los que tienen algo que hacer: en "
+            "«fusiones», los de los jobs de fusión sin sesión; en «correccion», el "
+            "primero que corrige, el único con sesión; los demás, en «espera». Sale "
+            "con 0 o, si no puede leer los PR, con 2."
+        ),
+    )
+    wake.options.add_argument(
+        "--repo", required=True, metavar="DUEÑO/REPO", help="el repositorio"
+    )
+    _root_option(wake)
+    wake.set_defaults(run=_wake)
     informe: _Parser = commands.add_parser(
         "informe",
         help="genera el informe del hito, que Pedro revisa y marca para cerrarlo",
@@ -2759,6 +2778,25 @@ def _merge(args: argparse.Namespace) -> int:
 
 
 _REPO = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/(?!\.\.?$)[A-Za-z0-9._-]+")
+
+
+def _wake(args: argparse.Namespace) -> int:
+    def fail(message: str) -> int:
+        print(f"menairos despertar: error: {message}", file=sys.stderr)
+        return 2
+
+    if not _REPO.fullmatch(args.repo):
+        return fail(f"--repo «{args.repo}» no es DUEÑO/REPO")
+    try:
+        answer = pr_wake.decide(args.raiz, args.repo).as_json()
+    except (UsageError, ForbiddenRequest) as error:
+        return fail(str(error))
+    except GitHubError as error:
+        return fail(error.message)
+    except Exception as error:  # an unexpected error never looks like a decision
+        return fail(f"error inesperado: {type(error).__name__}: {error}")
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
 
 
 def _sesion_version(args: argparse.Namespace) -> int:

@@ -291,7 +291,7 @@ def decide(
     sha = _dig(pull, "head", "sha")
     if not isinstance(sha, str) or not _SHA.fullmatch(sha):
         raise UsageError(f"la cabeza del PR #{number} no es un SHA")
-    if not _is_ours(pull, repo):  # pyright: ignore[reportUnknownArgumentType]
+    if not is_ours(pull, repo):  # pyright: ignore[reportUnknownArgumentType]
         return stop("pr-ajeno", sha=sha)
     branch = str(_dig(pull, "head", "ref"))
     try:
@@ -516,7 +516,7 @@ def _ids(found: Mapping[str, Any]) -> dict[str, Any]:
     return {key: found[key] for key in ("issue", "task", "milestone", "branch")}
 
 
-def _is_ours(pull: dict[str, Any], repo: str) -> bool:
+def is_ours(pull: dict[str, Any], repo: str) -> bool:
     """The App's (login, type and bot id), from this repository, against main."""
     if not is_app(pull):
         return False

@@ -153,7 +153,9 @@ def test_cada_accion_va_fijada_por_su_sha_con_su_version() -> None:
 
 def test_los_eventos_del_fino_sin_nada_de_pull_request() -> None:
     eventos = FINO[True]
-    assert set(eventos) == {"issues", "workflow_run", "workflow_dispatch"}
+    assert set(eventos) == {"issues", "workflow_run", "workflow_dispatch", "push"}
+    # Cada fusión en main (#193): de ese seguimiento sale el fino despertar.
+    assert eventos["push"] == {"branches": ["main"]}
     assert eventos["issues"] == {
         "types": ["labeled", "unlabeled", "closed", "reopened"]
     }
@@ -185,7 +187,9 @@ def test_el_fino_filtra_quien_lo_lanza() -> None:
         "&& github.event.sender.id == 362780672))) "
         "|| (github.event_name == 'workflow_run' "
         "&& github.event.workflow_run.conclusion != 'skipped' "
-        "&& github.event.workflow_run.head_repository.full_name == github.repository)"
+        "&& github.event.workflow_run.head_repository.full_name == github.repository) "
+        "|| (github.event_name == 'push' "
+        "&& github.ref_name == github.event.repository.default_branch)"
     )
 
 
