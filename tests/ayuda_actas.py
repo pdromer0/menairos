@@ -88,7 +88,7 @@ class Veredicto:
 
 def pasos_de(texto: str) -> list[str]:
     """Los pasos ✅ de «Validación funcional», en orden, por su ``test_h2_<paso>``."""
-    seccion = texto.split("\n## Validación funcional\n", 1)
+    seccion = re.split(r"^## Validación funcional\s*$", texto, maxsplit=1, flags=re.M)
     assert len(seccion) == 2, "la especificación no tiene «Validación funcional»"
     cuerpo = seccion[1].split("\n## ", 1)[0]
     pasos: list[str] = []
@@ -128,7 +128,7 @@ def leer(paso: str, carpeta: Path = ACTAS) -> Acta | None:
         enlaces=[str(e) for e in datos.get("enlaces") or []],
         sustituida_por=datos.get("sustituida_por"),
         datos=dict(datos.get("datos") or {}),
-        cuerpo=cuerpo.lstrip("\n"),
+        cuerpo=cuerpo.strip(),
     )
 
 
