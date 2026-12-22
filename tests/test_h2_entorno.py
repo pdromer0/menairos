@@ -163,7 +163,8 @@ def test_el_422_de_la_app_dice_los_tres_pasos_en_su_orden() -> None:
         detalle.index(f"https://github.com/{doble.repo}/settings/secrets/actions"),
         detalle.index("MENAIROS_APP_PRIVATE_KEY"),
         detalle.index("CLAUDE_CODE_OAUTH_TOKEN"),
-        detalle.index("MENAIROS_APP_CLIENT_ID"),
+        detalle.index(f"https://github.com/{doble.repo}/settings/variables/actions"),
+        detalle.index("la variable MENAIROS_APP_CLIENT_ID"),
         detalle.index("3) repite menairos entorno github"),
     ]
     assert posiciones == sorted(posiciones)

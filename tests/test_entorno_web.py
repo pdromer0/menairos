@@ -474,16 +474,36 @@ def test_la_simulacion_se_lanza_sin_sudo_y_con_tiempo_maximo(
     assert DRY_RUN[0] == "node" and "sudo" not in DRY_RUN
 
 
-def test_si_se_agota_el_tiempo_o_no_hay_node_es_manual(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("resultado", "dice", "no_dice"),
+    [
+        (
+            Result(124, "", "tiempo agotado", ran=False),
+            "pasó el límite de",
+            "no se enc",
+        ),
+        (
+            Result(127, "", "no se encuentra «node»", ran=False),
+            "no se encuentra",
+            "límite",
+        ),
+    ],
+    ids=["tiempo-agotado", "sin-node"],
+)
+def test_si_se_agota_el_tiempo_o_no_hay_node_es_manual(
+    tmp_path: Path, resultado: Result, dice: str, no_dice: str
+) -> None:
     sistema = preparado(tmp_path)
     raiz = _creado(sistema)
-    sistema.respond(DRY_RUN, lambda _: Result(124, "", "tiempo agotado", ran=False))
+    sistema.respond(DRY_RUN, lambda _: resultado)
     for check_only in (True, False):
         navegadores = paso(
             _repo(sistema, raiz, check_only=check_only), "repo", "navegadores"
         )
         assert (navegadores.state, navegadores.order) == ("manual", DEPENDENCIAS)
         assert "no se pudo comprobar" in navegadores.detail
+        assert dice in navegadores.detail
+        assert no_dice not in navegadores.detail
 
 
 def test_sin_node_modules_del_bloqueo_no_se_lanza_su_codigo(tmp_path: Path) -> None:

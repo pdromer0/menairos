@@ -53,6 +53,8 @@ BROWSERS_PATH = ("PLAYWRIGHT_BROWSERS_PATH", "npm_config_playwright_browsers_pat
 BROWSERS_TIMEOUT = 1800
 DEPENDENCIES_TIMEOUT = 120
 """Seconds for ``install-deps --dry-run``: it only simulates ``apt-get``."""
+TIMED_OUT = 124
+"""The code of a :class:`~menairos.environment.core.Result` that hit its timeout."""
 _SAFE = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -225,10 +227,12 @@ def system_problem(root: Path, system: System, browsers: Sequence[str]) -> str |
     if done.code == 0:
         return None
     if not done.ran:
-        return (
-            f"no se pudo comprobar lo que necesita {shown} (límite de "
-            f"{DEPENDENCIES_TIMEOUT} s): {done.tail()}. {ask}"
+        why = (
+            f"pasó el límite de {DEPENDENCIES_TIMEOUT} s"
+            if done.code == TIMED_OUT
+            else done.tail()
         )
+        return f"no se pudo comprobar lo que necesita {shown}: {why}. {ask}"
     return (
         f"al sistema le falta lo que necesita {shown}, o no se pudo comprobar, y eso "
         "pide permisos de administrador: menairos no lo instala. Playwright dijo:\n"

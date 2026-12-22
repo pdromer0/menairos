@@ -274,7 +274,8 @@ def app_steps(repo: str) -> str:
     return (
         f"1) instala {APP_NAME} en {repo}; "
         f"2) en https://github.com/{repo}/settings/secrets/actions pon los secretos "
-        f"{' y '.join(SECRET_NAMES)} y, en Variables, {VARIABLE_NAME} "
+        f"{' y '.join(SECRET_NAMES)} y, en https://github.com/{repo}/settings/"
+        f"variables/actions, la variable {VARIABLE_NAME} "
         "(nunca sus valores en el chat); "
         f"3) repite {RERUN}"
     )
