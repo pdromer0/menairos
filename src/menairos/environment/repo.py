@@ -11,7 +11,9 @@ only next to the template's manifest (#175). Then
 it prepares the language tools (``uv sync`` and ``pre-commit install`` for
 python-uv; ``npm ci``, the browsers and ``pre-commit install`` for
 typescript-node, in :mod:`menairos.environment.web`) and makes the first commit
-of a new repo, on ``main``, without a push. Last, when plugins are listed or
+of a new repo, on ``main``, without a push. In the automatic mode in Actions, before
+that commit, it checks that ``politica`` can read ``.pre-commit-config.yaml``
+(:mod:`menairos.environment.pre_commit_yaml`, #192). Last, when plugins are listed or
 recommended, it prepares the third-party plugins
 (:mod:`menairos.environment.plugins`). The layer stops at its first step
 that is not ``ok`` or ``hecho``.
@@ -26,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from menairos import stacks
-from menairos.environment import plugins, web
+from menairos.environment import plugins, pre_commit_yaml, web
 from menairos.environment.core import (
     GREEN,
     Layer,
@@ -34,6 +36,7 @@ from menairos.environment.core import (
     Step,
     StepMaker,
     System,
+    automatic_in_actions,
     maker,
 )
 from menairos.schemas import apply_defaults
@@ -90,14 +93,23 @@ def repo_layer(
         ("git", partial(git_step, repo)),
         ("plantillas", partial(templates_step, repo, config, roots)),
     ]
+    settings = apply_defaults("menairos", config)
     try:
-        stack = stacks.resolve(apply_defaults("menairos", config), roots)
+        stack = stacks.resolve(settings, roots)
     except stacks.StackError:
         stack = ()  # templates_step reports it
     for template in stack:
         for name, run in PREPARE.get(template.name, lambda *_: ())(repo, template):
             if name not in {done for done, _ in steps}:
                 steps.append((name, run))
+    if automatic_in_actions(settings):
+        # After the preparation, so that an alias does not stop npm ci (#192).
+        steps.append(
+            (
+                pre_commit_yaml.NAME,
+                partial(pre_commit_yaml.pre_commit_yaml_step, repo.root),
+            )
+        )
     steps.append(("primer commit", partial(first_commit_step, repo)))
     if plugins.wanted(config, stack):
         steps.append(

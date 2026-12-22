@@ -43,9 +43,20 @@ _OTHER = re.compile(r"otra[ \t]+cosa[ \t]*:[ \t]*(?P<text>.*)", re.IGNORECASE)
 _ID = re.compile(r"V(?P<v>[0-9]+)-R-(?P<n>[0-9]+)", re.IGNORECASE)
 _SHOWN = 60
 FORMS = (
-    "la letra de una opción («V4-R-13: b»), texto libre («V4-R-13: otra cosa: …») o "
-    "«revoco V4-R-12: …»"
+    "una por línea: la letra de una opción («V4-R-13: b»), texto libre («V4-R-13: "
+    "otra cosa: …») o «revoco V4-R-12: …»"
 )
+_SEVERAL = re.compile(
+    r"[a-z][ \t]*[).]?(?:[ \t]*[,;][ \t]*|[ \t]+)"
+    r"(?:revoco[ \t]+)?V[0-9]+-R-[0-9]+[ \t]*:",
+    re.IGNORECASE,
+)
+"""A letter followed by another answer on the same line (``a, V1-R-02: b``)."""
+_ANOTHER = re.compile(
+    r"[,;][ \t]*(?:revoco[ \t]+)?V[0-9]+-R-[0-9]+[ \t]*:", re.IGNORECASE
+)
+"""Another answer after a free text or a revocation (``…, V1-R-02: b``)."""
+SEVERAL = "van varias respuestas en una línea: escribe una por línea"
 
 
 @dataclass(frozen=True)
@@ -174,6 +185,8 @@ def _answer(found: re.Match[str], line: int) -> Answer | Refused:
     rest = found["rest"].strip()
     revoke = found["revoke"] is not None
     shown = _shown(found.string.strip())
+    if _ANOTHER.search(rest):
+        return Refused(shown, SEVERAL, line)
     if revoke:
         if not rest:
             return Refused(
@@ -188,6 +201,8 @@ def _answer(found: re.Match[str], line: int) -> Answer | Refused:
     other = _OTHER.fullmatch(rest)
     if other and other["text"].strip():
         return Answer(line, name, TEXT, text=other["text"].strip())
+    if _SEVERAL.match(rest):
+        return Refused(shown, SEVERAL, line)
     return Refused(shown, f"no se entiende; usa {FORMS}", line)
 
 
@@ -304,6 +319,18 @@ def _close_finding(finding: Finding, answer: Answer) -> tuple[Finding, Applied] 
     return closed, Applied(
         finding.id, answer.kind, finding.state, decision, answer.text, answer.letter
     )
+
+
+_CHOSEN = re.compile(r"Decisión de Pedro \(responde\): opción (?P<letter>[a-z])\) ")
+
+
+def chosen_option(finding: Finding) -> str | None:
+    """The letter of the option Pedro answered ``finding`` with, as :func:`apply` wrote
+    it; ``None`` if he did not answer it with an option (#191)."""
+    if finding.decided_by != spec_report.PEDRO:
+        return None
+    found = _CHOSEN.match(finding.change)
+    return found["letter"] if found else None
 
 
 def _not_answerable(finding: Finding) -> str:

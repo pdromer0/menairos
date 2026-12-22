@@ -111,15 +111,21 @@ class LoopRefused(Exception):
     ``estado`` (no loop, or another step), ``formato`` (a review that is not valid),
     ``respuesta`` (an answer of the solver that is not valid), ``capa-1`` or
     ``cambios`` (a fix that was set aside) or ``git``. ``set_aside`` is the stash
-    where an undone fix went.
+    where an undone fix went. ``retry``, with ``respuesta``, is the encargo for a solver
+    that tries again: the same one, with the problems and the answer (#191).
     """
 
     def __init__(
-        self, reason: str, problems: Sequence[str], set_aside: str | None = None
+        self,
+        reason: str,
+        problems: Sequence[str],
+        set_aside: str | None = None,
+        retry: str | None = None,
     ) -> None:
         self.reason = reason
         self.problems = tuple(problems)
         self.set_aside = set_aside
+        self.retry = retry
         super().__init__("\n".join(self.problems))
 
 
@@ -330,6 +336,8 @@ class Progress:
     counting: int | None = None
     parked: tuple[str, ...] = ()
     for_pedro: tuple[str, ...] = ()
+    escalated: tuple[str, ...] = ()
+    """What the solver decided and the CLI passed to Pedro (#191)."""
 
 
 def next_action(
@@ -941,14 +949,28 @@ def record_answer(
             stash,
         )
     findings = _solver_findings(loop, report)
+    marks = _marks(root, milestone)
+    marks = marks.ask(
+        item.id
+        for item in loop.current.review or ()
+        if item.section == spec_review.QUESTIONS
+    )
+    classifying = loop.step == CLASSIFY
     try:
-        answer = spec_solver.check_answer(text, findings, loop=True)
+        answer = spec_solver.check_answer(
+            text, findings, loop=True, questions=marks.questions, escalate=classifying
+        )
     except ReviewRefused as refusal:
         stash = None
         if found.changed:
             stash = _set_aside(root, found.changed, f"respuesta de la {name}")
-        raise LoopRefused("respuesta", refusal.problems, stash) from None
-    if loop.step == CLASSIFY:
+        retry = _retry(root, milestone, loop, findings, refusal.problems, text, stash)
+        raise LoopRefused("respuesta", refusal.problems, stash, retry) from None
+    if classifying:
+        answer, escalated = spec_solver.escalate(answer, findings, marks.questions)
+        marks = marks.escalate(
+            e.id for e in escalated if e.reason == spec_solver.ESCALATED_QUESTION
+        )
         if loop.state == State.PASS and loop.current.part == DECIDE:
             report, loop = _classified_pass(loop, report, answer, _head(root))
         else:
@@ -957,8 +979,10 @@ def record_answer(
             f"docs: clasifica los hallazgos de la {name} (V{loop.validation}) del hito "
             f"{milestone}"
         )
-        commit = _save(root, loop, report, _loop_paths(milestone), message)
-        return _progress(loop, commit)
+        commit = _save(root, loop, report, _loop_paths(milestone), message, marks=marks)
+        return replace(
+            _progress(loop, commit), escalated=tuple(e.id for e in escalated)
+        )
     problems = list(found.problems)
     reason = "cambios"
     if not problems:
@@ -985,6 +1009,34 @@ def record_answer(
     message = f"docs: arreglos de la {name} (V{loop.validation}) del hito {milestone}"
     commit = _save(root, loop, report, _loop_paths(milestone), message, found.changed)
     return _progress(loop, commit)
+
+
+def _marks(root: Path, milestone: int) -> spec_metrics.Ledger:
+    try:
+        return spec_metrics.read(root, milestone)
+    except spec_metrics.MetricsError as error:
+        raise LoopRefused("formato", [str(error)]) from None
+
+
+def _retry(
+    root: Path,
+    milestone: int,
+    loop: Loop,
+    findings: Sequence[spec_solver.Finding],
+    problems: Sequence[str],
+    answer: str,
+    stash: str | None,
+) -> str | None:
+    """The encargo of the step again, with what was wrong in ``answer``; ``None`` if it
+    cannot be prepared (layer 1 red, for instance): the loop stops with its reason."""
+    payload = json.dumps(
+        {"hallazgos": [f.as_json() for f in findings]}, ensure_ascii=False
+    )
+    try:
+        brief = spec_solver.prepare(root, payload, milestone, loop.step)
+    except ReviewRefused, UsageError, spec_solver.FindingsInvalid:
+        return None
+    return spec_solver.retry_brief(brief.text, problems, answer, stash is not None)
 
 
 def _classified(

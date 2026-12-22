@@ -308,15 +308,29 @@ def test_no_repite_una_escritura_dudosa_ni_rodea_un_error() -> None:
     assert "dilo y para; no lo rodees" in texto
 
 
-def test_la_app_y_sus_tres_requisitos_se_piden_antes_del_ruleset() -> None:
+def test_el_repo_se_crea_antes_de_pedir_la_app_y_sus_tres_requisitos() -> None:
+    """#194: con un repo nuevo, App y secretos solo se pueden poner tras crearlo."""
     texto = SKILL.read_text(encoding="utf-8")
-    antes = texto.split("**Antes del ruleset, la App.**", 1)[1]
-    previo = antes.split("Después, `menairos entorno github`", 1)[0]
-    for nombre in (
-        "MENAIROS_APP_PRIVATE_KEY",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "MENAIROS_APP_CLIENT_ID",
-    ):
-        assert nombre in previo
-    assert "Nunca pidas sus valores en el chat" in previo
-    assert "Invalid integration ids" in previo
+    paso = texto.split("3. **`menairos entorno github`, y la App después.**", 1)[1]
+    paso = paso.split("4. `menairos entorno nube`", 1)[0]
+    # Primero la orden que crea el repo; el 422 es lo esperado; luego, la App.
+    marcas = [
+        "Crea el repo, sube `main`",
+        "Invalid\n      integration ids",
+        "instalar `menairos-agente`",
+        "`MENAIROS_APP_PRIVATE_KEY`",
+        "`CLAUDE_CODE_OAUTH_TOKEN`",
+        "`MENAIROS_APP_CLIENT_ID`",
+        "**repetir `menairos entorno github`**",
+    ]
+    plano = " ".join(paso.split())
+    posiciones = [plano.index(" ".join(m.split())) for m in marcas]
+    assert posiciones == sorted(posiciones)
+    assert "es lo esperado, no un fallo" in plano
+    assert "nunca pidas sus valores en el chat" in plano
+    # Y ningún paso anterior al repo pide la App ni los secretos.
+    antes = texto.split("3. **`menairos entorno github`", 1)[0]
+    antes = antes.split("## Los siete pasos", 1)[1]
+    assert "menairos-agente" not in antes
+    assert "MENAIROS_APP_PRIVATE_KEY" not in antes
+    assert "Antes del ruleset, la App" not in texto

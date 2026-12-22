@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
+from ayuda_respuesta import bloques
 from ayuda_revision import escribir, hallazgo, informe
 from ayuda_spec import proyecto, rellenar
 from ayuda_stacks import git
@@ -173,7 +174,8 @@ def test_cada_clase_tiene_lo_que_hace_y_un_ejemplo() -> None:
 
 def test_el_ejemplo_de_respuesta_del_agente_vale() -> None:
     _, cuerpo = _partes(AGENTE)
-    bloque = cuerpo.split("```json\n", 1)[1].split("\n```", 1)[0]
+    seccion = cuerpo.split("## Qué devuelves", 1)[1]
+    bloque = seccion.split("```text\n", 1)[1].split("\n```", 1)[0]
     hallazgos = spec_solver.read_findings(
         json.dumps({"hallazgos": [_hallazgo("V1-R-01"), _hallazgo("V1-R-02")]})
     )
@@ -631,7 +633,7 @@ def _comprueba(
     respuesta: list[dict[str, Any]],
     hallazgos: tuple[spec_solver.Finding, ...] | None = None,
 ) -> spec_solver.Answer:
-    texto = json.dumps({"hallazgos": respuesta}, ensure_ascii=False)
+    texto = bloques(*respuesta)
     return spec_solver.check_answer(texto, _doce() if hallazgos is None else hallazgos)
 
 
@@ -688,7 +690,7 @@ def test_un_no_converge_de_pedro_dice_que_clases_suyas_toca() -> None:
     assert "lo decide el solucionador" in _rechazos(respuesta)[0]
 
 
-@pytest.mark.parametrize("toca", [["mejora"], ["riesgo", "riesgo"], "riesgo", [3]])
+@pytest.mark.parametrize("toca", [["mejora"], ["riesgo", "riesgo"]])
 def test_en_toca_solo_van_clases_de_pedro_sin_repetir(toca: object) -> None:
     respuesta = _respuesta_correcta(toca=["riesgo"])
     respuesta[-1]["toca"] = toca
@@ -747,7 +749,7 @@ def test_un_b3_abierto_que_refuerza_una_regla_de_pedro_lo_decide_el_solucionador
 # ── Lo que devuelve: en qué se apoya y las mejoras ──────────────────────────
 
 
-@pytest.mark.parametrize("apoyo", [None, "", "   ", "\n\t", 7])
+@pytest.mark.parametrize("apoyo", [None, "", "   ", "\n\t"])
 @pytest.mark.parametrize("de_pedro", [False, True])
 def test_una_decision_que_no_dice_en_que_se_apoya_se_rechaza(
     apoyo: object, de_pedro: bool
@@ -802,13 +804,13 @@ def test_una_tabla_de_estados_que_falta_no_cuenta_en_el_tope() -> None:
 # ── Lo que devuelve: el formato ─────────────────────────────────────────────
 
 
-def test_la_respuesta_puede_ir_en_un_bloque_json() -> None:
-    texto = json.dumps({"hallazgos": _respuesta_correcta(toca=[])}, indent=2)
-    for valla in ("```json", "```", "```JSON  ", "``` json"):
+def test_la_respuesta_puede_ir_en_un_bloque_de_codigo() -> None:
+    texto = bloques(*_respuesta_correcta(toca=[]))
+    for valla in ("```text", "```", "```markdown  ", "``` md"):
         respuesta = spec_solver.check_answer(f"{valla}\n{texto}\n```\n", _doce())
-        assert len(respuesta.verdicts) == 12, valla
+        assert len(respuesta.verdicts) == len(DOCE), valla
     with pytest.raises(ReviewRefused):
-        spec_solver.check_answer(f"Aquí va:\n```json\n{texto}\n```\n", _doce())
+        spec_solver.check_answer(f"Aquí va:\n```text\n{texto}\n```\n", _doce())
 
 
 def _cambia(indice: int, **cambios: Any) -> tuple[str, ...]:
@@ -827,7 +829,7 @@ def _cambia(indice: int, **cambios: Any) -> tuple[str, ...]:
         (0, {"clase": "menor"}, "V1-R-01: «menor» no es una de las doce clases"),
         (0, {"clase": ["mejora"]}, "no es una de las doce clases"),
         (0, {"estado": "abierto"}, "«estado» es «resuelto», «descartado», «de-pedro»"),
-        (0, {"otra": "x"}, "V1-R-01: sobran «otra»"),
+        (0, {"otra": "x"}, "«clave: valor» con una de estas claves"),
         (0, {"decision": None}, "V1-R-01: faltan «decision»"),
         (0, {"estado": "resuelto"}, "«ya-cubierto» se descarta citando dónde"),
         (2, {"estado": "descartado"}, "«refuerza» se resuelve: escribe el arreglo"),
@@ -839,7 +841,7 @@ def _cambia(indice: int, **cambios: Any) -> tuple[str, ...]:
         (9, {"opciones": [{"texto": "a", "consecuencia": "b"}]}, "van de 2 a 6"),
         (9, {"opciones": [{"texto": "a", "consecuencia": "b"}] * 7}, "van de 2 a 6"),
         (9, {"opciones": [{"texto": "a"}, {"texto": "b"}]}, "faltan «consecuencia»"),
-        (9, {"opciones": "a o b"}, "«opciones» es una lista"),
+        (9, {"opciones": None}, "V1-R-10: faltan «opciones»"),
         (9, {"id": "V1-R-99"}, "V1-R-99: no es uno de los hallazgos del encargo"),
         (9, {"id": "V1-R-01"}, "V1-R-01: está repetido"),
         (9, {"id": 10}, "elemento 10: «id» no es el de un hallazgo"),
@@ -867,11 +869,116 @@ def test_un_hallazgo_sin_veredicto_se_rechaza() -> None:
 
 
 @pytest.mark.parametrize(
-    "texto", ["", "[]", '{"hallazgos": [], "mas": 1}', '{"hallazgos": NaN}']
+    "texto", ["", "[]", '{"hallazgos": []}', "Aquí va:\n## V1-R-01\nclase: mejora"]
 )
 def test_lo_que_no_es_una_respuesta_se_rechaza(texto: str) -> None:
     with pytest.raises(ReviewRefused):
         spec_solver.check_answer(texto, _doce())
+
+
+# ── Lo que devuelve: los bloques, sin nada que escapar (#191) ───────────────
+
+FRASE_DE_LA_DEMO = 'Quita el criterio "Elegir fecha" de T-02: el "hoy" de CU-02 manda.'
+
+
+def _uno_abierto() -> tuple[spec_solver.Finding, ...]:
+    return spec_solver.read_findings(json.dumps({"hallazgos": [_hallazgo("V1-R-01")]}))
+
+
+def test_unas_comillas_rectas_no_rompen_la_respuesta() -> None:
+    """En la demo de T-21, unas comillas sin escapar rompieron el JSON dos veces."""
+    texto = bloques(
+        _decidido("V1-R-01", "refuerza", "resuelto")
+        | {
+            "decision": FRASE_DE_LA_DEMO,
+            "apoyo": 'Regla 4 y la sección "Estados".',
+        }
+    )
+    (veredicto,) = spec_solver.check_answer(texto, _uno_abierto()).verdicts
+    assert veredicto.decision == FRASE_DE_LA_DEMO
+    assert veredicto.support == 'Regla 4 y la sección "Estados".'
+
+
+def test_las_lineas_sangradas_siguen_al_campo_y_el_contexto_guarda_sus_lineas() -> None:
+    texto = (
+        "## V1-R-01\nclase: opciones\nestado: de-pedro\n"
+        "decision: ¿Una\n  o otra?\napoyo: Las dos\n\tvalen.\n"
+        "contexto: Primera.\n  Segunda.\n"
+        "opcion: a) Una\n  larga\nconsecuencia: Pasa\n  algo.\n"
+        "opcion: b) Otra\nconsecuencia: Nada.\n"
+        "recomendacion: a), porque\n  sí.\n"
+    )
+    (veredicto,) = spec_solver.check_answer(texto, _uno_abierto()).verdicts
+    assert (veredicto.decision, veredicto.support) == ("¿Una o otra?", "Las dos valen.")
+    assert veredicto.context == "Primera.\nSegunda."
+    assert veredicto.options[0] == spec_solver.Option("a) Una larga", "Pasa algo.")
+    assert veredicto.recommendation == "a), porque sí."
+
+
+def test_una_respuesta_con_bom_y_crlf_vale() -> None:
+    texto = bloques(_decidido("V1-R-01", "refuerza", "resuelto"))
+    texto = "\ufeff" + texto.replace("\n", "\r\n")
+    assert len(spec_solver.check_answer(texto, _uno_abierto()).verdicts) == 1
+
+
+@pytest.mark.parametrize(
+    ("texto", "problema"),
+    [
+        (
+            "## V1-R-01\nclase: refuerza\nestado: resuelto\ndecision: Una\nsigue aquí\n"
+            "apoyo: x",
+            "línea 5: no es «clave: valor»",
+        ),
+        (
+            "Aquí va:\n## V1-R-01\nclase: refuerza\nestado: resuelto\ndecision: x\n"
+            "apoyo: x",
+            "línea 1: antes del primer «## V1-R-01» no va nada",
+        ),
+        (
+            "## V1-R-01\n  sangrada\nclase: refuerza\nestado: resuelto\ndecision: x\n"
+            "apoyo: x",
+            "línea 2: va sangrada, pero no sigue a ningún campo",
+        ),
+        (
+            "## V1-R-01\nclase: refuerza\nclase: mejora\nestado: resuelto\n"
+            "decision: x\napoyo: x",
+            "línea 3: «clase» está repetida en V1-R-01",
+        ),
+        (
+            "## V1-R-01\nclase: opciones\nestado: de-pedro\ndecision: x\napoyo: x\n"
+            "contexto: x\nconsecuencia: sin opción\nrecomendacion: a)",
+            "línea 7: «consecuencia» va justo después de su «opcion»",
+        ),
+        (
+            "## V1-R-01\nclase: no-converge\nestado: resuelto\ndecision: x\napoyo: x\n"
+            "toca:",
+            "línea 6: «toca» es «ninguna» o las clases de Pedro",
+        ),
+        (
+            "## V1-R-01\nclase: refuerza\nestado: resuelto\ndecision: x\napoyo: x\n"
+            "  ## V1-R-02",
+            "",
+        ),
+    ],
+)
+def test_lo_que_no_es_un_bloque_dice_su_linea(texto: str, problema: str) -> None:
+    if not problema:  # una línea sangrada que parece un bloque es texto del campo
+        (veredicto,) = spec_solver.check_answer(texto, _uno_abierto()).verdicts
+        assert veredicto.support == "x ## V1-R-02"
+        return
+    with pytest.raises(ReviewRefused) as error:
+        spec_solver.check_answer(texto, _uno_abierto())
+    assert any(problema in p for p in error.value.problems), error.value.problems
+
+
+def test_toca_ninguna_es_la_lista_vacia() -> None:
+    hallazgos = spec_solver.read_findings(
+        json.dumps({"hallazgos": [_hallazgo("V1-R-01")]})
+    )
+    texto = bloques(_decidido("V1-R-01", "no-converge", "resuelto", toca=[]))
+    assert "toca: ninguna" in texto
+    (veredicto,) = spec_solver.check_answer(texto, hallazgos).verdicts
+    assert veredicto.touches == ()
 
 
 # ── La orden «spec revision respuesta» ──────────────────────────────────────
@@ -885,8 +992,8 @@ def _orden_respuesta(
         json.dumps({"hallazgos": [_hallazgo(n, bloqueante=c) for n, _, c in DOCE]}),
         encoding="utf-8",
     )
-    devuelta = tmp_path / "respuesta.json"
-    devuelta.write_text(json.dumps({"hallazgos": respuesta}), encoding="utf-8")
+    devuelta = tmp_path / "respuesta.md"
+    devuelta.write_text(bloques(*respuesta), encoding="utf-8")
     return [
         "spec",
         "revision",

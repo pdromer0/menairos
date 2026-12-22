@@ -62,6 +62,7 @@ es una fase de `/crear-spec` a revisar.
 
 Repite hasta que `accion` sea `informe` o `cerrado`. Cada orden se pide con `--json`; si `ok` es
 false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuentan`) y sus `avisos`.
+Si trae `escaladas`, dile que la CLI se las pasa a él sin aplicarlas.
 Antes de escribir en `.cache/menairos/bucle/` un fichero que ya existe y no has leído en esta
 sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
 
@@ -79,7 +80,9 @@ sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
 2. **`clasificar`** y **`aplicar`:** lanza el subagente `menairos:solucionador-spec` con el `modelo`
    que da la orden y pásale **el campo `encargo`, literal y nada más**. Escribe su respuesta en
    `.cache/menairos/bucle/solucion.md` y ejecuta `menairos spec bucle solucion --de FICHERO --json`. Con `motivo`
-   `respuesta`, pídesela **una sola vez** más, igual que al revisor.
+   `respuesta`, lanza otro con **el campo `reintento`, literal y nada más** (lleva los `errores` y su
+   respuesta) y guarda lo que devuelva igual. **Dos reintentos como mucho:** si el segundo falla, o
+   `reintento` es `null`, di los `errores` a Pedro y para.
 3. Vuelve a `menairos spec bucle siguiente --json`.
 
 **El bucle para con su motivo** cuando un arreglo deja la capa 1 en rojo (`capa-1`) o el
@@ -97,8 +100,12 @@ tú. Con `estado`, el bucle no está en ese paso: vuelve a `siguiente`.
    métricas, con su tiempo medido por marcas de hora que anota la CLI (cota superior: cuenta sus
    pausas). Si no cuadra, puede cambiar esa línea por «N min (corregido por Pedro; medido: M min)»:
    la CLI la respeta y lo deja dicho.
-2. Sus respuestas, todas en un mensaje, de tres formas: `V4-R-13: b`, `V4-R-13: otra cosa: …` y
-   `revoco V4-R-12: …`. **Las aplica la CLI, no tú:** escribe su mensaje tal cual, sin
+2. Sus respuestas, en un mensaje y **una por línea** (enséñaselo así, con sus ids):
+   - `V4-R-13: b`
+   - `V4-R-14: otra cosa: …`
+   - `revoco V4-R-12: …`
+
+   **Las aplica la CLI, no tú:** escribe su mensaje tal cual, sin
    interpretarlo, en `.cache/menairos/bucle/respuestas.md` y ejecuta
    `menairos spec bucle responder --de FICHERO --json`. No toques los documentos por él.
 3. Enséñale lo que da: `rechazadas` (una mala o de un id desconocido no cambia nada y las demás sí

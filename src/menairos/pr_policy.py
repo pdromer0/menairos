@@ -22,7 +22,8 @@ read as git objects (:mod:`menairos.pr_diff`), never run.
 - with ``autonomia.dependencias_nuevas_pasan_por_pedro``, a new dependency, as
   each stack template reads it (:data:`READERS`). A file that cannot be read
   (also a symbolic link, whose text git gives instead of what the tools
-  follow, #182), or a template with no reader, holds too.
+  follow, #182; and, with ``python-uv``, any link of the own diff or called like
+  a file of dependencies, #188), or a template with no reader, holds too.
 - what a template of the stack protects on its own (T-17 of the H2), whatever
   ``[autonomia]`` says: its paths (:data:`TEMPLATE_PATHS`), on top of
   ``rutas_protegidas``, and what changes what runs or how the package manager
@@ -501,6 +502,10 @@ def _named(files: list[str], name: str) -> list[str]:
     return [name, *sorted(f for f in files if f.endswith("/" + name))]
 
 
+LINKED_NAMES = ("pyproject.toml", "uv.lock", "uv.toml")
+"""The files of dependencies of ``python-uv`` that ``uv`` reads where it finds them."""
+
+
 def python_uv(root: Path, base: str, head: str, files: list[str]) -> list[str]:
     """New dependencies of the ``python-uv`` template.
 
@@ -516,7 +521,17 @@ def python_uv(root: Path, base: str, head: str, files: list[str]) -> list[str]:
 
     And a package of a ``uv.lock`` whose name or source is new, and a
     ``uv.toml`` of the own diff that exists at the head.
+
+    ``uv`` follows symbolic links, and git only gives the text of the target
+    that the branch chose. So :class:`_Unreadable` is any link of the own diff
+    (a folder linked as a workspace member adds one without a file of ours to
+    read) and any link of the head's tree called like a file of dependencies,
+    at any depth: one that ``main`` already has and the branch leaves alone
+    still changes when the branch changes its target (#188).
     """
+    for link in pr_diff.symlinks(root, head):
+        if link in files or link.rpartition("/")[2] in LINKED_NAMES:
+            raise _Unreadable(link)
     found: list[str] = []
 
     def add(name: str) -> None:

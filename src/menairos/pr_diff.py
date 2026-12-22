@@ -176,6 +176,22 @@ def file_mode(repo: Path, commit: str, path: str) -> str | None:
     return None
 
 
+def symlinks(repo: Path, commit: str) -> list[str]:
+    """Every symbolic link (mode ``120000``) in the whole tree of ``commit``.
+
+    One ``git ls-tree -r``, so a link that no diff touches shows too: a program
+    that follows it reads what the branch changed at its target (#188).
+    """
+    _check_sha(commit)
+    listed = _ok(repo, "ls-tree", "-r", "-z", commit)
+    found: list[str] = []
+    for entry in listed.split(b"\0"):
+        meta, _, name = entry.partition(b"\t")
+        if entry and meta.split(b" ")[0] == b"120000":
+            found.append(name.decode("utf-8", "replace"))
+    return sorted(found)
+
+
 def own_fingerprint(repo: Path, main: str, head: str) -> str:
     """The SHA-256 of :func:`own_patch`, in hex."""
     return hashlib.sha256(own_patch(repo, main, head)).hexdigest()

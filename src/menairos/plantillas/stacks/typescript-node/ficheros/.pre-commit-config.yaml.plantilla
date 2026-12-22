@@ -5,13 +5,13 @@ repos:
         name: biome format
         entry: npm run --silent format --
         language: system
-        files: &web ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$
+        files: ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$
         types: [text]
       - id: biome-check
         name: biome check
         entry: npm run --silent lint -- --no-errors-on-unmatched
         language: system
-        files: *web
+        files: ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$
         types: [text]
       - id: tsc
         name: tsc

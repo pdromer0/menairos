@@ -23,6 +23,14 @@ of the loop's files::
 revocation the report only says that Pedro decided it, so the share revoked cannot be
 read back from the report.
 
+``preguntas`` (optional, #191) are the findings the reviewer asked as questions for
+Pedro: the solver only closes them as ``ya-cubierto`` or ``jurisprudencia``, also in a
+pass, when the review that brought them is no longer in the state of the loop.
+``escaladas`` (optional, #191) are the questions the solver decided and the CLI passed
+to Pedro with its proposal as option a): the *Resumen* counts them, and how many he
+answered with that option, to see whether the rule can be relaxed. Both are written
+only when they have something, so the files of before stay as they were.
+
 Pedro can correct his time in the report: he changes its line to ``30 min (corregido
 por Pedro; medido: 45 min)``. :func:`refresh` keeps it, goes on updating what was
 measured and leaves alone a line it does not understand.
@@ -37,8 +45,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from menairos import spec_report
+from menairos import spec_answers, spec_report
 from menairos.spec_loop import ROUND_NAMES, State
 from menairos.spec_report import Report
 from menairos.spec_report_files import write_text
@@ -126,6 +135,10 @@ class Ledger:
     spans: tuple[Span, ...] = ()
     revoked: tuple[str, ...] = ()
     """What Pedro revoked and the solver had decided."""
+    questions: tuple[str, ...] = ()
+    """What the reviewer asked as questions for Pedro (#191)."""
+    escalated: tuple[str, ...] = ()
+    """The questions the CLI passed to Pedro with the solver's proposal (#191)."""
 
     def is_open(self, origin: str, block: str) -> bool:
         return any(
@@ -158,6 +171,16 @@ class Ledger:
     def revoke(self, ids: Iterable[str]) -> Ledger:
         found = sorted({*self.revoked, *ids})
         return replace(self, revoked=tuple(found))
+
+    def ask(self, ids: Iterable[str]) -> Ledger:
+        """Note findings the reviewer asked as questions for Pedro."""
+        found = sorted({*self.questions, *ids})
+        return replace(self, questions=tuple(found))
+
+    def escalate(self, ids: Iterable[str]) -> Ledger:
+        """Note questions the CLI passed to Pedro with the solver's proposal."""
+        found = sorted({*self.escalated, *ids})
+        return replace(self, escalated=tuple(found))
 
     @property
     def minutes(self) -> int | None:
@@ -193,12 +216,24 @@ def _ledger(data: object) -> Ledger:
     if not isinstance(data["tramos"], list):
         raise ValueError("«tramos» tiene que ser una lista")
     spans = tuple(_span(item) for item in data["tramos"])
-    revoked = data["revocados"]
-    if not isinstance(revoked, list) or not all(
-        isinstance(i, str) and spec_report.FINDING_ID.fullmatch(i) for i in revoked
+    revoked = _ids(data, "revocados")
+    return Ledger(
+        spans,
+        revoked,
+        _ids(data, "preguntas", optional=True),
+        _ids(data, "escaladas", optional=True),
+    )
+
+
+def _ids(data: dict[str, Any], key: str, *, optional: bool = False) -> tuple[str, ...]:
+    """The ids under ``key``; an optional key that is missing is an empty list."""
+    found = data.get(key, []) if optional else data[key]
+    if not isinstance(found, list) or not all(
+        isinstance(i, str) and spec_report.FINDING_ID.fullmatch(i)
+        for i in found  # pyright: ignore[reportUnknownVariableType]
     ):
-        raise ValueError("revocados")
-    return Ledger(spans, tuple(revoked))
+        raise ValueError(key)
+    return tuple(found)  # pyright: ignore[reportUnknownArgumentType]
 
 
 def _span(item: dict[str, str | None]) -> Span:
@@ -239,6 +274,10 @@ def dump(ledger: Ledger) -> str:
         ],
         "revocados": list(ledger.revoked),
     }
+    if ledger.questions:
+        data["preguntas"] = list(ledger.questions)
+    if ledger.escalated:
+        data["escaladas"] = list(ledger.escalated)
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -281,14 +320,32 @@ def answered(
 
 def refresh(report: Report, ledger: Ledger) -> Report:
     """``report`` with the six lines of metrics written (or written again) at the end of
-    its *Resumen*, after the lines of the loop, which stay as they are."""
+    its *Resumen*, after the lines of the loop, which stay as they are; and, if the CLI
+    passed Pedro a question the solver decided, the line that counts them (#191)."""
     own = _lines(report, ledger)
+    escalated = _escalated(report, ledger)
+    if escalated is not None:
+        own.append((L_ESCALATED, escalated))
     kept = [
         line
         for line in report.summary
-        if line != PLACEHOLDER and _label(line) not in LABELS
+        if line != PLACEHOLDER and _label(line) not in (*LABELS, L_ESCALATED)
     ]
     return replace(report, summary=(*kept, *(f"- **{k}:** {v}" for k, v in own)))
+
+
+L_ESCALATED = "Preguntas que escaló la CLI"
+"""Not one of the six :data:`LABELS`: the report of the milestone does not copy it."""
+
+
+def _escalated(report: Report, ledger: Ledger) -> str | None:
+    """How many questions the CLI passed to Pedro with the solver's proposal and how
+    many he answered with it (option a), or ``None`` if it passed none."""
+    found = [f for f in report.findings if f.id in ledger.escalated]
+    if not found:
+        return None
+    accepted = sum(spec_answers.chosen_option(f) == "a" for f in found)
+    return f"{len(found)} ({accepted} con la propuesta del solucionador)"
 
 
 def _label(line: str) -> str | None:
