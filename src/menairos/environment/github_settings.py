@@ -261,6 +261,23 @@ def secrets_refused(target: Target, error: GitHubError) -> Reading | None:
 
 
 APP_MISSING = "App sin instalar"
+SECRET_NAMES = ("MENAIROS_APP_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+VARIABLE_NAME = "MENAIROS_APP_CLIENT_ID"
+
+
+def app_steps(repo: str) -> str:
+    """What the user does after the ruleset is refused for the App (#194).
+
+    In a new repository this is the first time the App and the credentials can
+    be put anywhere: the repository did not exist before ``entorno github``.
+    """
+    return (
+        f"1) instala {APP_NAME} en {repo}; "
+        f"2) en https://github.com/{repo}/settings/secrets/actions pon los secretos "
+        f"{' y '.join(SECRET_NAMES)} y, en Variables, {VARIABLE_NAME} "
+        "(nunca sus valores en el chat); "
+        f"3) repite {RERUN}"
+    )
 
 
 def ruleset_refused(target: Target, error: GitHubError) -> Reading | None:
@@ -274,8 +291,8 @@ def ruleset_refused(target: Target, error: GitHubError) -> Reading | None:
     ):
         return Reading(
             "manual",
-            f"{APP_MISSING}: instala {APP_NAME} en {target.repo} "
-            "y repite menairos entorno github",
+            f"{APP_MISSING}: GitHub no acepta el ruleset sin ella. "
+            + app_steps(target.repo),
             RERUN,
         )
     return plan_limit(target, error, (403,), "/rulesets")
@@ -318,13 +335,9 @@ def automatic_credentials(target: Target) -> Reading:
     """Check only names; neither reads nor writes credential values."""
     secrets = credential_names(target, "secrets")
     variables = credential_names(target, "variables")
-    missing = [
-        n
-        for n in ("MENAIROS_APP_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
-        if n not in secrets
-    ]
-    if "MENAIROS_APP_CLIENT_ID" not in variables:
-        missing.append("MENAIROS_APP_CLIENT_ID")
+    missing = [n for n in SECRET_NAMES if n not in secrets]
+    if VARIABLE_NAME not in variables:
+        missing.append(VARIABLE_NAME)
     if missing:
         return Reading(
             "manual",
