@@ -1,19 +1,20 @@
-# Menairos v3.1.1 — manual de usuario
+# Menairos v3.2.0 — manual de usuario
 
 ## Qué es Menairos
 
 Menairos lleva un proyecto de software de la idea a una versión publicada con agentes de IA (Claude Code, y Codex como revisor). Tú decides el producto, apruebas los planes y validas lo que se entrega. Los agentes especifican contigo, implementan y revisan. Es la v3 del método: continúa el método v2 y lo convierte en un plugin de Claude Code más una CLI en Python.
 
-**Qué hace la v3.1.1** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
+**Qué hace la v3.2.0** (lo que cambia respecto a cada versión está en `docs/versiones.md`):
 
 - **Especificar** un proyecto nuevo por fases, conversando contigo, o a partir de una demo que ya existe (modo MVP).
-- **Validar** la especificación con reglas sin modelo y con un revisor de contexto limpio (Claude o Codex), y publicarla en GitHub como milestone, issues y dependencias.
+- **Validar** la especificación con reglas sin modelo y en un bucle (desde la v3.2.0): un revisor de contexto limpio (Claude o Codex) encuentra, un solucionador arregla lo que no es tuyo y a ti te llega un único informe que respondes en bloque. Después se publica en GitHub como milestone, issues y dependencias.
 - **Preparar el entorno:** tu máquina, el repo con sus plantillas, GitHub protegido y el entorno de las sesiones en la nube.
 - **Implementar** cada tarea de la rama al PR, en local o en la nube, en modo **manual** (apruebas el plan y fusionas tú) o **didáctico** (lo mismo, explicándote los conceptos).
 - **Cerrar el hito** con su informe, tu revisión, la etiqueta de versión y la Release; y **especificar el siguiente** a partir de ese informe.
+- **Proyectos web** (desde la v3.2.0): front en TypeScript y back en Python en el mismo repo, con comprobación en navegador y capturas en el cierre.
 - **Modo automático** (desde la v3.1.0, en GitHub Actions): un orquestador que lanza las tareas solo, revisores que bloquean el PR y fusión por política. Tú respondes a los escalados, apruebas las críticas y lanzas `--aprobar` del cierre.
 
-**Qué no hace todavía:** el primer uso real del modo automático es el piloto; la v3.1.0 se probó entera en un repo de demo con un hito sintético de cuatro tareas (`tests/demo/` en el repo de Menairos).
+**Qué no hace todavía:** el primer uso real del modo automático es el piloto; la v3.1.0 y la v3.2.0 se probaron enteras en repos de demo con un hito sintético de cuatro tareas (las actas de la v3.2.0, en `docs/specs/hito-2/actas/`). Los servicios con Docker no entraron, y el diseño de la interfaz de un proyecto web queda para el piloto web.
 
 **Para quién:** una persona que lleva sus propios proyectos en GitHub (cuenta personal), trabaja en WSL2 y usa Claude Code con una suscripción Max. Equipos de varias personas, proyectos fuera de GitHub y despliegue a producción quedan fuera por ahora.
 
@@ -35,8 +36,8 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.1.1
-claude plugin marketplace add "pdromer0/menairos#v3.1.1"
+uv tool install git+https://github.com/pdromer0/menairos@v3.2.0
+claude plugin marketplace add "pdromer0/menairos#v3.2.0"
 claude plugin install menairos@menairos --scope user
 ```
 
