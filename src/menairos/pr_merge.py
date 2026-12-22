@@ -44,6 +44,15 @@ writes with the App's (:func:`apply`), as ``politica`` does.
    change ``ci.yml``) is not retried: the pull request is assigned to Pedro,
    with a fixed comment, and he updates the branch (decision of Pedro, T-10).
    A conflict is told by reading the pull request again (``mergeable``).
+7. **A required check that never started** (#193): ``revision`` green, every
+   other check green or with no run at all at the head, and more than
+   :data:`ABSENT_MINUTES` since the head was pushed (the oldest ``started_at``
+   of its required runs). GitHub may not launch a check, and then no event
+   ever comes: the App **relaunches** them once, with an empty commit on the
+   branch (the head's tree, the head as its only parent: the own diff does
+   not change, so ``revision`` and ``politica`` are kept). If the head is that
+   empty commit and the check is still missing, it **escalates** instead.
+   Closing and reopening the pull request does not relaunch ``CodeQL``.
 
 The squash title comes from the tasks file of ``main`` (Pedro's text), never
 from the model, and the message is empty: no closing keyword of a commit of
@@ -51,8 +60,9 @@ the model reaches ``main``.
 """
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -75,9 +85,14 @@ from menairos.spec_validation import CONFIG_FILE, UsageError, load_required
 from menairos.task_context import is_app
 
 NEEDS_PEDRO = "necesita-pedro"
+ABSENT = "check-ausente"
+"""A required check with no run at the head for too long (#193)."""
+ABSENT_MINUTES = 20
+"""Minutes since the push of the head before a missing check counts as absent."""
 NOTHING, MERGE, UPDATE = "nada", "fusionar", "actualizar"
 CORRECT, ESCALATE, NOTICE = "corregir", "escalar", "avisar"
-ACTIONS = (NOTHING, MERGE, UPDATE, CORRECT, ESCALATE, NOTICE)
+RELAUNCH = "relanzar"
+ACTIONS = (NOTHING, MERGE, UPDATE, CORRECT, ESCALATE, NOTICE, RELAUNCH)
 GREEN, MISSING, RUNNING, RED = "verde", "falta", "en-marcha", "rojo"
 CHANGES = "cambios"
 """``revision`` with ``failure``: the review asks for changes (a round, T-10)."""
@@ -103,6 +118,11 @@ REASONS = {
         "el check revision no acabó en success ni en failure (cancelado, agotado…)"
     ),
     "checks-en-rojo": "hay checks obligatorios en rojo",
+    ABSENT: (
+        "falta un check obligatorio en la cabeza, sin ninguna ejecución, desde hace "
+        "más de 20 min: se relanza una vez con un commit vacío y, si sigue "
+        "faltando, se escala"
+    ),
     "desfasada": "los cuatro checks en verde y la rama va detrás de main",
     "lista": "los cuatro checks en verde y la rama al día",
     "escalado-sin-etiqueta": (
@@ -181,6 +201,10 @@ class Decision:
     conflict: bool = False
     """Whether the round is for a conflict with ``main`` seen in ``mergeable``
     (#184): it is reserved and escalated with that reason, not ``cambios``."""
+    absent: tuple[str, ...] = ()
+    """With :data:`ABSENT`: the required checks with no run at the head."""
+    minutes: int = 0
+    """With :data:`ABSENT`: whole minutes since the head was pushed."""
 
     def as_json(self) -> dict[str, Any]:
         """The keys ``menairos fusion`` prints, in Spanish, in this order."""
@@ -211,6 +235,8 @@ class Decision:
             "escalado": self.escalation,
             "sesion": self.session,
             "conflicto": self.conflict,
+            "ausentes": list(self.absent),
+            "minutos": self.minutes,
         }
 
 
@@ -230,6 +256,7 @@ def decide(
     head_of: Callable[[Path], str] | None = None,
     event: str | None = None,
     relaunch: bool = False,
+    now: datetime | None = None,
 ) -> Decision:
     """What the merge job does with pull request ``number`` at its head now.
 
@@ -237,7 +264,8 @@ def decide(
     objects. ``event`` is the event of the run: only one of
     :data:`~menairos.pr_rounds.SESSION_EVENTS` starts a correction. With
     ``relaunch`` (the repaso, T-13), a correction that died without publishing
-    gets another attempt of the same round. Raises :class:`UsageError`,
+    gets another attempt of the same round. ``now`` is the moment that
+    measures an absent check (the clock, by default). Raises :class:`UsageError`,
     :class:`~menairos.github.GitHubError`, :class:`~menairos.pr_diff.DiffError`
     or :class:`~menairos.pr_rounds.RoundsError` if it cannot decide (exit 2).
     """
@@ -340,7 +368,7 @@ def decide(
     session = event in pr_rounds.SESSION_EVENTS
     more: dict[str, Any] = {"escalation": escalation, "session": session}
 
-    states = read_checks(reader, repo, sha)
+    states, pushed = read_checks_since(reader, repo, sha)
     kept = None
     if states[REVIEW_CHECK] == MISSING:
         kept = kept_verdict(reader, repo, root, number, main, sha)
@@ -406,6 +434,24 @@ def decide(
         reason = "revision-fallida"
     elif any(state == RED for state in states.values()):
         reason = "checks-en-rojo"
+    elif (
+        absent := absent_checks(states, pushed, now or datetime.now(UTC))
+    ) is not None:
+        names, minutes = absent
+        again = relaunched_head(reader, repo, root, number, sha, escalation)
+        return Decision(
+            ESCALATE if again else RELAUNCH,
+            ABSENT,
+            number,
+            sha,
+            main,
+            checks=checks,
+            kept=kept,
+            absent=names,
+            minutes=minutes,
+            **more,
+            **_ids(found),
+        )
     elif any(state in (MISSING, RUNNING) for state in states.values()):
         reason = "esperando"
     elif (due := lenient(correction)) is not None and due.reason == "correccion-viva":
@@ -486,10 +532,27 @@ def read_checks(client: GitHub, repo: str, sha: str) -> dict[str, str]:
     Of the runs with that name and App, the newest one (highest id) counts,
     as on GitHub: a newer run still in progress is not green.
     """
+    return read_checks_since(client, repo, sha)[0]
+
+
+def read_checks_since(
+    client: GitHub, repo: str, sha: str
+) -> tuple[dict[str, str], datetime | None]:
+    """:func:`read_checks`, and when the head was pushed, as far as they tell.
+
+    That moment is the oldest ``started_at`` of the required runs at ``sha``
+    (none can start before the push), or ``None`` with none to read.
+    """
     states: dict[str, str] = {}
+    starts: list[datetime] = []
     for required in AUTOMATIC_CHECKS:
         name: str = required["context"]
         runs = pr_diff.app_checks(client, repo, sha, name, required["integration_id"])
+        starts.extend(
+            moment
+            for run in runs
+            if (moment := _moment(run.get("started_at"))) is not None
+        )
         newest = max(runs, key=lambda run: _int(run.get("id")), default=None)
         if newest is None:
             states[name] = MISSING
@@ -501,7 +564,59 @@ def read_checks(client: GitHub, repo: str, sha: str) -> dict[str, str]:
             states[name] = CHANGES
         else:
             states[name] = RED
-    return states
+    return states, min(starts, default=None)
+
+
+def absent_checks(
+    states: Mapping[str, str], pushed: datetime | None, now: datetime
+) -> tuple[tuple[str, ...], int] | None:
+    """The absent checks and the minutes since the push, or ``None`` (#193).
+
+    Absent: ``revision`` green, the others green or with no run at all, at
+    least one with none, and more than :data:`ABSENT_MINUTES` since the push.
+    ``revision`` missing has its own policy (the repaso relaunches ``revisar``,
+    T-16), and a check in progress, red or ``neutral`` is not absent.
+    """
+    if states.get(REVIEW_CHECK) != GREEN or pushed is None:
+        return None
+    if any(state not in (GREEN, MISSING) for state in states.values()):
+        return None
+    names = tuple(name for name, state in states.items() if state == MISSING)
+    elapsed = now - pushed
+    if not names or elapsed <= timedelta(minutes=ABSENT_MINUTES):
+        return None
+    return names, int(elapsed / timedelta(minutes=1))
+
+
+def relaunch_digest(sha: str, escalation: int) -> str:
+    """The digest of the relaunch from ``sha`` with the escalation in force."""
+    return ac.output_digest(f"relanzar-checks {sha} {escalation}".encode())
+
+
+def relaunches(client: GitHub, repo: str, number: int) -> set[str]:
+    """The digests of the relaunches the App recorded in pull request ``number``."""
+    found: set[str] = set()
+    for comment in client.get_all(f"repos/{repo}/issues/{number}/comments"):
+        if not is_app(comment):
+            continue
+        mark = ac.read_mark(_dig(comment, "body"))
+        if mark is not None and mark.kind == "fusion" and mark.role == "fusion":
+            found.add(mark.digest)
+    return found
+
+
+def relaunched_head(
+    client: GitHub, repo: str, root: Path, number: int, sha: str, escalation: int
+) -> bool:
+    """Whether ``sha`` is the empty commit of a relaunch with this escalation.
+
+    It has one parent with its same tree, and the App recorded a relaunch from
+    that parent with the escalation in force: once per head and answer.
+    """
+    above = pr_diff.parents(root, sha)
+    if len(above) != 1 or pr_diff.tree(root, sha) != pr_diff.tree(root, above[0]):
+        return False
+    return relaunch_digest(above[0], escalation) in relaunches(client, repo, number)
 
 
 def kept_verdict(
@@ -607,6 +722,20 @@ def checked(data: Any) -> Decision:
         raise bad("conflicto con un motivo que no es de un conflicto")
     if action == CORRECT and conflict != (reason == "en-conflicto"):
         raise bad("conflicto y motivo no casan")
+    absent, minutes = get("ausentes"), get("minutos")
+    names = {str(required["context"]) for required in AUTOMATIC_CHECKS}
+    if (
+        not isinstance(absent, list)
+        or any(name not in names - {REVIEW_CHECK} for name in absent)  # pyright: ignore[reportUnknownVariableType]
+        or len(set(absent)) != len(absent)  # pyright: ignore[reportUnknownArgumentType]
+    ):
+        raise bad("ausentes")
+    if type(minutes) is not int or minutes < 0:
+        raise bad("minutos")
+    if (reason == ABSENT) != bool(absent) or (
+        reason == ABSENT and minutes < ABSENT_MINUTES
+    ):
+        raise bad("ausentes y motivo no casan")
     due = _round(get("ronda"), bad)
     needs_round = action == CORRECT or reason in (
         "rondas-agotadas",
@@ -635,6 +764,8 @@ def checked(data: Any) -> Decision:
         escalation=escalation,
         session=session,
         conflict=conflict,
+        absent=tuple(str(name) for name in absent),  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        minutes=minutes if reason == ABSENT else 0,
     )
 
 
@@ -642,7 +773,9 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     MERGE: ("lista",),
     UPDATE: ("desfasada",),
     CORRECT: ("cambios-pedidos", "en-conflicto"),
+    RELAUNCH: (ABSENT,),
     ESCALATE: (
+        ABSENT,
         "rondas-agotadas",
         "intentos-agotados",
         "escalado-sin-etiqueta",
@@ -779,6 +912,8 @@ def apply(
         return Outcome(NOTHING, NEEDS_PEDRO, number, sha, kept)
     if decision.action == CORRECT:
         return reserve(client, repo, decision, cause, run, kept)
+    if decision.action == RELAUNCH:
+        return relaunch_checks(client, repo, root, decision, run, kept)
     if decision.action == UPDATE:
         done = update_branch(client, repo, decision, run, kept)
         if done.result != "conflicto":
@@ -877,6 +1012,125 @@ def reserve(
     )
 
 
+RELAUNCH_MESSAGE = "chore: relanza los checks de la cabeza {head}"
+"""The message of the empty commit; no closing keyword can come into it."""
+
+
+def relaunch_checks(
+    client: GitHub, repo: str, root: Path, decision: Decision, run: int, kept: bool
+) -> Outcome:
+    """The empty commit that relaunches the checks of the head (#193).
+
+    First the record of the relaunch in the pull request (once per head and
+    escalation), then the commit (the head's tree, the head as its only
+    parent) and the branch moved to it with no force: if the branch moved
+    meanwhile, GitHub refuses it and nothing more is done. Cut between the
+    record and the branch, the next look relaunches from the same head and
+    does not write the record again.
+    """
+    number, sha = decision.pull, decision.sha or ""
+    branch = decision.branch or ""
+    digest = relaunch_digest(sha, decision.escalation)
+    if digest not in relaunches(client, repo, number):
+        mark = ac.Mark(
+            "fusion",
+            decision.milestone or 0,
+            decision.task or "",
+            "fusion",
+            1,
+            run,
+            digest,
+        )
+        body = "\n".join(
+            [
+                mark.text,
+                "### Fusión: se relanzan los checks",
+                "",
+                f"Falta {_listed(decision.absent)} en la cabeza `{sha}` desde hace "
+                f"{decision.minutes} min, sin ninguna ejecución: GitHub no lo lanzó. "
+                "La App sube un commit vacío a la rama para relanzar los checks; el "
+                "diff propio no cambia, así que `revision` y `politica` se "
+                "conservan. Si en la cabeza nueva sigue faltando, se escala.",
+                "",
+                f"Ejecución: {_run_url(repo, run)}",
+            ]
+        )
+        client.post(f"repos/{repo}/issues/{number}/comments", {"body": body})
+    created = client.post(
+        f"repos/{repo}/git/commits",
+        {
+            "message": RELAUNCH_MESSAGE.format(head=sha[:12]),
+            "tree": pr_diff.tree(root, sha),
+            "parents": [sha],
+        },
+    )
+    new = _dig(created, "sha")
+    if not isinstance(new, str) or not _SHA.fullmatch(new):
+        raise MergeError(f"GitHub no dio el SHA del commit vacío de #{number}")
+    try:
+        client.patch(
+            f"repos/{repo}/git/refs/heads/{branch}", {"sha": new, "force": False}
+        )
+    except GitHubError as error:
+        if error.status == 422:
+            return Outcome(NOTHING, "cabeza-cambiada", number, sha, kept)
+        raise
+    return Outcome("relanzado", ABSENT, number, sha, kept)
+
+
+def absent_text(
+    number: int,
+    head: str,
+    names: Sequence[str],
+    minutes: int,
+    *,
+    relaunched: str | None = None,
+    blocked: Sequence[str] = (),
+) -> dict[str, Any]:
+    """The escalation of a check still absent after its relaunch: fixed text.
+
+    ``relaunched`` is the head the empty commit relaunched, if it is known."""
+    since = f" desde la cabeza {relaunched}" if relaunched else ""
+    return {
+        "contexto": (
+            f"Falta {_listed(names)} en la cabeza {head} del PR #{number} desde "
+            f"hace {minutes} min, sin ninguna ejecución, y esa cabeza ya es el "
+            f"commit vacío que lo relanzó{since} (motivo `{ABSENT}`: "
+            f"{REASONS[ABSENT]})."
+        ),
+        "pregunta": "¿Cómo sigue el PR?",
+        "opciones": [
+            {
+                "texto": (
+                    "Relanza tú el check en GitHub, comenta aquí «A» y después "
+                    "quita necesita-pedro."
+                ),
+                "consecuencia": (
+                    "La fusión sigue sola cuando llegue el check; si vuelve a "
+                    "faltar, la App lo relanza una vez más y, si no, pregunta otra "
+                    "vez."
+                ),
+            },
+            {
+                "texto": (
+                    "Cierra tú el PR si la tarea no sigue, comenta aquí «B» y "
+                    "después quita necesita-pedro."
+                ),
+                "consecuencia": "La tarea queda contigo.",
+            },
+        ],
+        "recomendacion": "A, si GitHub no tiene una incidencia abierta.",
+        "bloquea": list(blocked),
+    }
+
+
+def _listed(names: Sequence[str]) -> str:
+    quoted = [f"`{name}`" for name in names]
+    if len(quoted) < 2:
+        return f"el check {''.join(quoted)}"
+    return f"los checks {', '.join(quoted[:-1])} y {quoted[-1]}"
+
+
 FOREIGN_NOTICE = (
     f"Otra cuenta quitó `{NEEDS_PEDRO}` después del escalado de esta tarea: no "
     "cuenta como la respuesta de Pedro, así que no se corrige ni se fusiona nada "
@@ -929,7 +1183,9 @@ def escalate(
     without Pedro's answer, whatever the order (P14). ``why`` is the reason of
     the plan (``rondas-agotadas`` or ``intentos-agotados``), one of
     :data:`AGAIN_REASONS` (the same question again, once per escalation in
-    force), or ``escalado-sin-etiqueta`` to put only the label. ``root`` is
+    force), :data:`ABSENT` (a check still absent after its relaunch, once per
+    head and escalation, #193) or ``escalado-sin-etiqueta`` to put only the
+    label. ``root`` is
     the checkout of ``main``: the tasks that depend on this one, for
     ``bloquea``.
     """
@@ -938,6 +1194,8 @@ def escalate(
     if why != "escalado-sin-etiqueta":
         if why in AGAIN_REASONS:
             seed = f"{why} {decision.escalation}"
+        elif why == ABSENT:
+            seed = f"{why} {sha} {decision.escalation}"
         else:
             spent = pr_rounds.key(
                 sha, pr_rounds.ROUNDS + 1, decision.escalation, reason
@@ -965,7 +1223,17 @@ def escalate(
         )
         if not posted:
             blocked = dependents(root, decision.milestone, decision.task)
-            if why in AGAIN_REASONS:
+            if why == ABSENT:
+                above = pr_diff.parents(root, sha) if root is not None else []
+                text = absent_text(
+                    decision.pull,
+                    sha,
+                    decision.absent,
+                    decision.minutes,
+                    relaunched=above[0] if len(above) == 1 else None,
+                    blocked=blocked,
+                )
+            elif why in AGAIN_REASONS:
                 previous = next(
                     (c for c in comments if _dig(c, "id") == decision.escalation),
                     None,
@@ -1188,6 +1456,16 @@ def _run_url(repo: str, run: int) -> str:
 
 def _int(value: Any) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else -1
+
+
+def _moment(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
 
 
 def _dig(value: Any, *keys: str) -> Any:

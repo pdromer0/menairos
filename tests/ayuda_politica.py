@@ -177,6 +177,12 @@ class Proyecto:
         git(self.raiz, "merge", "-q", "--no-edit", "main")
         return self._sube(git(self.raiz, "rev-parse", "HEAD").strip(), cuando)
 
+    def vacio(self, cuando: str = hora(30)) -> str:
+        """Un commit vacío en la rama del PR (el relanzamiento de #193), y su push."""
+        git(self.raiz, "switch", "-q", self.rama)
+        git(self.raiz, "commit", "-q", "--allow-empty", "-m", "chore: relanza")
+        return self._sube(git(self.raiz, "rev-parse", "HEAD").strip(), cuando)
+
     def _sube(self, sha: str, cuando: str, tipo: str = "push") -> str:
         git(self.raiz, "switch", "-q", "main")
         self.doble.add_activity(self.rama, tipo, sha, cuando, before=self.cabeza)

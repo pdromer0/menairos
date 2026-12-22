@@ -112,6 +112,22 @@ def is_ancestor(repo: Path, before: str, after: str) -> bool:
     return done.returncode == 0
 
 
+def parents(repo: Path, sha: str) -> list[str]:
+    """The parents of commit ``sha``, in order."""
+    _check_sha(sha)
+    found = _ok(repo, "rev-list", "--parents", "-n", "1", sha).decode("ascii").split()
+    _check_sha(*found)
+    return found[1:]
+
+
+def tree(repo: Path, sha: str) -> str:
+    """The tree of commit ``sha``."""
+    _check_sha(sha)
+    found = _ok(repo, "rev-parse", f"{sha}^{{tree}}").decode("ascii").strip()
+    _check_sha(found)
+    return found
+
+
 def own_patch(repo: Path, main: str, head: str) -> bytes:
     """The own diff of ``head`` against ``main``, without its ``index`` lines."""
     base = merge_base(repo, main, head)
