@@ -57,6 +57,18 @@ class Comprobacion:
     datos: dict[str, Any] = field(default_factory=dict)
 
 
+def es_sesion(trabajo: str) -> bool:
+    """Si un job es una sesión: ``sesion / sesion``, ``correccion / sesion``…"""
+    return trabajo.endswith("/ sesion")
+
+
+def sesiones(trabajos_: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Los jobs de sesión de una ejecución que llegaron a correr (no saltados)."""
+    return [
+        t for n, t in trabajos_.items() if es_sesion(n) and t["conclusion"] != "skipped"
+    ]
+
+
 def cliente() -> GitHub:
     """Un cliente de GitHub que no puede escribir."""
     return GitHub(read_only=True)

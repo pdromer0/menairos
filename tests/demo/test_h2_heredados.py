@@ -19,7 +19,6 @@ from typing import Any
 import ayuda_actas
 import pytest
 from ayuda_h2 import (
-    SESION,
     SESION_YML,
     TOPE,
     Comprobacion,
@@ -29,6 +28,7 @@ from ayuda_h2 import (
     lanzar,
     llamadas,
     prs_de_tareas,
+    sesiones,
     trabajos,
     url,
 )
@@ -60,8 +60,8 @@ def sesiones_en_rojo(gh: GitHub) -> tuple[int, list[str]]:
         vistas += 1
         if ejecucion["conclusion"] == "success":
             continue
-        sesion = trabajos(gh, ejecucion["id"]).get(SESION)
-        if sesion is not None and sesion["conclusion"] not in ("success", "skipped"):
+        corridas = sesiones(trabajos(gh, ejecucion["id"]))
+        if any(s["conclusion"] != "success" for s in corridas):
             rojas.append(ejecucion["html_url"])
     return vistas, rojas
 
