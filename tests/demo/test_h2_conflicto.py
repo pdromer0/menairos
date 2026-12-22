@@ -39,6 +39,8 @@ from menairos.github import GitHub, GitHubError
 
 PASO = "conflicto"
 TAREA = "T-04"
+CORRECCION = "correccion / sesion"
+"""El job de la sesión que corrige (no la de revisión ni la de otra tarea)."""
 PR_DE_PEDRO = 15
 """El PR de Pedro que dejó en conflicto el de la tarea (el segundo intento)."""
 INTENTOS = (13, 15)
@@ -74,7 +76,7 @@ def comprobar(gh: GitHub) -> Comprobacion:
         if ejecucion["conclusion"] in ("skipped", None):
             continue
         trabajos_ = trabajos(gh, ejecucion["id"])
-        if sesiones(trabajos_):
+        if any(s["name"] == CORRECCION for s in sesiones(trabajos_)):
             correccion = (ejecucion, trabajos_)
             break
         dormidas += 1
@@ -88,7 +90,7 @@ def comprobar(gh: GitHub) -> Comprobacion:
         "ejecuciones_sin_sesion_entre_medias": dormidas,
     }
     if correccion is None:
-        fallos.append("No arrancó ninguna sesión después del conflicto.")
+        fallos.append("No arrancó ninguna corrección después del conflicto.")
     else:
         ejecucion, trabajos_ = correccion
         enlaces.append(url(f"actions/runs/{ejecucion['id']}"))
@@ -97,7 +99,7 @@ def comprobar(gh: GitHub) -> Comprobacion:
             "despertada_por": f"{ejecucion['event']} de {quien(ejecucion)}",
             "ejecucion_correccion": ejecucion["id"],
             "decidir": decidir["completed_at"] if decidir else None,
-            "sesion": sesiones(trabajos_)[0]["started_at"],
+            "sesion": trabajos_[CORRECCION]["started_at"],
         }
         if decidir is None or decidir["conclusion"] != "success":
             fallos.append("La corrección no salió de fusionar / decidir.")

@@ -198,11 +198,11 @@ def accion_contra_la_demo(
     """La columna «Se lanza contra la demo» de la tabla de «La demo».
 
     En servicios, si Docker no entró, el acta se escribe (o se reescribe) como «no
-    aplica»; un acta «no aplica» se deja como está. Lo demás se comprueba otra vez.
+    aplica», y una que ya lo es se deja como está. Si Docker entró, un acta «no
+    aplica» ya no vale: se comprueba otra vez, como lo demás.
     """
-    if paso == SOLO_EN["no-aplica"]:
-        if docker_no_entro:
-            return "no-aplica"
+    if paso == SOLO_EN["no-aplica"] and docker_no_entro:
         if acta is not None and acta.resultado == "no-aplica":
             return "dejar"
+        return "no-aplica"
     return "comprobar"

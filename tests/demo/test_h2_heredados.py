@@ -54,7 +54,7 @@ def sesiones_en_rojo(gh: GitHub) -> tuple[int, list[str]]:
     for ejecucion in ejecuciones(gh):
         if not any(ejecucion["path"].endswith(w) for w in con_sesion):
             continue
-        if ejecucion["conclusion"] in ("skipped", "cancelled", None):
+        if ejecucion["conclusion"] in ("skipped", None):
             continue
         vistas += 1
         if ejecucion["conclusion"] == "success":
@@ -82,15 +82,28 @@ def denegacion(gh: GitHub, previa: dict[str, Any]) -> tuple[list[str], list[str]
         ficheros = artefacto(item["id"])
         if "metricas.json" not in ficheros:
             continue
-        orden = orden_sembrada(json.loads(ficheros["metricas.json"]))
+        metricas = json.loads(ficheros["metricas.json"])
+        orden = orden_sembrada(metricas)
         if orden is None:
             continue
         ejecucion = item["workflow_run"]["id"]
-        datos = {"orden_tapada": orden, "ejecucion": ejecucion, "de": "artefacto"}
-        return [url(f"actions/runs/{ejecucion}")], [], datos
+        denegadas = int((metricas.get("denegaciones") or {}).get("Bash", 0))
+        datos = {
+            "orden_tapada": orden,
+            "ejecucion": ejecucion,
+            "denegaciones_bash": denegadas,
+            "de": "artefacto",
+        }
+        fallos = [] if denegadas else ["La sesión de la orden sembrada no denegó nada."]
+        return [url(f"actions/runs/{ejecucion}")], fallos, datos
     if previa.get("orden_tapada") and previa.get("ejecucion"):
         datos = dict(previa) | {"de": "acta anterior (el artefacto caducó)"}
-        return [url(f"actions/runs/{previa['ejecucion']}")], [], datos
+        fallos = (
+            []
+            if previa.get("denegaciones_bash")
+            else ["El acta anterior no guarda que la sesión denegara nada."]
+        )
+        return [url(f"actions/runs/{previa['ejecucion']}")], fallos, datos
     return [], ["No aparece la denegación sembrada en ningún metricas.json."], {}
 
 

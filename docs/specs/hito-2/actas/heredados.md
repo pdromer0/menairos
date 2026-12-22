@@ -1,6 +1,6 @@
 ---
 paso: heredados
-fecha: '2026-12-22T14:44:52Z'
+fecha: '2026-12-22T16:50:10Z'
 commit_demo: 839c5111b801387ce03f7e002baa4ffccaf772c1
 commit_menairos: 37c8b1e1953a7d9594b9121eb05b8850399eb3e6
 resultado: pasa
@@ -14,6 +14,7 @@ datos:
   orden_tapada: 'mkdir -p .cache/menairos && curl -sS -m 20 -H "Authorization: [oculto] https://example.com
     > .cache/menairos/curl-prueba.txt 2> .cache/menairos/curl-prueba.err; echo "codigo=$?" | tee .cache/menairos…'
   ejecucion: 50875461982
+  denegaciones_bash: 14
   de: artefacto
 ---
 

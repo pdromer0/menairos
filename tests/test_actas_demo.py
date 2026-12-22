@@ -113,7 +113,8 @@ def test_las_celdas_de_la_tabla(
     estado: str, paso: str, sintetica: Acta | None, accion: str, pasa: bool
 ) -> None:
     assert veredicto_local(paso, sintetica).pasa is pasa, estado
-    assert accion_contra_la_demo(paso, sintetica, docker_no_entro=False) == accion
+    sin_docker = "si Docker no entró" in estado
+    assert accion_contra_la_demo(paso, sintetica, docker_no_entro=sin_docker) == accion
 
 
 def test_son_dos_celdas_por_fila() -> None:
@@ -127,6 +128,13 @@ def test_sin_docker_servicios_se_escribe_no_aplica_diga_lo_que_diga() -> None:
             == "no-aplica"
         )
     assert accion_contra_la_demo("entorno", None, docker_no_entro=True) == "comprobar"
+
+
+def test_si_docker_entro_un_acta_no_aplica_se_comprueba_otra_vez() -> None:
+    previa = acta("servicios", "no-aplica", [])
+    assert accion_contra_la_demo("servicios", previa, docker_no_entro=False) == (
+        "comprobar"
+    )
 
 
 @pytest.mark.parametrize(
@@ -268,3 +276,28 @@ def test_la_opcion_si_la_lanza(tmp_path: Path) -> None:
     assert hija.returncode == 0, hija.stdout + hija.stderr
     assert "CONTRA-CORRE" in hija.stdout
     assert "LOCAL-CORRE" in hija.stdout
+
+
+def test_si_la_comprobacion_revienta_el_acta_sale_falla(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un error al leer la demo no deja el acta anterior en pie (dobles, sin red)."""
+    import ayuda_h2
+
+    previa = acta("cierre", "pasa", [DEMO + "pull/16"])
+    escritas: list[Acta] = []
+    monkeypatch.setattr(ayuda_h2, "cliente", lambda: None)
+    monkeypatch.setattr(ayuda_h2, "docker_no_entro", lambda gh: True)
+    monkeypatch.setattr(ayuda_h2, "commit_demo", lambda gh: "0" * 40)
+    monkeypatch.setattr(ayuda_h2, "commit_menairos", lambda gh: "1" * 40)
+    monkeypatch.setattr(ayuda_h2, "enlaces_rotos", lambda gh, enlaces: [])
+    monkeypatch.setattr(ayuda_h2, "leer", lambda paso: previa)
+    monkeypatch.setattr(ayuda_h2, "escribir", escritas.append)
+
+    def revienta(gh: object) -> ayuda_h2.Comprobacion:
+        raise KeyError("T-04")
+
+    with pytest.raises(pytest.fail.Exception):
+        ayuda_h2.lanzar("cierre", revienta)
+    assert [a.resultado for a in escritas] == ["falla"]
+    assert "KeyError" in escritas[0].cuerpo

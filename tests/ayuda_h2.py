@@ -334,7 +334,16 @@ def lanzar(paso: str, comprobar: Callable[[GitHub], Comprobacion]) -> None:
         )
         escribir(acta)
         return
-    hecho = comprobar(gh)
+    try:
+        hecho = comprobar(gh)
+    except Exception as error:  # noqa: BLE001 — cualquier fallo deja un acta «falla»
+        hecho = Comprobacion(
+            resultado="falla",
+            enlaces=[],
+            detalle=[
+                f"La comprobación no pudo terminar: {type(error).__name__}: {error}"
+            ],
+        )
     rotos = enlaces_rotos(gh, hecho.enlaces)
     detalle = list(hecho.detalle)
     resultado = hecho.resultado

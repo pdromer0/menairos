@@ -25,6 +25,7 @@ from ayuda_h2 import (
     ejecuciones,
     lanzar,
     llamadas,
+    registro,
     toml_de_la_demo,
     trabajos,
     url,
@@ -35,6 +36,8 @@ from menairos.github import GitHub
 PASO = "plugins"
 PLUGIN = "frontend-design"
 PASO_DEL_JOB = "Plugins de terceros"
+CARGA = "Carga {}:"
+"""Lo que dice el paso por cada plugin que carga (T-13)."""
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -71,6 +74,8 @@ def comprobar(gh: GitHub) -> Comprobacion:
     fallos: list[str] = []
     if not _COMMIT.match(str(plugin.get("commit", ""))):
         fallos.append(f"{PLUGIN} no está fijado a un commit.")
+    if "automatico" not in plugin.get("modos", []):
+        fallos.append(f"{PLUGIN} no está admitido en el modo automático.")
     sesion = ultima_sesion(gh)
     enlaces = [enlace]
     if sesion is None:
@@ -80,6 +85,8 @@ def comprobar(gh: GitHub) -> Comprobacion:
         pasos = {p["name"]: p["conclusion"] for p in sesion.get("steps", [])}
         if pasos.get(PASO_DEL_JOB) != "success":
             fallos.append(f"El paso «{PASO_DEL_JOB}» de la sesión no está en verde.")
+        elif CARGA.format(PLUGIN) not in registro(sesion["id"]):
+            fallos.append(f"El paso «{PASO_DEL_JOB}» no cargó {PLUGIN}.")
     detalle = [f"{PLUGIN} en plugins_terceros, fijado a {plugin.get('commit')}."]
     return Comprobacion(
         resultado="falla" if fallos else "pasa",
