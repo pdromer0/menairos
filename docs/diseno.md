@@ -263,10 +263,11 @@ revisión del PR del fino.
 | Publicador | Job tras cada sesión, también si falla | `menairos publicar`: sube la rama, abre o actualiza el PR, comentarios, etiquetas y su check (T-05) | App: `contents`, `pull_requests`, `issues` y `checks` |
 | `revisar` | PR de la App abierto o actualizado (salvo una actualización de rama que no cambia el diff propio) | Sesión con `revisor-pr`; el publicador crea el check `revision` en el SHA revisado (T-08) | Token de Claude; App de solo lectura |
 | `politica` | Cada cabeza nueva del PR; `aprobado-pedro` puesta o quitada | El check `politica`; asigna a Pedro el PR que retiene (T-09) | App: `checks` y `pull_requests` |
-| Fusión automática | `workflow_run` de `ci`; `check_run` de `revision` y `politica`; el repaso | Fusiona por *squash* con REST cuando todos los checks obligatorios están en verde para la cabeza; actualiza una rama desfasada; lanza `corregir` y, a la tercera ronda, `necesita-pedro` (T-10, ADR 0031) | App: `contents`, `pull_requests`, `checks`, `issues` |
+| Fusión automática | `workflow_run` de `ci`; `check_run` de `revision` y `politica`; el repaso; `despertar` | Fusiona por *squash* con REST cuando todos los checks obligatorios están en verde para la cabeza; actualiza una rama desfasada; lanza `corregir` y, a la tercera ronda, `necesita-pedro` (T-10, ADR 0031); con un check obligatorio sin ninguna ejecución en la cabeza más de 20 min, lo relanza una vez con un commit vacío de la App y, si sigue faltando, `necesita-pedro` (`check-ausente`, #193) | App: `contents`, `pull_requests`, `checks`, `issues` |
 | `orquestador` | PR fusionado; `necesita-pedro` quitada por Pedro; `workflow_dispatch` (solo Pedro) | `menairos siguiente`, pone `en-curso` y lanza `implementar` como un job más (T-11) | App: `issues` |
-| `seguimiento` | Etiquetas o estado de un issue (del dueño o la App); fin de `ci`, `implementar`, `revisar`, `politica` o `fusion`; `workflow_dispatch` (solo Pedro). Sin `pull_request_target` | El issue de seguimiento del hito, con la tabla de estado y los avisos; una ejecución a la vez, en el grupo `menairos-seguimiento` con `queue: max` (T-12) | App: `issues` |
-| `repaso` | Programado (cada 3 h por defecto) | Recupera sesiones colgadas o cortadas, escala al segundo fallo, recordatorio de 24 h, red de seguridad de la fusión y del cierre (T-13) | App: `issues` |
+| `seguimiento` | Etiquetas o estado de un issue (del dueño o la App); fin de `ci`, `implementar`, `revisar`, `politica` o `fusion`; push a `main` (#193); `workflow_dispatch` (solo Pedro). Sin `pull_request_target` | El issue de seguimiento del hito, con la tabla de estado y los avisos; una ejecución a la vez, en el grupo `menairos-seguimiento` con `queue: max` (T-12) | App: `issues` |
+| `despertar` | Fin de un `seguimiento` lanzado por un push a `main` (una fusión) | Tras cada fusión, el job de fusión de cada PR abierto de la App con algo que hacer, tras esperar a que GitHub sepa si se puede fusionar: el atrasado se actualiza y el que está en conflicto pasa a corrección (una por despertar, la única con sesión) (#193) | Solo lectura; las escrituras, las de la fusión |
+| `repaso` | Programado (cada hora por defecto, solo como respaldo: GitHub retrasa o pierde los cron, #193) | Recupera sesiones colgadas o cortadas, escala al segundo fallo, recordatorio de 24 h, red de seguridad de la fusión y del cierre (T-13) y el check obligatorio ausente (#193) | App: `issues` |
 | `cerrar` | Cerrado el issue de la última tarea publicada del hito | Una sesión hace las ✅ y escribe el informe; el publicador abre el PR de cierre (T-18) | Token de Claude; App de solo lectura y publicador. Para el «Request changes» del PR de cierre, un job sin modelo crea el `workflow_dispatch` con la App y solo `actions: write` (T-20; ver abajo) |
 
 - **El autor del evento:** todos los workflows comprueban primero que lo lanzó `pdromer0` o la App;
@@ -398,7 +399,7 @@ sesiones_por_tarea = 8
 sesiones_dia = 15                # tope diario: actúa siempre, también en modo observación
 aviso_presupuesto_pct = 80
 ventana_horaria = ""             # p. ej. "22:00-07:00"; vacío = sin ventana
-repaso_horas = 3
+repaso_horas = 1
 
 [guardarrailes.max_turnos]
 plan = 25

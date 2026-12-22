@@ -161,6 +161,18 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
         ),
     ),
     ThinWorkflow(
+        "despertar",
+        ".github/workflows/despertar.yml",
+        "despertar.yml.plantilla",
+        (
+            "despertar-prs.yml",
+            "fusionar.yml",
+            "fusionar.yml",
+            "sesion.yml",
+            "publicar.yml",
+        ),
+    ),
+    ThinWorkflow(
         "cerrar",
         ".github/workflows/cerrar.yml",
         "cerrar.yml.plantilla",
@@ -176,8 +188,9 @@ THIN_WORKFLOWS: tuple[ThinWorkflow, ...] = (
     ),
 )
 """The thin workflows, the last one cerrar (T-18). A reusable called more than
-once (``sesion.yml`` and ``publicar.yml``) is listed once per call, in their
-order."""
+once (``sesion.yml``, ``publicar.yml`` and ``fusionar.yml``) is listed once per
+call, in their order. ``despertar`` (#193) goes after the ``seguimiento`` of a
+push to the default branch."""
 
 
 def repaso_cron(config: Mapping[str, Any]) -> tuple[str, str | None]:

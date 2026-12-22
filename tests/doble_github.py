@@ -464,6 +464,7 @@ class FakeGitHub:
         """Called with each call before it is answered: what changes on GitHub
         between two calls of the code under test (T-10)."""
         self.check_runs: list[dict[str, Any]] = []
+        self.git_commits: dict[str, dict[str, Any]] = {}
         self.events: dict[int, list[dict[str, Any]]] = {}
         self.activity: list[dict[str, Any]] = []
         self.assignable: set[str] = {repo.split("/")[0]}
@@ -723,11 +724,12 @@ class FakeGitHub:
         sha: str = "*",
         app: dict[str, Any] | None = None,
         external_id: str | None = None,
+        started_at: str | None = None,
     ) -> dict[str, Any]:
         """Add a check run; without ``conclusion`` it is still running.
 
         ``app`` is the App that created it (``None`` by default: the tests that
-        do not look at it).
+        do not look at it); ``started_at``, when it started (#193).
         """
         check: dict[str, Any] = {
             "id": next(self._ids),
@@ -737,6 +739,7 @@ class FakeGitHub:
             "head_sha": sha,
             "app": copy.deepcopy(app),
             "external_id": external_id,
+            "started_at": started_at,
         }
         self.check_runs.append(check)
         return check
@@ -1085,6 +1088,8 @@ class FakeGitHub:
             (r"compare/([0-9a-f]{40})\.\.\.main", {"GET": self._compare_to_main}),
             ("contents/(.+)", {"GET": self._get_contents}),
             ("git/refs", {"POST": self._create_ref}),
+            ("git/refs/heads/(.+)", {"PATCH": self._move_branch}),
+            ("git/commits", {"POST": self._create_commit}),
             ("git/tags/([0-9a-f]{40})", {"GET": self._get_tag_object}),
             ("releases/tags/([^/]+)", {"GET": self._get_release}),
             ("releases", {"POST": self._create_release}),
@@ -1900,6 +1905,37 @@ class FakeGitHub:
             raise _Reply(422)
         self.add_tag(name, sha)
         return self._created({"ref": ref, "object": dict(self.tags[name])})
+
+    def _create_commit(self, call: Call) -> Response:
+        """``POST git/commits``: a commit object, kept in ``git_commits`` (#193)."""
+        body = self._body(call, "message", "tree", "parents")
+        sha = f"{next(self._ids):040x}"
+        self.git_commits[sha] = copy.deepcopy(body)
+        return self._created({"sha": sha, **body})
+
+    def _move_branch(self, call: Call, branch: str) -> Response:
+        """``PATCH git/refs/heads/{branch}``: the head of its open pull request.
+
+        Without ``force`` (or with it false) only a fast-forward: a commit of
+        ``git_commits`` whose first parent is the head now; else 422.
+        """
+        body = self._body(call, "sha", "force")
+        sha = str(body.get("sha"))
+        pulls = [
+            pull
+            for pull in self.pulls.values()
+            if pull["state"] == "open" and pull["head"]["ref"] == unquote(branch)
+        ]
+        if not pulls:
+            raise _Reply(422)
+        parents = self.git_commits.get(sha, {}).get("parents", [])
+        if not body.get("force") and parents[:1] != [pulls[0]["head"]["sha"]]:
+            raise _Reply(422)
+        for pull in pulls:
+            pull["head"]["sha"] = sha
+        return Response(
+            200, {}, {"ref": f"refs/heads/{branch}", "object": {"sha": sha}}
+        )
 
     def _get_release(self, call: Call, name: str) -> Response:
         self._only(call)

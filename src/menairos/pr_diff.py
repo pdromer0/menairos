@@ -26,6 +26,7 @@ import hashlib
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +111,33 @@ def is_ancestor(repo: Path, before: str, after: str) -> bool:
     if done.returncode not in (0, 1):
         raise DiffError(f"git merge-base falló con {before[:7]} y {after[:7]}")
     return done.returncode == 0
+
+
+def parents(repo: Path, sha: str) -> list[str]:
+    """The parents of commit ``sha``, in order."""
+    _check_sha(sha)
+    found = _ok(repo, "rev-list", "--parents", "-n", "1", sha).decode("ascii").split()
+    _check_sha(*found)
+    return found[1:]
+
+
+def commit_time(repo: Path, sha: str) -> datetime | None:
+    """The committer date of commit ``sha``, aware, or ``None`` if unreadable."""
+    _check_sha(sha)
+    text = _ok(repo, "show", "-s", "--format=%cI", sha).decode("ascii").strip()
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def tree(repo: Path, sha: str) -> str:
+    """The tree of commit ``sha``."""
+    _check_sha(sha)
+    found = _ok(repo, "rev-parse", f"{sha}^{{tree}}").decode("ascii").strip()
+    _check_sha(found)
+    return found
 
 
 def own_patch(repo: Path, main: str, head: str) -> bytes:

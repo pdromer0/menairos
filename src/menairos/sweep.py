@@ -22,8 +22,9 @@ inside ``menairos-plaza`` and the one of the tracking issue inside
 4. **The open pull requests of the App** (nothing with ``necesita-pedro``):
    :func:`menairos.pr_merge.decide` with ``relaunch``, read-only. Anything to
    do (merge, a correction —a new round, another attempt of a dead one, the
-   one the pause left after Pedro's answer—, update, escalate, a notice or a
-   kept verdict) makes it a **candidate for the merge job**, which does it
+   one the pause left after Pedro's answer—, update, relaunch an absent check
+   (#193), escalate, a notice or a kept verdict) makes it a **candidate for the
+   merge job**, which does it
    (the safety net, §2.3). With ``revision`` missing at the head, no kept
    verdict, no live ``revisar`` and no conflict (its correction brings a new
    head, #184), the policy of T-16 for that head:
@@ -108,6 +109,7 @@ MERGE_ORDER = (
     pr_merge.MERGE,
     pr_merge.CORRECT,
     pr_merge.UPDATE,
+    pr_merge.RELAUNCH,
     pr_merge.ESCALATE,
     pr_merge.NOTICE,
     pr_merge.NOTHING,

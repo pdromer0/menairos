@@ -14,7 +14,8 @@
 #   sync, ni sus scripts, ni sus hooks (core.hooksPath vacío). La CLI sale del
 #   commit de este workflow (job.workflow_sha), con su uv.lock.
 # - Decide con github.token, de solo lectura (actions: read para saber si la
-#   ejecución de una reserva sigue viva). El token de la App se pide al final,
+#   ejecución de una reserva sigue viva). Con un check obligatorio ausente
+#   (#193), relanzar sube un commit vacío a la rama del PR (contents: write). El token de la App se pide al final,
 #   solo si hay algo que escribir, con contents, pull_requests, checks e issues
 #   en escritura (§1.5). Sin bypass: el PUT de merge pasa por el ruleset entero.
 # - Un grupo por PR (menairos-pr-N), el mismo del orquestador y el repaso, sin
@@ -300,7 +301,7 @@ jobs:
           if [ "$ENTRADA_RELANZAR" = true ]; then opciones+=(--relanzar); fi
           "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" fusion "$ENTRADA_PR" "${opciones[@]}" > "$datos"
           accion="$(jq -r '.accion' "$datos")"
-          [[ "$accion" =~ ^(nada|fusionar|actualizar|corregir|escalar|avisar)$ ]]
+          [[ "$accion" =~ ^(nada|fusionar|actualizar|corregir|escalar|avisar|relanzar)$ ]]
           [ "$(jq -r '.pr' "$datos")" = "$ENTRADA_PR" ]
           motivo="$(jq -r '.motivo' "$datos")"
           [[ "$motivo" =~ ^[a-z-]+$ ]]

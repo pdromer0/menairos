@@ -39,20 +39,10 @@ VIEJO = "0a" * 20
 FINO = ".github/workflows/implementar.yml"
 REUTILIZABLES = [
     "ci.yml",
-    "preparar.yml",
-    "preparar-revision.yml",
-    "sesion.yml",
-    "publicar.yml",
-    "calcular-politica.yml",
-    "fusionar.yml",
-    "regenerar-seguimiento.yml",
-    "orquestar.yml",
-    "avisar-orquestador.yml",
-    "repasar.yml",
-    "preparar-cierre.yml",
-    "preparar-correccion-cierre.yml",
-    "pedir-correccion-cierre.yml",
+    *sorted({r for fino in actions.THIN_WORKFLOWS for r in fino.reusables}),
 ]
+"""Los de Menairos: ci y los que llaman los finos (calculado, #193: cada tarea
+de workflows añade los suyos)."""
 REVISAR = ".github/workflows/revisar.yml"
 POLITICA = ".github/workflows/politica.yml"
 FUSION = ".github/workflows/fusion.yml"
@@ -65,8 +55,8 @@ PROYECTO = "ejemplo/demo-proyecto"
 """El repo de los proyectos de ayuda_entorno."""
 PUBLICADA = "3.4.5"
 """La versión publicada de los casos con etiqueta, que es también la de la CLI."""
-CRON = "23 */3 * * *"
-"""El cron del repaso con repaso_horas por defecto (3)."""
+CRON = "23 */1 * * *"
+"""El cron del repaso con repaso_horas por defecto (1, #193): cada hora."""
 
 
 @pytest.fixture(autouse=True)
@@ -504,7 +494,7 @@ def test_un_fino_sin_la_marca_no_se_toca(
         assert paso.state == "manual"
         assert "sin la marca del generador y no se toca" in paso.detail
     despues = foto(raiz)
-    faltaban = {REVISAR, POLITICA, FUSION, SEGUIMIENTO, ORQUESTADOR, REPASO, CERRAR}
+    faltaban = {f.path for f in actions.THIN_WORKFLOWS} - {FINO}
     assert faltaban <= set(despues)
     assert {k: v for k, v in despues.items() if k not in faltaban} == antes
 
@@ -611,20 +601,10 @@ def test_la_cli_con_ref_escribe_y_lo_da_en_json(
     assert main([*argumentos, "--raiz", str(raiz), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     [capa] = datos["capas"]
-    (
-        paso,
-        revisar,
-        fino_politica,
-        fusion,
-        seguimiento,
-        orquestador,
-        repaso,
-        cerrar,
-        politica,
-    ) = capa["pasos"]
-    assert (capa["capa"], paso["estado"]) == ("actions", "hecho")
-    otros = (revisar, fino_politica, fusion, seguimiento, orquestador, repaso, cerrar)
-    assert {p["estado"] for p in otros} == {"hecho"}
+    *finos, politica = capa["pasos"]
+    assert [p["paso"] for p in finos] == [f.name for f in actions.THIN_WORKFLOWS]
+    assert capa["capa"] == "actions"
+    assert {p["estado"] for p in finos} == {"hecho"}
     assert (politica["paso"], politica["estado"]) == (
         "politica-pull-request-target",
         "ok",
@@ -865,14 +845,7 @@ def test_la_politica_solo_se_comprueba_con_los_finos_de_pull_request_target(
     """T-08-D19: un proyecto manual sin finos no tiene el paso; uno automático sí."""
     manual = proyecto(doble_sistema, version=PUBLICADA, modo="manual")
     assert [p.name for p in _capa(manual, comprobar=True).steps] == [
-        "implementar",
-        "revisar",
-        "politica",
-        "fusion",
-        "seguimiento",
-        "orquestador",
-        "repaso",
-        "cerrar",
+        f.name for f in actions.THIN_WORKFLOWS
     ]
     automatico = proyecto(doble_sistema, version=PUBLICADA)
     pasos = _capa(automatico, comprobar=True).steps
@@ -948,13 +921,14 @@ def test_cambiar_repaso_horas_se_ve_al_comprobar_y_se_regenera(
     raiz = proyecto(doble_sistema, version=DEV)
     _capa(raiz, ref="feat/h1-workflows-finos")
     with (raiz / "menairos.toml").open("a", encoding="utf-8") as fichero:
-        fichero.write("\n[guardarrailes]\nrepaso_horas = 1\n")
+        fichero.write("\n[guardarrailes]\nrepaso_horas = 2\n")
     [repaso] = [p for p in _capa(raiz, comprobar=True).steps if p.name == "repaso"]
     assert repaso.state != "ok"
     assert "plantilla" not in repaso.detail
     [repaso] = [p for p in _capa(raiz).steps if p.name == "repaso"]
     assert repaso.state in ("hecho", "ok")
-    assert '- cron: "23 */1 * * *"' in _repaso_texto(raiz)
+    # 2 h, distinto del valor por defecto (1 h desde #193).
+    assert '- cron: "23 */2 * * *"' in _repaso_texto(raiz)
     assert actions.pinned_commits(_repaso_texto(raiz)) == {RAMA}
 
 

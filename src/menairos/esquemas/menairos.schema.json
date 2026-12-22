@@ -275,7 +275,7 @@
         "repaso_horas": {
           "description": "Horas entre repasos del workflow repaso.",
           "$ref": "#/$defs/entero_positivo",
-          "default": 3
+          "default": 1
         },
         "max_turnos": {
           "description": "Turnos como máximo de cada sesión.",

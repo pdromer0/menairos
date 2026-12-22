@@ -1,0 +1,133 @@
+# Tras cada fusión en main, el job de fusión de cada PR abierto de la App que
+# tiene algo que hacer (#193): la fusión solo se despierta con los checks de su
+# propio PR, y un PR que la fusión de otro deja atrasado o en conflicto
+# esperaría al repaso. Todos los reutilizables van fijados por el mismo commit
+# de Menairos.
+#
+# - Se lanza con el workflow_run de seguimiento, y solo si a ese seguimiento lo
+#   lanzó un push a la rama por defecto de este repo: así la corrección sale de un
+#   workflow_run, como en el fino fusion, y un seguimiento de otro evento no
+#   despierta nada.
+# - listar decide con despertar-prs, de solo lectura: espera mientras GitHub no
+#   sabe si cada PR se puede fusionar y da las cabezas de los PR con algo que
+#   hacer.
+# - fusionar: un job de fusión por cabeza (una matriz, sin cortar las demás si
+#   una falla), con el evento despertar, que no admite sesión: así ninguno
+#   reserva una corrección sin la sesión que la haga.
+# - corregir: el primer PR que corrige, con su sesión y su publicador, como el
+#   fino fusion. Una corrección por despertar: las demás esperan a la siguiente
+#   fusión o al repaso.
+# Cada job de fusión va en el grupo menairos-pr-N, sin cortar ninguno.
+
+name: despertar
+
+on:
+  workflow_run:
+    workflows: [seguimiento]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  listar:
+    if: >-
+      github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == github.event.repository.default_branch
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/despertar-prs.yml@SHA
+
+  fusionar:
+    needs: listar
+    if: needs.listar.outputs.fusiones != '' && needs.listar.outputs.fusiones != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: ${{ fromJSON(needs.listar.outputs.fusiones) }}
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/fusionar.yml@SHA
+    with:
+      evento: despertar
+      sha: ${{ matrix.sha }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  corregir:
+    needs: listar
+    if: needs.listar.outputs.correccion != ''
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/fusionar.yml@SHA
+    with:
+      evento: ${{ github.event_name }}
+      sha: ${{ needs.listar.outputs.correccion }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}
+
+  sesion:
+    needs: corregir
+    if: needs.corregir.outputs.resultado == 'corregir'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: pdromer0/menairos/.github/workflows/sesion.yml@SHA
+    with:
+      prompt: /menairos:implementar ${{ needs.corregir.outputs.issue }}
+      skill: implementar
+      issue: ${{ fromJSON(needs.corregir.outputs.issue) }}
+      ref: ${{ needs.corregir.outputs.main }}
+      modelo: ${{ needs.corregir.outputs.modelo }}
+      esfuerzo: ${{ needs.corregir.outputs.esfuerzo }}
+      timeout_min: ${{ fromJSON(needs.corregir.outputs.timeout_min) }}
+      timeout_sesion_min: ${{ fromJSON(needs.corregir.outputs.timeout_sesion_min) }}
+      max_turnos: ${{ fromJSON(needs.corregir.outputs.max_turnos) }}
+      papel: corregir
+      tarea: ${{ needs.corregir.outputs.tarea }}
+      intento: ${{ fromJSON(needs.corregir.outputs.intento) }}
+      rama: ${{ needs.corregir.outputs.rama }}
+      main: ${{ needs.corregir.outputs.main }}
+      cabeza: ${{ needs.corregir.outputs.cabeza }}
+      pr: ${{ fromJSON(needs.corregir.outputs.pr) }}
+      motivo: ${{ needs.corregir.outputs.motivo }}
+      ronda: ${{ fromJSON(needs.corregir.outputs.ronda) }}
+      artefacto: ${{ needs.corregir.outputs.artefacto }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  publicar:
+    needs: [corregir, sesion]
+    if: always() && needs.corregir.result == 'success' && needs.corregir.outputs.resultado == 'corregir'
+    permissions:
+      contents: read
+    uses: pdromer0/menairos/.github/workflows/publicar.yml@SHA
+    with:
+      issue: ${{ fromJSON(needs.corregir.outputs.issue) }}
+      tarea: ${{ needs.corregir.outputs.tarea }}
+      papel: corregir
+      intento: ${{ fromJSON(needs.corregir.outputs.intento) }}
+      hito: ${{ fromJSON(needs.corregir.outputs.hito) }}
+      main: ${{ needs.corregir.outputs.main }}
+      cabeza: ${{ needs.corregir.outputs.cabeza }}
+      artefacto: ${{ needs.corregir.outputs.artefacto }}
+      app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
+    secrets:
+      MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

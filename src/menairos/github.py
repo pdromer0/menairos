@@ -15,7 +15,7 @@ Every call the CLI makes to GitHub goes through :class:`GitHub`, in two layers:
   With ``read_only`` it refuses everything but ``GET`` (``menairos entorno
   --comprobar``). It also refuses every merge, unless ``allow_merge`` is set, and
   then only a squash merge of a pull request at a given commit (``menairos cierre
-  --aprobar``).
+  --aprobar``), and it never moves a branch with ``force`` (#193).
 
 The client knows nothing about issues or labels: callers build the REST paths.
 A path segment holding free text (a label name) must be percent-encoded by the
@@ -88,6 +88,8 @@ _ALLOWED_UPDATE = re.compile(
     r"repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pulls/[1-9][0-9]*/update-branch"
 )
 _SHA = re.compile(r"[0-9a-f]{40}")
+_MOVES_REF = re.compile(r"(?:.*/)?git/refs/.+", re.IGNORECASE)
+"""Moving a branch or a tag by the API: never with ``force`` (no forced push)."""
 
 _STATUS_LINE = re.compile(r"HTTP/[0-9.]+ ([0-9]{3})(?: .*)?")
 _LINK = re.compile(r'<([^>]*)>\s*;\s*rel="([^"]*)"')
@@ -529,6 +531,15 @@ class GitHub:
             raise ForbiddenRequest(
                 f"La CLI no actualiza ramas: {method} {full} no está permitido. Solo "
                 "lo hace el job de fusión, con la cabeza esperada del PR."
+            )
+        if (
+            method == "PATCH"
+            and _MOVES_REF.fullmatch(unquote(full.partition("?")[0])) is not None
+            and (not isinstance(body, dict) or body.get("force", False) is not False)  # pyright: ignore[reportUnknownMemberType]
+        ):
+            raise ForbiddenRequest(
+                f"La CLI no fuerza ramas: PATCH {full} solo va con «force: false», "
+                "como un avance rápido."
             )
         request = Request(method, full, body)
         if method != "GET":
