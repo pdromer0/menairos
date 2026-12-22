@@ -2059,9 +2059,9 @@ revisor de la especificación y 20 sesiones al día.
 | 1. La demo, de punta a punta | Las actas de los ocho pasos (`hito-2/actas/`), todas con `commit_menairos: 37c8b1e`; la evidencia, en el issue #17 de la demo |
 | 2. La siembra | Abajo; el tiempo de Pedro, 26:38 de 45 min |
 | 3. Test y acta por ✅ | `tests/demo/test_h2_*.py` y `test_actas_demo.py` (la tabla de «La demo», sus versiones incorrectas, cada ✅ con su test y su acta, y que un token no lanza nada) |
-| 4. Contra la demo | La orden de abajo; la denegación sale como `Authorization: [oculto]` (acta de heredados). Las 👁, Pedro |
+| 4. Contra la demo | La orden de abajo; la denegación sale como `Authorization: [oculto]` (acta de heredados). Pedro probó las cuatro 👁 de la demo y funcionan (2026-12-22) |
 | 5. Versión 3.2.0 | `test_versiones.py`; `menairos.toml` en 3.1.1 |
-| 6. `cierre --seco` | En `menairos-prueba`, abajo |
+| 6. `cierre --seco` | Sin ensayo (D15): `cierre 2 --seco` real antes de `--aprobar`, abajo |
 | 7. Manual y PR de Pedro | «Pasar un proyecto a la v3.2.0» en `manual.md`; las órdenes, abajo |
 | 8. Bucle y cuota | `abiertas.md`, las dos preguntas; resumen abajo |
 
@@ -2108,17 +2108,29 @@ corrección conservó los dos cambios. El #201 trae `despertar` para este caso.
 
 - T-03 (SQLite, servicios «no aplica»): la demo usa SQLite y el acta de servicios es `no-aplica`.
 - T-06, T-07 y T-08 (revisor y solucionador reales): el bucle de la demo, con el fallo de V1-R-11.
-- T-07-D14 (si Claude Code pregunta al escribir en `.cache/menairos/bucle/`): sin dato; no se anotó.
-- T-16 (cierre web en Actions): el informe del hito trae sus 3 capturas, en el repo (acta de cierre).
+- T-07-D14 (si Claude Code pregunta al escribir en `.cache/menairos/bucle/`): sin dato; no se anotó y Pedro
+  no lo recuerda.
+- T-16 (cierre web en Actions): en la ejecución de `cerrar`, el paso «Las capturas del cierre» en verde y su
+  artefacto; en el PR de cierre, un solo commit de capturas del publicador, con las 3 imágenes del informe,
+  que están en el repo (acta de cierre).
 - T-13 (`frontend-design` fijado): la plantilla solo lo recomienda y la demo no lo añadió; `sin-probar`,
   para el piloto web (D6).
+
+**Revisión:** `/code-review medium`, 7 hallazgos, todos corregidos con su test: un `comprobar` que revienta
+deja ahora un acta «falla» en vez de la anterior; heredados mira también las ejecuciones canceladas y exige
+que la sesión de la orden sembrada denegara algo (14 en `Bash`); conflicto toma solo la sesión de
+corrección; un acta «no aplica» se comprueba otra vez si Docker entra; plugins exige el modo automático y
+que el paso cargue el plugin; y cierre recorre lo que dejó T-16.
 
 **Tests frágiles:** `test_un_token_no_lanza_la_comprobacion_contra_la_demo` y dos casos de
 `test_sin_el_uno_se_saltan_las_externas_y_corre_la_ordinaria` lanzan un pytest hijo. Fallaron una vez en
 la batería completa por el tope de 60 s, con otra sesión cargando la máquina, y pasaron al repetirla.
 
-**`cierre --seco` con un informe de la v3.1.1:** pendiente de la prueba real en `menairos-prueba`.
-Sobre el informe real del H2, antes de `--aprobar`, desde `main` ya en 3.2.0:
+**`cierre --seco` con un informe de la v3.1.1** (D15, de Pedro, cambia P3): no se ensaya en `menairos-prueba`,
+porque el ensayo duplica el cierre real y costaba más de una hora y cinco pasos de Pedro. Lo cubre la orden
+real, que solo lee, sobre el informe del H2 que prepara la v3.1.1 (los finos de este repo, en `ccd5e4d`).
+Se lanza antes de `--aprobar`, desde `main` ya en 3.2.0; si no sale con 0 por algo que no sea la revisión de
+Pedro, se arregla con un PR antes de `--aprobar`:
 
 ```bash
 git fetch origin && git switch --detach origin/main && uv sync

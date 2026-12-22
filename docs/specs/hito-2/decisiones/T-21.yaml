@@ -118,7 +118,7 @@ decisiones:
     por_que_no_escalo: Es cómo se lee un dato que ya existe, sin cambiar qué se exige; el acta lo dice y Pedro lo ve en el PR
 
   - id: T-21-D13
-    decision: 'La prueba real del #201 en menairos-prueba (la matriz sobre un reutilizable, el commit vacío de la App y la cadena push, seguimiento y despertar) es condición para cerrar el H2: /cerrar-hito 2 --aprobar no se lanza hasta que su acta salga bien. Va en el «Pendiente» del PR de T-21; la prueba de --seco en menairos-prueba espera a que termine'
+    decision: 'La prueba real del #201 en menairos-prueba (la matriz sobre un reutilizable, el commit vacío de la App y la cadena push, seguimiento y despertar) es condición para cerrar el H2: /cerrar-hito 2 --aprobar no se lanza hasta que su acta salga bien. Va en el «Pendiente» del PR de T-21'
     motivo: 'Lo nuevo del #201 no se ha probado contra GitHub, y las dos pruebas tocarían a la vez la pausa, los hitos y las ramas de menairos-prueba'
     alternativas:
       - Publicar la v3.2.0 y probarlo en el piloto
@@ -133,4 +133,14 @@ decisiones:
       - 'Dejarlo solo en el PR del #199'
     reversibilidad: reversible
     impacto: bajo
+    decidido_por: pedro
+
+  - id: T-21-D15
+    decision: 'Sin ensayo de cierre --seco en menairos-prueba (cambia P3): el criterio 6 lo cubre menairos cierre 2 --seco real, sobre el informe del H2 que prepara la v3.1.1, que solo lee y se lanza antes de /cerrar-hito 2 --aprobar; si falla, se arregla con un PR antes de --aprobar'
+    motivo: 'El ensayo duplica el cierre real y costaba más de una hora y cinco pasos de Pedro'
+    alternativas:
+      - 'El ensayo en menairos-prueba con un hito 4 sintético y los finos en la v3.1.1 (P3 a)'
+      - 'Un informe de la v3.1.1 en local, sin sesión (P3 b)'
+    reversibilidad: reversible
+    impacto: alto
     decidido_por: pedro
