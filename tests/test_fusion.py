@@ -8,12 +8,14 @@ checks se ponen con su App: ``ci`` de GitHub Actions, ``revision`` y
 
 import json
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from ayuda_politica import CUERPO_PR, Proyecto, hora
 from ayuda_publicar import CUERPO_SEGUIMIENTO, REPO, TAREAS
+from ayuda_stacks import git
 from doble_github import APP_BOT, IMPOSTOR_BOT, Call, FakeGitHub
 
 from menairos import app_comments as ac
@@ -23,6 +25,7 @@ from menairos.environment.github_apps import (
     APP_ID,
     CODE_SCANNING_APP_ID,
 )
+from menairos.environment.github_ruleset import AUTOMATIC_CHECKS
 from menairos.github import ForbiddenRequest, GitHub, GitHubError
 from menairos.pr_merge import Decision, Kept
 
@@ -911,3 +914,258 @@ def test_el_pr_de_cierre_con_un_cambio_propio_no_conserva(
     p.cambia({"b.txt": "otra\n"})
     decision = decide(p)
     assert (decision.reason, decision.kept) == ("pr-de-cierre", None)
+
+
+# ── Un check obligatorio ausente (#193) ─────────────────────────────────────
+
+
+def sin(p: Proyecto, *ausentes: str, minuto: int = 0, **conclusiones: Any) -> None:
+    """Los checks de la cabeza, empezados a las 10:``minuto``, menos ``ausentes``."""
+    for nombre, app in ORIGEN.items():
+        if nombre not in ausentes:
+            p.doble.add_check(
+                nombre,
+                conclusiones.get(nombre, "success"),
+                sha=p.cabeza,
+                app=app,
+                started_at=hora(minuto),
+            )
+
+
+def decide_a(p: Proyecto, minuto: int, segundo: int = 0) -> Decision:
+    """La fusión a las 10:``minuto``:``segundo`` del día de ``hora``."""
+    ahora = datetime.fromisoformat(hora(minuto, segundo).replace("Z", "+00:00"))
+    return pr_merge.decide(p.raiz, REPO, p.pr, client=lector(p), now=ahora)
+
+
+def ida_y_vuelta(decision: Decision) -> Decision:
+    """Como en el workflow: la decisión pasa por su JSON entre decidir y escribir."""
+    return pr_merge.checked(json.loads(json.dumps(decision.as_json())))
+
+
+def relanzamientos(doble: FakeGitHub) -> list[Call]:
+    return doble.calls_to("PATCH", r"repos/.+/git/refs/heads/.+")
+
+
+@pytest.mark.parametrize(
+    ("minuto", "segundo", "accion", "motivo"),
+    [
+        (19, 59, "nada", "esperando"),
+        (20, 0, "nada", "esperando"),
+        (20, 1, "relanzar", "check-ausente"),
+    ],
+)
+def test_el_check_ausente_cuenta_desde_mas_de_20_min_tras_el_push(
+    proyecto: Proyecto, minuto: int, segundo: int, accion: str, motivo: str
+) -> None:
+    sin(proyecto, "CodeQL")
+    decision = decide_a(proyecto, minuto, segundo)
+    assert (decision.action, decision.reason) == (accion, motivo)
+    assert dict(decision.checks)["CodeQL"] == "falta"
+
+
+def test_el_push_es_el_check_que_empezo_antes(proyecto: Proyecto) -> None:
+    sin(proyecto, "CodeQL", "politica", minuto=15)
+    proyecto.doble.add_check(
+        "politica", "success", sha=proyecto.cabeza, app=LA_APP, started_at=hora(1)
+    )
+    decision = decide_a(proyecto, 22)
+    assert (decision.action, decision.absent, decision.minutes) == (
+        "relanzar",
+        ("CodeQL",),
+        21,
+    )
+    vuelta = ida_y_vuelta(decision)
+    assert (vuelta.action, vuelta.absent, vuelta.minutes) == (
+        "relanzar",
+        ("CodeQL",),
+        21,
+    )
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "neutral", "cancelled", None])
+def test_un_check_en_rojo_o_en_marcha_no_es_ausente(
+    proyecto: Proyecto, conclusion: str | None
+) -> None:
+    sin(proyecto, "ci", CodeQL=conclusion)
+    decision = decide_a(proyecto, 50)
+    assert decision.action == "nada"
+    assert decision.reason == ("esperando" if conclusion is None else "checks-en-rojo")
+
+
+def test_sin_revision_no_es_un_check_ausente(proyecto: Proyecto) -> None:
+    """revision ausente sigue la política de T-16: el repaso relanza revisar."""
+    sin(proyecto, "revision", "CodeQL")
+    decision = decide_a(proyecto, 50)
+    assert (decision.action, decision.reason) == ("nada", "esperando")
+
+
+def test_sin_fechas_de_los_checks_espera(proyecto: Proyecto) -> None:
+    verdes(proyecto, CodeQL=None)
+    assert decide_a(proyecto, 59).reason == "esperando"
+
+
+def test_relanzar_sube_un_commit_vacio_una_sola_vez(proyecto: Proyecto) -> None:
+    sin(proyecto, "CodeQL")
+    vieja = proyecto.cabeza
+    decision = ida_y_vuelta(decide_a(proyecto, 30))
+    resultado = aplica(proyecto, decision)
+    assert (resultado.result, resultado.reason) == ("relanzado", "check-ausente")
+    ((nueva, commit),) = proyecto.doble.git_commits.items()
+    arbol = git(proyecto.raiz, "rev-parse", f"{vieja}^{{tree}}").strip()
+    assert commit["tree"] == arbol and commit["parents"] == [vieja]
+    assert not ac.has_closing_keyword(commit["message"])
+    (movida,) = relanzamientos(proyecto.doble)
+    assert movida.path.endswith(f"git/refs/heads/{proyecto.rama}")
+    assert movida.body == {"sha": nueva, "force": False}
+    assert proyecto.pull["head"]["sha"] == nueva
+    (registro,) = proyecto.doble.comments[proyecto.pr]
+    assert "`CodeQL`" in registro["body"] and vieja in registro["body"]
+    # Otra vez la misma decisión (el repaso y el despertar a la vez): nada.
+    otra = aplica(proyecto, decision)
+    assert (otra.result, otra.reason) == ("nada", "cabeza-cambiada")
+    assert len(proyecto.doble.git_commits) == 1
+    assert len(relanzamientos(proyecto.doble)) == 1
+    assert len(proyecto.doble.comments[proyecto.pr]) == 1
+
+
+def registro(p: Proyecto, desde: str, escalado: int = 0) -> None:
+    """El registro de un relanzamiento desde ``desde``, como lo deja la App."""
+    marca = ac.Mark(
+        "fusion", 1, "T-05", "fusion", 1, 999, pr_merge.relaunch_digest(desde, escalado)
+    )
+    p.doble.add_comment(p.pr, f"{marca.text}\nRelanzado.", APP_BOT)
+
+
+def test_cortado_antes_de_mover_la_rama_relanza_sin_otro_registro(
+    proyecto: Proyecto,
+) -> None:
+    sin(proyecto, "CodeQL")
+    registro(proyecto, proyecto.cabeza)  # el job anterior se cortó aquí
+    decision = decide_a(proyecto, 30)
+    assert decision.action == "relanzar"
+    assert aplica(proyecto, decision).result == "relanzado"
+    assert len(proyecto.doble.comments[proyecto.pr]) == 1
+    assert len(relanzamientos(proyecto.doble)) == 1
+
+
+def test_si_github_no_deja_mover_la_rama_escala(proyecto: Proyecto) -> None:
+    """Hallazgo de /code-review: sin esto, relanzaría para siempre sin avisar."""
+    sin(proyecto, "CodeQL")
+    vieja = proyecto.cabeza
+    decision = decide_a(proyecto, 30)
+    rama = proyecto.pull["head"]["ref"]
+    proyecto.pull["head"]["ref"] = "otra/rama"  # el PATCH da 422; la cabeza, igual
+    resultado = aplica(proyecto, decision)
+    proyecto.pull["head"]["ref"] = rama
+    assert (resultado.result, resultado.reason) == ("escalado", "check-ausente")
+    assert proyecto.pull["head"]["sha"] == vieja
+    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+    (escalado,) = proyecto.doble.comments[1]
+    assert "nodejóalaAppmoverlarama" in re.sub(r"\s", "", escalado["body"])
+
+
+def test_sin_ninguna_ejecucion_cuenta_desde_la_fecha_del_commit(
+    proyecto: Proyecto,
+) -> None:
+    """Hallazgo de /code-review: en el commit vacío, solo con la revision
+    conservada (sin ejecución), los 20 min salen de la fecha de su commit."""
+    revisa(proyecto, proyecto.cabeza)
+    vieja = proyecto.cabeza
+    nueva = proyecto.vacio(hora(31))
+    fecha = git(proyecto.raiz, "show", "-s", "--format=%cI", nueva).strip()
+    ahora = datetime.fromisoformat(fecha) + timedelta(minutes=21)
+
+    def a_las(momento: datetime) -> Decision:
+        return pr_merge.decide(
+            proyecto.raiz, REPO, proyecto.pr, client=lector(proyecto), now=momento
+        )
+
+    assert a_las(ahora - timedelta(minutes=2)).reason == "esperando"
+    decision = a_las(ahora)
+    # Todos los obligatorios menos revision, calculados (los pone T-10).
+    otros = {c["context"] for c in AUTOMATIC_CHECKS} - {"revision"}
+    assert (decision.action, set(decision.absent), decision.minutes) == (
+        "relanzar",
+        otros,
+        21,
+    )
+    assert decision.kept == Kept(vieja, "success")
+    registro(proyecto, vieja)
+    assert a_las(ahora).action == "escalar"
+
+
+def test_si_sigue_faltando_en_el_commit_vacio_escala(proyecto: Proyecto) -> None:
+    sin(proyecto, "CodeQL")
+    vieja = proyecto.cabeza
+    assert aplica(proyecto, decide_a(proyecto, 30)).result == "relanzado"
+    nueva = proyecto.vacio(hora(31))  # el commit vacío, de verdad en git
+    sin(proyecto, "CodeQL", minuto=31)
+    assert decide_a(proyecto, 51).reason == "esperando"
+    decision = ida_y_vuelta(decide_a(proyecto, 52))
+    assert (decision.action, decision.reason, decision.sha) == (
+        "escalar",
+        "check-ausente",
+        nueva,
+    )
+    assert aplica(proyecto, decision).result == "escalado"
+    assert "necesita-pedro" in {e["name"] for e in proyecto.doble.issues[1]["labels"]}
+    (escalado,) = proyecto.doble.comments[1]
+    assert ac.read_mark(escalado["body"]) is not None
+    assert "check-ausente" in escalado["body"] and "`CodeQL`" in escalado["body"]
+    texto = re.sub(r"\s", "", escalado["body"])  # el texto va cortado
+    assert nueva in texto and vieja in texto
+    # Con otro escalado en vigor (Pedro respondió), cabe otro relanzamiento.
+    lector_ = lector(proyecto)
+    assert pr_merge.relaunched_head(lector_, REPO, proyecto.raiz, proyecto.pr, nueva, 0)
+    assert not pr_merge.relaunched_head(
+        lector_, REPO, proyecto.raiz, proyecto.pr, nueva, 12345
+    )
+
+
+def test_un_commit_propio_no_es_un_relanzamiento(proyecto: Proyecto) -> None:
+    """Solo el commit vacío sobre una cabeza relanzada cuenta (otro árbol no)."""
+    sin(proyecto, "CodeQL")
+    aplica(proyecto, decide_a(proyecto, 30))
+    proyecto.cambia({"b.txt": "otra\n"}, hora(31))
+    sin(proyecto, "CodeQL", minuto=31)
+    assert decide_a(proyecto, 52).action == "relanzar"
+
+
+def test_el_commit_vacio_conserva_revision_y_politica(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    """El diff propio no cambia: el veredicto y el aprobado-pedro siguen."""
+    p = Proyecto(
+        tmp_path / "critico",
+        doble_github,
+        tareas=TAREAS.replace('titulo: "Publicador"', CRITICA),
+    )
+    p.aprueba(hora(10))
+    revisa(p, p.cabeza)
+    revisada = p.cabeza
+    nueva = p.vacio(hora(31))
+    assert pr_merge.kept_verdict(lector(p), REPO, p.raiz, p.pr, p.main, nueva) == Kept(
+        revisada, "success"
+    )
+    assert p.decide().action == pr_policy.PASS
+
+
+def test_checked_no_admite_un_relanzar_sin_ausentes(proyecto: Proyecto) -> None:
+    sin(proyecto, "CodeQL")
+    datos = decide_a(proyecto, 30).as_json()
+    for cambio in ({"ausentes": []}, {"ausentes": ["revision"]}, {"minutos": 20 - 1}):
+        with pytest.raises(pr_merge.MergeError):
+            pr_merge.checked({**datos, **cambio})
+    lista = {**datos, "accion": "fusionar", "motivo": "lista"}
+    with pytest.raises(pr_merge.MergeError):
+        pr_merge.checked(lista)
+
+
+def test_la_cli_nunca_fuerza_una_rama(proyecto: Proyecto) -> None:
+    cliente = escritor(proyecto)
+    ruta = f"repos/{REPO}/git/refs/heads/{proyecto.rama}"
+    for cuerpo in ({"sha": "a" * 40, "force": True}, {"sha": "a" * 40, "force": 1}):
+        with pytest.raises(ForbiddenRequest):
+            cliente.patch(ruta, cuerpo)
+    assert relanzamientos(proyecto.doble) == []

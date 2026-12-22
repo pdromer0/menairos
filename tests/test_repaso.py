@@ -524,6 +524,31 @@ def test_una_fusion_por_repaso_por_orden(p: Proyecto) -> None:
     assert any(f"#{uno}: la fusión espera" in linea for linea in d.waiting)
 
 
+def test_un_check_ausente_es_candidato_y_va_antes_que_escalar(p: Proyecto) -> None:
+    """#193: el repaso, cada hora, lanza el job que relanza el check ausente."""
+    p.issue(1)
+    p.issue(2)
+    uno, dos = p.pr(1), p.pr(2)
+    sin_codeql = (
+        ("ci", "verde"),
+        ("revision", "verde"),
+        ("politica", "verde"),
+        ("CodeQL", "falta"),
+    )
+    p.fusion.pon(uno, "escalar", "rondas-agotadas")
+    p.fusion.pon(
+        dos,
+        "relanzar",
+        "check-ausente",
+        checks=sin_codeql,
+        absent=("CodeQL",),
+        minutes=25,
+    )
+    d = p.decide()
+    assert d.merge == sweep.Merge(dos, CABEZA, "relanzar", "check-ausente")
+    assert d.session is None or d.session.role != "revisar"
+
+
 def test_el_pr_de_cierre_no_pasa_por_la_fusion(p: Proyecto) -> None:
     """Criterio 5: nunca la fusión ni una corrección; solo su revisar (T-18)."""
     _cierre_abierto(p)

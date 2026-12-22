@@ -1,0 +1,144 @@
+# Tras una fusión en main, sin modelo (#193): decide con menairos despertar qué
+# PR abiertos de la App tienen algo que hacer y da al fino despertar sus cabezas,
+# para que lance un job de fusión por PR. La fusión solo se despierta con los
+# checks de su propio PR: sin esto, un PR que la fusión de otro deja atrasado o
+# en conflicto espera al repaso.
+#
+# - Solo lee, con github.token: no pide el token de la App ni escribe nada. Lo
+#   escriben los jobs de fusión que lanza el fino, cada uno en su grupo
+#   menairos-pr-N.
+# - Mientras GitHub no sabe si un PR se puede fusionar (mergeable null, que
+#   calcula aparte tras moverse main), lo vuelve a leer, como mucho 65 s.
+# - fusiones: las cabezas de los jobs de fusión sin sesión (una matriz en el
+#   fino). correccion: la del primer PR que corrige, el único con sesión: las
+#   salidas de una matriz no llevan una sesión por PR. Las demás correcciones
+#   esperan a la siguiente fusión o al repaso.
+# - No ejecuta nada del repo (§1.5, 2.ª validación, R-15 y R-16): el proyecto se
+#   saca en su rama por defecto, con todas sus ramas (fetch-depth: 0) para que
+#   menairos fusion decida, así que los commits de los PR solo llegan como objetos
+#   de git; ni su uv sync, ni sus scripts, ni sus hooks (core.hooksPath vacío).
+#   La CLI sale del commit de este workflow (job.workflow_sha), con su uv.lock.
+#
+# El workflow fino despertar.yml de cada proyecto lo llama por @SHA (T-06-D11),
+# junto a fusionar.yml, sesion.yml y publicar.yml. Lo genera `menairos entorno
+# actions`, con la plantilla src/menairos/plantillas/workflows/despertar.yml.plantilla.
+# `test_workflow_despertar.py` lo comprueba.
+
+name: despertar-prs
+
+on:
+  workflow_call:
+    outputs:
+      fusiones:
+        description: Las cabezas de los PR cuyo job de fusión se lanza sin sesión (JSON, una lista)
+        value: ${{ jobs.despertar.outputs.fusiones }}
+      correccion:
+        description: La cabeza del PR cuya corrección se lanza; vacía si ninguna
+        value: ${{ jobs.despertar.outputs.correccion }}
+
+permissions: {}
+
+jobs:
+  despertar:
+    name: despertar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    outputs:
+      fusiones: ${{ steps.decidir.outputs.fusiones }}
+      correccion: ${{ steps.decidir.outputs.correccion }}
+    steps:
+      - name: Commit de Menairos
+        env:
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "job.workflow_repository: $MENAIROS_REPO"
+          echo "job.workflow_sha: $MENAIROS_SHA"
+          {
+            echo "### Menairos"
+            echo
+            echo "- job.workflow_repository: \`$MENAIROS_REPO\`"
+            echo "- job.workflow_sha: \`$MENAIROS_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # La rama por defecto, con todas las ramas: las de los PR, solo como objetos.
+      - name: El proyecto, en su rama por defecto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          path: proyecto
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Menairos en el commit de este workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: menairos
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: CLI de Menairos, con su uv.lock
+        run: uv sync --directory "$GITHUB_WORKSPACE/menairos" --locked --no-dev --no-config
+
+      # El commit de este workflow tiene que ser el de la etiqueta de la versión de
+      # menairos.toml; con una versión -dev vale cualquiera, con un aviso (hito-1.md
+      # 1.7, T-07).
+      - name: La versión de Menairos (job.workflow_sha)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENAIROS_REPO: ${{ job.workflow_repository }}
+          MENAIROS_SHA: ${{ job.workflow_sha }}
+        run: |
+          set +e
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" sesion version --sha "$MENAIROS_SHA" --menairos "$MENAIROS_REPO" --raiz proyecto > "$RUNNER_TEMP/version.json"
+          codigo=$?
+          set -e
+          echo "menairos sesion version salió con $codigo"
+          if [ "$codigo" -ne 2 ]; then
+            jq -r '.mensaje' "$RUNNER_TEMP/version.json"
+            aviso="$(jq -r '.aviso // empty' "$RUNNER_TEMP/version.json")"
+            if [ -n "$aviso" ]; then
+              echo "::warning title=Menairos::$aviso"
+              echo "- **Aviso:** $aviso" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$codigo"
+
+      # Decide con el token de lectura; con 2, el job falla y no se lanza nada.
+      # Cada cabeza se comprueba antes de llegar a las salidas.
+      - name: Decidir (menairos despertar)
+        id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          datos="$RUNNER_TEMP/despertar.json"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" despertar --repo "$GITHUB_REPOSITORY" --raiz proyecto > "$datos"
+          fusiones="$(jq -c '[.fusiones[].sha]' "$datos")"
+          jq -e 'all(.[]; test("^[0-9a-f]{40}$"))' <<< "$fusiones" > /dev/null || { echo "cabeza de una fusión no válida"; exit 1; }
+          correccion="$(jq -r '.correccion.sha // ""' "$datos")"
+          [[ -z "$correccion" || "$correccion" =~ ^[0-9a-f]{40}$ ]] || { echo "cabeza de la corrección no válida"; exit 1; }
+          jq -r '.fusiones[] | "#\(.pr): \(.accion) (\(.motivo))"' "$datos"
+          jq -r 'if .correccion == null then "corrección: ninguna" else "corrección: #\(.correccion.pr) (\(.correccion.motivo))" end' "$datos"
+          jq -r '.espera[]' "$datos"
+          echo "- **despertar:** $(jq '.fusiones | length' "$datos") fusiones, corrección: ${correccion:-ninguna}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "fusiones=$fusiones"
+            echo "correccion=$correccion"
+          } >> "$GITHUB_OUTPUT"
