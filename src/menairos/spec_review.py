@@ -35,7 +35,10 @@ SPECS_DIR = "docs/specs"
 BLOCKERS = "Bloqueantes"
 STOPS = "Predicción de paradas"
 """Each stop is a question for Pedro: open, it blocks like a blocker."""
-SECTIONS = (BLOCKERS, "Mejoras", "Preguntas para Pedro", STOPS)
+QUESTIONS = "Preguntas para Pedro"
+"""What the reviewer asks Pedro: only he closes it, unless the solver finds it already
+covered or answered by one of his decisions (#191)."""
+SECTIONS = (BLOCKERS, "Mejoras", QUESTIONS, STOPS)
 """The sections of the report, in order."""
 
 OPEN = "abierto"

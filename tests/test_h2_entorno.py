@@ -142,3 +142,76 @@ def test_el_422_de_la_app_para_la_capa_sin_cambiar_mas_ajustes(tmp_path) -> None
     assert doble.calls[-1].path.endswith("/rulesets")
     assert doble.calls[-1].method == "POST"
     assert not doble.rulesets
+
+
+def test_el_422_de_la_app_dice_los_tres_pasos_en_su_orden() -> None:
+    """#194: instalar la App, poner los secretos y la variable, y repetir."""
+    doble = FakeSettingsGitHub()
+    doble.fail(
+        422,
+        method="POST",
+        path=f"repos/{doble.repo}/rulesets",
+        body=cuerpo(422, "Invalid integration ids"),
+    )
+    target = Target(GitHub(doble), doble.repo, USER_ID, False, False, True)
+    paso = run_setting(next(s for s in SETTINGS if s.name == "ruleset"), target)
+    assert paso.state == "manual"
+    assert paso.order == "menairos entorno github"
+    detalle = paso.detail
+    posiciones = [
+        detalle.index("1) instala menairos-agente en " + doble.repo),
+        detalle.index(f"https://github.com/{doble.repo}/settings/secrets/actions"),
+        detalle.index("MENAIROS_APP_PRIVATE_KEY"),
+        detalle.index("CLAUDE_CODE_OAUTH_TOKEN"),
+        detalle.index(f"https://github.com/{doble.repo}/settings/variables/actions"),
+        detalle.index("la variable MENAIROS_APP_CLIENT_ID"),
+        detalle.index("3) repite menairos entorno github"),
+    ]
+    assert posiciones == sorted(posiciones)
+    assert "2) " in detalle[posiciones[0] : posiciones[-1]]
+    assert "nunca sus valores en el chat" in detalle
+
+
+def test_un_repo_nuevo_se_crea_para_en_la_app_y_al_repetir_pide_los_secretos(
+    tmp_path,
+) -> None:
+    """#194: el orden que funciona, de punta a punta, con un repo que no existe."""
+    from ayuda_entorno import proyecto_con_commit
+    from doble_sistema import preparado
+    from test_entorno_github import capa, pasos, permitir_push
+
+    sistema = preparado(tmp_path)
+    raiz = proyecto_con_commit(sistema, modo="automatico")
+    doble = FakeSettingsGitHub(exists=False)
+    bare = permitir_push(sistema, doble, tmp_path)
+    doble.fail(
+        422,
+        method="POST",
+        path=f"repos/{doble.repo}/rulesets",
+        body=cuerpo(422, "Invalid integration ids"),
+    )
+    # 1.ª vez: crea el repo, sube main y para en el ruleset, antes de los secretos.
+    primera = capa(sistema, doble, raiz)
+    hechos = pasos(primera)
+    assert hechos["repo"].state == "hecho"
+    assert hechos["main en GitHub"].state == "hecho"
+    assert hechos["ruleset"].detail.startswith(APP_MISSING)
+    assert "credenciales del automático" not in hechos
+    assert bare.is_dir()
+    assert not any(c.path.endswith("/actions/secrets") for c in doble.calls)
+    # 2.ª vez, con la App ya instalada pero sin secretos: la capa sigue y los pide.
+    segunda = pasos(capa(sistema, doble, raiz))
+    assert segunda["ruleset"].state in ("hecho", "ok")
+    faltan = segunda["credenciales del automático"]
+    assert faltan.state == "manual"
+    for nombre in (
+        "MENAIROS_APP_PRIVATE_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "MENAIROS_APP_CLIENT_ID",
+    ):
+        assert nombre in faltan.detail
+    # 3.ª vez, con todo puesto: en verde.
+    doble.secret_names |= {"MENAIROS_APP_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
+    doble.variables["MENAIROS_APP_CLIENT_ID"] = "1"
+    tercera = pasos(capa(sistema, doble, raiz))
+    assert tercera["credenciales del automático"].state == "ok"

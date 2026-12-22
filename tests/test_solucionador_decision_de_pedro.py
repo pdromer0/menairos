@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import pytest
+from ayuda_respuesta import bloques
 
 from menairos import spec_solver
 from menairos.spec_review_rounds import ReviewRefused
@@ -43,8 +44,7 @@ def _veredicto(numero: int, estado: str, clase: str = "opciones") -> dict[str, A
 def _comprobar(
     hallazgos: tuple[spec_solver.Finding, ...], *veredictos: dict[str, Any]
 ) -> spec_solver.Answer:
-    texto = json.dumps({"hallazgos": list(veredictos)}, ensure_ascii=False)
-    return spec_solver.check_answer(texto, hallazgos, loop=True)
+    return spec_solver.check_answer(bloques(*veredictos), hallazgos, loop=True)
 
 
 def test_la_decision_de_pedro_llega_al_solucionador_y_se_lee_de_vuelta() -> None:

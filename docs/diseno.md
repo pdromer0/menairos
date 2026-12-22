@@ -148,6 +148,9 @@ fallos, el **solucionador** decide lo menor y aplica los arreglos, y a Pedro le 
   - el bucle siempre llega al informe: cuatro vueltas como mucho y una revisión corta. Después hay una
     pasada por cada bloque de respuestas de Pedro que cambie o desbloquee algo, y se cuentan aparte;
   - lo de Pedro nunca lo decide el solucionador, y la duda es de Pedro;
+  - lo que el solucionador da por decidido y es de Pedro por su clase, o lo que el revisor plantea como
+    pregunta para Pedro y el solucionador no cierra como `ya-cubierto` o `jurisprudencia`, la CLI se lo
+    pasa a Pedro sin aplicarlo, con la propuesta del solucionador como opción recomendada;
   - tras cada arreglo la sesión comprueba, con el diff, que solo cambiaron documentos de la
     especificación; si no, para;
   - tras las respuestas de Pedro se revisa solo lo que cambian, nunca todo desde cero;

@@ -93,6 +93,7 @@ class Proyecto:
         tareas: str = TAREAS,
         toml: str = TOML,
         iniciales: dict[str, str] | None = None,
+        enlaces: dict[str, str] | None = None,
     ) -> None:
         self.raiz = raiz
         self.doble = doble
@@ -108,6 +109,11 @@ class Proyecto:
         self.escribe(".pre-commit-config.yaml", PRE_COMMIT)
         for nombre, texto in (iniciales or {}).items():
             self.escribe(nombre, texto)
+        for nombre, destino in (enlaces or {}).items():  # enlaces que ya están en main
+            enlace = raiz / nombre
+            enlace.parent.mkdir(parents=True, exist_ok=True)
+            enlace.unlink(missing_ok=True)
+            enlace.symlink_to(destino)
         self.main = self.commit("chore: inicio")
         git(raiz, "switch", "-q", "-c", rama)
         self.escribe("b.txt", "b\n")
@@ -156,6 +162,7 @@ class Proyecto:
         """Un commit propio: ``nombre`` pasa a ser un enlace simbólico a ``destino``."""
         git(self.raiz, "switch", "-q", self.rama)
         ruta = self.raiz / nombre
+        ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.unlink(missing_ok=True)
         ruta.symlink_to(destino)
         return self._sube(self.commit("feat: enlace"), cuando)
