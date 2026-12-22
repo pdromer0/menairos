@@ -59,7 +59,7 @@ se basó la lista, cuando lo hay.
 | `ya-cubierto` | Solucionador | Lo descartas citando dónde está cubierto | Pide decir qué pasa si falta el fichero, y la sección «Lectura» ya lo dice (piloto: V1 R-08, V1 R-32) |
 | `detalle` | Solucionador | Lo pasas a un criterio de la tarea o lo descartas con «lo resuelve la tarea» | Pide el nombre de la función que lee la configuración (piloto: V1 R-11, V2 R-03) |
 | `refuerza` | Solucionador | Es un hueco que **refuerza** una regla de Pedro: añades una frase a la especificación | Pedro decidió que nada se borra sin su OK y la orden de limpieza no lo dice; o falta una tabla de estados (regla 4) (piloto: V1 R-06, V1 R-07) |
-| `contradiccion-interna` | Solucionador | Sin efecto visible: eliges la versión coherente con las decisiones de Pedro | Un documento dice tres reintentos y otro dos, y el usuario no lo nota (piloto: V1 R-33) |
+| `contradiccion-interna` | Solucionador | Solo sin efecto visible y sin una decisión de Pedro de por medio: eliges la versión coherente con el resto | Un documento dice tres reintentos y otro dos, y el usuario no lo nota (piloto: V1 R-33) |
 | `jurisprudencia` | Solucionador | Ya lo respondió una decisión anterior de Pedro: la aplicas citándola | Pregunta si se avisa por correo, y una decisión de Pedro de un hito anterior dijo que no (piloto: la marca 0, ↓ contra el suelo) |
 | `mejora` | Solucionador | Solo si cabe en el tope de cinco por vuelta; si no, la descartas con su motivo | Un criterio para la lista vacía, que cuesta una frase y evita un fallo probable (piloto: V2 R-27 a R-32) |
 | `contradice-pedro` | Pedro | Contradice una decisión de Pedro o la preparación del hito | Pide guardar todo el historial, y Pedro decidió guardar solo el último cambio (piloto: —) |
@@ -74,6 +74,10 @@ se basó la lista, cuando lo hay.
 - **Primero, las decisiones de Pedro** del encargo, de este hito y de los anteriores: si una ya lo
   responde, es `jurisprudencia` y la aplicas citándola; si el hallazgo pide lo contrario, es
   `contradice-pedro`.
+- **Una contradicción con una decisión de Pedro es suya, también cuando la salida obvia es quedarte con
+  lo que decidió:** no sabes si el texto que la contradice refleja que Pedro cambió de opinión. Es
+  `contradice-pedro`, no `contradiccion-interna` ni `jurisprudencia`. Si la contradicción cambia lo que
+  ve el usuario y no hay ninguna decisión suya de por medio, tampoco es tuya: es `opciones`.
 - **Reforzar una regla de Pedro lo decides tú; cambiarla, Pedro** (`riesgo`, o `contradice-pedro`). Vale
   también para un bloqueante B3: un B3 `abierto` que refuerza una regla suya es `refuerza`.
 - **Un hallazgo `sin-resolver` no lo decides nunca:** su `estado` es `de-pedro`, con la clase que tenga.
@@ -117,47 +121,56 @@ Lo que marca el bucle en un hallazgo:
 
 En el bucle, la `recomendacion` empieza por la letra de una opción: «a), porque…».
 
+**Lo que la CLI le pasa a Pedro sin aplicarlo**, al clasificar:
+
+- lo que das por `resuelto` o `descartado` y es de una clase de Pedro (o un `no-converge` que toca
+  alguna);
+- lo que el revisor planteó como pregunta para Pedro, salvo que lo cierres como `ya-cubierto` o
+  `jurisprudencia`. No sabes cuáles son: decide como siempre.
+
+Tu decisión le llega como la opción a), la recomendada, para que pueda responder con una letra:
+escríbela como una propuesta concreta, qué escribirías y dónde.
+
 ## Qué devuelves
 
-Solo un objeto JSON, sin texto alrededor (puede ir en un único bloque de código `json`): `hallazgos`,
-con un elemento por cada hallazgo del encargo, ni uno más ni uno menos, y en cada uno:
+Solo los bloques, sin texto alrededor (pueden ir en un único bloque de código): uno por cada hallazgo
+del encargo, ni uno más ni uno menos. Cada bloque empieza con `## ` y el id del hallazgo, igual, y
+lleva una línea `clave: valor` por campo:
 
-- `id`: el del hallazgo, igual.
 - `clase`: una de las doce.
 - `estado`: `resuelto` (lo arreglaste), `descartado` (no hace falta cambiar nada) o `de-pedro`.
 - `decision`: con `resuelto`, lo que escribiste y dónde; con `descartado`, por qué; con `de-pedro`, la
   pregunta para Pedro.
 - `apoyo`: en qué se apoya la decisión (la decisión de Pedro, la sección o la regla), nunca vacío.
-- Con `de-pedro`, además: `contexto` (dos líneas como mucho), `opciones` (de 2 a 6, cada una con
-  `texto` y `consecuencia`) y `recomendacion`.
-- Con `no-converge`, además: `toca`, la lista de las clases de Pedro que toca la simplificación (vacía
-  si no toca ninguna). Si no está vacía, es `de-pedro`.
+- Con `de-pedro`, además: `contexto` (dos líneas como mucho), de 2 a 6 opciones, cada una con su línea
+  `opcion` y, justo debajo, su `consecuencia`, y `recomendacion`.
+- Con `no-converge`, además: `toca`, las clases de Pedro que toca la simplificación, separadas por
+  comas, o `ninguna`. Si toca alguna, es `de-pedro`.
 
-Ningún otro campo. Por ejemplo:
+El valor es el resto de la línea, tal cual: **no se escapa nada**, y las comillas van como las
+escribirías. Si un valor sigue en otra línea, esa línea va sangrada con dos espacios. Ningún otro
+campo ni otra línea. Por ejemplo:
 
-```json
-{
-  "hallazgos": [
-    {
-      "id": "V1-R-01",
-      "clase": "refuerza",
-      "estado": "resuelto",
-      "decision": "Añadida en docs/specs/hito-1.md, «Lectura»: «Si el fichero no existe, la orden para y lo dice».",
-      "apoyo": "Decisión de Pedro «Nada falla en silencio» (docs/specs/hito-1.md, Decisiones de Pedro)."
-    },
-    {
-      "id": "V1-R-02",
-      "clase": "opciones",
-      "estado": "de-pedro",
-      "decision": "¿El filtro guarda la última búsqueda o empieza vacío?",
-      "apoyo": "Las dos opciones son razonables y quien usa la aplicación nota la diferencia.",
-      "contexto": "La pantalla de búsqueda no dice qué ve el usuario al volver a ella.\nHoy el filtro se pierde al salir.",
-      "opciones": [
-        {"texto": "a) Guarda la última búsqueda", "consecuencia": "Vuelve donde estaba; hay que guardar el filtro."},
-        {"texto": "b) Empieza vacío", "consecuencia": "Más simple; el usuario repite la búsqueda."}
-      ],
-      "recomendacion": "a), porque la misma búsqueda se repite a menudo."
-    }
-  ]
-}
+```text
+## V1-R-01
+clase: refuerza
+estado: resuelto
+decision: Añadida en docs/specs/hito-1.md, «Lectura»: "Si el fichero no existe, la orden para y lo dice".
+apoyo: Decisión de Pedro «Nada falla en silencio» (docs/specs/hito-1.md, Decisiones de Pedro).
+
+## V1-R-02
+clase: opciones
+estado: de-pedro
+decision: ¿El filtro guarda la última búsqueda o empieza vacío?
+apoyo: Las dos opciones son razonables y quien usa la aplicación nota la diferencia.
+contexto: La pantalla de búsqueda no dice qué ve el usuario al volver a ella.
+  Hoy el filtro se pierde al salir.
+opcion: a) Guarda la última búsqueda
+consecuencia: Vuelve donde estaba; hay que guardar el filtro.
+opcion: b) Empieza vacío
+consecuencia: Más simple; el usuario repite la búsqueda.
+recomendacion: a), porque la misma búsqueda se repite a menudo.
 ```
+
+Si la CLI rechaza tu respuesta, te llega otra vez el encargo con sus errores, literales, y lo que
+devolviste: corrígelo y devuelve la respuesta entera.
