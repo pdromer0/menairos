@@ -24,6 +24,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Aplica en local lo que Pedro ya decidió para Actions (T-12), sin relajarlo; es más estricto que lo que pedía el manual
 
   - id: T-19-D3
@@ -36,6 +37,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'La especificación pide instalar los navegadores en local sin administrador, y nada de lo que se ejecuta es nuevo en el portátil. Las marcas y la carpeta vienen de memoria (sin red en la sesión): las comprueba la prueba real marcada node, que queda para Pedro'
 
   - id: T-19-D4
@@ -80,6 +82,7 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: Cumple el criterio sin tocar el script de un proyecto sin web; lo que no hace queda como límite en el anexo
 
   - id: T-19-D8

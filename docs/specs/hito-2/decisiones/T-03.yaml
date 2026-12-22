@@ -11,6 +11,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D2
     decision: 'La pregunta del navegador cuenta como «sí» con los navegadores de Playwright instalados por un paso sin modelo (P4)'
@@ -20,6 +21,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D3
     decision: 'Las pruebas van en una rama de menairos-prueba, con hasta 8 sesiones cortas; la de los servicios copia el job de sesion.yml y la rama se queda como evidencia (P2)'
@@ -38,6 +40,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D5
     decision: 'Si la sesión de hoy puede crear un socket Unix o hablar con Docker, se para y se avisa a Pedro antes de seguir'
@@ -47,6 +50,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-03-D6
     decision: 'La marca de que una sonda corrió dentro del sandbox es solo el espacio de red aparte, no además el modo seccomp'

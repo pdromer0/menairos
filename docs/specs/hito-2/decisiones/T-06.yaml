@@ -12,6 +12,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Sigue la especificación (el solucionador pasa la capa 1) y se cambia con una línea del frontmatter. Se marca como de impacto alto para que Pedro lo mire: la prueba real es de la demo (T-21)'
 
   - id: T-06-D2
@@ -45,6 +46,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Es la lectura más conservadora de diseno.md y solo hace que llegue más a Pedro; se marca de impacto alto porque cambia qué le llega'
 
   - id: T-06-D5
@@ -56,6 +58,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Aplica una decisión de Pedro ya tomada; se marca de impacto alto porque decide qué entra sin pasar por él'
 
   - id: T-06-D6
@@ -122,6 +125,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
     respuesta: https://github.com/pdromer0/menairos/issues/140#issuecomment-7883297208
 
   - id: T-06-D12

@@ -14,6 +14,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D2
     decision: 'La sesión automática recibe el Node de .node-version desde la caché del runner: menairos sesion instalar lo copia a la carpeta de root de Menairos y lo pone en el PATH de los pasos siguientes. Si el runner no lo guarda, la sesión no empieza (P1)'
@@ -25,6 +26,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D3
     decision: 'pre-commit es una herramienta del sistema de la plantilla, en la versión exacta que usa Menairos (4.7.0); un test la compara con su uv.lock (P2)'
@@ -45,6 +47,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D5
     decision: 'Cómo se prepara cada plantilla sigue en tablas del código, no en el manifiesto: T-12-D6 manda sobre T-11-D1 del hito 0 (P4)'
@@ -54,6 +57,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D6
     decision: El proyecto inicial sale sin framework (P5)
@@ -63,6 +67,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D7
     decision: 'Seis dominios de documentación: www.typescriptlang.org, vite.dev, vitest.dev, playwright.dev, biomejs.dev y developer.mozilla.org (P7)'
@@ -72,6 +77,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D8
     decision: 'El código va en web/ y package.json en la raíz. Son suyas las extensiones de TypeScript y JavaScript, y no .json, .css ni .html'
@@ -82,6 +88,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-14-D9
     decision: 'La N1 y la N3 miran que cada script exista y tenga texto antes de lanzarlo'

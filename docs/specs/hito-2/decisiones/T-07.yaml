@@ -11,6 +11,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Sigue la tabla de hito-2.md al pie de la letra; cuesta una llamada más al solucionador por vuelta que arregla. Se marca de impacto alto para que Pedro lo mire: cambia el coste en cuota de cada vuelta'
 
   - id: T-07-D2
@@ -84,6 +85,7 @@ decisiones:
     reversibilidad: reversible
     impacto: bajo
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'Es una convención del prompt del revisor, que está en el repo y se cambia sin migrar nada'
 
   - id: T-07-D9
@@ -114,6 +116,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: agente
+    revision: aceptada
     por_que_no_escalo: 'La elección de Codex ya es de Pedro y la skill lo dice al lanzarlo; volver a pedir permiso es quitar una línea de allowed-tools. Se marca de impacto alto para que Pedro lo mire: los documentos salen a OpenAI sin otra pregunta'
 
   - id: T-07-D12

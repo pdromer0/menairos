@@ -13,6 +13,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-21-D2
     decision: 'Las actas van en docs/specs/hito-2/actas/<paso>.md, con cabecera YAML (paso, fecha, commit de la demo, commit de Menairos, resultado y enlaces); la comprobación contra la demo se pide con la opción de pytest --contra-la-demo y ningún token o variable la lanza (P4 y P5)'
@@ -22,6 +23,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-21-D3
     decision: 'La siembra va sellada en un fichero ignorado por git, del que Pedro solo ve el sha256 hasta que sale el informe; al salir, el agente le dice qué id revocar (P6). La denegación sembrada es un curl con una clave falsa en un criterio de T-01 de la demo, que gitleaks no dispara (P7)'
@@ -50,6 +52,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-21-D6
     decision: 'El paso de plugins queda «sin probar»: la plantilla typescript-node solo recomienda frontend-design y la demo no lo añadió a plugins_terceros; se probará en el piloto web. Contra la demo, el acta sale «sin-probar» si la demo no lo tiene, y se comprueba de verdad si lo tiene'
@@ -68,6 +71,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-21-D8
     decision: 'La evidencia de la preparación y la pausa va en un issue de la demo abierto después, que dice que está reconstruido: un comentario por momento, con la hora y su fuente (la API de GitHub o el registro de Pedro), sin valores de secretos (P12)'
@@ -77,6 +81,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-21-D9
     decision: 'El escenario del conflicto tuvo dos intentos de Pedro: el #13 (el meta() del título) no provocó conflicto porque T-04 puso el año desde otro fichero, y el #15 (as const en useLecturas) dejó en conflicto el PR de T-04 ya abierto; el acta del conflicto, aparte de las ocho, lo cuenta así'
@@ -125,6 +130,7 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
 
   - id: T-21-D14
     decision: 'El manual lleva en «Problemas conocidos» que la retención de enlaces simbólicos de politica (#199) solo cubre python-uv: con typescript-node, un enlace a un miembro de workspace de npm no se retiene'
@@ -144,3 +150,4 @@ decisiones:
     reversibilidad: reversible
     impacto: alto
     decidido_por: pedro
+    revision: aceptada
