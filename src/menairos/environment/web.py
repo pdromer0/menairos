@@ -14,12 +14,16 @@ with ``--comprobar`` they stop there.
 - **Browsers:** Playwright's installer, never ``--with-deps``. It is code of a
   package and runs here outside bubblewrap: on this machine the N3 runs the same
   code unconfined (``playwright test``), and the confinement needs a Node in
-  ``/usr``. A browser is in place with both marks Playwright leaves in its
-  folder: ``INSTALLATION_COMPLETE`` and ``DEPENDENCIES_VALIDATED``, which it only
-  writes when the system has what the browser needs. Without the second one after
-  installing, what is missing needs an administrator: the step gives the order
-  that prints the ``apt-get`` with ``sudo``, for the user to read and run, and
-  nothing runs as root.
+  ``/usr``. A browser is installed when its folder has ``INSTALLATION_COMPLETE``.
+  What the system has for it is read from ``install-deps --dry-run``, by its exit
+  code: it only simulates ``apt-get install -s``, writes nothing and needs no
+  administrator. Playwright's own mark ``DEPENDENCIES_VALIDATED`` is not read: in
+  1.66 only firefox and webkit write it, never chromium (#195). That runs code of
+  the package, also with ``--comprobar`` (Pedro's exception to "only reads
+  files"), and only when ``node_modules`` is what ``package-lock.json`` says, never
+  with ``sudo`` and with a time limit; otherwise, or if it fails, the step is
+  ``manual`` with the same order, for the user to read. What is missing needs an
+  administrator, and nothing runs as root.
 """
 
 import json
@@ -42,12 +46,13 @@ NPM_TIMEOUT = 900
 BROWSERS_JSON = "node_modules/playwright-core/browsers.json"
 INSTALLER = ("node", f"{session_install.PLAYWRIGHT}/cli.js")
 INSTALLED_MARK = "INSTALLATION_COMPLETE"
-VALIDATED_MARK = "DEPENDENCIES_VALIDATED"
 SKIP_VALIDATION = "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS"
-"""With it, Playwright neither validates the system nor writes the second mark."""
+"""With it, Playwright does not validate the system, and neither does the step."""
 BROWSERS_PATH = ("PLAYWRIGHT_BROWSERS_PATH", "npm_config_playwright_browsers_path")
 """Where the user puts the browsers, in the order Playwright reads them."""
 BROWSERS_TIMEOUT = 1800
+DEPENDENCIES_TIMEOUT = 120
+"""Seconds for ``install-deps --dry-run``: it only simulates ``apt-get``."""
 _SAFE = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -171,38 +176,64 @@ def browsers_step(
         folders = browser_folders(root, browsers, folder)
     except ValueError as error:
         return make("error", str(error))
-    validates = not skips_validation(system)
-    missing, unchecked = _pending(folders, validates)
-    if not missing and not unchecked:
-        return make("ok", f"{shown}, en {folder}")
-    if check_only:
-        parts = []
-        if missing:
-            parts.append(f"falta {', '.join(missing)} en {folder}")
-        if unchecked:
-            needs = ", ".join(unchecked)
-            parts.append(f"sin comprobar que el sistema tiene lo que necesita {needs}")
-        return make("manual", "; ".join(parts), RERUN)
-    say(f"navegadores: el instalador de Playwright prepara {shown}…")
-    done = system.run([*INSTALLER, "install", *browsers], root, BROWSERS_TIMEOUT)
-    if done.code != 0:
-        return make("error", f"el instalador de Playwright falló:\n{done.tail()}")
-    missing, unchecked = _pending(folders, validates)
+    missing = _missing(folders)
+    if missing and check_only:
+        return make("manual", f"falta {', '.join(missing)} en {folder}", RERUN)
+    state = "ok"
     if missing:
-        detail = (
-            f"tras el instalador de Playwright, falta {', '.join(missing)} en {folder}"
+        say(f"navegadores: el instalador de Playwright prepara {shown}…")
+        done = system.run([*INSTALLER, "install", *browsers], root, BROWSERS_TIMEOUT)
+        if done.code != 0:
+            return make("error", f"el instalador de Playwright falló:\n{done.tail()}")
+        missing = _missing(folders)
+        if missing:
+            detail = (
+                f"tras el instalador de Playwright, falta {', '.join(missing)} "
+                f"en {folder}"
+            )
+            return make("error", detail)
+        state = "hecho"
+    problem = system_problem(root, system, browsers)
+    if problem is not None:
+        return make("manual", problem, dependencies_order(browsers))
+    return make(state, f"{shown}, en {folder}")
+
+
+def system_problem(root: Path, system: System, browsers: Sequence[str]) -> str | None:
+    """Why the system is not known to have what the browsers need; ``None``: it has.
+
+    Runs :func:`dependencies_command` only when ``node_modules`` is what the lock
+    says (it is package code), with a time limit, and without ``sudo``. Only the
+    exit code counts: ``0`` is everything there. With Playwright's variable for
+    skipping the validation, nothing is looked at.
+    """
+    if skips_validation(system):
+        return None
+    shown = ", ".join(browsers)
+    ask = (
+        "Esta orden, en la raíz del proyecto, lista lo que falta sin instalar nada "
+        "(simula apt-get): revísala, instala los paquetes como administrador y "
+        "repite «menairos entorno repo»"
+    )
+    if not dependencies_in_place(root):
+        return (
+            f"no se comprueba lo que necesita {shown}: node_modules no casa con "
+            f"{session_install.NPM_LOCK}, y esa orden es código de sus paquetes. "
+            "Repite «menairos entorno repo» para instalarlos"
         )
-        return make("error", detail)
-    if unchecked:
-        return make(
-            "manual",
-            f"al sistema le falta lo que necesita {', '.join(unchecked)}, y eso pide "
-            "permisos de administrador: menairos no lo instala. Esta orden, en la raíz "
-            "del proyecto, solo imprime la de apt-get con sudo que lo instala: "
-            "revísala, lánzala tú y repite «menairos entorno repo»",
-            dependencies_order(browsers),
+    done = system.run(dependencies_command(browsers), root, DEPENDENCIES_TIMEOUT)
+    if done.code == 0:
+        return None
+    if not done.ran:
+        return (
+            f"no se pudo comprobar lo que necesita {shown} en {DEPENDENCIES_TIMEOUT} s "
+            f"({done.tail()}). {ask}"
         )
-    return make("hecho", f"{shown}, en {folder}")
+    return (
+        f"al sistema le falta lo que necesita {shown}, o no se pudo comprobar, y eso "
+        "pide permisos de administrador: menairos no lo instala. Playwright dijo:\n"
+        f"{done.tail()}\n{ask}"
+    )
 
 
 def skips_validation(system: System) -> bool:
@@ -218,9 +249,14 @@ def skips_validation(system: System) -> bool:
     return bool(value) and value not in ("false", "0")
 
 
+def dependencies_command(browsers: Sequence[str]) -> list[str]:
+    """What lists what the system lacks, without installing it (and no ``sudo``)."""
+    return [*INSTALLER, "install-deps", "--dry-run", *browsers]
+
+
 def dependencies_order(browsers: Sequence[str]) -> str:
-    """The order that prints what the system lacks, without installing it."""
-    return " ".join([*INSTALLER, "install-deps", "--dry-run", *browsers])
+    """:func:`dependencies_command` as the order the user reads."""
+    return " ".join(dependencies_command(browsers))
 
 
 def browsers_folder(root: Path, system: System) -> Path:
@@ -290,16 +326,10 @@ def browser_folders(
     return found
 
 
-def _pending(
-    folders: dict[str, list[Path]], validates: bool
-) -> tuple[list[str], list[str]]:
-    """The browsers that are missing, and the ones whose system is not validated."""
-    missing: list[str] = []
-    unchecked: list[str] = []
-    for name, places in folders.items():
-        installed = [p for p in places if (p / INSTALLED_MARK).is_file()]
-        if not installed:
-            missing.append(name)
-        elif validates and not any((p / VALIDATED_MARK).is_file() for p in installed):
-            unchecked.append(name)
-    return missing, unchecked
+def _missing(folders: dict[str, list[Path]]) -> list[str]:
+    """The browsers with no folder that has ``INSTALLATION_COMPLETE``."""
+    return [
+        name
+        for name, places in folders.items()
+        if not any((p / INSTALLED_MARK).is_file() for p in places)
+    ]

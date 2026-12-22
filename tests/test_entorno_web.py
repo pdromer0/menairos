@@ -18,9 +18,14 @@ from pathlib import Path
 import pytest
 from ayuda_entorno import PASOS_WEB, estados, git, paso, pasos_tras, proyecto
 from doble_sistema import (
+    DEPENDENCIAS as DRY_RUN,
+)
+from doble_sistema import (
+    FALTA_ALGO,
     INSTALADOR,
     NAVEGADOR,
     REVISION,
+    TODO_PRESENTE,
     FakeSystem,
     browsers_json,
     instalar_navegador,
@@ -29,6 +34,7 @@ from doble_sistema import (
 
 from menairos import stacks
 from menairos.environment import Report, run_environment, web
+from menairos.environment.core import Result
 from menairos.environment.repo import RERUN
 from menairos.session_install import npm_order
 
@@ -173,6 +179,7 @@ def test_un_proyecto_web_nuevo_instala_sin_scripts_y_sin_administrador(
         ("node", "--version"),
         NPM_CI,
         INSTALAR,
+        tuple(DRY_RUN),
         ("pre-commit", "install"),
     ]
     assert (_carpeta(sistema) / web.INSTALLED_MARK).is_file()
@@ -194,15 +201,16 @@ def test_repetir_no_lanza_nada_que_escriba(tmp_path: Path) -> None:
 
 def test_nada_con_sudo_ni_with_deps_se_ejecuta(tmp_path: Path) -> None:
     sistema = preparado(tmp_path)
-    sistema.respond(INSTALADOR, instalar_navegador(sistema, valida=False))
+    sistema.answer(DRY_RUN, code=1, out=FALTA_ALGO)
     raiz = proyecto(sistema, plantillas=TS)
     _repo(sistema, raiz)
     _repo(sistema, raiz)
     lanzadas = [" ".join(argv) for argv in _ordenes(sistema)]
-    assert not any(
-        "sudo" in orden or "with-deps" in orden or "install-deps" in orden
-        for orden in lanzadas
-    )
+    assert not any("sudo" in orden or "with-deps" in orden for orden in lanzadas)
+    # Lo único de install-deps que se lanza es la simulación, y a mano la lanza Pedro.
+    for orden in lanzadas:
+        if "install-deps" in orden:
+            assert orden == " ".join(DRY_RUN)
 
 
 def test_comprobar_dice_lo_que_falta_sin_lanzar_nada_que_escriba(
@@ -389,34 +397,117 @@ def test_un_bloqueo_oculto_roto_no_casa(tmp_path: Path) -> None:
 # ── Navegadores ─────────────────────────────────────────────────────────────
 
 
-def test_lo_que_pide_administrador_es_un_paso_manual_que_no_se_ejecuta(
+def test_lo_que_pide_administrador_es_un_paso_manual_que_no_se_instala(
     tmp_path: Path,
 ) -> None:
     sistema = preparado(tmp_path)
-    sistema.respond(INSTALADOR, instalar_navegador(sistema, valida=False))
+    sistema.answer(DRY_RUN, code=1, out=FALTA_ALGO)
     raiz = proyecto(sistema, plantillas=TS)
     informe = _repo(sistema, raiz)
     navegadores = paso(informe, "repo", "navegadores")
     assert (navegadores.state, navegadores.order) == ("manual", DEPENDENCIAS)
     assert navegadores.verifiable
     assert "pide permisos de administrador" in navegadores.detail
+    assert "libuno" in navegadores.detail and "libdos" in navegadores.detail
+    assert "simula apt-get" in navegadores.detail
     assert informe.layers[0].not_run == pasos_tras("navegadores")
     assert _ordenes(sistema).count(INSTALAR) == 1
 
-    # Al repetir sin que Pedro haya hecho nada, sigue saliendo: no desaparece.
+    # Al repetir sin que Pedro haya hecho nada, sigue saliendo (con y sin --comprobar),
+    # sin volver a lanzar el instalador: el navegador ya está.
     for check_only in (True, False):
         otra = paso(_repo(sistema, raiz, check_only=check_only), "repo", "navegadores")
-        assert otra.state == "manual"
-    assert (
-        "sin comprobar que el sistema tiene lo que necesita"
-        in paso(_repo(sistema, raiz, check_only=True), "repo", "navegadores").detail
-    )
+        assert (otra.state, otra.order) == ("manual", DEPENDENCIAS)
+    assert _ordenes(sistema).count(INSTALAR) == 1
 
-    # Pedro instala lo del sistema: el instalador ya valida, sin descargar nada.
-    sistema.respond(INSTALADOR, instalar_navegador(sistema))
+    # Pedro instala lo del sistema: la simulación ya no echa nada en falta.
+    sistema.answer(DRY_RUN, out=TODO_PRESENTE)
     informe = _repo(sistema, raiz)
-    assert paso(informe, "repo", "navegadores").state == "hecho"
+    assert paso(informe, "repo", "navegadores").state == "ok"
     assert informe.ok, estados(informe)
+
+
+def test_con_todo_presente_no_hace_falta_ninguna_marca(tmp_path: Path) -> None:
+    """#195: Playwright 1.66 no escribe ``DEPENDENCIES_VALIDATED`` con chromium."""
+    sistema = preparado(tmp_path)
+    raiz = _creado(sistema)
+    assert [p.name for p in _carpeta(sistema).iterdir()] == [web.INSTALLED_MARK]
+    for check_only in (False, True):
+        sistema.calls.clear()
+        navegadores = paso(
+            _repo(sistema, raiz, check_only=check_only), "repo", "navegadores"
+        )
+        assert (navegadores.state, navegadores.order) == ("ok", None)
+        assert _ordenes(sistema).count(tuple(DRY_RUN)) == 1
+        assert INSTALAR not in _ordenes(sistema)
+
+
+def test_la_marca_de_playwright_no_cuenta_si_el_sistema_no_la_tiene(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _creado(sistema)
+    (_carpeta(sistema) / "DEPENDENCIES_VALIDATED").write_text("", "utf-8")
+    sistema.answer(DRY_RUN, code=1, out=FALTA_ALGO)
+    navegadores = paso(_repo(sistema, raiz, check_only=True), "repo", "navegadores")
+    assert (navegadores.state, navegadores.order) == ("manual", DEPENDENCIAS)
+
+
+def test_la_simulacion_se_lanza_sin_sudo_y_con_tiempo_maximo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _creado(sistema)
+    tiempos: list[float] = []
+    original = sistema.run
+
+    def medido(argv, cwd=None, timeout=120, env=None):  # type: ignore[no-untyped-def]
+        if "install-deps" in argv:
+            tiempos.append(timeout)
+        return original(argv, cwd, timeout, env)
+
+    monkeypatch.setattr(sistema, "run", medido)
+    _repo(sistema, raiz, check_only=True)
+    assert tiempos == [web.DEPENDENCIES_TIMEOUT]
+    assert 0 < web.DEPENDENCIES_TIMEOUT <= 300
+    assert web.dependencies_command([NAVEGADOR]) == DRY_RUN
+    assert DRY_RUN[0] == "node" and "sudo" not in DRY_RUN
+
+
+def test_si_se_agota_el_tiempo_o_no_hay_node_es_manual(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _creado(sistema)
+    sistema.respond(DRY_RUN, lambda _: Result(124, "", "tiempo agotado", ran=False))
+    for check_only in (True, False):
+        navegadores = paso(
+            _repo(sistema, raiz, check_only=check_only), "repo", "navegadores"
+        )
+        assert (navegadores.state, navegadores.order) == ("manual", DEPENDENCIAS)
+        assert "no se pudo comprobar" in navegadores.detail
+
+
+def test_sin_node_modules_del_bloqueo_no_se_lanza_su_codigo(tmp_path: Path) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _creado(sistema)
+    (raiz / web.HIDDEN_LOCK).write_text("{roto", encoding="utf-8")
+    sistema.calls.clear()
+    problema = web.system_problem(raiz, sistema, [NAVEGADOR])
+    assert problema is not None and "node_modules no casa" in problema
+    assert _ordenes(sistema) == []
+
+
+def test_sin_el_navegador_instalado_no_se_mira_el_sistema_con_comprobar(
+    tmp_path: Path,
+) -> None:
+    sistema = preparado(tmp_path)
+    raiz = _creado(sistema)
+    (_carpeta(sistema) / web.INSTALLED_MARK).unlink()
+    sistema.calls.clear()
+    navegadores = paso(_repo(sistema, raiz, check_only=True), "repo", "navegadores")
+    assert navegadores.state == "manual"
+    assert navegadores.detail.startswith("falta chromium-headless-shell en ")
+    assert tuple(DRY_RUN) not in _ordenes(sistema)
+    assert INSTALAR not in _ordenes(sistema)
 
 
 SALTA_NPM = f"npm_config_{web.SKIP_VALIDATION.lower()}"
@@ -439,7 +530,7 @@ def test_sin_validar_el_sistema_basta_la_instalacion(
 ) -> None:
     sistema = preparado(tmp_path)
     sistema.environ.update(variables)
-    sistema.respond(INSTALADOR, instalar_navegador(sistema, valida=False))
+    sistema.answer(DRY_RUN, code=1, out=FALTA_ALGO)
     raiz = proyecto(sistema, plantillas=TS)
     assert paso(_repo(sistema, raiz), "repo", "navegadores").state == estado
 
