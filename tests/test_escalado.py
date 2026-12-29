@@ -428,3 +428,72 @@ def test_el_lector_en_una_organizacion_no_da_respuesta(doble: FakeGitHub) -> Non
     doble.add_event(1, "unlabeled", "necesita-pedro", created_at=t("10:30:00"))
     [hecho] = esc.read(GitHub(doble, read_only=True), "ejemplo/ejemplo", 1)
     assert hecho.state == esc.FOREIGN
+
+
+# ── La rama guardada (#212) ────────────────────────────────────────────────
+
+S1 = "1" * 40
+S2 = "2" * 40
+
+
+def _con_rama(
+    ident: int,
+    cuando: str,
+    linea: str | None,
+    papel: str = "implementar",
+    tarea: str = "T-07",
+) -> dict[str, Any]:
+    marca = ac.Mark("escalado", 1, tarea, papel, 1, ident, "0" * 16)
+    textos = {
+        "contexto": "c",
+        "pregunta": "p",
+        "opciones": [{"texto": "a", "consecuencia": "b"}] * 2,
+        "recomendacion": "r",
+        "bloquea": [],
+    }
+    return {
+        **escalado(ident, cuando),
+        "body": ac.escalation_comment(marca, textos, linea),
+    }
+
+
+def test_la_rama_guardada_es_la_del_ultimo_escalado_que_la_guardo() -> None:
+    comentarios = [
+        _con_rama(1, t("10:00:00"), ac.saved_line("feat/x", S1)),
+        _con_rama(2, t("11:00:00"), ac.saved_line("feat/x", S2)),
+        _con_rama(3, t("12:00:00"), ac.NOTHING_SAVED),
+        _con_rama(4, t("13:00:00"), ac.unsaved_line("push-rechazado")),
+    ]
+    assert esc.saved(comentarios, "T-07", "feat/x") == ac.Saved("feat/x", S2)
+    assert esc.saved(list(reversed(comentarios)), "T-07", "feat/x") == ac.Saved(
+        "feat/x", S2
+    )
+
+
+def test_el_escalado_del_repaso_no_oculta_la_rama_guardada() -> None:
+    comentarios = [
+        _con_rama(1, t("10:00:00"), ac.saved_line("feat/x", S1)),
+        _con_rama(2, t("11:00:00"), None, papel="repaso"),
+        _con_rama(3, t("12:00:00"), None, papel="fusion"),
+    ]
+    assert esc.saved(comentarios, "T-07", "feat/x") == ac.Saved("feat/x", S1)
+
+
+def test_solo_cuentan_la_app_el_papel_implementar_la_tarea_y_la_rama() -> None:
+    linea = ac.saved_line("feat/x", S1)
+    impostor = {**_con_rama(1, t("10:00:00"), linea), "user": IMPOSTOR_BOT}
+    impostor["performed_via_github_app"] = None
+    otros = [
+        impostor,
+        _con_rama(2, t("10:00:00"), linea, papel="corregir"),
+        _con_rama(3, t("10:00:00"), linea, tarea="T-08"),
+        _con_rama(4, t("10:00:00"), ac.saved_line("feat/y", S2)),
+        {**_con_rama(5, t("10:00:00"), linea), "created_at": "ayer"},
+        comentario(6, t("10:00:00"), linea),
+    ]
+    assert esc.saved(otros, "T-07", "feat/x") is None
+
+
+def test_sin_escalados_o_con_los_de_la_v320_no_hay_rama_guardada() -> None:
+    assert esc.saved([], "T-07", "feat/x") is None
+    assert esc.saved([escalado(1, t("10:00:00"))], "T-07", "feat/x") is None

@@ -28,6 +28,12 @@ Every escalation of the issue gets its own window, which ends at the next one:
 the publisher accepts a decision of Pedro that cites the answer to any of them
 (a task may escalate twice with different questions). Nothing is decided by
 the passing of time.
+
+**The saved branch** (#212, :func:`saved`) is not the escalation in force: it is
+the newest escalation of the App written for ``implementar`` of the task whose
+head says ``Rama guardada`` for its branch. One without that line (of v3.2.0,
+the repaso's, the merge job's, or one whose branch did not go up) does not hide
+an older one.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -208,6 +214,36 @@ def read(
     labels = [str(_dig(label, "name")) for label in names]  # pyright: ignore[reportUnknownVariableType]
     events = list(client.get_all(f"repos/{repo}/issues/{issue}/events"))
     return standing(listed, events, owner, labels)  # pyright: ignore[reportUnknownArgumentType]
+
+
+def saved(comments: Iterable[Any], task: str, branch: str) -> ac.Saved | None:
+    """The branch an escalation of ``implementar`` of ``task`` left on GitHub.
+
+    The newest comment of the App (by ``created_at``, then ``id``) with a mark
+    of kind ``escalado``, role ``implementar`` and that task, whose head says
+    ``Rama guardada`` for ``branch`` (:func:`menairos.app_comments.read_saved`).
+    A comment whose date cannot be read is not taken. ``None`` with none.
+    """
+    found: list[tuple[datetime, int, ac.Saved]] = []
+    for comment in comments:
+        if not isinstance(comment, dict) or not is_app(comment):
+            continue
+        body = _text(comment, "body")  # pyright: ignore[reportUnknownArgumentType]
+        mark = ac.read_mark(body)
+        if mark is None or (mark.kind, mark.role, mark.task) != (
+            "escalado",
+            "implementar",
+            task,
+        ):
+            continue
+        line = ac.read_saved(body)
+        when = _when(comment.get("created_at"))  # pyright: ignore[reportUnknownMemberType]
+        if line is None or line.branch != branch or when is None:
+            continue
+        found.append((when, _int(comment.get("id")), line))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    if not found:
+        return None
+    return max(found, key=lambda item: (item[0], item[1]))[2]
 
 
 # ── One escalation ──────────────────────────────────────────────────────────

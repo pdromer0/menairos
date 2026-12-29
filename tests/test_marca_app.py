@@ -607,3 +607,91 @@ def test_el_comentario_de_fallo_dice_si_la_rama_llego_a_subir() -> None:
     assert "subió la rama de la sesión, pero no ha abierto" in subida
     assert "no ha subido código" not in subida
     assert "no ha subido código" in sin_subir
+
+
+# ── La rama de un escalado (#212) ──────────────────────────────────────────
+
+GUARDADA = "0123456789abcdef0123456789abcdef01234567"
+ESCALADO = {
+    "contexto": "c",
+    "pregunta": "p",
+    "opciones": [{"texto": "a", "consecuencia": "b"}] * 2,
+    "recomendacion": "r",
+    "bloquea": [],
+}
+V320 = (
+    "<!-- menairos:comentario tipo=escalado hito=1 tarea=T-07 papel=implementar "
+    "intento=2 ejecucion=41 huella=0123456789abcdef -->\n### Escalado · `implementar` "
+    "· intento 2\n\nResponde **en este issue** con un comentario (la letra de la "
+    "opción o un matiz) y **después** quita `necesita-pedro`. Vale tu último "
+    "comentario antes de quitarla; si lo editas después, o la quitas sin responder, "
+    "vuelvo a preguntar.\n\nTareas que bloquea: `T-08`.\n\n#### Pregunta\n\n```text\n"
+    "¿Uso la tabla nueva o la \nvieja?\n```\n\n#### Opción A\n\n```text\nLa nueva\n"
+    "```\n\n#### Consecuencia de A\n\n```text\nMigración\n```\n\n#### Opción B\n\n"
+    "```text\nLa vieja\n```\n\n#### Consecuencia de B\n\n```text\nNada\n```\n\n"
+    "#### Recomendación\n\n```text\nA\n```\n\n#### Contexto\n\n```text\nRama guardada: "
+    "`feat/t-07-x` \nen \n`aaaaaaaaaaaaaaaaaaaaaaaaaaaaa\naaaaaaaaaaa`.\n```\n"
+)
+"""Un escalado tal como lo escribía la v3.2.0, congelado: sin línea de rama."""
+
+
+def _escalado(rama: str | None) -> str:
+    marca = ac.Mark("escalado", 1, "T-05", "implementar", 1, 1, HUELLA)
+    return ac.escalation_comment(marca, ESCALADO, rama)
+
+
+def test_la_linea_de_la_rama_va_en_la_cabecera_antes_de_la_pregunta() -> None:
+    linea = ac.saved_line("feat/t-05-publicador", GUARDADA)
+    assert len(linea.encode()) == 84
+    lineas = _escalado(linea).split("\n")
+    assert lineas[5:10] == [
+        "Tareas que bloquea: ninguna.",
+        "",
+        linea,
+        "",
+        "#### Pregunta",
+    ]
+    assert ac.read_saved(_escalado(linea)) == ac.Saved("feat/t-05-publicador", GUARDADA)
+
+
+def test_sin_linea_el_escalado_es_el_de_antes() -> None:
+    cuerpo = _escalado(None)
+    assert cuerpo.split("\n").index("#### Pregunta") == 7
+    assert ac.read_saved(cuerpo) is None
+
+
+@pytest.mark.parametrize("linea", [ac.NOTHING_SAVED, ac.unsaved_line("push-rechazado")])
+def test_las_lineas_de_lo_que_no_se_guardo_no_son_una_rama(linea: str) -> None:
+    assert ac.read_saved(_escalado(linea)) is None
+
+
+def test_la_rama_sin_guardar_dice_su_motivo_con_su_texto_fijo() -> None:
+    assert ac.unsaved_line("git-fallido") == (
+        "Rama sin guardar: git falló al leer o subir la rama (`git-fallido`)."
+    )
+    assert ac.NOTHING_SAVED == "No había commits que guardar."
+
+
+def test_un_sha_corto_o_una_rama_rara_no_se_escriben() -> None:
+    with pytest.raises(ValueError):
+        ac.saved_line("feat/x", GUARDADA[:7])
+    with pytest.raises(ValueError):
+        ac.saved_line("feat/x`", GUARDADA)
+
+
+def test_una_linea_igual_en_el_texto_del_modelo_no_se_lee() -> None:
+    falsa = f"Rama guardada: `feat/x` en `{GUARDADA}`."
+    cuerpo = _escalado(None).replace("```text\nc\n```", f"```text\n{falsa}\n```")
+    assert falsa in cuerpo.split("\n")
+    assert ac.read_saved(cuerpo) is None
+    assert ac.read_saved(falsa) is None, "sin «#### Pregunta» no hay cabecera"
+
+
+def test_un_escalado_de_la_v320_se_sigue_leyendo() -> None:
+    marca = ac.read_mark(V320)
+    assert marca is not None and marca.kind == "escalado"
+    assert ac.read_saved(V320) is None
+    textos = ac.texts(V320)
+    assert textos["pregunta"] == "¿Uso la tabla nueva o la \nvieja?"
+    assert textos["opcion_b"] == "La vieja"
+    assert textos["recomendacion"] == "A"
