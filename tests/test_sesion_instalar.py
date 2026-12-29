@@ -227,19 +227,76 @@ TERCEROS = "Plugins de terceros"
 entonces a la acción (sus tests, en test_workflow_sesion.py)."""
 
 
+GUARDADA = "La rama guardada, sin sacarla"
+"""El paso de #212, que no estaba en la v3.1.1: sin rama guardada no hace nada
+(sus tests, en test_workflow_sesion.py)."""
+AJUSTES = "Ajustes de la sesión (la barrera)"
+CONTEXTO = "Contexto de la tarea"
+
+
+def _ajustes_de_212(viejo: dict[str, Any]) -> dict[str, Any]:
+    """Lo único que cambia en «Ajustes» desde la v3.1.1 (#212): con la rama
+    guardada, ``--continua``."""
+    nuevo = json.loads(json.dumps(viejo))
+    nuevo["env"]["ENTRADA_GUARDADA"] = "${{ steps.guardada.outputs.cabeza }}"
+    orden = '--salida "$RUNNER_TEMP/menairos-ajustes.json"'
+    assert nuevo["run"].count(orden) == 1
+    nuevo["run"] = nuevo["run"].replace(f"{orden}\n", f'{orden} "${{opciones[@]}}"\n')
+    previa = '"$ENTRADA_PAPEL"; fi\n'
+    assert nuevo["run"].count(previa) == 1
+    nuevo["run"] = nuevo["run"].replace(
+        previa,
+        previa
+        + "opciones=()\n"
+        + 'if [ -n "$ENTRADA_GUARDADA" ]; then opciones=(--continua); fi\n',
+    )
+    return nuevo
+
+
+CABEZA_212 = """\
+# Con implementar que continúa, la cabeza de la rama guardada (#212).
+if [ -n "$ENTRADA_GUARDADA" ]; then
+  jq --arg cabeza "$ENTRADA_GUARDADA" '. + {cabeza: $cabeza}' \\
+    .cache/menairos/sesion/entradas.json > "$RUNNER_TEMP/entradas.json"
+  mv "$RUNNER_TEMP/entradas.json" .cache/menairos/sesion/entradas.json
+fi
+"""
+
+
+def _entradas_de_212(viejo: dict[str, Any]) -> dict[str, Any]:
+    """Lo único que cambia en «Entradas» desde la v3.1.1 (#212): con la rama
+    guardada, su cabeza en entradas.json, antes de lo de cerrar."""
+    nuevo = json.loads(json.dumps(viejo))
+    nuevo["env"]["ENTRADA_GUARDADA"] = "${{ steps.guardada.outputs.cabeza }}"
+    cerrar = "# Con cerrar y su corrección, el hito"
+    assert nuevo["run"].count(cerrar) == 1
+    nuevo["run"] = nuevo["run"].replace(cerrar, CABEZA_212 + cerrar)
+    return nuevo
+
+
 def test_los_pasos_anteriores_a_la_sesion_son_los_de_la_v311() -> None:
-    """Los mismos 18, en el mismo orden y con los permisos del job: solo cambia quién
-    lanza la instalación (la orden que llega a uv, en el test de abajo), y se suma
-    el paso de los plugins de terceros."""
+    """Los mismos 18 y con los permisos del job: solo cambia quién lanza la
+    instalación (la orden que llega a uv, en el test de abajo), se suma el paso de
+    los plugins de terceros y, con #212, el de la rama guardada, tras el contexto;
+    «Ajustes» baja tras él y solo suma ``--continua``."""
     viejo, job = _viejo(), _job()
     assert job["permissions"] == viejo["permissions"]
     assert job["env"] == viejo["env"]
-    hoy = [p for p in _antes(job) if p["name"] != TERCEROS]
-    assert len(hoy) == len(_antes(job)) - 1
-    antes = viejo["steps"]
+    hoy = [p for p in _antes(job) if p["name"] not in (TERCEROS, GUARDADA)]
+    assert len(hoy) == len(_antes(job)) - 2
+    antes = list(viejo["steps"])
     assert len(antes) == 18
+    nombres = [p["name"] for p in antes]
+    ajustes = antes.pop(nombres.index(AJUSTES))
+    nombres.remove(AJUSTES)
+    antes.insert(nombres.index(CONTEXTO) + 1, _ajustes_de_212(ajustes))
+    entradas = [p["name"] for p in antes].index("Entradas de la sesión")
+    antes[entradas] = _entradas_de_212(antes[entradas])
     distintos = [a["name"] for a, h in zip(antes, hoy, strict=True) if a != h]
     assert distintos == [PASO]
+    nombres_hoy = [p["name"] for p in _antes(job)]
+    assert nombres_hoy.index(GUARDADA) == nombres_hoy.index(CONTEXTO) + 1
+    assert nombres_hoy.index(AJUSTES) == nombres_hoy.index(GUARDADA) + 1
     [paso_viejo] = [p for p in antes if p["name"] == PASO]
     assert {k: v for k, v in _paso().items() if k != "run"} == {
         k: v for k, v in paso_viejo.items() if k != "run"
