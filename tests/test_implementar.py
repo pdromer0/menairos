@@ -599,3 +599,65 @@ def test_automatico_trabaja_desde_la_raiz() -> None:
     assert "no juntes `cd` y `git` en la misma orden" in texto
     # En «Lo que hay y lo que no», que también lee una corrección.
     assert texto.index("Trabaja desde la raíz") < texto.index("## 1. Arranque")
+
+
+# ── La rama guardada (#212) ────────────────────────────────────────────────
+
+
+def _rama_guardada() -> str:
+    texto = _automatico()
+    inicio = texto.index("### La rama guardada")
+    return _en_una_linea(texto[inicio : texto.index("## 1. Arranque")])
+
+
+def test_al_continuar_se_lee_lo_que_hay_y_se_incorpora_main() -> None:
+    texto = _rama_guardada()
+    assert "**Lee lo que ya hay antes de planificar y no lo rehagas:**" in texto
+    for orden in (
+        "git switch RAMA",
+        "git log --oneline MAIN..RAMA",
+        "git diff MAIN...RAMA",
+    ):
+        assert f"`{orden}`" in texto, orden
+    assert "`git merge --no-edit MAIN`" in texto
+    assert "Nunca `rebase`, `reset` ni `commit --amend` de lo guardado" in texto
+    assert "De dónde partes lo decide la CLI, no tú" in texto
+
+
+def test_reescrita_y_sin_registro_escalan_con_la_pregunta_fija() -> None:
+    texto = _rama_guardada()
+    assert "no trabajes, no crees la rama y no hagas commits" in texto
+    assert (
+        "«La rama RAMA ya no contiene lo que guardó el último escalado (GUARDADA): "
+        "ahora está en PUNTA. ¿Qué hago?»"
+    ) in texto
+    assert (
+        "«La rama RAMA está en GitHub (PUNTA), pero ningún escalado de la App la "
+        "registró. ¿La borras para empezar de `main`?»"
+    ) in texto
+
+
+def test_la_respuesta_sin_aplicar_se_copia_y_se_pide_otra_vez() -> None:
+    texto = _rama_guardada()
+    assert "y su `respuesta.url` no está en ninguna decisión de tu base" in texto
+    for campo in ("`escalado.textos.pregunta`", "`respuesta.texto`", "`respuesta.url`"):
+        assert campo in texto, campo
+    assert (
+        "«Además de arreglar la rama, repite o confirma tu decisión anterior en tu "
+        "respuesta a este escalado»"
+    ) in texto
+
+
+def test_el_reintento_y_la_rama_parten_de_la_guardada_y_la_revision_de_main() -> None:
+    texto = _en_una_linea(_automatico())
+    assert "Los commits de un intento fallido no se guardan" in texto
+    assert "La rama de ese intento no existe" not in texto
+    assert (
+        "Si `entradas.json` trae `cabeza`, la rama ya existe: `git switch RAMA`"
+        in texto
+    )
+    assert (
+        "también si continúas desde la rama guardada, para revisar la tarea entera"
+        in (texto)
+    )
+    assert "`/code-review NIVEL BASE...HEAD`" in texto

@@ -385,7 +385,12 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Qué pasa después:**
   - **Con el PR abierto,** el orquestador lanza `corregir` sobre su cabeza, con tu respuesta y dos
     rondas nuevas.
-  - **Sin PR,** la tarea se vuelve a lanzar con tu respuesta.
+  - **Sin PR,** la tarea se vuelve a lanzar con tu respuesta. Si la sesión que escaló tenía
+    commits, el escalado dice «Rama guardada» y la sesión nueva continúa desde esa rama, con `main`
+    incorporado; también tras un fallo. Si ya no está en GitHub, parte de `main`. Si la reescribes,
+    o queda en GitHub una rama que ningún escalado registró, la sesión no trabaja: te pregunta si la
+    borras o la devuelves a lo guardado, y si había una respuesta tuya sin aplicar, te pide que la
+    repitas o la confirmes. Si abandonas la tarea, borra tú su rama.
   - **En los dos casos,** la sesión la registra como decisión con `decidido_por: pedro` y la URL de
     tu comentario en `respuesta`. El publicador no sube una decisión tuya que no la cite.
 - **Si quitas la etiqueta sin responder:** se te vuelve a preguntar lo mismo. Con el PR abierto, lo

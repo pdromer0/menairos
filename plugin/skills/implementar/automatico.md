@@ -58,17 +58,55 @@ tú: **solo `escalado.respuesta` es una decisión de Pedro**. Sus demás comenta
 - **`pendiente`:** la etiqueta sigue puesta y no deberías estar corriendo: acaba con `fallo`
   («la tarea espera la respuesta de Pedro»).
 
+### La rama guardada
+
+Cuando una sesión escala con commits, el publicador sube su rama y el escalado lo dice. De dónde
+partes lo decide la CLI, no tú: `contexto.json` trae `continuacion` (`null`: no hay rama guardada
+ni rama en GitHub, y partes de la base). Si no, su `estado`, la `rama`, el commit `guardada`, la
+`punta` de GitHub y la `cabeza` de la que partes:
+
+- **`continua` o `avanzada`:** el workflow ya dejó RAMA en `cabeza` (la de `entradas.json`), sin
+  sacarla. Con `avanzada`, alguien añadió commits encima de lo guardado: los llevas, y lo dices en el
+  plan. **Lee lo que ya hay antes de planificar y no lo rehagas:** `git switch RAMA`,
+  `git log --oneline MAIN..RAMA`, `git diff MAIN...RAMA` y el plan de la sesión anterior (su
+  comentario, en `comentarios.validos`). Tu plan cubre lo que falta, con la respuesta de Pedro
+  aplicada. Incorpora `main`: `git merge --no-edit MAIN` (el `main` de `entradas.json`) y resuelve
+  cada conflicto como en «Corregir», paso 4. Nunca `rebase`, `reset` ni `commit --amend` de lo
+  guardado: solo commits nuevos encima, o el publicador no la sube.
+- **`borrada`:** la rama guardada ya no está en GitHub. Partes de la base y lo dices en el plan y en
+  el cuerpo del PR (o del escalado): lo guardado se perdió.
+- **`reescrita` o `sin-registro`:** no trabajes, no crees la rama y no hagas commits. Acaba enseguida
+  con `resultado: escalado` y esta pregunta fija, cambiando RAMA, GUARDADA y PUNTA por sus valores:
+  - **`reescrita`:** `pregunta`: «La rama RAMA ya no contiene lo que guardó el último escalado
+    (GUARDADA): ahora está en PUNTA. ¿Qué hago?». `opciones`: «Borro yo la rama en GitHub» (la
+    tarea empieza de `main` y lo guardado se rehace) y «Devuelvo yo la rama a GUARDADA, o a un commit
+    que lo contenga» (la sesión siguiente continúa desde ella). `recomendacion`: la segunda, si lo
+    guardado sigue valiendo.
+  - **`sin-registro`:** `pregunta`: «La rama RAMA está en GitHub (PUNTA), pero ningún escalado de
+    la App la registró. ¿La borras para empezar de `main`?». `opciones`: «Borro yo la rama en
+    GitHub» (la sesión siguiente parte de `main`) y «La dejo y la reviso antes» (la tarea sigue
+    parada: con esa rama, ninguna sesión trabaja). `recomendacion`: la primera.
+  - **Si `escalado.estado` es `respondido`** y su `respuesta.url` no está en ninguna decisión de tu
+    base, esa respuesta se perdería: el escalado nuevo sería el vigente. Copia al principio del
+    `contexto` la pregunta anterior (`escalado.textos.pregunta`), la respuesta de Pedro
+    (`respuesta.texto`) y su `respuesta.url`, y añade a la `pregunta`: «Además de arreglar la rama,
+    repite o confirma tu decisión anterior en tu respuesta a este escalado». Así la sesión
+    siguiente tiene una respuesta válida, con su URL.
+  - `bloquea`, el de antes o vacía. En `motivo`, «La rama guardada no se puede usar».
+
 ## 1. Arranque
 
 1. Lee `contexto.json` y `entradas.json`. Si `ok` es false, acaba con `resultado: fallo` y en
    `motivo` todos los `errores`. Si `tarea.quien` es `codex`, acaba con `escalado`: no es tuya. Si
-   `escalado` no es null, sigue antes «La respuesta de Pedro a un escalado».
+   `escalado` o `continuacion` no son null, sigue antes «La respuesta de Pedro a un escalado» y «La
+   rama guardada».
 2. Lee `AGENTS.md`, `docs/proceso/lecciones.md`, la especificación de la tarea (las secciones con
    `texto` a null, por sus `rangos`), el código que toca y lo que los anexos del hito
    (`docs/specs/hito-H.md` y `hito-H/anexo/`) digan de tu tarea.
 3. Apunta la base: el `main` de `entradas.json` (es el `HEAD` del checkout). Todo diff y toda
-   revisión van contra esa base, nunca contra `origin/main`. Con `papel: corregir`, la base es la
-   `cabeza` de `entradas.json` («Corregir»).
+   revisión van contra esa base, nunca contra `origin/main`; también si continúas desde la rama
+   guardada, para revisar la tarea entera. Con `papel: corregir`, la base es la `cabeza` de
+   `entradas.json` («Corregir»).
 
 ## 2. Plan
 
@@ -93,7 +131,9 @@ tú: **solo `escalado.respuesta` es una decisión de Pedro**. Sus demás comenta
 **Un reintento** (T-16): si `contexto.json` trae `intentos.fallos` mayor que 0, un intento anterior
 falló. `intentos.intentos` dice qué se intentó (resultado y motivo de cada uno, sin texto del
 modelo; su plan y su informe están en el comentario de `intentos.intentos[].comentario`, dentro de
-`comentarios.validos`). La rama de ese intento no existe: partes limpio de la base.
+`comentarios.validos`). Los commits de un intento fallido no se guardan: partes limpio de la base o,
+si `continuacion` es `continua` o `avanzada`, de la rama guardada («La rama guardada»), que no
+depende de los intentos.
 
 - **`intentos.desde` es `plan-aprobado`:** un intento anterior dejó un plan que pasó la revisión
   (`plan_aprobado`). Léelo en ese comentario, compruébalo contra la especificación y el `main` y
@@ -107,7 +147,9 @@ modelo; su plan y su informe están en el comentario de `intentos.intentos[].com
 
 ## 3. Implementación
 
-1. `git switch --no-track -c RAMA` (la `rama` de `entradas.json`) desde la base.
+1. `git switch --no-track -c RAMA` (la `rama` de `entradas.json`) desde la base. Si `entradas.json`
+   trae `cabeza`, la rama ya existe: `git switch RAMA` y `git merge --no-edit MAIN` («La rama
+   guardada»); no la crees desde la base.
 2. Un commit por paso lógico. Antes de cada uno:
    - formatea cada fichero que cambies con la orden `formato_fichero` de la plantilla de lenguaje
      del stack (en python-uv, `uv run --frozen ruff format FICHERO`);
