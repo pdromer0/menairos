@@ -695,6 +695,14 @@ def build_parser() -> argparse.ArgumentParser:
             "solo lee, escribir salida.json y nada de red"
         ),
     )
+    ajustes.options.add_argument(
+        "--continua",
+        action="store_true",
+        help=(
+            "con implementar, la sesión parte de la rama que guardó un escalado: "
+            "añade git merge, para incorporar main"
+        ),
+    )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
     instalar: _Parser = sesion_commands.add_parser(
@@ -2410,6 +2418,7 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
             args.papel,
             config["sesion"]["dominios_documentacion"],
             third_party=bool(third_party.for_session(config, args.papel)),
+            continuing=args.continua,
         )
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")

@@ -699,3 +699,37 @@ def test_una_raiz_que_no_cabe_en_una_regla_sale_con_2(
     assert cli.main(argv) == 2
     assert "no cabe en una regla" in capsys.readouterr().err
     assert not destino.exists()
+
+
+# ── Continuar desde la rama guardada (#212) ─────────────────────────────────
+
+
+def test_al_continuar_implementar_lleva_git_merge_y_nada_mas(proyecto: Path) -> None:
+    pila = _stack(proyecto)
+    continua = session_settings.build(pila, proyecto, "implementar", continuing=True)
+    corregir = session_settings.build(pila, proyecto, "corregir")
+    assert continua == corregir
+    assert "Bash(git merge *)" not in _ajustes(proyecto)["permissions"]["allow"]
+
+
+def test_sin_continua_los_ajustes_son_los_de_siempre(
+    proyecto: Path, tmp_path: Path
+) -> None:
+    destino = tmp_path / "ajustes.json"
+    argv = ["sesion", "ajustes", "--raiz", str(proyecto), "--salida", str(destino)]
+    assert cli.main(argv) == 0
+    assert json.loads(destino.read_text(encoding="utf-8")) == _ajustes(proyecto)
+    assert cli.main([*argv, "--continua"]) == 0
+    con = json.loads(destino.read_text(encoding="utf-8"))
+    assert "Bash(git merge *)" in con["permissions"]["allow"]
+
+
+@pytest.mark.parametrize("papel", ["revisar", "corregir", "cerrar"])
+def test_continua_solo_va_con_implementar(
+    proyecto: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], papel: str
+) -> None:
+    destino = tmp_path / "ajustes.json"
+    argv = ["sesion", "ajustes", "--raiz", str(proyecto), "--salida", str(destino)]
+    assert cli.main([*argv, "--papel", papel, "--continua"]) == 2
+    assert "--continua solo va con el papel implementar" in capsys.readouterr().err
+    assert not destino.exists()
