@@ -20,17 +20,19 @@
 #   relanzamiento se queda).
 #
 # Se lanza con el cron (que escribe menairos entorno desde repaso_horas), a mano
-# (solo el dueño) y al terminar en failure una ejecución de orquestador o de
-# repaso (workflow_run, #210), de este repo y de su rama por defecto: entonces
-# solo relanza o escala la tarea que lanzó esa ejecución (con su marca de
-# lanzamiento), sin esperar al cron. Un repaso a la vez: el siguiente espera al
-# que corre, y ninguno en espera se pierde (queue: max).
+# (solo el dueño) y al terminar en failure una ejecución de orquestador
+# (workflow_run, #210), de este repo y de su rama por defecto: entonces solo
+# relanza o escala la tarea que lanzó esa ejecución (con su marca de
+# lanzamiento), sin esperar al cron. No se escucha a sí mismo: GitHub da por
+# inválido el fichero entero de un workflow que se nombra en su workflow_run
+# (#217). Si falla una sesión que lanzó el propio repaso, espera al siguiente
+# cron o a un repaso a mano, como en la v3.2.0. Un repaso a la vez: el
+# siguiente espera al que corre, y ninguno en espera se pierde (queue: max).
 #
-# workflow_run se dispara con cualquier conclusión, así que cada orquestador o
-# repaso que acaba en success o skipped deja aquí una ejecución saltada, y esa,
-# al acabar, otra, hasta el límite de tres niveles de workflow_run. Esas no
-# entran en menairos-repaso: van en un grupo propio (con su run_id), para no
-# esperar detrás de una sesión, y no corren ningún job.
+# workflow_run se dispara con cualquier conclusión, así que cada orquestador que
+# no acaba en failure deja aquí una ejecución saltada. Esas no entran en
+# menairos-repaso: van en un grupo propio (con su run_id), para no esperar
+# detrás de una sesión, y no corren ningún job.
 
 name: repaso
 
@@ -39,7 +41,7 @@ on:
     - cron: "@CRON"
   workflow_dispatch:
   workflow_run:
-    workflows: [orquestador, repaso]
+    workflows: [orquestador]
     types: [completed]
 
 permissions: {}
