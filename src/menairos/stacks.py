@@ -926,9 +926,34 @@ def contract(
     The orders come from the manifests. With ``root``, what each template owns
     comes from the project's ``scripts/stack/plantillas.txt``, the same file
     ``scripts/n1.sh`` reads; without it, from the manifests. That file can be
-    edited by hand, so a template in two lines, or two lines that claim the same
-    extension or nested folders, is an error, as in :func:`resolve`.
+    edited by hand, so a template in two lines, a template of the stack without its
+    line, or two lines that claim the same extension or nested folders, is an error,
+    as in :func:`resolve`.
     """
+    built, _ = _contract(config, root, roots, allow_missing=False)
+    return built
+
+
+def format_contract(
+    config: Mapping[str, Any],
+    root: Path,
+    roots: Sequence[Traversable] = (PACKAGE_ROOT,),
+) -> tuple[Contract, tuple[Template, ...]]:
+    """The contract for formatting a file, with the templates that have no line in
+    ``scripts/stack/plantillas.txt``: they own nothing, and their files stay
+    unformatted. Any other problem is an error, as in :func:`contract`, which is the
+    one N1, N2 and N3 use and stays strict (#213)."""
+    built, missing = _contract(config, root, roots, allow_missing=True)
+    return built, missing
+
+
+def _contract(
+    config: Mapping[str, Any],
+    root: Path | None,
+    roots: Sequence[Traversable],
+    *,
+    allow_missing: bool,
+) -> tuple[Contract, tuple[Template, ...]]:
     issues = validate("menairos", config)
     if issues:
         raise StackError(
@@ -943,7 +968,7 @@ def contract(
         owners = [
             Owner(t.name, t.extensions, t.folders, t.orders) for t in languages.values()
         ]
-        return Contract(owners, None)
+        return Contract(owners, None), ()
     owners = []
     problems: list[str] = []
     seen: set[str] = set()
@@ -965,16 +990,17 @@ def contract(
         folders = tuple(p for p in owned if p.endswith("/"))
         owners.append(Owner(name, exts, folders, languages[name].orders))
     listed = {o.name for o in owners}
-    problems += [
-        f"«{OWNERSHIP_FILE}» no tiene la línea de «{name}», que está en "
-        "stack.plantillas"
-        for name in languages
-        if name not in listed
-    ]
+    missing = tuple(t for name, t in languages.items() if name not in listed)
+    if not allow_missing:
+        problems += [
+            f"«{OWNERSHIP_FILE}» no tiene la línea de «{t.name}», que está en "
+            "stack.plantillas"
+            for t in missing
+        ]
     problems += [f"«{OWNERSHIP_FILE}»: {p}" for p in _ownership_problems(owners)]
     if problems:
         raise StackError(problems)
-    return Contract(owners, root)
+    return Contract(owners, root), missing
 
 
 def _read_ownership(path: Path) -> list[tuple[str, list[str]]]:

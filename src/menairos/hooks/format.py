@@ -1,6 +1,7 @@
 """``PostToolUse`` of Edit and Write: formats the file that was just written."""
 
 import subprocess
+from collections.abc import Sequence
 
 from menairos import stacks
 from menairos.environment import UsageError, read_config
@@ -30,14 +31,16 @@ def on_format(ctx: Context) -> Result:
     if ctx.actions:
         return notice(IN_ACTIONS)
     try:
-        contract = stacks.contract(read_config(ctx.root), ctx.root)
+        contract, missing = stacks.format_contract(read_config(ctx.root), ctx.root)
     except (UsageError, stacks.StackError) as error:
         return Result(1, err=f"menairos hook format: {error}\n")
     try:
         command = contract.format_command(path)
     except stacks.StackError:  # outside the repo
         return Result()
-    if command is None or not (ctx.root / contract.relative(path)).is_file():
+    if command is None:
+        return _unlisted(contract, missing, path)
+    if not (ctx.root / contract.relative(path)).is_file():
         return Result()
     try:
         done = subprocess.run(
@@ -57,3 +60,20 @@ def on_format(ctx: Context) -> Result:
         return Result()
     detail = (done.stderr or done.stdout).strip().splitlines()[-5:]
     return notice(f"Menairos: no se pudo formatear {path}:\n" + "\n".join(detail))
+
+
+def _unlisted(
+    contract: stacks.Contract, missing: Sequence[stacks.Template], path: str
+) -> Result:
+    """A file nobody owns: nothing happens, unless it is of a template of the stack that
+    has no line in ``plantillas.txt``. Then it stays unformatted, and the hook says why
+    (the other templates are formatted as always)."""
+    extension = stacks.extension(contract.relative(path))
+    for template in missing:
+        if extension and extension in template.extensions:
+            return notice(
+                f"Menairos: {path} no se formatea: scripts/stack/plantillas.txt no "
+                f"tiene la línea de «{template.name}», que está en stack.plantillas: "
+                "añádela y se formatea."
+            )
+    return Result()
