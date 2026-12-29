@@ -2405,7 +2405,7 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
         )
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
-    except (UsageError, stacks.StackError, OSError) as error:
+    except (UsageError, stacks.StackError, OSError, ValueError) as error:
         detail = (
             "; ".join(error.problems)
             if isinstance(error, stacks.StackError)

@@ -121,8 +121,8 @@ def test_dontask_con_lo_que_pide_el_ciclo(proyecto: Path) -> None:
         "Bash(menairos *)",
         "Bash(git commit *)",
         "Bash(git switch *)",
-        "Edit(./**)",
-        "Write(./**)",
+        f"Edit(/{proyecto.resolve()}/**)",
+        f"Write(/{proyecto.resolve()}/**)",
         "Skill",
         "Agent",
         "Read(~/.claude/plugins/**)",
@@ -167,8 +167,10 @@ def test_ninguna_regla_permite_todo(proyecto: Path) -> None:
 def test_ni_websearch_ni_tocar_claude(proyecto: Path) -> None:
     denegadas = _ajustes(proyecto)["permissions"]["deny"]
     assert "WebSearch" in denegadas
-    assert "Edit(./.claude/**)" in denegadas
-    assert "Write(./.claude/**)" in denegadas
+    raiz = proyecto.resolve()
+    for herramienta in ("Edit", "Write"):
+        assert f"{herramienta}(/{raiz}/.claude/**)" in denegadas
+        assert f"{herramienta}(/{raiz}/**/.claude/**)" in denegadas
 
 
 def test_lo_que_las_plantillas_deniegan_o_preguntan_se_deniega(
@@ -416,10 +418,11 @@ def test_revisar_permite_solo_leer_y_escribir_su_salida(proyecto: Path) -> None:
         )
         for resto in ("", " *")
     }
+    raiz = proyecto.resolve()
     assert set(permitido) - git == {
         "Bash(menairos salida validar *)",
-        "Edit(./.cache/menairos/sesion/**)",
-        "Write(./.cache/menairos/sesion/**)",
+        f"Edit(/{raiz}/.cache/menairos/sesion/**)",
+        f"Write(/{raiz}/.cache/menairos/sesion/**)",
         *session_settings.TOOLS,
     }
 
@@ -592,3 +595,107 @@ def test_corregir_lleva_la_barrera_de_implementar_mas_git_merge(
     sin_allow = {k: v for k, v in corregir.items() if k != "permissions"}
     assert sin_allow == {k: v for k, v in implementar.items() if k != "permissions"}
     assert corregir["permissions"]["deny"] == implementar["permissions"]["deny"]
+
+
+# ── Rutas absolutas y Bash en la raíz (#209) ────────────────────────────────
+
+
+def _patron(regla: str) -> re.Pattern[str]:
+    """La ruta de una regla ``Edit(//…)`` como la empareja gitignore: ``**/``
+    vale cero o más carpetas, ``/**`` al final todo lo de dentro y ``*`` un trozo
+    sin barras. Solo para las reglas absolutas de estos ajustes."""
+    ruta = regla[regla.index("(") + 1 : -1]
+    assert ruta.startswith("//"), regla
+    ruta = ruta[1:]
+    partes = re.split(r"(\*\*/|/\*\*$|\*)", ruta)
+    traducido = {"**/": "(?:.*/)?", "/**": "/.+", "*": "[^/]*"}
+    return re.compile(
+        "".join(traducido.get(parte, re.escape(parte)) for parte in partes)
+    )
+
+
+def _casa(reglas: list[str], herramienta: str, ruta: Path) -> bool:
+    return any(
+        _patron(r).fullmatch(ruta.as_posix())
+        for r in reglas
+        if r.startswith(f"{herramienta}(")
+    )
+
+
+def _escritura(reglas: list[str]) -> list[str]:
+    return [r for r in reglas if r.split("(")[0] in ("Edit", "Write") and "(" in r]
+
+
+@pytest.mark.parametrize("papel", session_settings.ROLES)
+def test_los_cuatro_papeles_escriben_con_rutas_absolutas(
+    proyecto: Path, papel: str
+) -> None:
+    ajustes = session_settings.build(_stack(proyecto), proyecto, papel)
+    raiz = f"/{proyecto.resolve()}/"
+    for lista in ("allow", "deny"):
+        reglas = _escritura(ajustes["permissions"][lista])
+        assert reglas, lista
+        for regla in reglas:
+            ruta = regla[regla.index("(") + 1 : -1]
+            assert ruta.startswith(raiz), regla
+            assert raiz.startswith("//"), regla
+    assert not [
+        r
+        for lista in ("allow", "deny")
+        for r in _escritura(ajustes["permissions"][lista])
+        if not r.split("(", 1)[1].startswith("//")
+    ]
+
+
+@pytest.mark.parametrize("papel", session_settings.ROLES)
+def test_tras_cambiar_de_carpeta_se_escribe_en_la_raiz_y_nunca_en_claude(
+    proyecto: Path, papel: str
+) -> None:
+    """Las rutas no dependen de la carpeta actual: tras ``cd web`` la raíz y la
+    carpeta de la sesión siguen permitidas, y ``.claude/`` denegado en la raíz,
+    en ``web/`` y en ``a/b/``."""
+    permisos = session_settings.build(_stack(proyecto), proyecto, papel)["permissions"]
+    raiz = proyecto.resolve()
+    salida = raiz / ".cache" / "menairos" / "sesion" / "salida.json"
+    for herramienta in ("Edit", "Write"):
+        assert _casa(permisos["allow"], herramienta, salida)
+        assert not _casa(permisos["deny"], herramienta, salida)
+        if papel != "revisar":
+            assert _casa(permisos["allow"], herramienta, raiz / "README.md")
+            assert _casa(permisos["allow"], herramienta, raiz / "web" / "a.ts")
+        for claude in (
+            raiz / ".claude" / "settings.json",
+            raiz / "web" / ".claude" / "settings.json",
+            raiz / "a" / "b" / ".claude" / "x" / "y.md",
+        ):
+            assert _casa(permisos["deny"], herramienta, claude), claude
+        assert not _casa(permisos["deny"], herramienta, raiz / "claude" / "x.md")
+
+
+def test_revisar_no_escribe_en_el_proyecto(proyecto: Path) -> None:
+    permitido = _revision(proyecto)["permissions"]["allow"]
+    raiz = proyecto.resolve()
+    for herramienta in ("Edit", "Write"):
+        assert not _casa(permitido, herramienta, raiz / "README.md")
+        assert not _casa(permitido, herramienta, raiz / ".cache" / "otra.json")
+
+
+@pytest.mark.parametrize("papel", session_settings.ROLES)
+def test_bash_vuelve_a_la_raiz_tras_cada_orden(proyecto: Path, papel: str) -> None:
+    entorno = session_settings.build(_stack(proyecto), proyecto, papel)["env"]
+    assert entorno["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"] == "1"
+
+
+@pytest.mark.parametrize("nombre", ["con espacio", "a(b)", "a*b", "a[1]", "a{b}"])
+def test_una_raiz_que_no_cabe_en_una_regla_sale_con_2(
+    tmp_path: Path, nombre: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = tmp_path / nombre
+    raiz.mkdir()
+    datos = configuracion("base", "python-uv")
+    (raiz / "menairos.toml").write_text(_toml(datos), encoding="utf-8")
+    destino = tmp_path / "ajustes.json"
+    argv = ["sesion", "ajustes", "--raiz", str(raiz), "--salida", str(destino)]
+    assert cli.main(argv) == 2
+    assert "no cabe en una regla" in capsys.readouterr().err
+    assert not destino.exists()

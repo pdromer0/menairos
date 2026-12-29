@@ -256,7 +256,8 @@ def test_las_respuestas_van_a_la_carpeta_de_trabajo_con_permiso() -> None:
     """Escribirlas no pide permiso, y el bucle no las cuenta como cambio."""
     carpeta = spec_loop_run.SCRATCH
     permitidas = _partes()[0]["allowed-tools"].split()
-    # Como los permisos de la sesión de revisión (session_settings.REVIEW_ALLOW).
+    # Como los de la sesión de revisión (session_settings.review_allow), pero
+    # relativos: es una skill local, sin cambio de carpeta.
     for herramienta in ("Edit", "Write"):
         assert f"{herramienta}(./{carpeta}**)" in permitidas, herramienta
     bucle = _seccion("El bucle")
