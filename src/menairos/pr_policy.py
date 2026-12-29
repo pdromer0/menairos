@@ -22,8 +22,9 @@ read as git objects (:mod:`menairos.pr_diff`), never run.
 - with ``autonomia.dependencias_nuevas_pasan_por_pedro``, a new dependency, as
   each stack template reads it (:data:`READERS`). A file that cannot be read
   (also a symbolic link, whose text git gives instead of what the tools
-  follow, #182; and, with ``python-uv``, any link of the own diff or called like
-  a file of dependencies, #188), or a template with no reader, holds too.
+  follow, #182; and, with ``python-uv`` or ``typescript-node``, any link of the
+  own diff or called like a file of dependencies, #188 and #213), or a template
+  with no reader, holds too.
 - what a template of the stack protects on its own (T-17 of the H2), whatever
   ``[autonomia]`` says: its paths (:data:`TEMPLATE_PATHS`), on top of
   ``rutas_protegidas``, and what changes what runs or how the package manager
@@ -812,6 +813,11 @@ def _lock(root: Path, commit: str, path: str) -> set[tuple[str, str]] | None:
     return found
 
 
+NPM_LINKED_NAMES = (NPM_MANIFEST, NPM_LOCK, "npm-shrinkwrap.json", ".npmrc")
+"""The files that npm reads where it finds them: a link with one of these names, at
+any depth, changes what npm installs when its target changes (#213)."""
+
+
 def typescript_node(root: Path, base: str, head: str, files: list[str]) -> list[str]:
     """New dependencies of the ``typescript-node`` template.
 
@@ -824,7 +830,17 @@ def typescript_node(root: Path, base: str, head: str, files: list[str]) -> list[
     whole ``resolved``. The version is not
     compared, as in ``python-uv``. Without ``package.json`` or its lock at the
     root of the head, the pull request holds.
+
+    npm follows symbolic links (a folder linked as a workspace member adds one
+    without a file of ours to read), and git only gives the text of the target that
+    the branch chose. So, as in ``python-uv``, :class:`_Unreadable` is any link of
+    the own diff and any link of the head's tree called like a file npm reads
+    (:data:`NPM_LINKED_NAMES`), at any depth: one that ``main`` already has and the
+    branch leaves alone still changes when the branch changes its target (#188, #213).
     """
+    for link in pr_diff.symlinks(root, head):
+        if link in files or link.rpartition("/")[2] in NPM_LINKED_NAMES:
+            raise _Unreadable(link)
     found: list[str] = []
 
     def add(name: str) -> None:

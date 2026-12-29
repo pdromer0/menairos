@@ -1,4 +1,4 @@
-# Menairos v3.2.0 — manual de usuario
+# Menairos v3.2.1 — manual de usuario
 
 ## Qué es Menairos
 
@@ -36,8 +36,8 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.2.0
-claude plugin marketplace add "pdromer0/menairos#v3.2.0"
+uv tool install git+https://github.com/pdromer0/menairos@v3.2.1
+claude plugin marketplace add "pdromer0/menairos#v3.2.1"
 claude plugin install menairos@menairos --scope user
 ```
 
@@ -121,7 +121,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 - **Qué esperar:** un commit por fase cerrada. Cada cierre lo comprueba la CLI (secciones con contenido, ADR del stack, `menairos.toml` válido). Reabrir una fase marca «a revisar» las que dependen de ella. Se retoma tras un `/clear` si abres la sesión **dentro** de la carpeta del proyecto (`claude --continue` retoma la última conversación de la carpeta desde la que lo lances): la skill lo comprueba y, si abriste la sesión en otra carpeta, te dice dónde está el proyecto. Un `cd` dentro de la sesión no sirve.
 - **Proyectos web:** si el stack lleva `typescript-node`, además te pide el framework (parte del que recomienda la plantilla, React 19 con React Router 8 en modo SPA; apartarse de él pide un ADR con tu motivo), el contrato de la API entre front y back y el aspecto (en `diseno.md`), y las pantallas, los flujos y una tabla de estados por página con formulario o carga de datos (en `hito-N.md`). Con un stack sin web no pregunta nada de esto.
 - **`--mvp`:** fase 0 que pasa gitleaks por toda la historia de la demo y un inventario de lo que hay. Con claves en la historia, no deja publicar el repo en abierto.
-- **`--siguiente`:** lee el informe del hito cerrado, avisa de los fallos `[!]`, te ofrece cada decisión «corregir» (entra como tarea o se queda en Backlog) y solo recorre las fases 7 y 8, salvo que el cierre pida reabrir la 4, la 5 o la 6.
+- **`--siguiente`:** lee el informe del hito cerrado, avisa de los fallos `[!]`, te ofrece cada decisión «corregir» (entra como tarea o se queda en Backlog) y solo recorre las fases 7 y 8, salvo que el cierre pida reabrir la 4, la 5 o la 6. Compara además el hito nuevo con `producto.md`: si contradice algo escrito (por ejemplo, algo que el producto excluye) o añade usuarios o casos de uso, te propone reabrir la 1, la 2 o la 3. Reabrirlas es siempre con tu OK, y con los cambios como diff, reabrir una fase no reabre las siguientes que el diff no toca: si hacen falta, te las propone todas a la vez. Si el hito añade la web a un proyecto que no la tiene, reabre la 4 y la 5 y te pregunta el framework, el contrato y el aspecto como en un proyecto nuevo.
 
 ### /validar-spec
 
@@ -546,7 +546,7 @@ Un parche (vX.Y.Z+1) arregla algo sin abrir un hito: no pasa por `/crear-spec` n
 
 1. **Issues sueltos**, uno por arreglo (o uno con varios PR), fuera del YAML de tareas. `menairos contexto` los da con el aviso `sin-marca`: no hay fichero de decisiones ni anexo, y las decisiones van en el PR.
 2. **Cada uno con `/implementar N`**, en su rama (`fix/…`, `docs/…`), con su plan, N1–N3 y PR. Lo fusionas tú, como siempre.
-3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), la versión de `menairos.toml` del repo, el `$id` de los esquemas (`src/menairos/esquemas/*.schema.json`: la etiqueta de su URL pasa de `v<anterior>` a `v<nueva>`), la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Todo cambia junto, y los tests de `tests/test_versiones.py` comprueban que coinciden.
+3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), el `$id` de los esquemas (`src/menairos/esquemas/*.schema.json`: la etiqueta de su URL pasa de `v<anterior>` a `v<nueva>`), la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Todo cambia junto, y los tests de `tests/test_versiones.py` comprueban que coinciden. **La versión de `menairos.toml` del repo no sube aquí:** sin la etiqueta, `menairos sesion version` rechazaría los workflows finos, que fijan su commit con ella. Sube en el PR que regenera los workflows finos del repo, después de la etiqueta (paso 4); hasta entonces vale la anterior.
 4. **Tú creas la etiqueta y la Release** sobre el commit fusionado de `main`, con el texto de la sección de `docs/versiones.md`, por REST (crea también la etiqueta):
 
    ```bash
@@ -565,20 +565,44 @@ Lo nuevo de la v3.2.0 está en `docs/versiones.md`. Un proyecto creado con una v
    - `seguimiento` gana el `push` a `main`;
    - `despertar` es nuevo: tras cada fusión, actualiza el PR atrasado de la App y pasa a corrección el que quedó en conflicto (`menairos despertar` da lo que haría, sin escribir);
    - `repaso` corre cada hora, el nuevo valor por defecto, salvo que `menairos.toml` fije `repaso_horas`.
-4. **El paso 6 del `AGENTS.md`**, copiado a mano de la plantilla `base`: la entrada del anexo va en el fichero que da `contexto` en `tarea.anexo`.
+4. **El paso 6 y la sección «Tests» del `AGENTS.md`**, copiados a mano de la plantilla `base`. El paso 6: la entrada del anexo va en el fichero que da `contexto` en `tarea.anexo`. La sección «Tests» (entre «Idiomas» y «Git»): lo que un test comprueba y depende de otras tareas se calcula en el test, sin usar el código que prueba.
 5. **Con `typescript-node`**, dos líneas de `.pre-commit-config.yaml` dejan el alias de YAML. En el hook `biome-format`, `files: &web ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$` pasa a `files: ^web/|\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$`, y en `biome-check`, `files: *web` pasa a esa misma línea. `menairos entorno --comprobar` avisa del alias con su línea.
+6. **Las tablas de estados de los hitos ya cerrados (E17).** `menairos spec validar` mira ahora todas las tablas cuya primera cabecera empieza por «Estado», también las de los hitos cerrados: una celda con «—» o vacía da E17. Escribe «No ocurre» en ellas.
+7. **A07, en `menairos.toml`.** Quita `modulos.orquestador` y `modulos.auto_merge`: no tienen efecto, porque lo determina el modo (`menairos spec validar` y `menairos contexto` lo avisan como A07).
 
 Lo que cambia sin tocar nada:
 
 - **La pausa al publicar.** La primera publicación de un hito (`menairos spec publicar`) pone `MENAIROS_PAUSA` y lo avisa; ninguna tarea arranca hasta que la quitas y lanzas el orquestador con `workflow_dispatch`. Una republicación a mitad de hito no la toca.
 - **`/preparar-entorno`, en otro orden.** `menairos entorno github` va primero y, con la App sin instalar, para antes de crear el ruleset con un 422 («Invalid integration ids»): es lo esperado. Después instalas la App, pones los dos secretos (`MENAIROS_APP_PRIVATE_KEY` y `CLAUDE_CODE_OAUTH_TOKEN`) y la variable (`MENAIROS_APP_CLIENT_ID`), y lo repites. `--comprobar` mira que existan por su nombre, nunca sus valores.
 - **Los navegadores.** La marca `DEPENDENCIES_VALIDATED` ya no se usa: `install-deps --dry-run` lista lo que falta, sin imprimir `sudo`, y `--comprobar` lanza esa simulación (la única vez que no solo lee ficheros).
-- **`politica` retiene un enlace simbólico** en `pyproject.toml`, `uv.lock` o `uv.toml`: todo PR de un proyecto con uno se queda para ti (solo `python-uv`; ver «Problemas conocidos»).
+- **`politica` retiene un enlace simbólico** en `pyproject.toml`, `uv.lock` o `uv.toml`: todo PR de un proyecto con uno se queda para ti (solo `python-uv`; con `typescript-node`, desde la v3.2.1).
 - **`/validar-spec`:**
   - lo tuyo que el solucionador decide (una clase de Pedro, o una pregunta del revisor que no estaba respondida) te llega igual: la CLI lo escala, deshace su arreglo y lo cuenta en la línea «Preguntas que escaló la CLI» del resumen;
   - si la respuesta del solucionador no vale, la skill la reintenta con el error exacto, dos veces como mucho, y si no, te lo dice y para;
   - tus respuestas van **una por línea**: varias en una línea no aplican ninguna y dicen por qué.
 - **La fusión, con un check ausente.** Si un check obligatorio no tiene ninguna ejecución en la cabeza del PR durante más de 20 min, la App lo relanza una vez con un commit vacío; si sigue faltando, el PR pasa a `necesita-pedro` con el motivo `check-ausente`.
+
+## Pasar un proyecto a la v3.2.1
+
+Lo nuevo de la v3.2.1 está en `docs/versiones.md`. Es un parche: arregla el bucle de `/validar-spec`, `/crear-spec --siguiente`, el hook de formato y `politica`, y lleva al modo automático los arreglos #209, #210 y #212. **El modo automático no recibe nada solo:** sus workflows finos siguen fijados al commit anterior, y es ese commit el que corre en Actions. En este orden:
+
+1. **CLI y plugin, juntos**, como en «Actualizar», más arriba. Comprueba la CLI con `menairos --version` (`3.2.1`).
+2. **`menairos.toml`**: `version = "3.2.1"`.
+3. **Los workflows finos, regenerados** con `menairos entorno actions`, y en un PR tuyo, con la etiqueta `v3.2.1` ya creada (sin ella, `menairos sesion version` rechaza los workflows). Sin esto no llega ningún arreglo del modo automático, y `repaso` sigue sin la escucha de abajo.
+
+Lo que cambia sin tocar nada (solo con la CLI y el plugin nuevos, en tu máquina):
+
+- **`/validar-spec`.** El solucionador conoce los estados que admite cada clase. El encargo del revisor y del solucionador, y su reintento, se escriben en un fichero de `.cache/menairos/bucle/` y la skill pasa solo su ruta; la CLI da en `siguiente` la ruta donde se guarda cada respuesta, y rechaza (`ruta`) la que venga de otra: una respuesta de un paso anterior ya no vale. Un bucle empezado con la v3.2.0 termina: el estado no cambia, y con la skill vieja el rechazo dice qué ruta usar. Las mejoras que se deciden en una revisión corta, o en la revisión de los cambios de la pasada, que sale sin bloqueantes, se escriben (con la capa 1 en verde y sin otra vuelta), y el informe y el JSON de la CLI (`avisos`) dicen que se escribieron sin otra revisión: míralas antes de aprobar. El informe de un bucle que ya terminó con la v3.2.0 no se reescribe: pide otra validación.
+- **`/crear-spec --siguiente`** compara el hito con `producto.md` y te propone reabrir las fases 1 a 3; un hito que añade la web a un proyecto sin ella reabre la 4 y la 5.
+- **El hook de formato** ya no sale con 1 si a `scripts/stack/plantillas.txt` le falta la línea de una plantilla declarada: formatea con las demás y avisa de los ficheros de la que falta.
+- **`menairos contexto`** da `continuacion` (#212): la rama que guardó el último escalado de `implementar` y cómo está en GitHub.
+
+Lo que cambia al regenerar los workflows finos (en Actions):
+
+- **#209, los permisos de escritura de la sesión.** Las reglas `Edit` y `Write` usan la ruta absoluta de la raíz, y `Bash` vuelve a la raíz tras cada orden: con una ruta relativa, tras un `cd` la sesión ya no podía escribir en la raíz, `salida.json` incluido. Un intento fallido cuenta, en el comentario de métricas, las escrituras denegadas.
+- **#210, el repaso tras un fallo.** `repaso` se lanza también cuando `orquestador` o `repaso` acaban en `failure` (de este repo y de su rama por defecto): relanza o escala solo la tarea que lanzó esa ejecución, sin esperar al cron. Con `cuota-agotada` o `sin-arrancar`, espera al cron.
+- **#212, un escalado conserva sus commits.** Un escalado de `implementar` sube la rama sin PR, y la sesión siguiente parte de ella en vez de empezar de cero; el comentario del escalado dice si quedó guardada.
+- **`politica` con `typescript-node`** retiene los enlaces simbólicos como con `python-uv`.
 
 ## Solución de problemas
 
@@ -597,7 +621,7 @@ Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves,
 | Quitas la pausa y no pasa nada | Quitarla no da ningún evento | Lanza el orquestador: `gh workflow run orquestador.yml` |
 | El orquestador con `workflow_dispatch` solo ejecuta `evento` y para | La pausa sigue puesta | Quítala y lánzalo otra vez |
 | Los workflows no ven los arreglos de una versión nueva | El fino va fijado a una rama borrada o a un SHA viejo | Regenera con `menairos entorno actions` (con `--ref` si la versión es `-dev`) |
-| El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Se desactiva solo a los 60 días sin actividad |
+| El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Desde la v3.2.1 (con los finos regenerados), un `orquestador` o un `repaso` que acaba en `failure` lanza el repaso solo, sin esperar al cron; con `cuota-agotada` y `sin-arrancar` sí espera. Se desactiva solo a los 60 días sin actividad |
 | `spec validar` da E16: «línea N, tarea T-xx: YAML toma «#…» por un comentario» | Un `#` sin comillas, tras un espacio, corta el texto de una tarea de `hito-N.tareas.yaml`: YAML lo toma por un comentario y lo quita (como D05 en los ficheros de decisiones) | Pon el texto entre comillas |
 | `spec validar` (y la N3) se ponen en rojo tras actualizar la CLI con un informe de revisión antiguo | E15 cubre también las paradas: una parada `abierto` bloquea | Respóndela o descártala en el informe y apunta su respuesta en «Decisiones de Pedro» |
 | `spec validar` da E17: «línea N, columna C (…): la celda de la tabla de estados no dice nada» | Una tabla de `producto.md`, `diseno.md` o `hito-N.md` cuya primera cabecera empieza por «Estado» tiene una celda vacía o con solo un guion | Escribe qué pasa y a qué estado va, o «igual» o «no ocurre». Una tabla que no es de estados no se mira: cambia su primera cabecera |
@@ -612,7 +636,6 @@ La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la pr
 | Problema | Qué hacer mientras | Cuándo se arregla |
 | --- | --- | --- |
 | `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | Más adelante (`docs/hitos.md`): cuando un proyecto cambie sin querer un fichero del contrato |
-| `politica` solo retiene los enlaces simbólicos de `python-uv` (`pyproject.toml`, `uv.lock` y `uv.toml`, v3.2.0): con `typescript-node`, un enlace a un miembro de workspace de npm no se retiene | Revisa tú los PR que añadan un enlace simbólico en `web/` | Cuando un proyecto `typescript-node` use workspaces de npm |
 
 **El hito 1 de Menairos** trajo el **modo automático** (la v3.1.0): un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo.
 

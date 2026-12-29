@@ -9,7 +9,7 @@ import re
 import shlex
 from pathlib import Path
 
-from menairos import spec_next
+from menairos import spec_next, spec_state
 from menairos.cli import _next_json, build_parser  # pyright: ignore[reportPrivateUsage]
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -109,14 +109,60 @@ def test_con_fallos_funcionales_antes_va_el_mini_hito_y_decide_pedro() -> None:
     assert "Pedro decide si sigues" in empezar
 
 
+ANTES = (
+    "Antes de la fase 7: ¿cambia el producto, el stack, la arquitectura o los entornos?"
+)
+
+
 def test_reabre_una_fase_solo_si_pedro_lo_acepta() -> None:
-    antes = _seccion(
-        "Antes de la fase 7: ¿cambia el stack, la arquitectura o los entornos?"
-    )
+    antes = _seccion(ANTES)
     for fase in ("**stack** (fase 4)", "(5)", "(6)"):
         assert fase in antes, fase
     assert "**Solo con su OK**" in antes and "No reabras nada por tu cuenta" in antes
     assert "docs: reabre la fase N" in antes
+
+
+def test_compara_el_hito_con_producto_y_propone_reabrir_las_fases_1_a_3() -> None:
+    antes = " ".join(_seccion(ANTES).split())
+    assert "Compara también el hito nuevo" in antes and "`docs/producto.md`" in antes
+    assert (
+        "**contradice algo escrito** (por ejemplo, algo que el producto excluye)"
+        in antes
+    )
+    assert "**añade usuarios o casos de uso**" in antes
+    for fase in ("**visión** (fase 1)", "(2)", "(3)"):
+        assert fase in antes, fase
+    # Como las demás: solo con el OK de Pedro.
+    assert "**Solo con su OK**" in antes and "No reabras nada por tu cuenta" in antes
+
+
+def test_con_diff_las_fases_que_hacen_falta_se_proponen_todas_a_la_vez() -> None:
+    antes = " ".join(_seccion(ANTES).split())
+    assert (
+        "Con diff, reabrir una fase no reabre las siguientes que el diff no toca"
+        in antes
+    )
+    assert "propónselas todas a la vez" in antes
+
+
+def test_reabrir_las_fases_1_a_3_marca_lo_que_dice_la_skill() -> None:
+    """Lo que dice la skill de qué marca cada reapertura es lo que hace la CLI."""
+    antes = " ".join(_seccion(ANTES).split())
+    for fase in (1, 2, 3):
+        siguientes = spec_state.dependents(fase)
+        assert siguientes[0] == fase + 1
+        assert siguientes[-1] == 8
+    assert (
+        "Reabrir la 1 marca de la 2 a la 8; la 2, de la 3 a la 8; la 3, de la 4 a la 8"
+        in antes
+    )
+
+
+def test_una_web_nueva_propone_reabrir_la_4_y_la_5_y_manda_leer_web_md() -> None:
+    antes = " ".join(_seccion(ANTES).split())
+    assert "no lleva `typescript-node`" in antes
+    assert "reabrir la fase 4 y la 5 a la vez" in antes
+    assert "skills/crear-spec/web.md" in antes
 
 
 def test_la_fase_8_ofrece_cada_corregir_a_pedro() -> None:

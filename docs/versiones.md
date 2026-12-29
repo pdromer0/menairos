@@ -4,6 +4,21 @@ Una sección por versión, la más reciente arriba. La CLI y el plugin van siemp
 versión: cada una la fija `pyproject.toml` y la repite `plugin/.claude-plugin/plugin.json`. Para
 instalar o actualizar, ver `docs/manual.md`.
 
+## v3.2.1
+
+Parche de la v3.2.0 ([#213](https://github.com/pdromer0/menairos/issues/213)), sin hito. Arregla el bucle de `/validar-spec`, `/crear-spec --siguiente`, el hook de formato y `politica` con npm, y lleva al modo automático los arreglos #209, #210 y #212. **Los proyectos con modo automático regeneran sus workflows finos** (`menairos entorno actions`, en un PR suyo) para recibir #209, #210 y #212: sin eso siguen fijados al commit anterior. Para pasar un proyecto, «Pasar un proyecto a la v3.2.1» en `docs/manual.md`.
+
+- **#209, permisos de escritura de la sesión.** Las reglas `Edit` y `Write` de los cuatro papeles usan la ruta absoluta de la raíz, `.claude/` se deniega en cualquier subcarpeta y `Bash` vuelve a la raíz tras cada orden: tras un `cd`, la sesión ya no podía escribir en la raíz, `salida.json` incluido. Un intento fallido cuenta, en el comentario de métricas, las escrituras denegadas.
+- **#210, el repaso tras un fallo.** `menairos repaso` se lanza también al acabar en `failure` el `orquestador` o el `repaso`, y relanza o escala solo la tarea de esa ejecución, sin esperar al cron.
+- **#212, un escalado de `implementar` conserva sus commits.** Sube la rama, sin PR, y la sesión siguiente parte de ella; `menairos contexto` da `continuacion` y el comentario del escalado dice si quedó guardada.
+- **#213, arreglos de la v3.2.0:**
+  - `/validar-spec`: el solucionador dice los estados que admite cada clase y un test los ata a la CLI; el encargo y el reintento van en un fichero de `.cache/menairos/bucle/` y la skill pasa solo su ruta; la CLI da la ruta de cada respuesta y rechaza otra (motivo `ruta`); las mejoras decididas en una revisión corta sin bloqueantes, o en la pasada, se escriben con la capa 1 en verde y sin otra vuelta, y el informe y `avisos` lo dicen.
+  - `/crear-spec --siguiente` compara con `producto.md` y propone reabrir las fases 1 a 3, todas a la vez, y `web.md` cubre un hito que añade la web a un proyecto que ya existe.
+  - El hook de formato sigue con las demás plantillas si a `plantillas.txt` le falta la línea de una; `stacks.contract` no cambia.
+  - `politica` retiene con `typescript-node` los enlaces simbólicos, como con `python-uv`.
+  - `docs/manual.md`: «Pasar un proyecto a la v3.2.0» suma E17, A07 y la sección «Tests» de `AGENTS.md`; «Pasar un proyecto a la v3.2.1» es nueva.
+  - `docs/hitos.md`: el piloto web hecho, la v3.2.1, el ensayo con un agente director, la prueba de la nube, el H3 y el H4.
+
 ## v3.2.0
 
 El hito 2 entero: **especificación dinámica y web**. Especificar un hito cuesta menos (en la demo, 26 min de Pedro de un tope de 45), Menairos construye aplicaciones web con front y back, y quedan arreglados los fallos que dejó el H1 en los guardarraíles, las métricas y el arranque. Se probó en un repo de demo de punta a punta, con un acta por paso (`docs/specs/hito-2/actas/`). Para pasar un proyecto, «Pasar un proyecto a la v3.2.0» en `docs/manual.md`.

@@ -25,6 +25,7 @@ Messages are in Spanish, because they are shown to the user.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -110,9 +111,11 @@ class LoopRefused(Exception):
     ``reason`` is ``ajenos`` (uncommitted changes that are not the loop's),
     ``estado`` (no loop, or another step), ``formato`` (a review that is not valid),
     ``respuesta`` (an answer of the solver that is not valid), ``capa-1`` or
-    ``cambios`` (a fix that was set aside) or ``git``. ``set_aside`` is the stash
-    where an undone fix went. ``retry``, with ``respuesta``, is the encargo for a solver
-    that tries again: the same one, with the problems and the answer (#191).
+    ``cambios`` (a fix that was set aside), ``ruta`` (the answer does not come from
+    the file ``siguiente`` gave) or ``git``. ``set_aside`` is the stash where an undone
+    fix went. ``retry``, with ``respuesta`` or ``formato``, is the encargo for a
+    subagent that tries again: the same one, with the problems and the answer (#191);
+    ``retry_file`` is where it was written and ``answer_file`` where its answer goes.
     """
 
     def __init__(
@@ -121,19 +124,29 @@ class LoopRefused(Exception):
         problems: Sequence[str],
         set_aside: str | None = None,
         retry: str | None = None,
+        retry_file: str | None = None,
+        answer_file: str | None = None,
     ) -> None:
         self.reason = reason
         self.problems = tuple(problems)
         self.set_aside = set_aside
         self.retry = retry
+        self.retry_file = retry_file
+        self.answer_file = answer_file
         super().__init__("\n".join(self.problems))
 
 
 class ReviewInvalid(LoopRefused):
     """What the reviewer returned does not follow the format: nothing was saved."""
 
-    def __init__(self, problems: Sequence[str]) -> None:
-        super().__init__("formato", problems)
+    def __init__(
+        self,
+        problems: Sequence[str],
+        retry: str | None = None,
+        retry_file: str | None = None,
+        answer_file: str | None = None,
+    ) -> None:
+        super().__init__("formato", problems, None, retry, retry_file, answer_file)
 
 
 # ── The state of the loop ───────────────────────────────────────────────────
@@ -321,6 +334,11 @@ class Action:
     brief: str | None = None
     model: dict[str, str] | None = None
     warnings: tuple[str, ...] = ()
+    brief_file: str | None = None
+    """Where the encargo was written, from the root (:func:`deliver`)."""
+    answer_file: str | None = None
+    """Where the answer to it goes: the only file ``revision`` and ``solucion``
+    accept."""
 
 
 @dataclass(frozen=True)
@@ -338,6 +356,9 @@ class Progress:
     for_pedro: tuple[str, ...] = ()
     escalated: tuple[str, ...] = ()
     """What the solver decided and the CLI passed to Pedro (#191)."""
+    warnings: tuple[str, ...] = ()
+    """What Pedro has to see before approving: what a round wrote with no review
+    after it (#213)."""
 
 
 def next_action(
@@ -396,6 +417,146 @@ def next_action(
         brief.model,
         tuple(brief.warnings),
     )
+
+
+# ── Handing the encargo over ────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Handover:
+    """The two files of an encargo, from the root: the encargo the subagent reads
+    whole, and the one file where its answer goes."""
+
+    brief: str
+    answer: str
+    attempt: int
+
+
+def _stem(loop: Loop) -> str:
+    """What every file of a step of a validation starts with: its validation, its
+    round and its step."""
+    return f"V{loop.validation}-r{len(loop.rounds)}-{loop.step}"
+
+
+def _files(stem: str, attempt: int) -> Handover:
+    base = f"{SCRATCH}{stem}-{attempt}"
+    return Handover(f"{base}-encargo.md", f"{base}-respuesta.md", attempt)
+
+
+def _delivered(root: Path, stem: str) -> int:
+    """The last attempt whose encargo was written for ``stem``; 0 if none."""
+    found = re.compile(rf"{re.escape(stem)}-(?P<n>[0-9]+)-encargo\.md")
+    attempts = [0]
+    folder = root / SCRATCH
+    if folder.is_dir():
+        for entry in folder.iterdir():
+            match = found.fullmatch(entry.name)
+            if match:
+                attempts.append(int(match["n"]))
+    return max(attempts)
+
+
+def _put(root: Path, name: str, text: str) -> None:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def current_files(root: Path, loop: Loop) -> Handover | None:
+    """The files of the last encargo delivered for the step in course, if any."""
+    stem = _stem(loop)
+    attempt = _delivered(root, stem)
+    return _files(stem, attempt) if attempt else None
+
+
+def hand_over(root: Path, loop: Loop, brief: str) -> Handover:
+    """Write ``brief`` for the step in course and say where it is and where its
+    answer goes.
+
+    It can be asked again: while the last encargo of the step is this one (or its
+    retry, which starts with it) and nobody answered it, the same files come back, so
+    a subagent that is working keeps a valid path. A new attempt, with a new path,
+    only when that answer exists (a step repeated after a cut, a layer 1 in red or a
+    refusal) or when the encargo changed.
+    """
+    last = current_files(root, loop)
+    if last is not None and not (root / last.answer).exists():
+        written = (root / last.brief).read_text(encoding="utf-8")
+        if written == brief or written.startswith(f"{brief.rstrip()}\n\n## Tu "):
+            return last
+    stem = _stem(loop)
+    files = _files(stem, (last.attempt if last else 0) + 1)
+    _put(root, files.brief, brief)
+    return files
+
+
+def deliver(root: Path, action: Action) -> Action:
+    """``action`` with the files of its encargo, for the steps that have one."""
+    if action.brief is None or action.action not in STEPS:
+        return action
+    loop = read_state(root, action.milestone)
+    if loop is None or loop.step != action.action:
+        return action
+    files = hand_over(root, loop, action.brief)
+    return replace(action, brief_file=files.brief, answer_file=files.answer)
+
+
+def _check_source(root: Path, loop: Loop, source: Path) -> None:
+    """Only the file ``siguiente`` gave for this step is an answer to it: an older
+    one (the answer of the step before) is not."""
+    files = current_files(root, loop)
+    if files is None:
+        raise LoopRefused(
+            "ruta",
+            [
+                "de este paso no se entregó ningún encargo: ejecuta «menairos spec "
+                "bucle siguiente» y guarda la respuesta del subagente en su «respuesta»"
+            ],
+        )
+    if (root / files.answer).resolve() != source.resolve():
+        raise LoopRefused(
+            "ruta",
+            [
+                f"«{source}» no es el fichero de respuesta de este paso: es "
+                f"«{files.answer}». Vuelve a «menairos spec bucle siguiente» y guarda "
+                "ahí lo que devuelva el subagente"
+            ],
+        )
+
+
+def _retry_files(
+    root: Path, loop: Loop, retry: str | None
+) -> tuple[str | None, str | None]:
+    """Write the encargo of a retry as the next attempt of the step: its file and
+    where its answer goes."""
+    if retry is None:
+        return None, None
+    last = current_files(root, loop)
+    files = _files(_stem(loop), (last.attempt if last else 0) + 1)
+    _put(root, files.brief, retry)
+    return files.brief, files.answer
+
+
+def _review_retry(brief: str, problems: Sequence[str], answer: str) -> str:
+    """The encargo of a reviewer that tries again: ``brief`` as it was, the problems of
+    its report and the report between marks a line of it cannot close."""
+    mark = f"informe anterior · {hashlib.sha256(answer.encode()).hexdigest()[:16]}"
+    lines = [
+        brief.rstrip("\n"),
+        "",
+        "## Tu informe anterior no cumple el formato",
+        "",
+        *(f"- {problem}" for problem in problems),
+        "",
+        "Esto es lo que devolviste:",
+        "",
+        f"<<<<<< {mark}",
+        answer.rstrip("\n"),
+        f">>>>>> {mark}",
+        "",
+        "Devuelve el informe entero, corregido, y solo el informe.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 # ── Starting ────────────────────────────────────────────────────────────────
@@ -750,16 +911,35 @@ def save_review(
     text: str,
     today: date | None = None,
     *,
+    source: Path | None = None,
     _empty: bool = False,
 ) -> Progress:
     """Keep what the reviewer returned for the round in course, and commit it.
 
-    Raises :class:`LoopRefused` (``formato``) without writing if it is not valid.
+    ``source`` is the file ``text`` was read from: it has to be the one ``siguiente``
+    gave (``ruta``). Raises :class:`LoopRefused` (``formato``) without writing if it
+    is not valid; with a ``source``, it brings the encargo to try again, written as
+    the next attempt.
     """
     milestone = _milestone(root, milestone)
     loop = _at(root, milestone, (REVIEW,))
+    if source is not None:
+        _check_source(root, loop, source)
     report = _read_report(root, milestone)
-    items = () if _empty else _review_items(root, milestone, loop, report, text)
+    try:
+        items = () if _empty else _review_items(root, milestone, loop, report, text)
+    except ReviewInvalid as invalid:
+        if source is None:
+            raise
+        last = current_files(root, loop)
+        retry = None
+        if last is not None:
+            brief = (root / last.brief).read_text(encoding="utf-8")
+            retry = _review_retry(
+                brief.split("\n\n## Tu ", 1)[0], invalid.problems, text
+            )
+        file, answer = _retry_files(root, loop, retry)
+        raise ReviewInvalid(invalid.problems, retry, file, answer) from None
     head = _head(root)
     current = replace(
         loop.current, start=head, review=items, counting=None if items else 0
@@ -922,9 +1102,16 @@ def _pedro_finding(finding: Finding) -> spec_solver.Finding:
 
 
 def record_answer(
-    root: Path, milestone: int | None, text: str, today: date | None = None
+    root: Path,
+    milestone: int | None,
+    text: str,
+    today: date | None = None,
+    source: Path | None = None,
 ) -> Progress:
     """Keep what the solver returned in the step in course, and commit it.
+
+    ``source`` is the file ``text`` was read from: it has to be the one ``siguiente``
+    gave (``ruta``).
 
     Classifying may not change anything; applying may only change documents of the
     specification, and layer 1 (E15 apart) has to pass. If not, what changed is set
@@ -933,6 +1120,8 @@ def record_answer(
     """
     milestone = _milestone(root, milestone)
     loop = _at(root, milestone, (CLASSIFY, APPLY))
+    if source is not None:
+        _check_source(root, loop, source)
     report = _read_report(root, milestone)
     found = _changes(root, milestone)
     name = ROUND_NAMES[loop.state]
@@ -965,7 +1154,10 @@ def record_answer(
         if found.changed:
             stash = _set_aside(root, found.changed, f"respuesta de la {name}")
         retry = _retry(root, milestone, loop, findings, refusal.problems, text, stash)
-        raise LoopRefused("respuesta", refusal.problems, stash, retry) from None
+        file, answer = _retry_files(root, loop, retry if source is not None else None)
+        raise LoopRefused(
+            "respuesta", refusal.problems, stash, retry, file, answer
+        ) from None
     if classifying:
         answer, escalated = spec_solver.escalate(answer, findings, marks.questions)
         marks = marks.escalate(
@@ -997,18 +1189,31 @@ def record_answer(
             )
         raise LoopRefused(reason, problems, stash)
     report = _applied(report, answer, loop.current.review or ())
-    if loop.state == State.PASS:
+    unreviewed: tuple[str, ...] = ()
+    if loop.state == State.PASS and loop.current.part == DECIDE:
         start = loop.current.start or _head(root)
         current = replace(loop.current, start=start)
         loop = _to_changes(replace(loop, rounds=(*loop.rounds[:-1], current)))
     else:
+        if loop.state in (State.SHORT, State.PASS):
+            # Nothing reviews what this round writes (#213): the report says so.
+            unreviewed = tuple(
+                v.id for v in answer.verdicts if v.state == spec_solver.RESOLVED
+            )
         event = Event(loop.current.event or Event.CLEAN.value)
         report, loop, _ = _advance(
-            root, loop, report, event, bool(found.changed), today
+            root, loop, report, event, bool(found.changed), today, unreviewed
         )
     message = f"docs: arreglos de la {name} (V{loop.validation}) del hito {milestone}"
     commit = _save(root, loop, report, _loop_paths(milestone), message, found.changed)
-    return _progress(loop, commit)
+    done = _progress(loop, commit)
+    if unreviewed:
+        warning = (
+            f"Se escribieron sin otra revisión ({name}): {', '.join(unreviewed)}. "
+            "Míralas antes de aprobar."
+        )
+        done = replace(done, warnings=(warning,))
+    return done
 
 
 def _marks(root: Path, milestone: int) -> spec_metrics.Ledger:
@@ -1258,8 +1463,10 @@ def _advance(
     event: Event,
     changed: bool,
     today: date | None,
+    unreviewed: Sequence[str] = (),
 ) -> tuple[Report, Loop, State]:
-    """The loop after the cell of ``event``: the next round, or the report."""
+    """The loop after the cell of ``event``: the next round, or the report.
+    ``unreviewed`` are the findings this round wrote that no round reviews."""
     facts = Facts(changed=changed)
     if loop.state == State.PASS:
         # «Cerrado, si ningún hallazgo impide aprobar»: as it will be once it ends.
@@ -1280,7 +1487,9 @@ def _advance(
         return report, loop, outcome.to
     day = today or date.today()
     report = finish_validation(report, day)
-    report = replace(report, summary=_summary(report, loop, outcome.stopped))
+    report = replace(
+        report, summary=_summary(report, loop, outcome.stopped, unreviewed)
+    )
     state = State.REPORT
     if not any(f.state in _OF_PEDRO for f in report.findings):
         blocking = bool(spec_report.blocking(report))
@@ -1288,7 +1497,9 @@ def _advance(
     return report, replace(loop, state=state, step=None), state
 
 
-def _summary(report: Report, loop: Loop, stopped: bool) -> tuple[str, ...]:
+def _summary(
+    report: Report, loop: Loop, stopped: bool, unreviewed: Sequence[str] = ()
+) -> tuple[str, ...]:
     if loop.state == State.PASS:
         line = f"- V{loop.validation}: pasada tras las respuestas de Pedro."
     else:
@@ -1299,8 +1510,14 @@ def _summary(report: Report, loop: Loop, stopped: bool) -> tuple[str, ...]:
             if stopped
             else "; sin paradas."
         )
+    lines = [line]
+    if unreviewed:
+        lines.append(
+            f"- V{loop.validation}: se escribieron sin otra revisión, en la "
+            f"{ROUND_NAMES[loop.state]}: {', '.join(unreviewed)}."
+        )
     kept = tuple(text for text in report.summary if text != "Sin datos todavía.")
-    return (*kept, line) if kept else (line,)
+    return (*kept, *lines)
 
 
 def _progress(loop: Loop, commit: str) -> Progress:

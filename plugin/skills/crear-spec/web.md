@@ -1,6 +1,7 @@
 # `/crear-spec` con web
 
-Lo lees solo si el proyecto es web, antes de la primera pregunta del bloque, también con `--siguiente`. Añade
+Lo lees solo si el proyecto es web, antes de la primera pregunta del bloque, también con `--siguiente` (y,
+con él, cuando el hito añade la web a un proyecto que no la tiene). Añade
 preguntas y texto a «Cada fase» y a `bloques.md`; el resto (las reglas de `reglas.md`, un commit por fase,
 nada de push) sigue valiendo. **Sin web no preguntas ni escribes nada de esto**, y este fichero no se lee.
 
@@ -8,6 +9,8 @@ nada de push) sigue valiendo. **Sin web no preguntas ni escribes nada de esto**,
 
 - `stack.plantillas` de `menairos.toml` lleva `typescript-node`, la única plantilla web de esta versión.
   Con `--siguiente` es lo único que cuenta: el stack ya está decidido y no hay borrador de la fase 4.
+  Si el hito añade la web a un proyecto que no la tiene, la fase 4 se reabre (mira «Un hito que añade la
+  web a un proyecto que ya existe»).
 - Antes de que esté en `menairos.toml` (el borrador de la fase 4), la opción de stack que recomiendas o la
   que Pedro elige lleva esa plantilla. Si su respuesta la quita, borra del borrador todo lo de aquí antes de
   cerrar ninguna fase.
@@ -29,6 +32,14 @@ porque Pedro no conteste.**
 Con `--siguiente` solo hay fase 8: pantallas, flujos y estados del hito, y lo que cambie del contrato o del
 aspecto (como cambio a `diseno.md` si el hito usa diff: «Cambios como diff» de `siguiente.md`).
 
+## Un hito que añade la web a un proyecto que ya existe
+
+Si `stack.plantillas` no lleva `typescript-node` y el hito pide una web, `siguiente.md` propone reabrir la
+fase 4 junto con la 5, a la vez: con diff, reabrir la 4 no reabre la 5. Solo con el OK de Pedro. Con la
+fase 4 reabierta se pregunta todo lo de la tabla de arriba **como en un proyecto nuevo**, y no solo la fase 8:
+el framework (fase 4, con su ADR), el contrato y el aspecto (fase 5), y después las pantallas y sus estados.
+Al cerrar la 4, `typescript-node` entra en `stack.plantillas`.
+
 ## El framework (fase 4)
 
 - **Parte del que recomienda la plantilla:** React 19 con React Router 8 en modo SPA (ADR 0036 de
@@ -39,7 +50,8 @@ aspecto (como cambio a `diseno.md` si el hito usa diff: «Cambios como diff» de
   compatibilidad) y, en Contexto, por qué Pedro se aparta, con sus palabras. Sin motivo, no se escribe: se
   le pregunta.
 - La plantilla arranca solo con Vite y TypeScript: el framework es una dependencia nueva de npm, que la
-  sesión automática no instala. La tarea que lo añade lleva `modo: manual`.
+  sesión automática no instala. La tarea que lo añade lleva `modo: manual`, salvo que sus dependencias entren en el PR que prepara el
+  entorno: entonces no hace falta.
 
 ## El contrato y el aspecto (fase 5)
 

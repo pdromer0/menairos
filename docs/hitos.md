@@ -1,22 +1,30 @@
 # Menairos — hitos
 
-> **Estado:** v2 (2026-12-19), con el H2 y el piloto web. La v1 (2026-11-25), con la estructura, la
-> aceptó Pedro; el H1 se especificó el 2026-12-05 y salió como v3.1.0.
+> **Estado:** v3 (2026-12-29), con el piloto web hecho, la v3.2.1 y los hitos 3 y 4. La v2 (2026-12-19)
+> añadió el H2 y el piloto web; la v1 (2026-11-25), con la estructura, la aceptó Pedro; el H1 se
+> especificó el 2026-12-05 y salió como v3.1.0.
 > La hoja de ruta. Cada hito se detalla en `specs/hito-N.md` al cerrar el anterior (punto 8 del
 > diseño del método, ADR 0003): el H0 en `specs/hito-0.md`, el H1 en `specs/hito-1.md` y el H2 en `specs/hito-2.md`.
+> El H3 y el H4 son solo un título y una o dos frases: se especifican con `/crear-spec --siguiente`.
 
 ## Vista general
 
 ```mermaid
 ---
-title: "Tres hitos de Menairos, con un piloto detrás del segundo y otro detrás del tercero"
+title: "Cinco hitos de Menairos, con un piloto detrás del segundo y otro detrás del tercero, y lo que va entre el tercero y el cuarto"
 ---
 flowchart LR
     h0["Hito 0<br/>núcleo en modo manual"] --> h1["Hito 1<br/>modo automático"]
     h1 --> piloto["Piloto (hecho)<br/>otro proyecto, hito 1 en automático"]
     piloto --> h2["Hito 2<br/>especificación dinámica y web"]
-    h2 --> web["Piloto web<br/>front y back, en automático"]
-    h2 -.-> despues["Más adelante<br/>producción, adoptar proyectos…"]
+    h2 --> web["Piloto web (hecho)<br/>front y back, en automático"]
+    web --> v321["v3.2.1<br/>parche"]
+    v321 --> ensayo["Ensayo con un agente director<br/>en el PC, sin tocar Menairos"]
+    ensayo --> nube["Prueba corta de la<br/>nube de Claude Code"]
+    nube --> h3["Hito 3 (v3.3.0)<br/>el director y los niveles de autonomía"]
+    h3 --> h4["Hito 4<br/>adoptar proyectos que ya existen"]
+    h4 --> prod["Producción y despliegue"]
+    h4 -.-> despues["Más adelante<br/>sin fecha"]
 ```
 
 | Hito | Objetivo | Casos de uso | Modo de trabajo |
@@ -24,6 +32,9 @@ flowchart LR
 | **H0** | Menairos sustituye al método v2 en un proyecto nuevo | CU-01 a CU-06, CU-10 básico, CU-13 | Manual: primero con el flujo del método v2, después con el propio `/implementar` |
 | **H1** | Un hito de un proyecto se construye sin intervención salvo escalados | CU-07 a CU-09, CU-10 completo | Manual con `/implementar` (el modo automático aún no existe) |
 | **H2** | Especificar un hito le cuesta a Pedro menos de una hora, y Menairos construye también webs | CU-03 y CU-13 en bucle y con diffs; CU-01, CU-04 y CU-07 para la web | Mixto: unas 11 tareas en automático y unas 10 a mano |
+| **v3.2.1** | Un parche que arregla el bucle de `/validar-spec`, `/crear-spec --siguiente`, el hook de formato y `politica` con npm | — | Manual, con `/implementar` y sin hito |
+| **H3** (v3.3.0) | El director, los niveles de autonomía, funcionalidades y arreglos sueltos (sin abrir un hito, con una especificación más ligera) y actualizar las plantillas de un proyecto que ya existe | Por definir | Por definir |
+| **H4** | Adoptar proyectos que ya existen, también ajenos con un fork | Por definir | Por definir |
 | Más adelante | Lo que no hace falta hasta que se use | CU-11, CU-12 y alternativas | Según el disparador de cada módulo |
 
 ## Hito 0 — Núcleo en modo manual
@@ -246,9 +257,7 @@ Cada pieza entra con su disparador, como un módulo:
 | Pieza | Disparador |
 | --- | --- |
 | Otras plantillas de stack, con `/preparar-entorno --plantilla-nueva` (CU-11) | Un proyecto necesita un stack distinto de `python-uv` y `typescript-node` |
-| Puesta en producción y entrega continua (fase 2 de la web) | El piloto web cumple sus criterios |
 | Servicios con Docker (`extras/servicios`): la verificación del H2 los dejó fuera (T-03) | Un proyecto web necesita algo más que SQLite |
-| Adoptar proyectos que ya existen: entenderlos, auditarlos y mejorarlos, también ajenos con un fork | Es otra fase de Menairos, después del H2; los cambios como diff son su base |
 | `/actualizar-menairos` (CU-12) | El procedimiento del manual no basta para pasar un proyecto de una versión a otra |
 | Codex como revisor bloqueante | La verificación del H0 lo permite y la cuota de Claude lo pide |
 | Tareas programadas de Claude Code como alternativa a Actions | Salen de la vista previa |
@@ -297,7 +306,8 @@ paralelismo 2…) sigue pendiente.
 
 ## Después: el piloto web
 
-Tras publicar la v3.2.0, un producto web real se especifica con el bucle y se construye en automático.
+**Hecho**, tras publicar la v3.2.0: un producto web real se especificó con el bucle y se construyó en
+automático. Los umbrales de abajo eran el borrador de entonces; los números de la evaluación no se recogen aquí.
 
 **Requisitos del producto:** útil para Pedro; pequeño (hito 1 de 5 a 8 tareas); front y back, con la base
 de datos en SQLite (Docker no entró, T-03); sin datos personales (repo público); con algo de criterio de producto. Se elige
@@ -312,3 +322,35 @@ al llegar al piloto (decisión de Pedro, 2026-12-19); los candidatos, en el tema
 | Lo que llega a Pedro | Solo lo de su lista; se cuenta cuántos hallazgos eran suyos de verdad |
 | Revocaciones | ≤ 10 % de lo que decidió el solucionador |
 | Hito 1 en automático, escalados, validación funcional, cuota y guardarraíles | Los mismos que en el primer piloto |
+
+## Después: la v3.2.1
+
+**Parche de la v3.2.0** (#213), sin hito: arregla el bucle de `/validar-spec`, `/crear-spec --siguiente`, el
+hook de formato y `politica` con npm, y lleva al modo automático #209, #210 y #212. El procedimiento es
+«Publicar un parche» del manual; un proyecto lo recibe con «Pasar un proyecto a la v3.2.1».
+
+## Después: un ensayo con un agente director
+
+Un agente director lleva un proyecto de punta a punta desde el PC de Pedro, con Menairos tal como está,
+**sin tocar Menairos** y con las aprobaciones en manos de Pedro. Sirve para saber si decide como él y le
+quita trabajo, antes de construir el director en el H3.
+
+## Después: una prueba corta de la nube de Claude Code
+
+Una prueba corta de las sesiones en la nube de Claude Code (no las de Actions), para saber hasta dónde
+llegan antes de decidir el H3.
+
+## Hito 3 — v3.3.0
+
+**Solo un título y unas frases.** El director (un agente que lleva el trabajo de un hito), los niveles de
+autonomía, las funcionalidades y arreglos sueltos (desarrollar una funcionalidad o un arreglo sin abrir un
+hito, con una especificación más ligera) y actualizar las plantillas de un proyecto que ya existe.
+
+## Hito 4 — Adoptar proyectos que ya existen
+
+**Solo un título y unas frases.** Entenderlos, auditarlos y mejorarlos, también los ajenos con un fork. Los
+cambios como diff son su base.
+
+## Después: producción y despliegue
+
+Después del H4: poner en producción y desplegar (la fase 2 de la web).

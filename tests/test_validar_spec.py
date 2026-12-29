@@ -130,9 +130,9 @@ def test_las_ordenes_de_menairos_que_cita_existen() -> None:
         "menairos spec validar --json",
         "menairos spec bucle siguiente --json",
         "menairos spec bucle empezar --json",
-        "menairos spec bucle revision --de FICHERO --json",
+        "menairos spec bucle revision --de RESPUESTA --json",
         "menairos spec bucle codex --json",
-        "menairos spec bucle solucion --de FICHERO --json",
+        "menairos spec bucle solucion --de RESPUESTA --json",
         "menairos spec bucle responder --de FICHERO --json",
         "menairos spec aprobar",
         "menairos spec publicar --seco",
@@ -176,6 +176,10 @@ def test_los_campos_del_json_que_cita_existen(
     respuesta.write_text('{"hallazgos": []}', encoding="utf-8")
     # En «revisar», la respuesta del solucionador no toca: el bucle la rechaza.
     rechazo = _bucle(raiz, capsys, "solucion", "--de", str(respuesta))
+    # Un informe que no vale, en la ruta de su respuesta, trae el reintento.
+    mala = raiz / revisar["respuesta"]
+    mala.write_text("esto no es un informe\n", encoding="utf-8")
+    reintento = _bucle(raiz, capsys, "revision", "--de", str(mala))
     assert (empezar["accion"], revisar["accion"]) == ("empezar", "revisar")
     assert rechazo["ok"] is False
     texto = _texto()
@@ -186,7 +190,9 @@ def test_los_campos_del_json_que_cita_existen(
         "motivo": rechazo,
         "guardado": rechazo,
         "revisor": revisar,
-        "encargo": revisar,
+        "encargo_fichero": revisar,
+        "respuesta": revisar,
+        "reintento_fichero": reintento,
         "modelo": revisar,
         "avisos": revisar,
         "evento": progreso,
@@ -261,10 +267,12 @@ def test_las_respuestas_van_a_la_carpeta_de_trabajo_con_permiso() -> None:
     for herramienta in ("Edit", "Write"):
         assert f"{herramienta}(./{carpeta}**)" in permitidas, herramienta
     bucle = _seccion("El bucle")
+    # Cada respuesta va a la ruta `respuesta` que da la CLI, distinta por paso e
+    # intento: no a un nombre fijo, que una respuesta vieja podría ocupar.
+    assert "en la ruta `respuesta` que da la CLI, y solo en ella" in bucle
     for fichero in ("revision.md", "solucion.md"):
-        assert f"`{carpeta}{fichero}`" in bucle, fichero
+        assert fichero not in _texto(), fichero
     assert "fuera del repo" not in bucle
-    assert "léelo con `Read`: `Write` no pisa lo que no ha leído" in bucle
 
 
 def test_hasta_el_informe_solo_se_pregunta_por_codex_o_cambios_ajenos() -> None:
@@ -276,12 +284,16 @@ def test_hasta_el_informe_solo_se_pregunta_por_codex_o_cambios_ajenos() -> None:
     assert "Repite hasta que `accion` sea `informe` o `cerrado`" in bucle
 
 
-def test_el_revisor_y_el_solucionador_reciben_solo_el_encargo() -> None:
+def test_el_revisor_y_el_solucionador_reciben_solo_la_ruta_del_encargo() -> None:
     bucle = _seccion("El bucle")
-    assert bucle.count("**el campo `encargo`, literal y nada más**") == 2
+    assert bucle.count("solo la ruta `encargo_fichero`") == 2
+    assert bucle.count("solo con `reintento_fichero`") == 2
+    # Ni el texto de `encargo` ni el de `reintento`, que la skill copiaría a mano.
+    assert "el campo `encargo`" not in _texto()
+    assert "el campo `reintento`" not in _texto()
     siempre = _seccion("Siempre")
-    assert "Cada uno recibe solo el `encargo` que da la CLI, literal" in siempre
-    assert "ni la conversación, ni tu opinión" in siempre
+    assert "recibe solo la **ruta** del fichero que escribe la CLI" in siempre
+    assert "ni el texto del encargo, ni la conversación, ni tu opinión" in siempre
 
 
 def test_un_informe_mal_formado_se_pide_una_sola_vez_mas() -> None:

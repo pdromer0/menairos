@@ -230,6 +230,29 @@ def test_el_contrato_se_escribe_una_vez_y_los_dos_lados_lo_citan() -> None:
 # ── La fase 4 parte del framework de la plantilla ───────────────────────────
 
 
+def test_un_hito_que_anade_la_web_pregunta_como_en_un_proyecto_nuevo() -> None:
+    web = _una_linea(
+        _seccion(_web(), "Un hito que añade la web a un proyecto que ya existe")
+    )
+    assert "no lleva `typescript-node`" in web
+    assert "reabrir la fase 4 junto con la 5, a la vez" in web
+    assert "Solo con el OK de Pedro" in web
+    assert "**como en un proyecto nuevo**, y no solo la fase 8" in web
+    for pregunta in (
+        "el framework (fase 4",
+        "el contrato y el aspecto (fase 5)",
+        "las pantallas",
+    ):
+        assert pregunta in web, pregunta
+    # Y el aviso de arriba y el de la cabecera lo enlazan.
+    assert "mira «Un hito que añade la web a un proyecto que ya existe»" in _una_linea(
+        _seccion(_web(), "Cuándo hay web")
+    )
+    assert "cuando el hito añade la web a un proyecto que no la tiene" in _una_linea(
+        _web()
+    )
+
+
 def test_la_fase_4_parte_del_framework_que_recomienda_la_plantilla() -> None:
     web = _una_linea(_seccion(_web(), "El framework (fase 4)"))
     assert f"**Parte del que recomienda la plantilla:** {FRAMEWORK}" in web
@@ -256,6 +279,8 @@ def test_el_framework_lo_instala_una_persona() -> None:
     web = _una_linea(_seccion(_web(), "El framework (fase 4)"))
     assert "la sesión automática no instala" in web
     assert "La tarea que lo añade lleva `modo: manual`" in web
+    # Sin tarea manual si sus dependencias entran en el PR que prepara el entorno.
+    assert "salvo que sus dependencias entren en el PR que prepara el entorno" in web
 
 
 # ── Las tablas de estados que propone ───────────────────────────────────────

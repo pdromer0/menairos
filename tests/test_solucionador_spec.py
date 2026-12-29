@@ -172,6 +172,80 @@ def test_cada_clase_tiene_lo_que_hace_y_un_ejemplo() -> None:
         assert len(ejemplo.split("(piloto:")[0].strip()) > 20, clase
 
 
+def _estados_que_admite_la_cli(
+    clase: str,
+    *,
+    sin_resolver: bool = False,
+    de_pedro: bool = False,
+    toca: bool = False,
+) -> set[str]:
+    """Los estados con los que ``spec_solver`` acepta un veredicto de ``clase``,
+    sondeados uno a uno (sin escalar): no se copia ninguna lista de la CLI."""
+    hallazgo = spec_solver.Finding(
+        "V1-R-01",
+        None,
+        "docs/specs/hito-1.md",
+        "Objetivo",
+        "p",
+        "c",
+        spec_solver.UNRESOLVED if sin_resolver else spec_solver.OPEN,
+        no_converge=clase == spec_solver.NO_CONVERGE,
+        pedro_decision="lo que decidió Pedro" if de_pedro else None,
+    )
+    tocadas = ("riesgo",) if toca else ()
+    admitidos: set[str] = set()
+    for estado in spec_solver.VERDICTS:
+        veredicto = spec_solver.Verdict(
+            "V1-R-01", clase, estado, "d", "a", None, (), None, tocadas
+        )
+        if not spec_solver._who_decides(veredicto, hallazgo):  # pyright: ignore[reportPrivateUsage]
+            admitidos.add(estado)
+    return admitidos
+
+
+def test_los_estados_que_el_agente_da_a_cada_clase_son_los_que_admite_la_cli() -> None:
+    _, cuerpo = _partes(AGENTE)
+    seccion = cuerpo.split("\n## Qué estados admite cada clase\n", 1)[1]
+    seccion = seccion.split("\n## ", 1)[0]
+    filas = _filas(seccion.splitlines(), "| Clase | Estados |")
+    assert len(filas) == 8
+    corrientes: set[str] = set()
+    for primera, estados in filas:
+        clases = [
+            c for c in re.findall(r"`([^`]+)`", primera) if c in spec_solver.CLASSES
+        ]
+        dichos = set(re.findall(r"`([^`]+)`", estados))
+        assert dichos <= set(spec_solver.VERDICTS), estados
+        if primera.startswith("Cualquier clase"):
+            assert clases == []
+            clases = list(spec_solver.CLASSES)
+        opciones = {
+            "sin_resolver": "`sin-resolver`" in primera,
+            "de_pedro": "`decision_de_pedro`" in primera,
+            "toca": "clases de Pedro en" in primera,
+        }
+        assert clases, primera
+        for clase in clases:
+            assert _estados_que_admite_la_cli(clase, **opciones) == dichos, (
+                clase,
+                primera,
+            )
+            if not opciones["sin_resolver"] and not opciones["de_pedro"]:
+                corrientes.add(clase)
+    assert corrientes == set(spec_solver.CLASSES)
+
+
+def test_un_agente_que_se_equivoca_de_estado_no_pasa_el_test_de_los_estados() -> None:
+    # La versión incorrecta: «refuerza» dicho como `resuelto` y `descartado`.
+    assert _estados_que_admite_la_cli("refuerza") != {"resuelto", "descartado"}
+    assert _estados_que_admite_la_cli("ya-cubierto") != {"resuelto"}
+    sin = _estados_que_admite_la_cli(spec_solver.NO_CONVERGE)
+    assert sin == {"resuelto", "descartado"}
+    assert _estados_que_admite_la_cli(spec_solver.NO_CONVERGE, toca=True) == {
+        "de-pedro"
+    }
+
+
 def test_el_ejemplo_de_respuesta_del_agente_vale() -> None:
     _, cuerpo = _partes(AGENTE)
     seccion = cuerpo.split("## Qué devuelves", 1)[1]

@@ -2003,7 +2003,10 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
         help="dice qué toca ahora: revisar, clasificar, aplicar o el informe",
         description=(
             "Dice qué toca en el bucle y da el encargo del revisor o del "
-            "solucionador (con su modelo). No escribe nada, salvo una vuelta de "
+            "solucionador (con su modelo), escrito en un fichero de "
+            ".cache/menairos/bucle/ junto con la ruta donde va su respuesta: repetirla "
+            "da las mismas rutas mientras esa respuesta no exista. No escribe nada "
+            "más, salvo una vuelta de "
             "cambios sin cambios que revisar, que guarda sin revisor. Con cambios sin "
             "commit para y los lista, también si pueden ser lo que dejó un paso "
             "cortado: lo dice y da la orden para apartarlos, que decide Pedro. Sale "
@@ -2013,7 +2016,7 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
     _spec_options(
         nxt,
         "salida en JSON: ok, hito, accion, validacion, estado, vuelta, revisor, "
-        "encargo, modelo, avisos, motivo y errores",
+        "encargo, encargo_fichero, respuesta, modelo, avisos, motivo y errores",
     )
     nxt.set_defaults(run=_loop_siguiente)
     review: _Parser = actions.add_parser(
@@ -2022,8 +2025,9 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
         description=(
             "Comprueba lo que devolvió el revisor (el formato de revisor-spec, cada "
             "bloqueante con su caso B1 a B4) y lo guarda en el estado del bucle, con "
-            "su commit. Sale con 0, 1 si no cumple el formato (no guarda nada) y 2 si "
-            "no se puede ejecutar."
+            "su commit. Solo vale el fichero que dio «siguiente» como «respuesta». "
+            "Sale con 0, 1 si no cumple el formato o no viene de ese fichero (no "
+            "guarda nada) y 2 si no se puede ejecutar."
         ),
     )
     review.options.add_argument(
@@ -2031,7 +2035,7 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
         type=Path,
         required=True,
         metavar="FICHERO",
-        help="el fichero con lo que devolvió el revisor",
+        help="el fichero con lo que devolvió el revisor (la «respuesta» de siguiente)",
     )
     _spec_options(review, f"salida en JSON: {fields}")
     review.set_defaults(run=_loop_revision)
@@ -2054,8 +2058,9 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
             "Comprueba la respuesta del solucionador en el paso en curso (clasificar "
             "o aplicar), lo que cambió y la capa 1 sin E15; si algo falla, guarda "
             "aparte lo cambiado (git stash) y el bucle para con el motivo. Si vale, "
-            "escribe el informe y el estado y hace su commit. Sale con 0, 1 si el "
-            "bucle para y 2 si no se puede ejecutar."
+            "escribe el informe y el estado y hace su commit. Solo vale el fichero que "
+            "dio «siguiente» como «respuesta» (si no, motivo «ruta»). Sale con 0, 1 si "
+            "el bucle para y 2 si no se puede ejecutar."
         ),
     )
     answer.options.add_argument(
@@ -2063,7 +2068,8 @@ def _loop_parsers(spec_commands: argparse._SubParsersAction[_Parser]) -> None:
         type=Path,
         required=True,
         metavar="FICHERO",
-        help="el fichero con lo que devolvió el solucionador",
+        help="el fichero con lo que devolvió el solucionador (la «respuesta» de "
+        "siguiente)",
     )
     _spec_options(answer, f"salida en JSON: {fields}")
     answer.set_defaults(run=_loop_solucion)
@@ -3335,6 +3341,7 @@ _LOOP_REFUSALS = {
     "cambios": "El solucionador cambió lo que no podía: se ha deshecho y para.",
     "git": "git falló.",
     "codex": "Codex no está disponible.",
+    "ruta": "La respuesta no viene del fichero que dio «siguiente» para este paso.",
     "respuestas": "Ninguna respuesta se pudo aplicar: no se ha cambiado nada.",
     "registro": "No se pueden registrar las respuestas: no se ha cambiado nada.",
 }
@@ -3364,6 +3371,8 @@ def _loop_retry(refusal: spec_loop_run.LoopRefused) -> int:
         "errores": list(refusal.problems),
         "guardado": refusal.set_aside,
         "reintento": refusal.retry,
+        "reintento_fichero": refusal.retry_file,
+        "respuesta": refusal.answer_file,
     }
     print(json.dumps(data, ensure_ascii=False, indent=2))
     return 1
@@ -3408,6 +3417,7 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         "evento": done.event,
         "cuentan": done.counting,
         "escaladas": list(done.escalated),
+        "avisos": list(done.warnings),
         "motivo": None,
         "errores": [],
     }
@@ -3415,6 +3425,8 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
     following = done.step or done.state
+    for warning in done.warnings:
+        print(f"Aviso: {warning}")
     print(f"Validación V{done.validation}: {done.state}; ahora, {following}.")
     if done.event:
         print(f"Última revisión: {done.event} ({done.counting} que cuentan).")
@@ -3489,6 +3501,8 @@ def _print_action(action: spec_loop_run.Action, as_json: bool) -> int:
             "vuelta": action.round,
             "revisor": action.reviewer,
             "encargo": action.brief,
+            "encargo_fichero": action.brief_file,
+            "respuesta": action.answer_file,
             "modelo": action.model,
             "avisos": list(action.warnings),
             "motivo": None,
@@ -3507,6 +3521,9 @@ def _print_action(action: spec_loop_run.Action, as_json: bool) -> int:
         print(
             f"Modelo: {action.model['modelo']} · esfuerzo: {action.model['esfuerzo']}"
         )
+    if action.brief_file:
+        print(f"Encargo: {action.brief_file}")
+        print(f"Respuesta: {action.answer_file}")
     if action.brief:
         print(f"\n{action.brief}", end="")
     return 0
@@ -3528,7 +3545,9 @@ def _loop_siguiente(args: argparse.Namespace) -> int:
     return _loop_run(
         "spec bucle siguiente",
         args,
-        lambda: spec_loop_run.next_action(args.raiz, args.hito),
+        lambda: spec_loop_run.deliver(
+            args.raiz, spec_loop_run.next_action(args.raiz, args.hito)
+        ),
     )
 
 
@@ -3536,7 +3555,9 @@ def _loop_revision(args: argparse.Namespace) -> int:
     return _loop_run(
         "spec bucle revision",
         args,
-        lambda: spec_loop_run.save_review(args.raiz, args.hito, _loop_input(args.de)),
+        lambda: spec_loop_run.save_review(
+            args.raiz, args.hito, _loop_input(args.de), source=args.de
+        ),
     )
 
 
@@ -3552,7 +3573,9 @@ def _loop_solucion(args: argparse.Namespace) -> int:
     return _loop_run(
         "spec bucle solucion",
         args,
-        lambda: spec_loop_run.record_answer(args.raiz, args.hito, _loop_input(args.de)),
+        lambda: spec_loop_run.record_answer(
+            args.raiz, args.hito, _loop_input(args.de), source=args.de
+        ),
     )
 
 
