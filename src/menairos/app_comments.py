@@ -438,6 +438,21 @@ class Observed:
     denials: Mapping[str, int] | None
     warnings: tuple[str, ...] | None = None
     programs: Mapping[str, int] | None = None
+    failed: bool = False
+    """The attempt failed: the session's ``fallo`` or a failure of the
+    publisher. Then the denials of :data:`WRITE_TOOLS` get a line of their own
+    (#209)."""
+
+
+WRITE_TOOLS = ("Edit", "Write")
+"""The tools whose denials say the session could not write (#209)."""
+
+
+def denied_writes(denials: Mapping[str, int] | None) -> int:
+    """How many calls of :data:`WRITE_TOOLS` were denied (0 with no data)."""
+    if not denials:
+        return 0
+    return sum(denials.get(tool, 0) for tool in WRITE_TOOLS)
 
 
 CAP_WARNING, FAILURE_WARNING = "tope-con-entrega", "fallo-con-entrega"
@@ -463,6 +478,7 @@ _TRIPS_UNKNOWN = "- Disparos: sin evaluar (no se pudo leer `menairos.toml`)"
 _DENIALS = "- Denegaciones:"
 _PROGRAMS = "- Denegaciones por programa:"
 _WARNINGS = "- Avisos:"
+_WRITES = "- Escrituras denegadas:"
 
 
 def metrics_comment(
@@ -519,6 +535,12 @@ def _observed_lines(observed: Observed) -> list[str]:
             f"`{tool}` {times}" for tool, times in sorted(observed.denials.items())
         )
         lines.append(f"{_DENIALS} {listed}")
+    writes = denied_writes(observed.denials)
+    if observed.failed and writes:
+        lines.append(
+            f"{_WRITES} {writes} (`Edit` y `Write`): la sesión no pudo escribir, "
+            "que puede ser la causa del fallo."
+        )
     if observed.programs is None:
         lines.append(f"{_PROGRAMS} {NO_DATA}")
     else:
