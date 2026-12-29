@@ -195,10 +195,12 @@ aceptadas.
 | Vuelta 2, de cambios | Final | Los arregla y va a la vuelta 3 | Para y va a Informe | No se mira | No ocurre | No ocurre |
 | Vuelta 3, de cambios | Final | Los arregla y va a Final | Para y va a Informe | No se mira | No ocurre | No ocurre |
 | Final, completa | Informe | Los arregla y va a Corta | No se mira: es una revisión completa | No se mira | No ocurre | No ocurre |
-| Corta | Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre | No ocurre |
+| Corta | Informe, tras escribir las mejoras decididas (sin otra revisión) | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre | No ocurre |
 | Informe | No ocurre | No ocurre | No ocurre | Cerrado, si ningún hallazgo impide aprobar; si no, sigue en Informe | Pasada, si su respuesta cambia la especificación, reabre algo o desbloquea un hallazgo aparcado; si no, Cerrado cuando no quede nada suyo y ningún hallazgo impida aprobar. Mientras tanto, sigue en Informe | Vuelta 1 de la validación siguiente, si no queda ninguna pregunta de Pedro sin responder; si queda, sigue en Informe |
-| Pasada, solo de lo cambiado | Cerrado, si ningún hallazgo impide aprobar; si no, Informe | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre | No ocurre |
+| Pasada, solo de lo cambiado | Cerrado, si ningún hallazgo impide aprobar; si no, Informe. Antes escribe las mejoras decididas (sin otra revisión) | Informe, con ellos sin resolver | No se mira | No se mira | No ocurre | No ocurre |
 | Cerrado | No ocurre | No ocurre | No ocurre | Igual | Pasada, si revoca antes de publicar | Vuelta 1 de la validación siguiente |
+
+Cambiado en la v3.2.1 (#213): las dos celdas de «Revisión sin bloqueantes que cuenten» de Corta y de Pasada.
 
 - **Un arreglo que deja la capa 1 en rojo, o que toca algo que no es la especificación, se deshace** y el
   bucle para con el motivo. Al reanudar, se repite. Los hallazgos pendientes del informe en curso (E15) no

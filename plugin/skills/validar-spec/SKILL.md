@@ -122,7 +122,7 @@ tú. Con `estado`, el bucle no está en ese paso: vuelve a `siguiente`.
 
 ## Aprobar y publicar
 
-1. Resume qué cambió y pide el OK de Pedro a la especificación.
+1. Resume qué cambió, con lo escrito sin otra revisión (sus `avisos`), y pide el OK de Pedro.
 2. Con su OK: `menairos spec aprobar`. Si sale con 1, da sus motivos. Si sale con 2 porque no hay
    estado de `/crear-spec`, dilo y sigue sin la marca. Si la anotó, commit:
    `docs: aprueba la especificación del hito N`.

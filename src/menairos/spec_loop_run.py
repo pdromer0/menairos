@@ -356,6 +356,9 @@ class Progress:
     for_pedro: tuple[str, ...] = ()
     escalated: tuple[str, ...] = ()
     """What the solver decided and the CLI passed to Pedro (#191)."""
+    warnings: tuple[str, ...] = ()
+    """What Pedro has to see before approving: what a round wrote with no review
+    after it (#213)."""
 
 
 def next_action(
@@ -1186,18 +1189,31 @@ def record_answer(
             )
         raise LoopRefused(reason, problems, stash)
     report = _applied(report, answer, loop.current.review or ())
-    if loop.state == State.PASS:
+    unreviewed: tuple[str, ...] = ()
+    if loop.state == State.PASS and loop.current.part == DECIDE:
         start = loop.current.start or _head(root)
         current = replace(loop.current, start=start)
         loop = _to_changes(replace(loop, rounds=(*loop.rounds[:-1], current)))
     else:
+        if loop.state in (State.SHORT, State.PASS):
+            # Nothing reviews what this round writes (#213): the report says so.
+            unreviewed = tuple(
+                v.id for v in answer.verdicts if v.state == spec_solver.RESOLVED
+            )
         event = Event(loop.current.event or Event.CLEAN.value)
         report, loop, _ = _advance(
-            root, loop, report, event, bool(found.changed), today
+            root, loop, report, event, bool(found.changed), today, unreviewed
         )
     message = f"docs: arreglos de la {name} (V{loop.validation}) del hito {milestone}"
     commit = _save(root, loop, report, _loop_paths(milestone), message, found.changed)
-    return _progress(loop, commit)
+    done = _progress(loop, commit)
+    if unreviewed:
+        warning = (
+            f"Se escribieron sin otra revisión ({name}): {', '.join(unreviewed)}. "
+            "Míralas antes de aprobar."
+        )
+        done = replace(done, warnings=(warning,))
+    return done
 
 
 def _marks(root: Path, milestone: int) -> spec_metrics.Ledger:
@@ -1447,8 +1463,10 @@ def _advance(
     event: Event,
     changed: bool,
     today: date | None,
+    unreviewed: Sequence[str] = (),
 ) -> tuple[Report, Loop, State]:
-    """The loop after the cell of ``event``: the next round, or the report."""
+    """The loop after the cell of ``event``: the next round, or the report.
+    ``unreviewed`` are the findings this round wrote that no round reviews."""
     facts = Facts(changed=changed)
     if loop.state == State.PASS:
         # «Cerrado, si ningún hallazgo impide aprobar»: as it will be once it ends.
@@ -1469,7 +1487,9 @@ def _advance(
         return report, loop, outcome.to
     day = today or date.today()
     report = finish_validation(report, day)
-    report = replace(report, summary=_summary(report, loop, outcome.stopped))
+    report = replace(
+        report, summary=_summary(report, loop, outcome.stopped, unreviewed)
+    )
     state = State.REPORT
     if not any(f.state in _OF_PEDRO for f in report.findings):
         blocking = bool(spec_report.blocking(report))
@@ -1477,7 +1497,9 @@ def _advance(
     return report, replace(loop, state=state, step=None), state
 
 
-def _summary(report: Report, loop: Loop, stopped: bool) -> tuple[str, ...]:
+def _summary(
+    report: Report, loop: Loop, stopped: bool, unreviewed: Sequence[str] = ()
+) -> tuple[str, ...]:
     if loop.state == State.PASS:
         line = f"- V{loop.validation}: pasada tras las respuestas de Pedro."
     else:
@@ -1488,8 +1510,14 @@ def _summary(report: Report, loop: Loop, stopped: bool) -> tuple[str, ...]:
             if stopped
             else "; sin paradas."
         )
+    lines = [line]
+    if unreviewed:
+        lines.append(
+            f"- V{loop.validation}: se escribieron sin otra revisión, en la "
+            f"{ROUND_NAMES[loop.state]}: {', '.join(unreviewed)}."
+        )
     kept = tuple(text for text in report.summary if text != "Sin datos todavía.")
-    return (*kept, line) if kept else (line,)
+    return (*kept, *lines)
 
 
 def _progress(loop: Loop, commit: str) -> Progress:

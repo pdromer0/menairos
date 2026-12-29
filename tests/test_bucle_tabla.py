@@ -53,7 +53,10 @@ _INFORME_OTRA = (
     "Vuelta 1 de la validación siguiente, si no queda ninguna pregunta de Pedro sin "
     "responder; si queda, sigue en Informe"
 )
-_PASADA_SIN = "Cerrado, si ningún hallazgo impide aprobar; si no, Informe"
+_PASADA_SIN = (
+    "Cerrado, si ningún hallazgo impide aprobar; si no, Informe. Antes escribe las "
+    "mejoras decididas (sin otra revisión)"
+)
 
 # (fila, columna, texto de la celda, hechos, resultado): el resultado es el estado al
 # que va, con «+para», «+sin-resolver» o «+nueva», o «rechaza».
@@ -95,7 +98,13 @@ CELDAS: list[tuple[str, str, str, dict[str, bool], str]] = [
     ("final", "nada-pendiente", "No se mira", {}, "rechaza"),
     ("final", "responde", "No ocurre", {}, "rechaza"),
     ("final", "otra", "No ocurre", {}, "rechaza"),
-    ("corta", "sin", "Informe", {}, "informe"),
+    (
+        "corta",
+        "sin",
+        "Informe, tras escribir las mejoras decididas (sin otra revisión)",
+        {},
+        "informe",
+    ),
     ("corta", "con", "Informe, con ellos sin resolver", {}, "informe+sin-resolver"),
     ("corta", "no-bajan", "No se mira", {}, "rechaza"),
     ("corta", "nada-pendiente", "No se mira", {}, "rechaza"),
@@ -183,9 +192,9 @@ APLICA = [
     ("vuelta-3", "no-bajan", False),
     ("final", "sin", True),
     ("final", "con", True),
-    ("corta", "sin", False),
+    ("corta", "sin", True),
     ("corta", "con", False),
-    ("pasada", "sin", False),
+    ("pasada", "sin", True),
     ("pasada", "con", False),
 ]
 

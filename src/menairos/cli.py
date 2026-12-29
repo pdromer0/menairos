@@ -3417,6 +3417,7 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         "evento": done.event,
         "cuentan": done.counting,
         "escaladas": list(done.escalated),
+        "avisos": list(done.warnings),
         "motivo": None,
         "errores": [],
     }
@@ -3424,6 +3425,8 @@ def _loop_run(order: str, args: argparse.Namespace, run: Any) -> int:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
     following = done.step or done.state
+    for warning in done.warnings:
+        print(f"Aviso: {warning}")
     print(f"Validación V{done.validation}: {done.state}; ahora, {following}.")
     if done.event:
         print(f"Última revisión: {done.event} ({done.counting} que cuentan).")

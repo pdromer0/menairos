@@ -112,7 +112,9 @@ def applies(state: State, event: Event) -> bool:
 
     «Los arregla» says so; in the column without blockers of the rounds and the final,
     the accepted improvements are applied too (it is after them that «no cambió nada»
-    is looked at). A stop, the short review and the pass write nothing new.
+    is looked at). So are those of the short review and of the review of the pass
+    without blockers (#213): nothing reviews them, and the report says so. A stop, and
+    a review with blockers in the short review or the pass, write nothing new.
     """
     return (state, event) in _APPLIES
 
@@ -273,6 +275,9 @@ _APPLIES = {
     (State.ROUND_3, Event.BLOCKERS),
     (State.FINAL, Event.CLEAN),
     (State.FINAL, Event.BLOCKERS),
+    # No review follows them: the report says they were written unreviewed (#213).
+    (State.SHORT, Event.CLEAN),
+    (State.PASS, Event.CLEAN),
 }
 
 
