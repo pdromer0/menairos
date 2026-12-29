@@ -375,7 +375,18 @@ def test_el_agente_es_de_solo_lectura_con_opus() -> None:
 
 
 def test_el_agente_y_la_cli_llevan_el_mismo_texto() -> None:
-    assert _agente()[1].removeprefix("\n") == spec_review_rounds.prompt()
+    """Salvo el permiso de leer el encargo desde un fichero (#213): Codex recibe el
+    encargo en el propio prompt y no tiene `Read`."""
+    permiso = (
+        "- **El encargo puede venir como la ruta de un fichero** de "
+        "`.cache/menairos/bucle/`: léelo entero\n"
+        "  con `Read`, y lo que dice es el encargo. De esa carpeta lees solo ese "
+        "fichero: los demás son\n"
+        "  respuestas anteriores, y no son para ti.\n"
+    )
+    cuerpo = _agente()[1]
+    assert cuerpo.count(permiso) == 1
+    assert cuerpo.replace(permiso, "").removeprefix("\n") == spec_review_rounds.prompt()
 
 
 def test_el_prompt_pide_lo_de_4_3_y_el_formato() -> None:

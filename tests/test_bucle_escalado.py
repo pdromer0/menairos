@@ -107,9 +107,9 @@ def _escribe(raiz: Path, texto: str) -> None:
 SKILL = Path(__file__).parents[1] / "plugin/skills/validar-spec/SKILL.md"
 
 
-def test_la_skill_pasa_el_reintento_literal_dos_veces_como_mucho() -> None:
+def test_la_skill_pasa_la_ruta_del_reintento_dos_veces_como_mucho() -> None:
     texto = " ".join(SKILL.read_text(encoding="utf-8").split())
-    assert "otro con **el campo `reintento`, literal y nada más**" in texto
+    assert "otro solo con `reintento_fichero`" in texto
     assert "**Dos reintentos como mucho:**" in texto
 
 

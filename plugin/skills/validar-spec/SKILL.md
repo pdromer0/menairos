@@ -18,9 +18,10 @@ y le llevas el informe a Pedro. `--hito N` elige el hito; sin él es el último 
 - **Hasta el informe no se pregunta a Pedro.** Solo en dos casos: Codex no está disponible, o hay
   cambios sin commit que no son del bucle (`ajenos`). Lo demás lo deciden el bucle y el solucionador;
   lo que es de Pedro llega en el informe.
-- **El revisor y el solucionador tienen el contexto limpio.** Cada uno recibe solo el `encargo` que da
-  la CLI, literal: ni la conversación, ni tu opinión, ni un resumen, ni indicaciones tuyas sobre qué
-  mirar, decidir o callar. No revises ni arregles tú en su lugar.
+- **El revisor y el solucionador tienen el contexto limpio.** Cada uno recibe solo la **ruta** del
+  fichero que escribe la CLI con su encargo (`encargo_fichero` o `reintento_fichero`), y lo lee entero:
+  ni el texto del encargo, ni la conversación, ni tu opinión, ni indicaciones tuyas sobre qué mirar,
+  decidir o callar. No revises ni arregles tú en su lugar.
 - **El informe y el estado los escribe la CLI.** No edites `docs/specs/revision-hito-N.md`,
   `.menairos/bucle-hito-N.json` ni `.menairos/estado-spec.toml`, y no hagas commits del bucle: los hace
   `menairos spec bucle`. Un informe de antes del hito 2 lleva sus estados como `resuelto` o
@@ -63,26 +64,25 @@ es una fase de `/crear-spec` a revisar.
 Repite hasta que `accion` sea `informe` o `cerrado`. Cada orden se pide con `--json`; si `ok` es
 false, mira su `motivo`. Da a Pedro una línea por paso (vuelta, `evento`, `cuentan`) y sus `avisos`.
 Si trae `escaladas`, dile que la CLI se las pasa a él sin aplicarlas.
-Antes de escribir en `.cache/menairos/bucle/` un fichero que ya existe y no has leído en esta
-sesión, léelo con `Read`: `Write` no pisa lo que no ha leído.
+Cada respuesta se escribe con `Write` en la ruta `respuesta` que da la CLI, y solo en ella: otra no vale
+(`ruta`). Si un `Write` dice que el fichero existe, vuelve a `siguiente`.
 
 1. **`revisar`**, según `revisor`:
-   - **`claude`:** lanza el subagente `menairos:revisor-spec` (Opus, solo lectura) y pásale como
-     encargo **el campo `encargo`, literal y nada más**. Escribe con `Write` lo que devuelva, tal
-     cual, en `.cache/menairos/bucle/revision.md` (la carpeta de trabajo, que el bucle no cuenta
-     como cambio) y ejecuta `menairos spec bucle revision --de FICHERO --json` con esa ruta. Con `motivo` `formato`, pídeselo **una sola
-     vez** más: otro `menairos:revisor-spec` con el mismo `encargo`, los `errores` y su respuesta
-     anterior, y que la devuelva entera. Si vuelve a fallar, di los problemas a Pedro y para.
+   - **`claude`:** lanza el subagente `menairos:revisor-spec` (Opus, solo lectura) y pásale solo la
+     ruta `encargo_fichero`. Escribe lo que devuelva, tal cual, en `respuesta` y ejecuta
+     `menairos spec bucle revision --de RESPUESTA --json`. Con `motivo` `formato`, pídeselo **una sola
+     vez** más a otro `menairos:revisor-spec`, solo con `reintento_fichero`; guarda lo que devuelva en
+     la `respuesta` nueva. Si vuelve a fallar, di los problemas a Pedro y para.
    - **`codex`:** `menairos spec bucle codex --json`, en segundo plano porque puede tardar (se
      envían los documentos a OpenAI, como pide `menairos.toml`). Ya pide una vez que se rehaga. Si
      sale con 2 porque **Codex no está disponible** (no está, sin sesión, sin cuota), dilo y
-     **ofrece usar Claude**; solo con su OK, haz lo de `claude` con el `encargo` de `siguiente`.
-2. **`clasificar`** y **`aplicar`:** lanza el subagente `menairos:solucionador-spec` con el `modelo`
-   que da la orden y pásale **el campo `encargo`, literal y nada más**. Escribe su respuesta en
-   `.cache/menairos/bucle/solucion.md` y ejecuta `menairos spec bucle solucion --de FICHERO --json`. Con `motivo`
-   `respuesta`, lanza otro con **el campo `reintento`, literal y nada más** (lleva los `errores` y su
-   respuesta) y guarda lo que devuelva igual. **Dos reintentos como mucho:** si el segundo falla, o
-   `reintento` es `null`, di los `errores` a Pedro y para.
+     **ofrece usar Claude**; solo con su OK, haz lo de `claude` con el `encargo_fichero` de `siguiente`.
+2. **`clasificar`** y **`aplicar`:** lanza `menairos:solucionador-spec` con el `modelo` que da la orden
+   y pásale solo la ruta `encargo_fichero`. Escribe su respuesta en `respuesta` y ejecuta
+   `menairos spec bucle solucion --de RESPUESTA --json`. Con `motivo` `respuesta`, lanza otro solo con
+   `reintento_fichero` (lleva los `errores` y su respuesta) y guarda lo que devuelva en la `respuesta`
+   nueva. **Dos reintentos como mucho:** si el segundo falla, o `reintento_fichero` es `null`, di los
+   `errores` a Pedro y para.
 3. Vuelve a `menairos spec bucle siguiente --json`.
 
 **El bucle para con su motivo** cuando un arreglo deja la capa 1 en rojo (`capa-1`) o el
