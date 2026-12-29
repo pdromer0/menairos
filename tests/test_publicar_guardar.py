@@ -21,7 +21,7 @@ from ayuda_publicar import (
     crea,
     salida,
 )
-from ayuda_sincronizar import git
+from ayuda_sincronizar import git, git_ok
 from doble_github import APP_BOT, FakeGitHub
 
 from menairos import app_comments as ac
@@ -290,13 +290,8 @@ def test_main_avanzo_y_la_sesion_lo_incorpora(
         esc, "a.txt" if conflicto else "otro.txt", "lo de main\n"
     )
     git(esc.trabajo, "switch", "-q", RAMA)
-    hecho = subprocess.run(
-        ["git", "merge", "--no-edit", "-q", nuevo_main],
-        cwd=esc.trabajo,
-        check=False,
-        capture_output=True,
-    )
-    assert (hecho.returncode != 0) == conflicto
+    limpia = git_ok(esc.trabajo, "merge", "--no-edit", "-q", nuevo_main)
+    assert limpia is not conflicto
     if conflicto:
         (esc.trabajo / "a.txt").write_text("a.txt\nlo de main\n", encoding="utf-8")
         git(esc.trabajo, "add", "a.txt")
