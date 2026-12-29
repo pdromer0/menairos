@@ -15,7 +15,7 @@ import pytest
 from ayuda_politica import PYPROJECT, TOML, Proyecto
 from doble_github import FakeGitHub
 
-from menairos import pr_policy
+from menairos import pr_diff, pr_policy
 
 TOML_WEB = TOML.replace('["base", "python-uv"]', '["base", "typescript-node"]')
 REGISTRO = "https://registry.npmjs.org/"
@@ -669,3 +669,153 @@ def test_quitar_overrides_se_retiene(tmp_path: Path, doble_github: FakeGitHub) -
 def test_las_rutas_de_la_configuracion_siguen_valiendo(web: Proyecto) -> None:
     web.cambia({"AGENTS.md": "otras\n", ".npmrc": "x\n"})
     assert web.decide().paths == (".npmrc", "AGENTS.md")
+
+
+# ── Enlaces simbólicos (#213): el mismo criterio que con python-uv ───────────────
+
+RETENIDO = ("retener", ("dependencias-ilegibles",), ())
+PAQUETE_MIEMBRO = _texto({"name": "util", "version": "1.0.0"})
+
+
+def _enlazado(
+    raiz: Path,
+    doble: FakeGitHub,
+    enlaces: dict[str, str],
+    **iniciales: str,
+) -> Proyecto:
+    return Proyecto(
+        raiz,
+        doble,
+        toml=TOML_WEB,
+        iniciales={**INICIALES, **iniciales},
+        enlaces=enlaces,
+    )
+
+
+def _veredicto(proyecto: Proyecto) -> tuple[Any, ...]:
+    decision = proyecto.decide()
+    return decision.action, decision.reasons, decision.packages
+
+
+def test_un_enlace_a_una_carpeta_que_anade_un_miembro_de_workspace_de_npm_retiene(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    """El PR solo añade ``packages/util``: npm instalaría lo que lleva su destino."""
+    web = _enlazado(
+        tmp_path / "web",
+        doble_github,
+        {},
+        **{"herramientas/util/package.json": PAQUETE_MIEMBRO},
+    )
+    assert _veredicto(web)[0] == "pasar"
+    web.enlaza("packages/util", "../herramientas/util")
+    assert _veredicto(web) == RETENIDO
+
+
+def test_cualquier_enlace_del_diff_propio_retiene_con_typescript_node(
+    web: Proyecto,
+) -> None:
+    web.enlaza("docs/leeme", "../AGENTS.md")
+    assert _veredicto(web) == RETENIDO
+
+
+@pytest.mark.parametrize(
+    "enlace",
+    [
+        "package.json",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        ".npmrc",
+        "web/package.json",
+        "packages/util/package-lock.json",
+        "a/b/c/npm-shrinkwrap.json",
+        "web/sub/.npmrc",
+    ],
+)
+def test_un_enlace_de_main_con_nombre_de_npm_retiene_si_solo_cambia_su_destino(
+    tmp_path: Path, doble_github: FakeGitHub, enlace: str
+) -> None:
+    """R1 del #189: npm sigue el enlace y lee lo que el PR cambió en su destino."""
+    comun = "comun/destino"
+    web = _enlazado(
+        tmp_path / "web",
+        doble_github,
+        {enlace: _hacia(enlace, comun)},
+        **{comun: '{"lockfileVersion":3}\n'},
+    )
+    assert enlace in pr_diff.symlinks(web.raiz, web.main)
+    web.cambia({comun: '{"lockfileVersion":3,"packages":{}}\n'})
+    assert enlace not in pr_diff.own_files(web.raiz, web.main, web.cabeza)
+    assert _veredicto(web) == RETENIDO
+
+
+def _hacia(enlace: str, destino: str) -> str:
+    """La ruta relativa que lleva de ``enlace`` a ``destino``."""
+    subidas = enlace.count("/")
+    return "/".join([".."] * subidas + [destino])
+
+
+def test_package_json_y_package_lock_en_subcarpetas_como_enlaces_retienen(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    web = _enlazado(
+        tmp_path / "web",
+        doble_github,
+        {
+            "web/package.json": "../comun/package.json",
+            "web/package-lock.json": "../comun/package-lock.json",
+        },
+        **{
+            "comun/package.json": _texto(PAQUETE),
+            "comun/package-lock.json": _texto(BLOQUEO),
+        },
+    )
+    web.cambia({"comun/package.json": _paquete(devDependencies={"malo": "1.0.0"})})
+    assert _veredicto(web) == RETENIDO
+
+
+def test_un_enlace_ajeno_que_el_pr_no_toca_no_retiene_con_typescript_node(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    web = _enlazado(tmp_path / "web", doble_github, {"docs/leeme": "../AGENTS.md"})
+    web.cambia({"b.txt": "otro\n"})
+    assert _veredicto(web)[0] == "pasar"
+
+
+def test_un_fichero_regular_con_nombre_de_npm_no_retiene(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    web = _enlazado(
+        tmp_path / "web",
+        doble_github,
+        {},
+        **{"web/package.json": PAQUETE_MIEMBRO, "web/.npmrc": "x=1\n"},
+    )
+    web.cambia({"b.txt": "otro\n"})
+    assert pr_diff.symlinks(web.raiz, web.cabeza) == []
+    assert _veredicto(web)[0] == "pasar"
+
+
+def test_borrar_el_enlace_no_retiene_por_si_mismo_con_typescript_node(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    web = _enlazado(
+        tmp_path / "web",
+        doble_github,
+        {"docs/leeme": "../AGENTS.md"},
+    )
+    web.cambia({"docs/leeme": None})
+    assert pr_diff.symlinks(web.raiz, web.cabeza) == []
+    assert _veredicto(web)[0] == "pasar"
+
+
+def test_un_proyecto_solo_python_no_cambia_con_un_enlace_de_nombre_de_npm(
+    tmp_path: Path, doble_github: FakeGitHub
+) -> None:
+    solo = Proyecto(
+        tmp_path / "solo",
+        doble_github,
+        enlaces={"web/package.json": "../AGENTS.md"},
+    )
+    solo.cambia({"b.txt": "otro\n"})
+    assert _veredicto(solo)[0] == "pasar"

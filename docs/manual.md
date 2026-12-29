@@ -573,7 +573,7 @@ Lo que cambia sin tocar nada:
 - **La pausa al publicar.** La primera publicación de un hito (`menairos spec publicar`) pone `MENAIROS_PAUSA` y lo avisa; ninguna tarea arranca hasta que la quitas y lanzas el orquestador con `workflow_dispatch`. Una republicación a mitad de hito no la toca.
 - **`/preparar-entorno`, en otro orden.** `menairos entorno github` va primero y, con la App sin instalar, para antes de crear el ruleset con un 422 («Invalid integration ids»): es lo esperado. Después instalas la App, pones los dos secretos (`MENAIROS_APP_PRIVATE_KEY` y `CLAUDE_CODE_OAUTH_TOKEN`) y la variable (`MENAIROS_APP_CLIENT_ID`), y lo repites. `--comprobar` mira que existan por su nombre, nunca sus valores.
 - **Los navegadores.** La marca `DEPENDENCIES_VALIDATED` ya no se usa: `install-deps --dry-run` lista lo que falta, sin imprimir `sudo`, y `--comprobar` lanza esa simulación (la única vez que no solo lee ficheros).
-- **`politica` retiene un enlace simbólico** en `pyproject.toml`, `uv.lock` o `uv.toml`: todo PR de un proyecto con uno se queda para ti (solo `python-uv`; ver «Problemas conocidos»).
+- **`politica` retiene un enlace simbólico** en `pyproject.toml`, `uv.lock` o `uv.toml`: todo PR de un proyecto con uno se queda para ti (solo `python-uv`; con `typescript-node`, desde la v3.2.1).
 - **`/validar-spec`:**
   - lo tuyo que el solucionador decide (una clase de Pedro, o una pregunta del revisor que no estaba respondida) te llega igual: la CLI lo escala, deshace su arreglo y lo cuenta en la línea «Preguntas que escaló la CLI» del resumen;
   - si la respuesta del solucionador no vale, la skill la reintenta con el error exacto, dos veces como mucho, y si no, te lo dice y para;
@@ -612,7 +612,6 @@ La v3.0.0 se probó entera en un proyecto nuevo, de la idea a su `v0.1.0` (la pr
 | Problema | Qué hacer mientras | Cuándo se arregla |
 | --- | --- | --- |
 | `menairos entorno --comprobar` solo informa (`cambiados_por_el_proyecto`) de los ficheros del contrato (scripts N1–N3, CI, permisos) que el proyecto cambió: no los compara estrictamente | Los vigilan la propia N3 y el CI | Más adelante (`docs/hitos.md`): cuando un proyecto cambie sin querer un fichero del contrato |
-| `politica` solo retiene los enlaces simbólicos de `python-uv` (`pyproject.toml`, `uv.lock` y `uv.toml`, v3.2.0): con `typescript-node`, un enlace a un miembro de workspace de npm no se retiene | Revisa tú los PR que añadan un enlace simbólico en `web/` | Cuando un proyecto `typescript-node` use workspaces de npm |
 
 **El hito 1 de Menairos** trajo el **modo automático** (la v3.1.0): un orquestador que elige y lanza las tareas en GitHub Actions, sesiones sin token de escritura y un publicador aparte, revisión del PR por otro agente, fusión por política (las críticas siguen pasando por ti), escalados a un issue cuando hace falta tu decisión, consumo medido y guardarraíles, y el mini-hito de corrección que arranca solo.
 
