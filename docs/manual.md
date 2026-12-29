@@ -333,8 +333,9 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 
 - **Para qué:** terminar lo que nadie terminó. Es el workflow fino `repaso`, sin modelo, que
   corre cada `guardarrailes.repaso_horas` (3 h por defecto; `menairos entorno` escribe su cron, al
-  minuto 23) y a mano con tu `workflow_dispatch` (`gh workflow run repaso.yml`). Un repaso a la
-  vez.
+  minuto 23) y a mano con tu `workflow_dispatch` (`gh workflow run repaso.yml`). Desde la v3.2.1
+  se lanza también cuando un `orquestador` acaba en `failure`, y entonces solo relanza o escala la
+  tarea que lanzó esa ejecución. Un repaso a la vez.
 - **Qué hace, en este orden:**
   1. **Te recuerda** un `necesita-pedro` sin respuesta a las `escalado.recordatorio_horas` (24 h)
      de ponerse: un comentario que te menciona, una sola vez por cada vez que se pone la etiqueta.
@@ -600,7 +601,7 @@ Lo que cambia sin tocar nada (solo con la CLI y el plugin nuevos, en tu máquina
 Lo que cambia al regenerar los workflows finos (en Actions):
 
 - **#209, los permisos de escritura de la sesión.** Las reglas `Edit` y `Write` usan la ruta absoluta de la raíz, y `Bash` vuelve a la raíz tras cada orden: con una ruta relativa, tras un `cd` la sesión ya no podía escribir en la raíz, `salida.json` incluido. Un intento fallido cuenta, en el comentario de métricas, las escrituras denegadas.
-- **#210, el repaso tras un fallo.** `repaso` se lanza también cuando `orquestador` o `repaso` acaban en `failure` (de este repo y de su rama por defecto): relanza o escala solo la tarea que lanzó esa ejecución, sin esperar al cron. Con `cuota-agotada` o `sin-arrancar`, espera al cron.
+- **#210, el repaso tras un fallo.** `repaso` se lanza también cuando `orquestador` acaba en `failure` (de este repo y de su rama por defecto): relanza o escala solo la tarea que lanzó esa ejecución, sin esperar al cron. Con `cuota-agotada` o `sin-arrancar`, espera al cron. Si falla una sesión que lanzó el propio `repaso`, espera al siguiente cron o a que lo lances a mano, como en la v3.2.0: GitHub da por inválido el fichero entero de un workflow que se nombra a sí mismo en `workflow_run` (#217).
 - **#212, un escalado conserva sus commits.** Un escalado de `implementar` sube la rama sin PR, y la sesión siguiente parte de ella en vez de empezar de cero; el comentario del escalado dice si quedó guardada.
 - **`politica` con `typescript-node`** retiene los enlaces simbólicos como con `python-uv`.
 
@@ -621,7 +622,7 @@ Lo que salió de las pruebas reales del modo automático. Cada fila: lo que ves,
 | Quitas la pausa y no pasa nada | Quitarla no da ningún evento | Lanza el orquestador: `gh workflow run orquestador.yml` |
 | El orquestador con `workflow_dispatch` solo ejecuta `evento` y para | La pausa sigue puesta | Quítala y lánzalo otra vez |
 | Los workflows no ven los arreglos de una versión nueva | El fino va fijado a una rama borrada o a un SHA viejo | Regenera con `menairos entorno actions` (con `--ref` si la versión es `-dev`) |
-| El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Desde la v3.2.1 (con los finos regenerados), un `orquestador` o un `repaso` que acaba en `failure` lanza el repaso solo, sin esperar al cron; con `cuota-agotada` y `sin-arrancar` sí espera. Se desactiva solo a los 60 días sin actividad |
+| El repaso tarda horas en llegar | El `schedule` de GitHub es irregular: en `menairos-prueba`, 5 de unas 29 ejecuciones esperadas en 3,7 días, con huecos de 15 a 18 h | No cuentes con él para lo urgente: lánzalo con `gh workflow run repaso.yml`. Desde la v3.2.1 (con los finos regenerados), un `orquestador` que acaba en `failure` lanza el repaso solo, sin esperar al cron; con `cuota-agotada` y `sin-arrancar` sí espera, y también si falla una sesión que lanzó el propio repaso. Se desactiva solo a los 60 días sin actividad |
 | `spec validar` da E16: «línea N, tarea T-xx: YAML toma «#…» por un comentario» | Un `#` sin comillas, tras un espacio, corta el texto de una tarea de `hito-N.tareas.yaml`: YAML lo toma por un comentario y lo quita (como D05 en los ficheros de decisiones) | Pon el texto entre comillas |
 | `spec validar` (y la N3) se ponen en rojo tras actualizar la CLI con un informe de revisión antiguo | E15 cubre también las paradas: una parada `abierto` bloquea | Respóndela o descártala en el informe y apunta su respuesta en «Decisiones de Pedro» |
 | `spec validar` da E17: «línea N, columna C (…): la celda de la tabla de estados no dice nada» | Una tabla de `producto.md`, `diseno.md` o `hito-N.md` cuya primera cabecera empieza por «Estado» tiene una celda vacía o con solo un guion | Escribe qué pasa y a qué estado va, o «igual» o «no ocurre». Una tabla que no es de estados no se mira: cambia su primera cabecera |

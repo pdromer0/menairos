@@ -57,8 +57,8 @@ relaunched ``implementar``, then a new one; and the merge candidates in the
 order of :data:`MERGE_ORDER`. The rest waits for the next run.
 
 **After a failed run** (``workflow_run``, #210): the thin workflow also starts
-when a run of ``orquestador`` or ``repaso`` ends in ``failure``, with its
-``run_id`` (``ended``). Then it only looks at the task whose launch mark of
+when a run of ``orquestador`` ends in ``failure``, with its ``run_id``
+(``ended``). Then it only looks at the task whose launch mark of
 ``implementar`` is that run (open, ``en-curso``, no pull request, no
 ``necesita-pedro``): if that run spent an attempt (a ``fallo``, or a session that
 started and left no comment), the policy of step 5 relaunches it (under the
@@ -66,7 +66,10 @@ daily cap) or escalates it. An attempt cut by the quota or that never started
 (``cuota-agotada``, ``sin-arrancar``) waits for the scheduled run: the quota
 spends no attempt, so relaunching it here could go on forever. With the pause,
 nothing (only the notice ``pausa-ilegible``). No reminders, no next task, no
-merge job, no closing.
+merge job, no closing. The thin workflow does not listen to itself: GitHub
+rejects the whole file of a workflow that names itself in ``workflow_run``
+(#217). So a session that ``repaso`` launched and that fails waits for the next
+scheduled run or a manual one, as in v3.2.0.
 """
 
 import re
@@ -641,7 +644,7 @@ class _Look:
             )
         )
 
-    # After a failed run (workflow_run, #210).
+    # After a failed run of orquestador (workflow_run, #210 and #217).
 
     def after_run(self, ended: int, state: str) -> Decision:
         """Only the task that ``ended`` launched: relaunch it or escalate it."""
