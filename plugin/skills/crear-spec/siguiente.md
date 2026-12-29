@@ -51,16 +51,29 @@ una fase, solo quedan «a revisar» las de la 1 a la 6 cuyas secciones toca el d
 reabierta), y la 7 y la 8 como siempre. Si `cambios` es null, el hito empezó sin diff: escribe en los
 documentos, como antes.
 
-## Antes de la fase 7: ¿cambia el stack, la arquitectura o los entornos?
+## Antes de la fase 7: ¿cambia el producto, el stack, la arquitectura o los entornos?
 
 Con el informe y `abiertas.md` delante, mira si algo pide cambiar el **stack** (fase 4), la
 **arquitectura y los datos** (5) o los **entornos y el modo** (6): una desviación que contradice
-`diseno.md`, una decisión `corregir` que toca un componente, un pendiente de plataforma. Si lo ves,
-enséñaselo a Pedro con lo que dice el informe y pregúntale si reabre esa fase. **Solo con su OK**:
+`diseno.md`, una decisión `corregir` que toca un componente, un pendiente de plataforma.
+
+Compara también el hito nuevo (los ficheros de `preparacion`, `hitos.md` y lo que Pedro cuente) con
+`docs/producto.md`. Si **contradice algo escrito** (por ejemplo, algo que el producto excluye) o **añade
+usuarios o casos de uso**, propón reabrir la **visión** (fase 1), los **usuarios y casos de uso** (2) o el
+**alcance** (3), la que toque.
+
+**Una web nueva:** si el hito pide una web y `stack.plantillas` de `menairos.toml` no lleva `typescript-node`,
+propón reabrir la fase 4 y la 5 a la vez, y lee `${CLAUDE_PLUGIN_ROOT}/skills/crear-spec/web.md`
+(«Un hito que añade la web a un proyecto que ya existe»).
+
+Si lo ves, enséñaselo a Pedro con lo que dice el informe o el documento y pregúntale si reabre esa fase.
+**Solo con su OK**:
 `menairos spec fase reabrir N --motivo "…"` y el commit `docs: reabre la fase N`. Después se sigue por
 la fase actual: la reabierta, las que quedan «a revisar» (con Pedro; si siguen valiendo, se cierran
-igual) y, por fin, la 7 y la 8. Reabrir la 4 marca de la 5 a la 8; la 5, de la 6 a la 8; la 6, la 8 (con
-diff, solo las que toca: «Cambios como diff»).
+igual) y, por fin, la 7 y la 8. Reabrir la 1 marca de la 2 a la 8; la 2, de la 3 a la 8; la 3, de la 4 a la 8; la 4, de la 5
+a la 8; la 5, de la 6 a la 8; la 6, la 8 (con diff, solo las que toca: «Cambios como diff»).
+**Con diff, reabrir una fase no reabre las siguientes que el diff no toca.** Si hacen falta (un caso de
+uso nuevo suele pedir también el alcance y el stack), propónselas todas a la vez, cada una con su motivo.
 No reabras nada por tu cuenta.
 
 ## Fase 7
