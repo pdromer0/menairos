@@ -294,7 +294,7 @@ def test_una_correccion_que_no_avanza_desde_la_cabeza_se_rechaza(
     git(proyecto.raiz, "reset", "-q", "--hard", proyecto.main)
     proyecto.commit({"src/d.py": "d\n"}, "otra historia")
     assert _lanza_con_cabeza(proyecto, cabeza) == 1
-    assert "no avanza desde la cabeza" in capsys.readouterr().out
+    assert "no avanza desde su cabeza" in capsys.readouterr().out
     assert not proyecto.salida.exists()
 
 
@@ -379,4 +379,4 @@ def test_al_continuar_la_rama_tiene_que_avanzar_desde_la_guardada(
     git(proyecto.raiz, "reset", "-q", "--hard", proyecto.main)
     proyecto.commit({"src/e.py": "e\n"}, "desde main")
     assert _lanza_con_cabeza(proyecto, guardada) == 1
-    assert "no avanza desde la cabeza" in capsys.readouterr().out
+    assert "no avanza desde su cabeza" in capsys.readouterr().out

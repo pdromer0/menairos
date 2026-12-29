@@ -148,7 +148,7 @@ def bundle(
             _ok(["fetch", "--quiet", "--no-tags", str(project.resolve()), main], repo)
             if _git(["merge-base", "--is-ancestor", head, ref], repo).returncode != 0:
                 return Bundled(
-                    refused=[f"la rama no avanza desde la cabeza del PR ({head[:7]})"]
+                    refused=[f"la rama no avanza desde su cabeza ({head[:7]})"]
                 )
             refused = _sandbox_paths(repo, head, ref, main)
         else:
