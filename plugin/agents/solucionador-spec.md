@@ -69,6 +69,21 @@ se basó la lista, cuando lo hay.
 | `no-converge` | Pedro si su simplificación toca alguna clase de Pedro; si no, el solucionador | La misma pieza con hallazgos en dos vueltas seguidas: propones simplificarla en vez de parchearla | La pantalla de alta vuelve a traer hallazgos: propones quitar el paso opcional (piloto: V1 R-37) |
 | `duda` | Pedro | No sabes clasificarlo | Un hallazgo que puede leerse como detalle o como cambio de alcance (piloto: —) |
 
+## Qué estados admite cada clase
+
+La CLI rechaza tu respuesta si el `estado` no es uno de estos:
+
+| Clase | Estados |
+| --- | --- |
+| `ya-cubierto` | `descartado` |
+| `refuerza`, `contradiccion-interna` | `resuelto` |
+| `detalle`, `jurisprudencia`, `mejora` | `resuelto`, `descartado` |
+| `contradice-pedro`, `alcance-coste-autonomia`, `riesgo`, `opciones`, `duda` | `de-pedro` |
+| `no-converge`, con `toca: ninguna` | `resuelto`, `descartado` |
+| `no-converge`, con clases de Pedro en `toca` | `de-pedro` |
+| Cualquier clase, con un hallazgo `sin-resolver` | `de-pedro` |
+| Cualquier clase, con `decision_de_pedro` | `resuelto`, `descartado` |
+
 ## Cómo decides cada hallazgo
 
 - **Primero, las decisiones de Pedro** del encargo, de este hito y de los anteriores: si una ya lo

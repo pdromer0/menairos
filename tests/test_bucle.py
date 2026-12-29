@@ -944,3 +944,20 @@ def test_el_modulo_no_lanza_git_fuera_de_la_raiz(
     assert ultimo_mensaje(raiz).startswith("docs: ")
     assert git(otro, "rev-list", "--all") == ""
     assert git(otro, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_el_encargo_de_aplicar_lleva_la_decision_y_no_el_texto_del_revisor(
+    raiz: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Quien aplica recibe en `cambio` lo que decidió el solucionador (V1-R-01 de
+    `suyo`), no el «Cambio» que escribió el revisor."""
+    empezar(raiz, capsys)
+    orden(raiz, capsys, "siguiente")
+    texto = "Cambio que propuso el revisor."
+    guardar(raiz, capsys, "revision", revision([hallazgo(1, cambio=texto)]))
+    guardar(raiz, capsys, "solucion", respuesta(suyo("V1-R-01")))
+    codigo, datos = orden(raiz, capsys, "siguiente")
+    assert (codigo, datos["accion"]) == (0, "aplicar")
+    cambio = encargo_solucionador(datos)[0]["cambio"]
+    assert cambio == "Lo que hace el solucionador con V1-R-01."
+    assert texto not in datos["encargo"]
