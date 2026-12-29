@@ -342,3 +342,41 @@ def test_la_cabeza_tiene_que_ser_un_sha_completo(
     proyecto: Proyecto, cabeza: str
 ) -> None:
     assert _lanza_con_cabeza(proyecto, cabeza) == 2
+
+
+# ── implementar que continúa desde la rama guardada (#212) ──────────────────
+
+
+def test_al_rechazar_deja_la_marca_para_el_escalado(proyecto: Proyecto) -> None:
+    proyecto.commit({".mcp.json": "{}\n"})
+    assert proyecto.lanza() == 1
+    assert (proyecto.salida.parent / "rama-rechazada").is_file()
+    assert not proyecto.salida.exists()
+
+
+def test_sin_rama_ni_rechazo_no_hay_marca(proyecto: Proyecto) -> None:
+    assert proyecto.lanza(rama="feat/otra") == 0
+    assert not (proyecto.salida.parent / "rama-rechazada").exists()
+    proyecto.commit({"src/a.py": "a\n"})
+    assert proyecto.lanza() == 0
+    assert not (proyecto.salida.parent / "rama-rechazada").exists()
+
+
+def test_un_segundo_escalado_sin_main_se_empaqueta_desde_la_guardada(
+    proyecto: Proyecto,
+) -> None:
+    guardada = _detras_de_main(proyecto)
+    proyecto.commit({"src/b.py": "b = 3\n"}, "feat: más")
+    assert _lanza_con_cabeza(proyecto, guardada) == 0
+    proyecto.salida.unlink()
+    assert proyecto.lanza() == 1, "sin --cabeza, una rama detrás de main no vale"
+
+
+def test_al_continuar_la_rama_tiene_que_avanzar_desde_la_guardada(
+    proyecto: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    guardada = _detras_de_main(proyecto)
+    git(proyecto.raiz, "reset", "-q", "--hard", proyecto.main)
+    proyecto.commit({"src/e.py": "e\n"}, "desde main")
+    assert _lanza_con_cabeza(proyecto, guardada) == 1
+    assert "no avanza desde la cabeza" in capsys.readouterr().out

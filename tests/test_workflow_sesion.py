@@ -1194,7 +1194,10 @@ def test_sin_revision_que_pida_cambios_falla_con_su_motivo(
 
 def test_el_bundle_de_corregir_va_desde_la_cabeza() -> None:
     bundle = _paso(BUNDLE)
-    assert bundle["env"]["ENTRADA_CABEZA"] == "${{ inputs.cabeza }}"
+    # Con implementar que continúa, la de la rama guardada (#212).
+    assert bundle["env"]["ENTRADA_CABEZA"] == (
+        "${{ inputs.cabeza || steps.guardada.outputs.cabeza }}"
+    )
     orden = bundle["run"]
     assert (
         'if [ -n "$ENTRADA_CABEZA" ]; then opciones=(--cabeza="$ENTRADA_CABEZA"); fi'
@@ -1667,3 +1670,195 @@ def test_el_paso_de_las_capturas_falla_con_una_rama_que_no_es_de_cierre(
     assert hecho.returncode != 0
     assert hecho.stderr == ""  # lo para el paso, sin llegar a la CLI
     assert not (tmp_path / "artefacto" / "capturas").exists()
+
+
+# ── implementar que continúa desde la rama guardada (#212) ──────────────────
+
+GUARDADA = "La rama guardada, sin sacarla"
+AJUSTES_PASO = "Ajustes de la sesión (la barrera)"
+
+
+def test_la_rama_guardada_va_tras_el_contexto_y_antes_de_ajustes_y_sesion() -> None:
+    pasos = _pasos()
+    assert (
+        pasos.index(_paso("Contexto de la tarea"))
+        < pasos.index(_paso(GUARDADA))
+        < pasos.index(_paso(AJUSTES_PASO))
+        < pasos.index(_paso("Entradas de la sesión"))
+        < pasos.index(_sesion())
+    )
+
+
+def test_la_rama_guardada_solo_con_implementar_sin_token_ni_checkout() -> None:
+    paso = _paso(GUARDADA)
+    assert paso["id"] == "guardada"
+    assert paso["if"] == "inputs.papel == 'implementar'"
+    assert paso["env"] == {"ENTRADA_RAMA": "${{ inputs.rama }}"}
+    for linea in paso["run"].splitlines():
+        if linea.strip().startswith("git"):
+            assert "git -c core.hooksPath=/dev/null " in linea, linea
+    for palabra in ("checkout", "switch", "reset", "fetch", "worktree", "GH_TOKEN"):
+        assert palabra not in paso["run"], palabra
+
+
+def test_los_ajustes_llevan_continua_solo_con_la_rama_guardada() -> None:
+    paso = _paso(AJUSTES_PASO)
+    assert paso["env"]["ENTRADA_GUARDADA"] == "${{ steps.guardada.outputs.cabeza }}"
+    orden = paso["run"]
+    assert 'if [ -n "$ENTRADA_GUARDADA" ]; then opciones=(--continua); fi' in orden
+    assert '"${opciones[@]}"' in orden
+
+
+def test_entradas_json_lleva_la_cabeza_guardada() -> None:
+    paso = _paso("Entradas de la sesión")
+    assert paso["env"]["ENTRADA_GUARDADA"] == "${{ steps.guardada.outputs.cabeza }}"
+    assert "'. + {cabeza: $cabeza}'" in paso["run"]
+
+
+def _repo_con_guardada(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """Un repo en main con dos commits de la rama, que se borra: su main, la
+    guardada (S) y un commit encima (X)."""
+    raiz = tmp_path / "proyecto"
+    raiz.mkdir()
+    _git(raiz, "init", "-q", "-b", "main")
+    _git(raiz, "config", "user.email", "prueba@example.com")
+    _git(raiz, "config", "user.name", "Prueba")
+    (raiz / "a.txt").write_text("main\n", encoding="utf-8")
+    _git(raiz, "add", "a.txt")
+    _git(raiz, "commit", "-q", "-m", "main")
+    main = _git(raiz, "rev-parse", "HEAD")
+    _git(raiz, "switch", "-q", "-c", "otra")
+    _git(raiz, "commit", "-q", "--allow-empty", "-m", "S")
+    guardada = _git(raiz, "rev-parse", "HEAD")
+    _git(raiz, "commit", "-q", "--allow-empty", "-m", "X")
+    encima = _git(raiz, "rev-parse", "HEAD")
+    _git(raiz, "switch", "-q", "--detach", main)
+    _git(raiz, "tag", "conserva", encima)
+    _git(raiz, "branch", "-q", "-D", "otra")
+    return raiz, main, guardada, encima
+
+
+def _corre_guardada(
+    raiz: Path, tmp_path: Path, continuacion: Any, rama: str = "feat/h2-saludo"
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    (raiz / ".cache" / "menairos").mkdir(parents=True, exist_ok=True)
+    (raiz / ".cache" / "menairos" / "contexto.json").write_text(
+        json.dumps({"ok": True, "continuacion": continuacion}), encoding="utf-8"
+    )
+    salida = tmp_path / "salida.txt"
+    salida.write_text("", encoding="utf-8")
+    jq = shutil.which("jq") or "/usr/bin/jq"
+    hecho = subprocess.run(
+        [
+            BASH,
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _paso(GUARDADA)["run"],
+        ],
+        cwd=raiz,
+        env={
+            "PATH": f"{Path(jq).parent}:/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "ENTRADA_RAMA": rama,
+            "GITHUB_OUTPUT": str(salida),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return hecho, salida.read_text(encoding="utf-8")
+
+
+def _continuacion(estado: str, guardada: str | None, cabeza: str | None) -> Any:
+    return {
+        "estado": estado,
+        "rama": "feat/h2-saludo",
+        "guardada": guardada,
+        "punta": cabeza,
+        "cabeza": cabeza,
+    }
+
+
+@pytest.mark.skipif(
+    shutil.which("git") is None or shutil.which("jq") is None, reason="sin git o jq"
+)
+@pytest.mark.parametrize("estado", ["continua", "avanzada"])
+def test_la_rama_local_queda_en_la_cabeza_y_el_arbol_en_main(
+    tmp_path: Path, estado: str
+) -> None:
+    raiz, main, guardada, encima = _repo_con_guardada(tmp_path)
+    cabeza = guardada if estado == "continua" else encima
+    hecho, salida = _corre_guardada(
+        raiz, tmp_path, _continuacion(estado, guardada, cabeza)
+    )
+    assert hecho.returncode == 0, hecho.stderr
+    assert salida == f"cabeza={cabeza}\n"
+    assert _git(raiz, "rev-parse", "refs/heads/feat/h2-saludo") == cabeza
+    assert _git(raiz, "rev-parse", "HEAD") == main
+
+
+@pytest.mark.skipif(
+    shutil.which("git") is None or shutil.which("jq") is None, reason="sin git o jq"
+)
+@pytest.mark.parametrize(
+    "continuacion",
+    [
+        None,
+        {
+            "estado": "borrada",
+            "rama": "feat/h2-saludo",
+            "guardada": "1" * 40,
+            "punta": None,
+            "cabeza": None,
+        },
+        {
+            "estado": "reescrita",
+            "rama": "feat/h2-saludo",
+            "guardada": "1" * 40,
+            "punta": "2" * 40,
+            "cabeza": None,
+        },
+        {
+            "estado": "sin-registro",
+            "rama": "feat/h2-saludo",
+            "guardada": None,
+            "punta": "2" * 40,
+            "cabeza": None,
+        },
+    ],
+)
+def test_sin_continua_ni_avanzada_la_sesion_parte_de_main(
+    tmp_path: Path, continuacion: Any
+) -> None:
+    raiz, _, _, _ = _repo_con_guardada(tmp_path)
+    hecho, salida = _corre_guardada(raiz, tmp_path, continuacion)
+    assert hecho.returncode == 0, hecho.stderr
+    assert salida == ""
+    assert "feat/h2-saludo" not in _git(raiz, "branch", "--list")
+
+
+@pytest.mark.skipif(
+    shutil.which("git") is None or shutil.which("jq") is None, reason="sin git o jq"
+)
+def test_una_cabeza_que_no_contiene_la_guardada_para_el_job(tmp_path: Path) -> None:
+    raiz, main, guardada, encima = _repo_con_guardada(tmp_path)
+    hecho, salida = _corre_guardada(
+        raiz, tmp_path, _continuacion("avanzada", encima, guardada)
+    )
+    assert hecho.returncode != 0 and salida == ""
+    assert "feat/h2-saludo" not in _git(raiz, "branch", "--list")
+    del main
+
+
+@pytest.mark.skipif(
+    shutil.which("git") is None or shutil.which("jq") is None, reason="sin git o jq"
+)
+def test_otra_rama_en_continuacion_para_el_job(tmp_path: Path) -> None:
+    raiz, _, guardada, _ = _repo_con_guardada(tmp_path)
+    hecho, salida = _corre_guardada(
+        raiz, tmp_path, _continuacion("continua", guardada, guardada), rama="feat/otra"
+    )
+    assert hecho.returncode != 0 and salida == ""
