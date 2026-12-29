@@ -1616,7 +1616,9 @@ def build_parser() -> argparse.ArgumentParser:
             "(la red de seguridad: el repaso no fusiona); y el cierre de cada hito. "
             "Como mucho una sesión y una fusión por repaso. Con --aplicar, escribe "
             "con el token de la App, en el --ambito tareas (issues de tarea) o "
-            "seguimiento (issues de seguimiento), tras releer que nada cambió. Sale "
+            "seguimiento (issues de seguimiento), tras releer que nada cambió. Con "
+            "--evento workflow_run y --terminada N (la ejecución que acabó en "
+            "failure), solo relanza o escala la tarea que lanzó esa ejecución. Sale "
             "con 0 o, si no puede, con 2."
         ),
     )
@@ -1638,6 +1640,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=sweep.EVENTS,
         default=sweep.SCHEDULE,
         help="el evento del repaso (por defecto, schedule)",
+    )
+    sweep_parser.options.add_argument(
+        "--terminada",
+        type=_run_id,
+        metavar="N",
+        help="con --evento workflow_run: el run_id de la ejecución que falló",
     )
     sweep_parser.options.add_argument(
         "--aplicar",
@@ -4839,6 +4847,8 @@ def _repaso(args: argparse.Namespace) -> int:
         return fail("--pausa va al decidir, no con --aplicar")
     if not applying and args.ambito != sweep.TASKS:
         return fail("--ambito va con --aplicar")
+    if applying and args.terminada is not None:
+        return fail("--terminada va al decidir, no con --aplicar")
     try:
         repo: str = args.repo or milestone_status.project_repo(args.raiz)
         if not _REPO.fullmatch(repo):
@@ -4860,6 +4870,7 @@ def _repaso(args: argparse.Namespace) -> int:
                 pause=str(args.pausa),
                 event=args.evento,
                 run=args.ejecucion,
+                ended=args.terminada,
             ).as_json()
     except (
         UsageError,
