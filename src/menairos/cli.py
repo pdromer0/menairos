@@ -4922,6 +4922,7 @@ def _context_json(context: Context) -> dict[str, object]:
         "comentarios": context.comments,
         "escalado": context.escalation,
         "intentos": context.attempts,
+        "continuacion": context.continuation,
         "especificacion": context.specification,
     }
 
@@ -4973,6 +4974,14 @@ def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
             "Intentos",
             f"{tries['fallos']} de {tries['maximo']} fallidos; {tries['accion']}: "
             f"{then}{again}, desde el {tries['desde']}",
+        )
+    if (start := context.continuation) is not None:
+        head = start["cabeza"]
+        yield (
+            "Continuación",
+            f"{start['estado']}: desde {head[:7] if head else 'main'}"
+            if start["estado"] in ("continua", "avanzada", "borrada")
+            else f"{start['estado']}: se escala",
         )
     for section in context.specification or ():
         size = f"{section['caracteres']} caracteres"
