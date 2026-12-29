@@ -354,9 +354,12 @@ def test_cada_job_llama_con_entradas_que_existen(fino: dict[Any, Any]) -> None:
         for clave, valor in job.get("with", {}).items():
             if entradas[clave]["type"] != "number" or not isinstance(valor, str):
                 continue
+            # Un número del evento; workflow_run.id con 0 si el evento es otro
+            # (el repaso, #210).
             assert re.fullmatch(
                 r"\$\{\{ (fromJSON\(.+\)|github\.event\.("
-                r"issue\.number|pull_request\.number|review\.id)) \}\}",
+                r"issue\.number|pull_request\.number|review\.id"
+                r"|workflow_run\.id \|\| 0)) \}\}",
                 valor,
             ), (nombre, clave)
 
