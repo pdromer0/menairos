@@ -21,6 +21,9 @@ permiso de escritura, abre el PR de cierre o sube la corrección.
 - **Herramientas:** no hay `Glob` ni `Grep`; busca con `Read`, o con `grep`, `ls` o `find` por Bash.
   Los ficheros que crea el *sandbox* en el proyecto (`.bashrc`, `.mcp.json`…) no son cambios tuyos:
   no los añadas ni los borres.
+- **Trabaja desde la raíz:** no cambies de carpeta con `cd` y no juntes `cd` y `git` en la
+  misma orden; usa rutas desde la raíz (`git -C` no está permitido). Bash vuelve a la raíz tras
+  cada orden.
 - **Si el anti-bucle bloquea una orden**, no la repitas por otra vía: acaba con `fallo` y dilo.
 
 ## Lo que hay

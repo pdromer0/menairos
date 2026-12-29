@@ -23,6 +23,9 @@ publicador, que es el único con permiso de escritura, abre el PR o comenta en e
   `package.json`, los `.env` y otros. Déjalos como están: no los añadas, no los borres y no
   cuentan como cambios sin commit. Si un commit los trae, el workflow no sube la rama.
 - **Los hooks no ejecutan nada del proyecto** en Actions: ni la N2 ni el formato. Los lanzas tú.
+- **Trabaja desde la raíz:** no cambies de carpeta con `cd` y no juntes `cd` y `git` en la
+  misma orden; usa rutas desde la raíz (`git -C` no está permitido). Bash vuelve a la raíz tras
+  cada orden.
 
 **Con `papel: corregir`** en `entradas.json` (T-10), sigue «Corregir», al final, en vez de los
 apartados 2 a 5.

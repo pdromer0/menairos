@@ -240,3 +240,11 @@ def test_cerrar_hace_las_capturas_antes_del_informe_y_no_las_commitea() -> None:
     texto = _texto()
     assert "`docs/specs/hito-N/capturas/`" in texto
     assert "que las mire **antes del commit**" in texto
+
+
+def test_automatico_trabaja_desde_la_raiz() -> None:
+    """Tras un ``cd``, una sesión de la v3.2.0 se quedó sin poder escribir (#209)."""
+    texto = re.sub(r"\s+", " ", _automatico())
+    siempre = texto[texto.index("## Siempre") : texto.index("## Lo que hay")]
+    assert "**Trabaja desde la raíz:**" in siempre
+    assert "no juntes `cd` y `git` en la misma orden" in siempre
