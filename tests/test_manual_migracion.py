@@ -84,3 +84,15 @@ def test_la_fila_del_repaso_cuenta_que_un_fallo_lo_lanza_sin_esperar_al_cron() -
 def test_el_manual_ya_no_lista_los_enlaces_de_npm_como_problema_conocido() -> None:
     texto = MANUAL.read_text(encoding="utf-8")
     assert "un enlace a un miembro de workspace de npm no se retiene" not in texto
+
+
+def test_publicar_un_parche_no_sube_menairos_toml_con_el_ultimo_pr() -> None:
+    """Sin etiqueta, `menairos sesion version` rechaza los workflows finos (#213)."""
+    paso = next(
+        linea
+        for linea in MANUAL.read_text(encoding="utf-8").splitlines()
+        if linea.startswith("3. **El último PR sube la versión**")
+    )
+    assert "la versión de `menairos.toml` del repo, el `$id`" not in paso
+    assert "**La versión de `menairos.toml` del repo no sube aquí:**" in paso
+    assert "`menairos sesion version`" in paso

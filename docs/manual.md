@@ -1,4 +1,4 @@
-# Menairos v3.2.0 — manual de usuario
+# Menairos v3.2.1 — manual de usuario
 
 ## Qué es Menairos
 
@@ -36,8 +36,8 @@ Menairos son dos piezas que van siempre en la misma versión: la **CLI** `menair
 **Instalar** (en una terminal de WSL2):
 
 ```bash
-uv tool install git+https://github.com/pdromer0/menairos@v3.2.0
-claude plugin marketplace add "pdromer0/menairos#v3.2.0"
+uv tool install git+https://github.com/pdromer0/menairos@v3.2.1
+claude plugin marketplace add "pdromer0/menairos#v3.2.1"
 claude plugin install menairos@menairos --scope user
 ```
 
@@ -546,7 +546,7 @@ Un parche (vX.Y.Z+1) arregla algo sin abrir un hito: no pasa por `/crear-spec` n
 
 1. **Issues sueltos**, uno por arreglo (o uno con varios PR), fuera del YAML de tareas. `menairos contexto` los da con el aviso `sin-marca`: no hay fichero de decisiones ni anexo, y las decisiones van en el PR.
 2. **Cada uno con `/implementar N`**, en su rama (`fix/…`, `docs/…`), con su plan, N1–N3 y PR. Lo fusionas tú, como siempre.
-3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), la versión de `menairos.toml` del repo, el `$id` de los esquemas (`src/menairos/esquemas/*.schema.json`: la etiqueta de su URL pasa de `v<anterior>` a `v<nueva>`), la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Todo cambia junto, y los tests de `tests/test_versiones.py` comprueban que coinciden.
+3. **El último PR sube la versión**, en su último commit: `pyproject.toml`, `plugin/.claude-plugin/plugin.json` y `uv.lock` (`uv lock`), el `$id` de los esquemas (`src/menairos/esquemas/*.schema.json`: la etiqueta de su URL pasa de `v<anterior>` a `v<nueva>`), la sección nueva arriba en `docs/versiones.md` y la versión de este manual (su título y las órdenes de instalar). Todo cambia junto, y los tests de `tests/test_versiones.py` comprueban que coinciden. **La versión de `menairos.toml` del repo no sube aquí:** sin la etiqueta, `menairos sesion version` rechazaría los workflows finos, que fijan su commit con ella. Sube en el PR que regenera los workflows finos del repo, después de la etiqueta (paso 4); hasta entonces vale la anterior.
 4. **Tú creas la etiqueta y la Release** sobre el commit fusionado de `main`, con el texto de la sección de `docs/versiones.md`, por REST (crea también la etiqueta):
 
    ```bash
