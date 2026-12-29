@@ -102,6 +102,10 @@ class Context:
     attempts: Item | None = None
     """The policy of attempts for the next ``implementar`` (T-16,
     :mod:`menairos.attempts`); ``None`` if the task has an open pull request."""
+    continuation: Item | None = None
+    """Where the next ``implementar`` starts from (#212,
+    :meth:`_Builder._continuation`); ``None`` with no saved branch and no branch
+    on GitHub, or with an open pull request."""
     warnings: list[Item] = field(default_factory=list[Item])
     errors: list[Item] = field(default_factory=list[Item])
 
@@ -117,6 +121,24 @@ class Context:
         self.comments = None
         self.specification = None
         self.escalation = None
+
+
+CONTINUES, AHEAD, GONE, REWRITTEN, UNRECORDED = (
+    "continua",
+    "avanzada",
+    "borrada",
+    "reescrita",
+    "sin-registro",
+)
+"""The states of ``continuacion`` (#212)."""
+
+
+class ContinuationUnreadable(UsageError):
+    """GitHub did not say where the task's branch is: ``contexto`` exits with 2.
+
+    Never taken for a branch that is gone: the session would redo the work from
+    ``main``.
+    """
 
 
 def is_trusted(item: Any, owner: str) -> bool:
@@ -347,6 +369,7 @@ class _Builder:
         self.client = client
         self.environ = environ
         self.repo = context.repo
+        self._pull_open: bool | None = None
 
     def run(self, number: int) -> None:
         for _key, message in inert_keys(
@@ -376,6 +399,7 @@ class _Builder:
                 self.client, self.repo, number, listed
             )
             self._attempts(number, listed)
+            self._continuation(listed)
 
     def _attempts(self, number: int, listed: Sequence[Any]) -> None:
         """The policy of attempts, and the model of this attempt (T-16).
@@ -388,17 +412,11 @@ class _Builder:
         policy that waits or escalates leaves it and warns.
         """
         from menairos import attempts  # lazy: it reads is_app from this module
-        from menairos.milestone_metrics import is_own_pull
 
         task, models = self.out.task, self.out.models
         if task is None or models is None:
             return
-        branch = str(task["rama"])
-        owner = self.repo.split("/")[0]
-        pulls = self.client.get_all(
-            f"repos/{self.repo}/pulls", {"state": "open", "head": f"{owner}:{branch}"}
-        )
-        if any(is_own_pull(p, self.repo, branch) for p in pulls):
+        if self._own_pull(str(task["rama"])):
             return
         try:
             found = attempts.read(
@@ -428,6 +446,97 @@ class _Builder:
                 f"({verdict.reason}; {verdict.failures} de {attempts.ATTEMPTS} "
                 "intentos fallidos): ninguna sesión automática sigue sin Pedro",
             )
+
+    def _own_pull(self, branch: str) -> bool:
+        """Whether ``branch`` has an open pull request of its own (read once)."""
+        from menairos.milestone_metrics import is_own_pull
+
+        if self._pull_open is None:
+            owner = self.repo.split("/")[0]
+            pulls = self.client.get_all(
+                f"repos/{self.repo}/pulls",
+                {"state": "open", "head": f"{owner}:{branch}"},
+            )
+            self._pull_open = any(is_own_pull(p, self.repo, branch) for p in pulls)
+        return self._pull_open
+
+    def _continuation(self, listed: Sequence[Any]) -> None:
+        """Where the next ``implementar`` starts from (#212).
+
+        Only with no open pull request of the task's branch, as the attempts.
+        The saved branch is the one the newest escalation of ``implementar``
+        says (:func:`menairos.escalation.saved`), at ``S``; GitHub's branch is
+        ``R``. ``cabeza`` is the commit the session starts from, or ``None``
+        (``main``):
+
+        - ``continua``: ``R`` is ``S``; ``avanzada``: ``R`` contains ``S``
+          (somebody added commits on it, P1 of Pedro), and the session starts
+          from ``R``;
+        - ``borrada``: there is no ``R`` (404): from ``main``;
+        - ``reescrita``: ``R`` does not contain ``S``, or GitHub no longer has
+          ``S`` (404 of the comparison): the session escalates;
+        - ``sin-registro``: no escalation saved the branch, but ``R`` exists
+          (a publisher cut after its push): the session escalates.
+
+        Any other error of GitHub is :class:`ContinuationUnreadable`.
+        """
+        from menairos import escalation as esc  # it reads is_app from this module
+
+        task = self.out.task
+        if task is None:
+            return
+        branch = str(task["rama"])
+        if self._own_pull(branch):
+            return
+        saved = esc.saved(listed, str(task["id"]), branch)
+        tip = self._branch_tip(branch)
+        if saved is None and tip is None:
+            return
+        state, head = UNRECORDED, None
+        if saved is not None:
+            if tip is None:
+                state = GONE
+            elif tip == saved.sha:
+                state, head = CONTINUES, tip
+            elif self._contains(tip, saved.sha):
+                state, head = AHEAD, tip
+            else:
+                state = REWRITTEN
+        self.out.continuation = {
+            "estado": state,
+            "rama": branch,
+            "guardada": saved.sha if saved is not None else None,
+            "punta": tip,
+            "cabeza": head,
+        }
+
+    def _branch_tip(self, branch: str) -> str | None:
+        """The commit of ``branch`` on GitHub, or ``None`` if there is none (404)."""
+        try:
+            found = self.client.get(f"repos/{self.repo}/git/ref/heads/{branch}")
+        except GitHubError as error:
+            if error.status == 404:
+                return None
+            raise ContinuationUnreadable(
+                f"no se puede leer la rama «{branch}» en GitHub: {error.message}"
+            ) from None
+        sha = _field(_field(found, "object"), "sha")
+        if not isinstance(sha, str) or len(sha) != 40:
+            raise ContinuationUnreadable(f"GitHub no da el commit de «{branch}»")
+        return sha
+
+    def _contains(self, tip: str, saved: str) -> bool:
+        """Whether ``tip`` has ``saved`` in its history; a 404 (GitHub no longer
+        has one of them) is no."""
+        try:
+            found = self.client.get(f"repos/{self.repo}/compare/{saved}...{tip}")
+        except GitHubError as error:
+            if error.status == 404:
+                return False
+            raise ContinuationUnreadable(
+                f"no se puede comparar la rama guardada con GitHub: {error.message}"
+            ) from None
+        return _field(found, "status") in ("ahead", "identical")
 
     def _warn(self, code: str, message: str) -> None:
         self.out.warnings.append(notice(code, message))

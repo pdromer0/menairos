@@ -159,7 +159,8 @@ class SistemaPublicador:
         self.hooks: Path | None = None
         self.push: str | None = None
         """``"rechaza"`` contesta como GitHub al rechazar; ``"falla"``, sin
-        respuesta."""
+        respuesta; ``"llega"`` sube de verdad y después da el error de
+        ``"falla"`` (un push que llegó, #212)."""
 
     def which(self, program: str) -> str | None:
         return self._real.which(program)
@@ -185,6 +186,13 @@ class SistemaPublicador:
             )
         if "push" in argv and self.push == "falla":
             return Result(128, "", "fatal: unable to access: Could not resolve host\n")
+        if "push" in argv and self.push == "llega":
+            self.push = None
+            self.run(argv, cwd, timeout, env)
+            self.git.pop()
+            self.envs.pop()
+            self.push = "llega"
+            return Result(128, "", "fatal: the remote end hung up unexpectedly\n")
         claves = [("url." + str(self.origen) + ".insteadOf", URL)]
         if self.hooks is not None:
             claves.append(("core.hooksPath", str(self.hooks)))

@@ -35,6 +35,13 @@
 #   schedule o issues): así la acción no copia nada en .claude-pr/, y el bundle
 #   lo rechaza igual. Con cambios pedidos, cambios.json trae el informe de la
 #   revisión (menairos sesion cambios); el bundle va desde la cabeza (--cabeza).
+# - Con implementar que continúa (#212): si un escalado de la App guardó la rama
+#   de la tarea y GitHub la tiene en ese commit o en uno que lo contiene,
+#   menairos contexto lo dice en continuacion y la rama local se crea ahí, sin
+#   checkout y sin hooks, como con corregir; el modelo hace git switch dentro
+#   del sandbox. El SHA lo fija ese paso, antes de la sesión, nunca el modelo.
+#   Los ajustes llevan entonces git merge (--continua) y el bundle va desde esa
+#   cabeza. Sin rama guardada, todo es como antes.
 # - Con cerrar (T-18) la sesión, con la identidad de cierre (tarea cierre y el
 #   issue de seguimiento, sin contexto), escribe el informe del hito en la rama
 #   de cierre desde main. No tiene red: antes, con el token del job,
@@ -552,16 +559,6 @@ jobs:
           git -c core.hooksPath=/dev/null branch --no-track -- "$ENTRADA_RAMA" "$ENTRADA_CABEZA"
           test "$(git -c core.hooksPath=/dev/null rev-parse "refs/heads/$ENTRADA_RAMA")" = "$ENTRADA_CABEZA"
 
-      - name: Ajustes de la sesión (la barrera)
-        env:
-          ENTRADA_PAPEL: ${{ inputs.papel }}
-        run: |
-          papel=implementar
-          if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir|cerrar)$ ]]; then papel="$ENTRADA_PAPEL"; fi
-          "$MENAIROS_CLI" sesion ajustes --papel "$papel" --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json"
-          sudo install -o root -g root -m 644 "$RUNNER_TEMP/menairos-ajustes.json" /usr/local/lib/menairos/ajustes.json
-          rm "$RUNNER_TEMP/menairos-ajustes.json"
-
       # Con cerrar y su corrección no hay contexto: el issue es el de seguimiento
       # (T-18). El revisar del PR de cierre sí lo lee (sus errores sin-marca).
       - name: Contexto de la tarea
@@ -586,6 +583,53 @@ jobs:
             mv "$RUNNER_TEMP/contexto.json" .cache/menairos/contexto.json
           fi
 
+      # Con implementar, la rama que guardó un escalado (#212), sin sacarla: la
+      # dice continuacion de contexto.json, que se acaba de escribir y que la
+      # sesión aún no ha podido tocar. Solo con continua o avanzada, y la cabeza
+      # tiene que contener la guardada. Con otro estado, la sesión parte de main
+      # (borrada) o escala sin trabajar (reescrita, sin-registro).
+      - name: La rama guardada, sin sacarla
+        id: guardada
+        if: inputs.papel == 'implementar'
+        env:
+          ENTRADA_RAMA: ${{ inputs.rama }}
+        run: |
+          datos=.cache/menairos/contexto.json
+          estado="$(jq -r '.continuacion.estado // empty' "$datos")"
+          case "$estado" in
+            continua | avanzada) ;;
+            *)
+              echo "Sin rama de la que continuar (${estado:-ninguna}): la sesión parte de main."
+              exit 0
+              ;;
+          esac
+          rama="$(jq -r '.continuacion.rama' "$datos")"
+          guardada="$(jq -r '.continuacion.guardada' "$datos")"
+          cabeza="$(jq -r '.continuacion.cabeza' "$datos")"
+          [ "$rama" = "$ENTRADA_RAMA" ]
+          [[ "$guardada" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$cabeza" =~ ^[0-9a-f]{40}$ ]]
+          git -c core.hooksPath=/dev/null cat-file -e "$cabeza^{commit}"
+          git -c core.hooksPath=/dev/null merge-base --is-ancestor "$guardada" "$cabeza"
+          git -c core.hooksPath=/dev/null branch --no-track -- "$ENTRADA_RAMA" "$cabeza"
+          test "$(git -c core.hooksPath=/dev/null rev-parse "refs/heads/$ENTRADA_RAMA")" = "$cabeza"
+          echo "La sesión continúa desde $cabeza ($estado; guardada en $guardada)."
+          echo "cabeza=$cabeza" >> "$GITHUB_OUTPUT"
+
+      # Con la rama guardada, git merge para incorporar main (--continua).
+      - name: Ajustes de la sesión (la barrera)
+        env:
+          ENTRADA_PAPEL: ${{ inputs.papel }}
+          ENTRADA_GUARDADA: ${{ steps.guardada.outputs.cabeza }}
+        run: |
+          papel=implementar
+          if [[ "$ENTRADA_PAPEL" =~ ^(revisar|corregir|cerrar)$ ]]; then papel="$ENTRADA_PAPEL"; fi
+          opciones=()
+          if [ -n "$ENTRADA_GUARDADA" ]; then opciones=(--continua); fi
+          "$MENAIROS_CLI" sesion ajustes --papel "$papel" --raiz "$GITHUB_WORKSPACE" --salida "$RUNNER_TEMP/menairos-ajustes.json" "${opciones[@]}"
+          sudo install -o root -g root -m 644 "$RUNNER_TEMP/menairos-ajustes.json" /usr/local/lib/menairos/ajustes.json
+          rm "$RUNNER_TEMP/menairos-ajustes.json"
+
       - name: Entradas de la sesión
         if: inputs.papel != ''
         env:
@@ -601,6 +645,7 @@ jobs:
           ENTRADA_MOTIVO: ${{ inputs.motivo }}
           ENTRADA_RONDA: ${{ inputs.ronda }}
           ENTRADA_REVISION: ${{ inputs.revision }}
+          ENTRADA_GUARDADA: ${{ steps.guardada.outputs.cabeza }}
         run: |
           mkdir -p .cache/menairos/sesion
           jq -n \
@@ -615,6 +660,12 @@ jobs:
             jq --arg cabeza "$ENTRADA_CABEZA" --arg motivo "$ENTRADA_MOTIVO" \
               --argjson ronda "$ENTRADA_RONDA" \
               '. + {cabeza: $cabeza, motivo: $motivo, ronda: $ronda}' \
+              .cache/menairos/sesion/entradas.json > "$RUNNER_TEMP/entradas.json"
+            mv "$RUNNER_TEMP/entradas.json" .cache/menairos/sesion/entradas.json
+          fi
+          # Con implementar que continúa, la cabeza de la rama guardada (#212).
+          if [ -n "$ENTRADA_GUARDADA" ]; then
+            jq --arg cabeza "$ENTRADA_GUARDADA" '. + {cabeza: $cabeza}' \
               .cache/menairos/sesion/entradas.json > "$RUNNER_TEMP/entradas.json"
             mv "$RUNNER_TEMP/entradas.json" .cache/menairos/sesion/entradas.json
           fi
@@ -742,8 +793,9 @@ jobs:
 
       # La carpeta del artefacto es nueva, con un nombre que la sesión no puede
       # adivinar, y fuera del proyecto: solo lleva salida.json, rama.bundle,
-      # metricas.json (T-15) y, si la cuota de Max se agotó, cuota.json (T-16). Los
-      # dos últimos los escribe completar, no la sesión.
+      # metricas.json (T-15), si la cuota de Max se agotó, cuota.json (T-16) y, si
+      # sesion bundle rechazó la rama, rama-rechazada (vacío, #212). Los tres
+      # últimos los escriben completar y sesion bundle, no la sesión.
       - name: Carpeta del artefacto
         id: artefacto
         if: always() && inputs.artefacto != ''
@@ -788,11 +840,12 @@ jobs:
           PYTHONNOUSERSITE: "1"
           ENTRADA_RAMA: ${{ inputs.rama }}
           ENTRADA_MAIN: ${{ inputs.main }}
-          ENTRADA_CABEZA: ${{ inputs.cabeza }}
+          ENTRADA_CABEZA: ${{ inputs.cabeza || steps.guardada.outputs.cabeza }}
           CARPETA: ${{ steps.artefacto.outputs.carpeta }}
         run: |
           export PATH=/usr/bin:/bin
-          # Con corregir, la rama tiene que avanzar desde la cabeza reservada.
+          # Con corregir, la rama tiene que avanzar desde la cabeza reservada; con
+          # implementar que continúa, desde la rama guardada (#212).
           opciones=()
           if [ -n "$ENTRADA_CABEZA" ]; then opciones=(--cabeza="$ENTRADA_CABEZA"); fi
           /usr/local/lib/menairos/repo/.venv/bin/menairos sesion bundle --proyecto "$GITHUB_WORKSPACE" --rama="$ENTRADA_RAMA" --main="$ENTRADA_MAIN" --salida "$CARPETA/rama.bundle" "${opciones[@]}"

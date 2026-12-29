@@ -78,7 +78,8 @@ it would stop nothing (``uv run python -c …`` starts anything) and would chang
 permissions of a Python project (T-12 of milestone 2, decision of Pedro)."""
 CORRECT_GIT = ("merge",)
 """What ``corregir`` adds (T-10): bringing ``main`` into the branch to solve a
-conflict, a local order like the others."""
+conflict, a local order like the others. ``implementar`` has it only when it
+continues from the branch an escalation saved (#212, ``continuing``)."""
 
 SESSION_MARGIN_MIN = 15
 """Minutes of the job left after the session's step, to prepare and to close."""
@@ -161,6 +162,7 @@ def build(
     role: str = "implementar",
     project_domains: Iterable[str] = (),
     third_party: bool = False,
+    continuing: bool = False,
 ) -> dict[str, Any]:
     """The ``--settings`` of a session of ``role`` for the project at ``root``.
 
@@ -169,10 +171,14 @@ def build(
     the templates' ones, never to ``revisar`` (T-01 of milestone 2). Nothing else
     of the project is read: the same stack and domains give the same settings.
     ``third_party`` says the session loads third-party plugins: their folder can
-    be read (never in ``revisar``, which loads none).
+    be read (never in ``revisar``, which loads none). ``continuing``: an
+    ``implementar`` that starts from the branch an escalation saved (#212), so
+    it brings ``main`` in with ``git merge``; only with that role.
     """
     if role not in ROLES:
         raise ValueError(f"papel «{role}» sin ajustes propios")
+    if continuing and role != "implementar":
+        raise ValueError("--continua solo va con el papel implementar")
     absolute = absolute_root(root)
     if role == "revisar":
         allow = [
@@ -190,7 +196,8 @@ def build(
                 *project_domains,
             ]
         )
-        local = [*LOCAL_GIT, *(CORRECT_GIT if role == "corregir" else ())]
+        merges = role == "corregir" or continuing
+        local = [*LOCAL_GIT, *(CORRECT_GIT if merges else ())]
         allow = [
             *_order_rules(stack),
             *(rule for t in stack if t.kind == "lenguaje" for rule in t.allow),

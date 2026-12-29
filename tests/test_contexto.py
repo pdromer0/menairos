@@ -1540,6 +1540,7 @@ CLAVES = [
     "comentarios",
     "escalado",
     "intentos",
+    "continuacion",
     "especificacion",
 ]
 
@@ -1567,7 +1568,10 @@ def test_cli_json_con_todos_los_campos(
     datos = json.loads(salida)
     assert list(datos) == CLAVES
     assert datos["ok"] is True and datos["errores"] == [] and datos["avisos"] == []
-    assert all(datos[clave] is not None for clave in CLAVES if clave != "escalado")
+    # Sin escalado ni rama en GitHub, no hay de dónde continuar (#212).
+    nulos = ("escalado", "continuacion")
+    assert all(datos[clave] is not None for clave in CLAVES if clave not in nulos)
+    assert datos["continuacion"] is None
     assert datos["escalado"] is None  # sin escalado, null
     assert datos["intentos"]["accion"] == "lanzar" and datos["intentos"]["fallos"] == 0
     assert datos["tarea"]["id"] == "T-02"
@@ -2254,3 +2258,162 @@ def test_vale_la_lista_de_origin_main_no_la_de_la_rama(
     assert _codigos_y_textos(contexto, "plugin-sin-habilitar") == [
         "con-mcp no se habilita: trae servidores MCP y no tiene codigo_revisado"
     ]
+
+
+# ── Desde dónde continúa la tarea (#212) ───────────────────────────────────
+
+RAMA_T01 = "feat/h0-datos"
+S = "5" * 40
+X = "6" * 40
+
+
+def _guarda(
+    doble: FakeGitHub,
+    n: int,
+    sha: str = S,
+    papel: str = "implementar",
+    cuando: str = "2026-12-09T10:00:00Z",
+) -> Any:
+    """Un escalado de la App de T-01 cuya cabecera guarda RAMA_T01 en ``sha``."""
+    from menairos import app_comments as ac
+
+    marca = ac.Mark("escalado", 0, "T-01", papel, 1, 7, "0" * 16)
+    textos = {
+        "contexto": "c",
+        "pregunta": "¿A o B?",
+        "opciones": [{"texto": "A", "consecuencia": "a"}] * 2,
+        "recomendacion": "A",
+        "bloquea": [],
+    }
+    linea = ac.saved_line(RAMA_T01, sha) if papel == "implementar" else None
+    cuerpo = ac.escalation_comment(marca, textos, linea)
+    return doble.add_comment(n, cuerpo, APP, created_at=cuando)
+
+
+def _remota(doble: FakeGitHub, sha: str | None) -> None:
+    doble.heads = lambda rama: sha if rama == RAMA_T01 else None
+
+
+def test_sin_escalados_ni_rama_remota_no_hay_continuacion(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    contexto = build_context(raiz, n)
+    assert contexto.ok and contexto.continuation is None
+    _solo_lee(doble)
+
+
+@pytest.mark.parametrize(
+    ("remota", "comparacion", "estado", "cabeza"),
+    [
+        (S, None, "continua", S),
+        (X, "ahead", "avanzada", X),
+        (None, None, "borrada", None),
+        (X, "diverged", "reescrita", None),
+        (X, "behind", "reescrita", None),
+        (X, None, "reescrita", None),  # 404: GitHub ya no tiene S
+    ],
+)
+def test_la_rama_guardada_dice_desde_donde_se_parte(
+    doble: FakeGitHub,
+    raiz: Path,
+    remota: str | None,
+    comparacion: str | None,
+    estado: str,
+    cabeza: str | None,
+) -> None:
+    n = _publica(doble, raiz)
+    _guarda(doble, n)
+    _remota(doble, remota)
+    if comparacion is not None:
+        doble.compares[(S, X)] = comparacion
+    contexto = build_context(raiz, n)
+    assert contexto.ok
+    assert contexto.continuation == {
+        "estado": estado,
+        "rama": RAMA_T01,
+        "guardada": S,
+        "punta": remota,
+        "cabeza": cabeza,
+    }
+    _solo_lee(doble)
+
+
+def test_una_rama_remota_que_ningun_escalado_guardo_no_tiene_registro(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _remota(doble, X)
+    contexto = build_context(raiz, n)
+    assert contexto.continuation == {
+        "estado": "sin-registro",
+        "rama": RAMA_T01,
+        "guardada": None,
+        "punta": X,
+        "cabeza": None,
+    }
+
+
+def test_el_escalado_del_repaso_no_oculta_la_rama_guardada(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    n = _publica(doble, raiz)
+    _guarda(doble, n)
+    _guarda(doble, n, papel="repaso", cuando="2026-12-09T12:00:00Z")
+    _remota(doble, S)
+    contexto = build_context(raiz, n)
+    assert contexto.continuation is not None
+    assert contexto.continuation["estado"] == "continua"
+    assert contexto.escalation is not None
+    assert contexto.escalation["comentario"]["papel"] == "repaso"
+
+
+def test_un_fallo_tras_la_respuesta_sigue_partiendo_de_la_rama_guardada(
+    doble: FakeGitHub, raiz: Path
+) -> None:
+    from menairos import app_comments as ac
+
+    n = _publica(doble, raiz)
+    _guarda(doble, n)
+    doble.add_comment(n, "A", created_at="2026-12-09T10:05:00Z")
+    doble.add_event(n, "unlabeled", "necesita-pedro", created_at="2026-12-09T10:30:00Z")
+    marca = ac.Mark("fallo", 0, "T-01", "implementar", 2, 8, "1" * 16)
+    fallo = ac.failure_comment(marca, n, "https://ejemplo/8", "sin-salida")
+    doble.add_comment(n, fallo, APP, created_at="2026-12-09T11:00:00Z")
+    _remota(doble, S)
+    contexto = build_context(raiz, n)
+    assert contexto.attempts is not None and contexto.attempts["fallos"] == 1
+    assert contexto.continuation is not None
+    assert contexto.continuation["cabeza"] == S
+
+
+def test_con_su_pr_abierto_no_hay_continuacion(doble: FakeGitHub, raiz: Path) -> None:
+    n = _publica(doble, raiz)
+    _guarda(doble, n)
+    _remota(doble, S)
+    doble.add_pull(RAMA_T01, "cuerpo", head_sha=S, author=APP)
+    assert build_context(raiz, n).continuation is None
+
+
+@pytest.mark.parametrize("donde", ["rama", "comparacion"])
+def test_otro_error_de_github_sale_con_2_y_nunca_es_borrada(
+    doble: FakeGitHub,
+    raiz: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    donde: str,
+) -> None:
+    monkeypatch.setattr(github, "RETRY_WAITS", ())
+    n = _publica(doble, raiz)
+    _guarda(doble, n)
+    _remota(doble, X)
+    if donde == "rama":
+        doble.head_ref_status = 500
+    else:
+        doble.compares[(S, X)] = 500
+    with pytest.raises(task_context.ContinuationUnreadable):
+        build_context(raiz, n)
+    monkeypatch.chdir(raiz)
+    assert main(["contexto", str(n), "--json"]) == 2
+    salida = capsys.readouterr()
+    assert salida.out == "" and "menairos contexto: error:" in salida.err

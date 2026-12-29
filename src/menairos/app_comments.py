@@ -319,13 +319,20 @@ ANSWER_HOW = (
 """How Pedro answers an escalation (R-12, T-14): fixed text, ours."""
 
 
-def escalation_comment(mark: Mark, escalation: Mapping[str, Any]) -> str:
+def escalation_comment(
+    mark: Mark, escalation: Mapping[str, Any], branch: str | None = None
+) -> str:
     """The question for Pedro (point 15), to read on the phone (T-14).
 
     The short parts first: the question, each option with its consequence and
     the recommendation; the context last. The texts of the model stay in code
     blocks (no mention, reference, link or HTML is alive there, and a text
     cannot close its fence), cut at :data:`ESCALATION_WIDTH` columns.
+
+    ``branch``: the publisher's line of what happened to the session's branch
+    (:func:`saved_line`, :data:`NOTHING_SAVED` or :func:`unsaved_line`, #212),
+    in the head, before any text of the model. The repaso's and the merge job's
+    escalations have none.
     """
     sections = [Section(_QUESTION, "pregunta", escalation["pregunta"])]
     for letter, option in zip(LETTERS, escalation["opciones"], strict=False):
@@ -353,8 +360,59 @@ def escalation_comment(mark: Mark, escalation: Mapping[str, Any]) -> str:
         ANSWER_HOW,
         "",
         f"Tareas que bloquea: {blocked}.",
+        *(["", branch] if branch is not None else []),
     ]
     return render(head, sections, ESCALATION_WIDTH)
+
+
+# ── The branch of an escalation (#212) ──────────────────────────────────────
+
+NOTHING_SAVED = "No había commits que guardar."
+"""The line of an escalation whose session left no commits of its own: the
+usual case when it escalates while planning."""
+_SAVED = re.compile(r"Rama guardada: `([a-z]+/[A-Za-z0-9._/-]+)` en `([0-9a-f]{40})`\.")
+
+
+@dataclass(frozen=True)
+class Saved:
+    """The branch an escalation of ``implementar`` left on GitHub, and its tip."""
+
+    branch: str
+    sha: str
+
+
+def saved_line(branch: str, sha: str) -> str:
+    """The line of an escalation whose branch went up at ``sha``."""
+    line = f"Rama guardada: `{branch}` en `{sha}`."
+    if _SAVED.fullmatch(line) is None:
+        raise ValueError(
+            f"«{branch}» en «{sha}» no se puede escribir como rama guardada"
+        )
+    return line
+
+
+def unsaved_line(reason: str) -> str:
+    """The line of an escalation whose session had commits that did not go up:
+    a code of :data:`REASONS`, with its fixed text."""
+    return f"Rama sin guardar: {REASONS[reason]} (`{reason}`)."
+
+
+def read_saved(body: str | None) -> Saved | None:
+    """The saved branch of an escalation comment, or ``None``.
+
+    Only the head counts: the lines after the mark and before the first
+    ``#### Pregunta``, which the App writes. The texts of the model come after
+    it, so a line of theirs that looks the same is never read. A comment with no
+    such heading has no head that can be told apart: ``None``.
+    """
+    lines = (body or "").replace("\r\n", "\n").split("\n")
+    if _QUESTION not in lines:
+        return None
+    for line in lines[1 : lines.index(_QUESTION)]:
+        found = _SAVED.fullmatch(line)
+        if found is not None:
+            return Saved(found[1], found[2])
+    return None
 
 
 DECISIONS = "Decisiones marcadas:"
@@ -695,6 +753,13 @@ REASONS: Mapping[str, str] = {
     "pr-ajeno": "la rama tiene un PR abierto de otro autor",
     "no-avance-rapido": "la corrección no es un avance rápido sobre la cabeza del PR",
     "push-rechazado": "GitHub rechazó el push",
+    "git-fallido": "git falló al leer o subir la rama",
+    "github-fallido": "GitHub no respondió al comprobar la rama",
+    "tarea-sin-rama": "la tarea no tiene una rama válida en el `main` esperado",
+    "bundle-rechazado": (
+        "`menairos sesion bundle` rechazó la rama: no parte de su base o trae "
+        "ficheros del *sandbox*"
+    ),
     "ruta-no-permitida": (
         "la rama de cierre toca algo que no es el informe, las tareas de la "
         "corrección o (al corregir) `menairos.toml`: las capturas solo las sube el "

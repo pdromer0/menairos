@@ -416,12 +416,13 @@ def test_el_fallo_no_se_repite_al_repetir(
 # ── Los otros resultados: ningún código ─────────────────────────────────────
 
 
-def test_escalado_comenta_pone_necesita_pedro_y_quita_en_curso_sin_subir(
+def test_escalado_comenta_pone_necesita_pedro_y_quita_en_curso_sin_pr(
     esc: Escenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _lista(esc, salida("escalado"))
+    """Desde #212 guarda la rama (tests/test_publicar_guardar.py), sin PR."""
+    punta = _lista(esc, salida("escalado"))
     assert esc.publica(capsys)[0] == 0
-    assert esc.punta() is None and esc.doble.pulls == {}
+    assert esc.punta() == punta and esc.doble.pulls == {}
     assert [m.kind if m else None for m in _marcas(esc)] == [
         "sesion",
         "escalado",
@@ -429,7 +430,6 @@ def test_escalado_comenta_pone_necesita_pedro_y_quita_en_curso_sin_subir(
     ]
     assert ac.texts(esc.comentarios()[1])["pregunta"] == "¿A o B?"
     assert esc.etiquetas() == ["tipo:tarea", "necesita-pedro"]
-    assert esc.sistema.git == []
 
 
 @pytest.mark.parametrize(("resultado", "sale"), [("fallo", 1), ("plan-rechazado", 0)])

@@ -10,7 +10,9 @@ session's checkout, which the model could change, so:
   repository fetches the branch from it, and the bundle is made there;
 * the branch must start from the expected ``main``; a correction
   (``corregir``, T-10) from the head of the pull request (``head``): its
-  branch is a fast forward of that head, which may be behind ``main``;
+  branch is a fast forward of that head, which may be behind ``main``. So is
+  an ``implementar`` that continues from the branch an escalation saved
+  (#212): ``head`` is where it started;
 * no commit of ``base..rama`` (``base`` is ``main`` or the head) may touch what
   Claude Code creates in the project to protect it (:data:`SANDBOX_NAMES`), nor
   ``.claude-pr/``, where claude-code-action leaves the files of a pull request
@@ -117,7 +119,8 @@ def bundle(
     """Bundle ``refs/heads/<branch>`` of ``project`` into ``target``, if allowed.
 
     ``head``: with a correction, the head of the pull request it started from,
-    which the branch has to contain (instead of ``main``).
+    or the saved branch an ``implementar`` continues from (#212), which the
+    branch has to contain (instead of ``main``).
     """
     for sha in (main, *([head] if head is not None else [])):
         if not SHA.fullmatch(sha):
@@ -145,7 +148,7 @@ def bundle(
             _ok(["fetch", "--quiet", "--no-tags", str(project.resolve()), main], repo)
             if _git(["merge-base", "--is-ancestor", head, ref], repo).returncode != 0:
                 return Bundled(
-                    refused=[f"la rama no avanza desde la cabeza del PR ({head[:7]})"]
+                    refused=[f"la rama no avanza desde su cabeza ({head[:7]})"]
                 )
             refused = _sandbox_paths(repo, head, ref, main)
         else:

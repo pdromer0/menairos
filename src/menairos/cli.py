@@ -83,7 +83,7 @@ from menairos.milestone_report import (
 )
 from menairos.models import COMMAND_MODES
 from menairos.notices import Notice
-from menairos.publisher import GitFailure, Inputs, Stopped, publish
+from menairos.publisher import REFUSED_FILE, GitFailure, Inputs, Stopped, publish
 from menairos.safe_read import NotReadable
 from menairos.schemas import Issue, apply_defaults
 from menairos.session_output import (
@@ -695,6 +695,14 @@ def build_parser() -> argparse.ArgumentParser:
             "solo lee, escribir salida.json y nada de red"
         ),
     )
+    ajustes.options.add_argument(
+        "--continua",
+        action="store_true",
+        help=(
+            "con implementar, la sesión parte de la rama que guardó un escalado: "
+            "añade git merge, para incorporar main"
+        ),
+    )
     _root_option(ajustes)
     ajustes.set_defaults(run=_sesion_ajustes)
     instalar: _Parser = sesion_commands.add_parser(
@@ -987,10 +995,11 @@ def build_parser() -> argparse.ArgumentParser:
             "que no parte de main o cuyos commits traen lo que Claude Code crea en "
             "el proyecto (los ficheros del sandbox, package.json, los .env…), salvo "
             "lo que ya está en main, y los ficheros que la acción copia en "
-            ".claude-pr/. Con --cabeza (corregir), la rama tiene que avanzar desde "
-            "esa cabeza del PR, aunque vaya detrás de main. Sale con 0 si escribe el "
-            "bundle o no hay rama, 1 con los motivos si la rechaza y 2 si no puede "
-            "hacerlo."
+            ".claude-pr/. Con --cabeza (corregir, o implementar que continúa desde la "
+            "rama que guardó un escalado), la rama tiene que avanzar desde esa "
+            "cabeza, aunque vaya detrás de main. Sale con 0 si escribe el bundle o no "
+            f"hay rama, 1 con los motivos si la rechaza (y deja {REFUSED_FILE} junto "
+            "al bundle) y 2 si no puede hacerlo."
         ),
     )
     paquete.options.add_argument(
@@ -1011,7 +1020,10 @@ def build_parser() -> argparse.ArgumentParser:
     paquete.options.add_argument(
         "--cabeza",
         metavar="SHA",
-        help="con corregir, la cabeza del PR de la que partió la sesión",
+        help=(
+            "con corregir, la cabeza del PR de la que partió la sesión; con "
+            "implementar, la de la rama guardada de la que continúa"
+        ),
     )
     paquete.set_defaults(run=_sesion_bundle)
     copia: _Parser = sesion_commands.add_parser(
@@ -2410,6 +2422,7 @@ def _sesion_ajustes(args: argparse.Namespace) -> int:
             args.papel,
             config["sesion"]["dominios_documentacion"],
             third_party=bool(third_party.for_session(config, args.papel)),
+            continuing=args.continua,
         )
         text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
         target.write_text(text, encoding="utf-8")
@@ -2517,6 +2530,11 @@ def _sesion_bundle(args: argparse.Namespace) -> int:
         print(f"Sin la rama «{args.rama}» en el proyecto: no hay bundle.")
         return 0
     if done.written is None:
+        # For the escalation's line (#212): it had commits that cannot go up.
+        try:
+            (args.salida.parent / REFUSED_FILE).touch()
+        except OSError:
+            pass
         print(f"Rama «{args.rama}» rechazada: no se sube.")
         for path in done.refused[: session_bundle.SHOWN]:
             print(f"  {session_bundle.shown(path)}")
@@ -4922,6 +4940,7 @@ def _context_json(context: Context) -> dict[str, object]:
         "comentarios": context.comments,
         "escalado": context.escalation,
         "intentos": context.attempts,
+        "continuacion": context.continuation,
         "especificacion": context.specification,
     }
 
@@ -4973,6 +4992,14 @@ def _context_lines(context: Context) -> Iterable[tuple[str, str]]:
             "Intentos",
             f"{tries['fallos']} de {tries['maximo']} fallidos; {tries['accion']}: "
             f"{then}{again}, desde el {tries['desde']}",
+        )
+    if (start := context.continuation) is not None:
+        head = start["cabeza"]
+        yield (
+            "Continuación",
+            f"{start['estado']}: desde {head[:7] if head else 'main'}"
+            if start["estado"] in ("continua", "avanzada", "borrada")
+            else f"{start['estado']}: se escala",
         )
     for section in context.specification or ():
         size = f"{section['caracteres']} caracteres"

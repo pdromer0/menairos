@@ -532,6 +532,18 @@ informe` (un commit en la rama relanzaría la revisión).
 - **Las tres líneas de Métricas del PR las escribe el publicador** (H2, T-01). «Plan aprobado» y «N3»
   solo los conoce la sesión: los toma de su cuerpo si son válidos y, si no, escribe «sin dato» y avisa.
   Una corrección conserva el «Plan aprobado» del PR, pero no su N3, que es de otro commit. El PR de cierre no lleva esas dos.
+- **Un escalado de `implementar` guarda su rama** (#212). El publicador la sube sin PR, con las
+  comprobaciones de `pr-listo` y nunca forzando, y el escalado lo dice en una línea fija de su
+  cabecera, antes de `#### Pregunta`: `Rama guardada: \`B\` en \`SHA\`.`, «No había commits que
+  guardar» o «Rama sin guardar» con su motivo. Guardar nunca impide escalar ni cuenta como `fallo`.
+  Si el push da error, relee la rama: si llegó, cuenta como guardada. `menairos contexto` da en
+  `continuacion` desde dónde sigue la tarea: `continua` o `avanzada` (la rama de GitHub contiene la
+  guardada, P1 de Pedro) parten de ella; `borrada` parte de `main`; `reescrita` y `sin-registro`
+  (una rama que ningún escalado registró) escalan sin trabajar. Un error de GitHub que no sea 404
+  sale con 2. `sesion.yml` crea la rama local en esa cabeza antes de la sesión, sin checkout ni
+  hooks; con ella, los ajustes llevan `git merge` y el bundle va desde la cabeza. El publicador lo
+  recalcula desde los comentarios y git: acepta la rama remota solo si contiene la guardada y la
+  punta que sube la contiene. Los finos no cambian. `corregir` y `cerrar` no guardan: quedan fuera.
 - **Capturas del cierre de un proyecto web** (H2, T-16). Web es un stack con navegadores en
   `[instalacion]`. Solo las hace el cierre (`menairos informe N`, o `--capturas` en la sesión de
   `cerrar`): los tests de navegador llaman a `captura(page, "nombre")`, que solo escribe con

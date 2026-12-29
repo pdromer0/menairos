@@ -478,6 +478,12 @@ class FakeGitHub:
         """``POST actions/workflows/{file}/dispatches``: the file and the body."""
         self.dispatch_status = 204
         self.behind_by = 0
+        self.compares: dict[tuple[str, str], str | int] = {}
+        """``compare/{base}...{head}`` of two commits (#212): GitHub's ``status``
+        (``ahead``, ``identical``, ``behind`` or ``diverged``) or an error code;
+        a pair that is not here is a 404 (a commit GitHub does not have)."""
+        self.head_ref_status: int | None = None
+        """An error code for ``GET git/ref/heads/…`` other than its 404 (#212)."""
         self.tags: dict[str, dict[str, str]] = {}
         self.tag_objects: dict[str, str] = {}
         self.commits: dict[str, str] = {}
@@ -1086,6 +1092,10 @@ class FakeGitHub:
             ("git/ref/heads/(.+)", {"GET": self._get_head_ref}),
             ("commits/([^/]+)", {"GET": self._get_commit}),
             (r"compare/([0-9a-f]{40})\.\.\.main", {"GET": self._compare_to_main}),
+            (
+                r"compare/([0-9a-f]{40})\.\.\.([0-9a-f]{40})",
+                {"GET": self._compare_commits},
+            ),
             ("contents/(.+)", {"GET": self._get_contents}),
             ("git/refs", {"POST": self._create_ref}),
             ("git/refs/heads/(.+)", {"PATCH": self._move_branch}),
@@ -1844,8 +1854,19 @@ class FakeGitHub:
             200, {}, {"ref": f"refs/tags/{unquote(name)}", "object": dict(tag)}
         )
 
+    def _compare_commits(self, call: Call, base: str, head: str) -> Response:
+        self._only(call)
+        found = self.compares.get((base, head))
+        if found is None:
+            raise _Reply(404)
+        if isinstance(found, int):
+            raise _Reply(found)
+        return Response(200, {}, {"status": found})
+
     def _get_head_ref(self, call: Call, name: str) -> Response:
         self._only(call)
+        if self.head_ref_status is not None:
+            raise _Reply(self.head_ref_status)
         sha = self.heads(unquote(name))
         if sha is None:
             raise _Reply(404)
