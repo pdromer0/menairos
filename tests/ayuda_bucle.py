@@ -6,6 +6,7 @@ modelo. Datos sintéticos.
 """
 
 import json
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from ayuda_revision import secciones
 from ayuda_spec import proyecto, rellenar
 from ayuda_stacks import git
 
-from menairos import spec_report_files
+from menairos import spec_loop_run, spec_report_files
 from menairos.cli import main
 
 DOC = "docs/specs/hito-1.md"
@@ -130,12 +131,26 @@ def respuesta(*veredictos: dict[str, Any]) -> str:
     return bloques(*veredictos)
 
 
+def ruta_de_respuesta(raiz: Path) -> Path:
+    """El fichero donde va la respuesta del paso en curso: el que dio `siguiente`, o,
+    si el paso ya la tiene (se repite) o no se entregó encargo, el de otro intento."""
+    bucle = spec_loop_run.read_state(raiz, 1)
+    assert bucle is not None
+    ultimo = spec_loop_run.current_files(raiz, bucle)
+    if ultimo is None or (raiz / ultimo.answer).exists():
+        ultimo = spec_loop_run.hand_over(raiz, bucle, f"{time.monotonic_ns()}\n")
+    return raiz / ultimo.answer
+
+
 def guardar(
     raiz: Path, capsys: pytest.CaptureFixture[str], que: str, texto: str
 ) -> tuple[int, dict[str, Any]]:
-    """`spec bucle revision` o `spec bucle solucion` con ``texto`` en un fichero
-    fuera del repo."""
-    fichero = raiz.parent / f"{que}.txt"
+    """`spec bucle revision` o `spec bucle solucion` con ``texto`` en el fichero de
+    respuesta del paso; `responder`, en uno fuera del repo."""
+    if que == "responder":
+        fichero = raiz.parent / f"{que}.txt"
+    else:
+        fichero = ruta_de_respuesta(raiz)
     fichero.write_text(texto, encoding="utf-8")
     return orden(raiz, capsys, que, "--de", str(fichero))
 
@@ -166,7 +181,11 @@ def estados(raiz: Path) -> dict[str, str]:
 
 
 def limpio(raiz: Path) -> bool:
-    return git(raiz, "status", "--porcelain", "--untracked-files=all") == ""
+    """Sin cambios, salvo la carpeta de trabajo del bucle (un proyecto la ignora)."""
+    estado = git(
+        raiz, "status", "--porcelain", "--untracked-files=all", "--", ".", ":!.cache"
+    )
+    return estado == ""
 
 
 def ultimo_mensaje(raiz: Path) -> str:

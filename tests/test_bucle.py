@@ -786,7 +786,7 @@ def test_la_carpeta_de_trabajo_no_es_un_cambio_ajeno_ni_del_solucionador(
     trabajo = raiz / spec_loop_run.SCRATCH
     trabajo.mkdir(parents=True)
     (trabajo / "respuesta.md").write_text("lo que devolvió\n", encoding="utf-8")
-    assert not limpio(raiz)
+    assert git(raiz, "status", "--porcelain", "--untracked-files=all") != ""
     _hasta_aplicar(raiz, capsys)
     arreglar(raiz, "Arreglado.")
     codigo, datos = guardar(raiz, capsys, "solucion", respuesta(suyo("V1-R-01")))
