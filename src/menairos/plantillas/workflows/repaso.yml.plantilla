@@ -27,9 +27,10 @@
 # que corre, y ninguno en espera se pierde (queue: max).
 #
 # workflow_run se dispara con cualquier conclusión, así que cada orquestador o
-# repaso que acaba en success o skipped deja aquí una ejecución saltada. Esas no
+# repaso que acaba en success o skipped deja aquí una ejecución saltada, y esa,
+# al acabar, otra, hasta el límite de tres niveles de workflow_run. Esas no
 # entran en menairos-repaso: van en un grupo propio (con su run_id), para no
-# esperar detrás de una sesión.
+# esperar detrás de una sesión, y no corren ningún job.
 
 name: repaso
 

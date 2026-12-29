@@ -632,13 +632,13 @@ def test_los_cuatro_papeles_escriben_con_rutas_absolutas(
 ) -> None:
     ajustes = session_settings.build(_stack(proyecto), proyecto, papel)
     raiz = f"/{proyecto.resolve()}/"
+    assert raiz.startswith("//")
     for lista in ("allow", "deny"):
         reglas = _escritura(ajustes["permissions"][lista])
         assert reglas, lista
         for regla in reglas:
             ruta = regla[regla.index("(") + 1 : -1]
             assert ruta.startswith(raiz), regla
-            assert raiz.startswith("//"), regla
     assert not [
         r
         for lista in ("allow", "deny")
