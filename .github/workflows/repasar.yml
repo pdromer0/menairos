@@ -24,6 +24,9 @@
 #   La CLI sale del commit de este workflow (job.workflow_sha), con su uv.lock.
 # - Con schedule, la carga del evento puede no traer el repositorio: la rama por
 #   defecto sale de github.ref_name, que con schedule es esa rama.
+# - Con workflow_run (#210), terminada es la ejecución de orquestador o repaso que
+#   acabó en failure: menairos repaso solo relanza o escala la tarea que lanzó
+#   (--terminada), sin recordatorios, siguiente, fusión ni cierre.
 #
 # El workflow fino repaso.yml de cada proyecto lo llama por @SHA (T-06-D11). Lo
 # genera `menairos entorno actions`, con la plantilla
@@ -41,9 +44,14 @@ on:
         type: string
         default: (sin leer)
       evento:
-        description: El evento del fino (schedule o workflow_dispatch)
+        description: El evento del fino (schedule, workflow_dispatch o workflow_run)
         required: true
         type: string
+      terminada:
+        description: Con workflow_run, el run_id de la ejecución que acabó en failure; 0 con los demás
+        required: false
+        type: number
+        default: 0
       app-client-id:
         description: El client id de la App (la variable MENAIROS_APP_CLIENT_ID)
         required: true
@@ -143,8 +151,14 @@ jobs:
       - name: Entradas
         env:
           ENTRADA_EVENTO: ${{ inputs.evento }}
+          ENTRADA_TERMINADA: ${{ inputs.terminada }}
         run: |
-          [[ "$ENTRADA_EVENTO" =~ ^(schedule|workflow_dispatch)$ ]] || { echo "evento no válido"; exit 1; }
+          [[ "$ENTRADA_EVENTO" =~ ^(schedule|workflow_dispatch|workflow_run)$ ]] || { echo "evento no válido"; exit 1; }
+          if [ "$ENTRADA_EVENTO" = workflow_run ]; then
+            [[ "$ENTRADA_TERMINADA" =~ ^[1-9][0-9]{0,18}$ ]] || { echo "workflow_run sin la ejecución terminada"; exit 1; }
+          else
+            [ "$ENTRADA_TERMINADA" = 0 ] || { echo "terminada solo va con workflow_run"; exit 1; }
+          fi
 
       # La rama por defecto, con todas las ramas: las de los PR, solo como objetos.
       - name: El proyecto, en su rama por defecto
@@ -203,10 +217,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PAUSA: ${{ inputs.pausa }}
           ENTRADA_EVENTO: ${{ inputs.evento }}
+          ENTRADA_TERMINADA: ${{ inputs.terminada }}
         run: |
           datos="$RUNNER_TEMP/decision.json"
+          terminada=()
+          if [ "$ENTRADA_EVENTO" = workflow_run ]; then terminada=(--terminada "$ENTRADA_TERMINADA"); fi
           set +e
-          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" repaso --repo "$GITHUB_REPOSITORY" --raiz proyecto --pausa "$PAUSA" --evento "$ENTRADA_EVENTO" --ejecucion "$GITHUB_RUN_ID" > "$datos"
+          "$GITHUB_WORKSPACE/menairos/.venv/bin/menairos" repaso --repo "$GITHUB_REPOSITORY" --raiz proyecto --pausa "$PAUSA" --evento "$ENTRADA_EVENTO" "${terminada[@]}" --ejecucion "$GITHUB_RUN_ID" > "$datos"
           codigo=$?
           set -e
           if [ "$codigo" -ne 0 ]; then

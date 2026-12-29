@@ -61,7 +61,8 @@ FINO = yaml.safe_load(
 
 def test_lo_llama_otro_workflow_con_la_pausa_el_evento_y_la_clave_de_la_app() -> None:
     llamada = REP[True]["workflow_call"]
-    assert set(llamada["inputs"]) == {"pausa", "evento", "app-client-id"}
+    assert set(llamada["inputs"]) == {"pausa", "evento", "terminada", "app-client-id"}
+    assert llamada["inputs"]["terminada"]["default"] == 0
     # Sin la entrada, la pausa no se puede leer: falla cerrado (T-11-D2).
     assert llamada["inputs"]["pausa"]["default"] == "(sin leer)"
     assert llamada["secrets"] == {"MENAIROS_APP_PRIVATE_KEY": {"required": True}}
@@ -363,14 +364,47 @@ def test_una_pausa_que_no_es_suya_hace_fallar_el_paso(tmp_path: Path) -> None:
 
 
 @requiere_jq
-@pytest.mark.parametrize("evento", ["schedule", "workflow_dispatch"])
-def test_solo_admite_el_cron_y_el_dispatch(tmp_path: Path, evento: str) -> None:
-    assert (
-        corre(tmp_path, _paso(JOB, "Entradas"), ENTRADA_EVENTO=evento)[0].returncode
-        == 0
+@pytest.mark.parametrize(
+    ("evento", "terminada", "vale"),
+    [
+        ("schedule", "0", True),
+        ("workflow_dispatch", "0", True),
+        ("workflow_run", "123", True),
+        ("issues", "0", False),
+        # La ejecución terminada va con workflow_run, y solo con él (#210).
+        ("workflow_run", "0", False),
+        ("workflow_run", "1x", False),
+        ("schedule", "123", False),
+        ("workflow_dispatch", "123", False),
+    ],
+)
+def test_admite_el_cron_el_dispatch_y_el_final_de_una_ejecucion(
+    tmp_path: Path, evento: str, terminada: str, vale: bool
+) -> None:
+    hecho = corre(
+        tmp_path,
+        _paso(JOB, "Entradas"),
+        ENTRADA_EVENTO=evento,
+        ENTRADA_TERMINADA=terminada,
+    )[0]
+    assert (hecho.returncode == 0) is vale
+
+
+@requiere_jq
+def test_decidir_pasa_la_ejecucion_terminada_con_workflow_run(tmp_path: Path) -> None:
+    hecho, llamadas, _ = corre(
+        tmp_path,
+        _paso(JOB, "decidir"),
+        decision(),
+        PAUSA="",
+        ENTRADA_EVENTO="workflow_run",
+        ENTRADA_TERMINADA="123",
     )
-    otro = corre(tmp_path, _paso(JOB, "Entradas"), ENTRADA_EVENTO="issues")
-    assert otro[0].returncode != 0
+    assert hecho.returncode == 0, hecho.stderr
+    assert llamadas == [
+        "repaso --repo ejemplo/ejemplo --raiz proyecto --pausa  --evento workflow_run "
+        "--terminada 123 --ejecucion 99"
+    ]
 
 
 @requiere_jq
@@ -507,22 +541,104 @@ def test_el_seguimiento_no_escribe_una_decision_que_no_es_un_objeto(
 # ── El fino ─────────────────────────────────────────────────────────────────
 
 
-def test_el_fino_se_lanza_con_el_cron_y_a_mano_del_dueno() -> None:
+def test_el_fino_se_lanza_con_el_cron_a_mano_y_al_fallar_una_ejecucion() -> None:
     assert FINO[True] == {
         "schedule": [{"cron": "23 */3 * * *"}],
         "workflow_dispatch": None,
+        # El fino manual implementar no escribe marca de lanzamiento (#210, D1).
+        "workflow_run": {
+            "workflows": ["orquestador", "repaso"],
+            "types": ["completed"],
+        },
     }
-    condicion = FINO["jobs"]["repasar"]["if"]
+    condicion = " ".join(FINO["jobs"]["repasar"]["if"].split())
     assert "github.event_name == 'schedule'" in condicion
     assert "github.actor == github.repository_owner" in condicion
     assert "github.triggering_actor == github.repository_owner" in condicion
 
 
-def test_un_repaso_a_la_vez() -> None:
-    assert FINO["concurrency"] == {
-        "group": "menairos-repaso",
-        "cancel-in-progress": False,
+def _ramas(condicion: str) -> list[str]:
+    """Las ramas del ``||`` de más fuera de una condición del fino."""
+    texto = " ".join(condicion.split())
+    ramas, nivel, inicio = [], 0, 0
+    for i, letra in enumerate(texto):
+        nivel += {"(": 1, ")": -1}.get(letra, 0)
+        if nivel == 0 and texto.startswith(" || ", i):
+            ramas.append(texto[inicio:i].strip())
+            inicio = i + 4
+    return [*ramas, texto[inicio:].strip()]
+
+
+def test_tras_un_fallo_solo_de_este_repo_y_de_su_rama_por_defecto() -> None:
+    """Como el fino despertar: otra rama, otro repo o un success no hacen nada."""
+    [rama] = [r for r in _ramas(FINO["jobs"]["repasar"]["if"]) if "workflow_run" in r]
+    partes = {p.strip(" ()") for p in rama.split("&&")}
+    assert partes == {
+        "github.event_name == 'workflow_run'",
+        "github.event.workflow_run.conclusion == 'failure'",
+        "github.event.workflow_run.head_branch"
+        " == github.event.repository.default_branch",
+        "github.event.workflow_run.head_repository.full_name == github.repository",
     }
+
+
+GRUPO = re.compile(r"\$\{\{(.*)\}\}", re.S)
+
+
+def _grupo(evento: str, conclusion: str | None, run_id: int = 77) -> str:
+    """El grupo del fino evaluado a mano: ``&&`` y ``||`` como en GitHub (dan el
+    primer operando que decide) y ``format`` con su ``{0}``."""
+    [expresion] = GRUPO.findall(FINO["concurrency"]["group"])
+    texto = " ".join(expresion.split())
+    contexto = {
+        "github.event_name": evento,
+        "github.event.workflow_run.conclusion": conclusion,
+        "github.run_id": run_id,
+    }
+
+    def valor(termino: str) -> Any:
+        termino = termino.strip()
+        if m := re.fullmatch(r"(\S+) (==|!=) '([^']*)'", termino):
+            igual = contexto[m[1]] == m[3]
+            return igual if m[2] == "==" else not igual
+        if m := re.fullmatch(r"format\('([^']*)', (\S+)\)", termino):
+            return m[1].replace("{0}", str(contexto[m[2]]))
+        if m := re.fullmatch(r"'([^']*)'", termino):
+            return m[1]
+        raise AssertionError(termino)
+
+    resultado: Any = None
+    for rama in texto.split(" || "):
+        actual: Any = True
+        for termino in rama.split(" && "):
+            actual = valor(termino)
+            if not actual:
+                break
+        resultado = actual
+        if resultado:
+            break
+    return str(resultado)
+
+
+@pytest.mark.parametrize(
+    ("evento", "conclusion", "grupo"),
+    [
+        ("schedule", None, "menairos-repaso"),
+        ("workflow_dispatch", None, "menairos-repaso"),
+        ("workflow_run", "failure", "menairos-repaso"),
+        # Las que se saltan no esperan detrás de una sesión (decisión de Pedro).
+        ("workflow_run", "success", "menairos-repaso-saltado-77"),
+        ("workflow_run", "skipped", "menairos-repaso-saltado-77"),
+        ("workflow_run", "cancelled", "menairos-repaso-saltado-77"),
+    ],
+)
+def test_un_repaso_a_la_vez_sin_perder_ninguno(
+    evento: str, conclusion: str | None, grupo: str
+) -> None:
+    assert _grupo(evento, conclusion) == grupo
+    # Con queue: max ninguno en espera se pierde, en orden FIFO; no se corta nada.
+    assert FINO["concurrency"]["cancel-in-progress"] is False
+    assert FINO["concurrency"]["queue"] == "max"
     assert FINO["permissions"] == {}
 
 
@@ -532,11 +648,12 @@ def test_el_fino_esta_en_el_generador_en_el_orden_de_sus_llamadas() -> None:
     assert all(job["uses"].endswith(f"@{SHA_FINO}") for job in FINO["jobs"].values())
 
 
-def test_el_fino_pasa_la_pausa_y_el_evento() -> None:
+def test_el_fino_pasa_la_pausa_el_evento_y_la_ejecucion_terminada() -> None:
     entradas = FINO["jobs"]["repasar"]["with"]
     assert entradas == {
         "pausa": "${{ vars.MENAIROS_PAUSA }}",
         "evento": "${{ github.event_name }}",
+        "terminada": "${{ github.event.workflow_run.id || 0 }}",
         "app-client-id": "${{ vars.MENAIROS_APP_CLIENT_ID }}",
     }
 

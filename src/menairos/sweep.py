@@ -55,6 +55,18 @@ inside ``menairos-plaza`` and the one of the tracking issue inside
 At most **one session and one merge job per run**: ``revisar`` first, then a
 relaunched ``implementar``, then a new one; and the merge candidates in the
 order of :data:`MERGE_ORDER`. The rest waits for the next run.
+
+**After a failed run** (``workflow_run``, #210): the thin workflow also starts
+when a run of ``orquestador`` or ``repaso`` ends in ``failure``, with its
+``run_id`` (``ended``). Then it only looks at the task whose launch mark of
+``implementar`` is that run (open, ``en-curso``, no pull request, no
+``necesita-pedro``): if that run spent an attempt (a ``fallo``, or a session that
+started and left no comment), the policy of step 5 relaunches it (under the
+daily cap) or escalates it. An attempt cut by the quota or that never started
+(``cuota-agotada``, ``sin-arrancar``) waits for the scheduled run: the quota
+spends no attempt, so relaunching it here could go on forever. With the pause,
+nothing (only the notice ``pausa-ilegible``). No reminders, no next task, no
+merge job, no closing.
 """
 
 import re
@@ -93,8 +105,8 @@ from menairos.tracking import tracked_milestone
 
 NEEDS_PEDRO = esc.NEEDS_PEDRO
 GO, PAUSED, UNREADABLE = "sin-pausa", "pausa", "pausa-ilegible"
-SCHEDULE, DISPATCH = "schedule", "workflow_dispatch"
-EVENTS = (SCHEDULE, DISPATCH)
+SCHEDULE, DISPATCH, AFTER_RUN = "schedule", "workflow_dispatch", "workflow_run"
+EVENTS = (SCHEDULE, DISPATCH, AFTER_RUN)
 IMPLEMENT, REVIEW = "implementar", "revisar"
 ROLE = "repaso"
 """The role of the marks the repaso writes (no session)."""
@@ -277,13 +289,15 @@ def decide(
     pause: str,
     event: str = SCHEDULE,
     run: int | None = None,
+    ended: int | None = None,
     client: GitHub | None = None,
     now: datetime | None = None,
     pull_decider: PullDecider | None = None,
 ) -> Decision:
     """What this run of the repaso does, read-only; see the module.
 
-    ``run`` is this run (it is not a live run of another launch);
+    ``run`` is this run (it is not a live run of another launch); ``ended``,
+    with :data:`AFTER_RUN` and only with it, the run that ended in ``failure``;
     ``pull_decider`` is :func:`menairos.pr_merge.decide` (a double in tests).
     Raises :class:`~menairos.spec_validation.UsageError` or
     :class:`~menairos.github.GitHubError` if it cannot decide anything.
@@ -295,6 +309,11 @@ def decide(
         )
     if event not in EVENTS:
         raise UsageError(f"--evento «{event}» no es {' ni '.join(EVENTS)}")
+    if (event == AFTER_RUN) != (ended is not None):
+        raise UsageError(
+            f"--terminada va con --evento {AFTER_RUN}, y solo con él: es la "
+            "ejecución que acabó en failure"
+        )
     config = status.config_of(root)
     reader = client if client is not None else GitHub(read_only=True)
     moment = now if now is not None else consumption.now()
@@ -302,6 +321,9 @@ def decide(
     seen = status.snapshot(reader, repo)
     owner = _owner(reader, repo)
     waiting: list[str] = []
+    if ended is not None:
+        look = _Look(root, repo, reader, seen, owner, config, moment, run, waiting)
+        return look.after_run(ended, state)
     reminders = _reminders(reader, seen, config, moment, waiting)
     if state != GO:
         found = (
@@ -618,6 +640,112 @@ class _Look:
                 attempts.AGAIN if failures else attempts.FIRST,
             )
         )
+
+    # After a failed run (workflow_run, #210).
+
+    def after_run(self, ended: int, state: str) -> Decision:
+        """Only the task that ``ended`` launched: relaunch it or escalate it."""
+        if state != GO:
+            found = (
+                (notices.closed(notices.UNREADABLE_PAUSE, self.moment.date()),)
+                if state == UNREADABLE
+                else ()
+            )
+            return Decision(state, notices=found, waiting=tuple(self.waiting))
+        default_mode: str = self.config["modo"]["defecto"]
+        relaunches: list[Session] = []
+        raises: list[Raise] = []
+        found_notices: list[notices.Notice] = []
+        for item in orchestrator.tasks(self.client, self.root, self.seen):
+            if item.issue is None or item.issue.get("state") != "open":
+                continue
+            if NEEDS_PEDRO in item.labels or orchestrator.open_pull(self.seen, item):
+                continue
+            if item.row.state != status.RUNNING or not orchestrator.launchable(
+                item, default_mode
+            ):
+                continue
+            milestone, task = item.milestone, str(item.task["id"])
+            try:
+                marks = launches.launches(
+                    self.comments(item.number),
+                    milestone=milestone,
+                    task=task,
+                    role=IMPLEMENT,
+                )
+            except GitHubError, launches.LaunchError:
+                self.waiting.append(f"#{item.number}: no se pudieron leer sus marcas")
+                continue
+            if any(mark.run == ended for mark in marks):
+                if self._spent(item, ended):
+                    self.implement(item, relaunches, raises)
+                break
+        else:
+            self.waiting.append(
+                f"la ejecución {ended} no lanzó ningún implementar que siga en curso"
+            )
+        session = self.under_cap(relaunches[0], found_notices) if relaunches else None
+        return Decision(
+            GO,
+            raises=tuple(raises),
+            session=session,
+            notices=tuple(found_notices),
+            waiting=tuple(self.waiting),
+        )
+
+    def _spent(self, item: orchestrator.Task, ended: int) -> bool:
+        """Whether ``ended`` spent an attempt of the task that can be relaunched
+        now: a ``fallo`` or a session that started and left no comment, never
+        the quota or a session that did not start."""
+        issue, milestone, task = item.number, item.milestone, str(item.task["id"])
+        try:
+            comments = self.comments(issue)
+            history = attempts.read(
+                self.client,
+                self.repo,
+                issue,
+                milestone=milestone,
+                task=task,
+                role=IMPLEMENT,
+                owner=self.owner,
+                comments=comments,
+            )
+            mine = [a for a in history.attempts if a.run == ended]
+            for attempt in mine:
+                if attempt.outcome == attempts.QUOTA:
+                    held = ac.QUOTA_REASON
+                elif attempt.reason == ac.NEVER_STARTED_REASON:
+                    held = ac.NEVER_STARTED_REASON
+                else:
+                    continue
+                self.waiting.append(f"#{issue}: {held}, espera al repaso")
+                return False
+            if any(a.outcome == attempts.FAILED for a in mine):
+                return True
+            if mine:
+                self.waiting.append(f"#{issue}: la ejecución {ended} no falló")
+                return False
+            found = launches.status(
+                self.client,
+                self.repo,
+                comments,
+                milestone=milestone,
+                task=task,
+                role=IMPLEMENT,
+                since=history.window_start,
+            )
+        except (
+            GitHubError,
+            launches.LaunchError,
+            attempts.AttemptsError,
+            esc.EscalationError,
+        ):
+            self.waiting.append(f"#{issue}: no se pudieron leer sus intentos")
+            return False
+        if any(launch.run == ended for launch in found.lost):
+            return True
+        self.waiting.append(f"#{issue}: la ejecución {ended} no gastó un intento")
+        return False
 
     # 5. An en-curso with no pull request.
 

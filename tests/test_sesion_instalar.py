@@ -182,7 +182,44 @@ def test_los_ajustes_de_un_proyecto_python_son_los_de_la_v311() -> None:
             papel,
             config["sesion"]["dominios_documentacion"],
         )
-        assert nuevo == viejo, papel
+        assert nuevo == _con_rutas_absolutas(viejo), papel
+
+
+def _con_rutas_absolutas(viejo: dict[str, Any]) -> dict[str, Any]:
+    """Lo único que cambia desde la v3.1.1 (#209): las reglas de escritura con
+    ``./`` pasan a ``//proyecto/``, cada ``.claude/**`` denegado suma el de las
+    subcarpetas justo detrás y Bash vuelve a la raíz tras cada orden."""
+    raiz = "//proyecto/"
+    esperado = json.loads(json.dumps(viejo))
+    permisos = esperado["permissions"]
+    cambiadas = 0
+
+    def absoluta(regla: str) -> str:
+        nonlocal cambiadas
+        for herramienta in ("Edit", "Write"):
+            if regla.startswith(f"{herramienta}(./"):
+                cambiadas += 1
+                return f"{herramienta}({raiz}{regla[len(herramienta) + 3 :]}"
+        return regla
+
+    permisos["allow"] = [absoluta(r) for r in permisos["allow"]]
+    denegadas: list[str] = []
+    for regla in permisos["deny"]:
+        nueva = absoluta(regla)
+        denegadas.append(nueva)
+        if nueva != regla and nueva.endswith("/.claude/**)"):
+            herramienta = nueva.split("(")[0]
+            denegadas.append(f"{herramienta}({raiz}**/.claude/**)")
+    # Las de .claude van juntas: primero las de la raíz y luego las de las
+    # subcarpetas, cada una con Edit y Write.
+    claude = [r for r in denegadas if ".claude/" in r]
+    primera = denegadas.index(claude[0])
+    resto = [r for r in denegadas if r not in claude]
+    claude.sort(key=lambda r: ("/**/" in r, r.split("(")[0]))
+    permisos["deny"] = [*resto[:primera], *claude, *resto[primera:]]
+    assert cambiadas == 4
+    esperado["env"]["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"] = "1"
+    return esperado
 
 
 TERCEROS = "Plugins de terceros"

@@ -1085,3 +1085,246 @@ def test_un_repaso_tras_reanudar_la_publicacion_lanza_el_n1(p: Proyecto) -> None
     assert d.following is not None
     assert d.following.action == "implementar"
     assert (d.following.task, d.following.branch) == ("T-03", "fix/h1.1-v3")
+
+
+# --- Tras una ejecución que acaba en failure (workflow_run, #210)
+
+
+def _final(p: Proyecto, terminada: int, pausa: str = "") -> sweep.Decision:
+    return p.decide(pausa, event="workflow_run", ended=terminada)
+
+
+def _nada_mas(d: sweep.Decision) -> None:
+    """El modo final no da tareas nuevas, recordatorios, fusiones ni cierres."""
+    assert (d.following, d.merge, d.closings, d.reminders) == (None, None, (), ())
+
+
+def test_el_primer_fallo_se_relanza_al_terminar_su_ejecucion(p: Proyecto) -> None:
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    d = _final(p, 100)
+    assert d.session is not None
+    assert (d.session.role, d.session.issue, d.session.attempt) == ("implementar", n, 2)
+    assert (d.session.model, d.session.effort) == ("opus", "high")
+    _nada_mas(d)
+    hecho = p.aplica(d)
+    assert hecho["sesion"]["issue"] == n and hecho["siguiente"] is None
+    marcas = launches.launches(
+        p.doble.comments[n], milestone=1, task="T-01", role="implementar"
+    )
+    assert {(m.attempt, m.run) for m in marcas} == {(1, 100), (2, 4242)}
+
+
+def test_el_segundo_fallo_escala_al_terminar_su_ejecucion(p: Proyecto) -> None:
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.falla(n, 2, 101, 9)
+    d = _final(p, 101)
+    assert d.session is None
+    (escalado,) = d.raises
+    assert (escalado.issue, escalado.reason, escalado.release) == (
+        n,
+        "intentos-agotados",
+        True,
+    )
+    _nada_mas(d)
+    p.aplica(d)
+    assert p.etiquetas(n) == {"necesita-pedro"}
+
+
+def test_un_intento_perdido_sin_comentario_tambien_se_relanza(p: Proyecto) -> None:
+    n = p.issue(1, "en-curso")
+    p.lanzada(n, 1, 100, "2026-12-09T08:00:00Z")
+    p.muere(100)
+    d = _final(p, 100)
+    assert d.session is not None and (d.session.attempt, d.session.model) == (2, "opus")
+
+
+@pytest.mark.parametrize("motivo", [ac.QUOTA_REASON, ac.NEVER_STARTED_REASON])
+def test_la_cuota_y_la_sesion_que_no_arranca_esperan_al_repaso(
+    p: Proyecto, motivo: str
+) -> None:
+    n = p.issue(1, "en-curso")
+    p.lanzada(n, 1, 100, "2026-12-09T08:00:00Z")
+    p.muere(100)
+    p.fallo(n, 1, 100, "2026-12-09T08:30:00Z", motivo=motivo)
+    d = _final(p, 100)
+    assert d.session is None and d.raises == ()
+    assert f"#{n}: {motivo}, espera al repaso" in d.waiting
+    _nada_mas(d)
+    # El repaso programado sí la relanza, como hasta ahora.
+    assert p.decide().session is not None
+
+
+def test_una_ejecucion_que_no_arranco_la_sesion_no_relanza(p: Proyecto) -> None:
+    """preparar falló o el tope no dejó arrancar: no hay intento que contar."""
+    n = p.issue(1, "en-curso")
+    p.lanzada(n, 1, 100, "2026-12-09T08:00:00Z")
+    p.doble.runs[100] = "completed"
+    p.doble.run_jobs[100] = []
+    d = _final(p, 100)
+    assert d.session is None and d.raises == ()
+    assert f"#{n}: la ejecución 100 no gastó un intento" in d.waiting
+
+
+@pytest.mark.parametrize(
+    ("valor", "estado"), [("1", "pausa"), ("si", "pausa-ilegible")]
+)
+def test_con_la_pausa_no_relanza_ni_recuerda(
+    p: Proyecto, valor: str, estado: str
+) -> None:
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    otra = p.issue(2, "necesita-pedro")
+    p.doble.add_event(
+        otra,
+        "labeled",
+        "necesita-pedro",
+        actor=APP_BOT,
+        created_at="2026-12-08T10:00:00Z",
+    )
+    d = _final(p, 100, valor)
+    assert d.pause == estado
+    assert (d.session, d.raises) == (None, ())
+    _nada_mas(d)
+    assert [a.code for a in d.notices] == (
+        ["pausa-ilegible"] if estado == "pausa-ilegible" else []
+    )
+    # Con la misma pausa, el repaso programado sí recuerda.
+    assert [r.issue for r in p.decide(valor).reminders] == [otra]
+
+
+def test_con_el_tope_agotado_no_relanza(p: Proyecto) -> None:
+    (p.raiz / "menairos.toml").write_text(
+        TOML + "\n[guardarrailes]\nsesiones_dia = 1\n", encoding="utf-8"
+    )
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.doble.workflow_runs["orquestador.yml"] = [
+        {
+            "id": 100,
+            "status": "completed",
+            "created_at": "2026-12-09T07:00:00Z",
+            "updated_at": "2026-12-09T09:00:00Z",
+        }
+    ]
+    p.doble.run_jobs[100][0]["started_at"] = "2026-12-09T08:00:00Z"
+    d = _final(p, 100)
+    assert d.session is None
+    assert [a.code for a in d.notices] == ["presupuesto"]
+    _nada_mas(d)
+
+
+def test_solo_mira_la_tarea_de_la_ejecucion_que_termino(p: Proyecto) -> None:
+    """Otra en-curso muerta queda para el repaso programado."""
+    uno = p.issue(1, "en-curso")
+    dos = p.issue(2, "en-curso")
+    p.falla(uno, 1, 100, 8)
+    p.falla(dos, 1, 200, 9)
+    d = _final(p, 200)
+    assert d.session is not None and d.session.issue == dos
+    assert _final(p, 300).session is None
+    assert "la ejecución 300 no lanzó ningún implementar que siga en curso" in (
+        _final(p, 300).waiting
+    )
+
+
+@pytest.mark.parametrize("caso", ["revisar", "pr", "necesita-pedro"])
+def test_una_ejecucion_sin_un_implementar_en_curso_no_hace_nada(
+    p: Proyecto, caso: str
+) -> None:
+    n = p.issue(
+        1, "en-curso", *(("necesita-pedro",) if caso == "necesita-pedro" else ())
+    )
+    if caso == "revisar":
+        pr = p.pr(1)
+        p.fusion.sin_revision(pr)
+        p.doble.workflow_runs["revisar.yml"] = []
+        _revisar_cortada(p, 100, "2026-12-09T09:00:00Z")
+    else:
+        p.falla(n, 1, 100, 8)
+        if caso == "pr":
+            p.fusion.pon(p.pr(1), "nada", "esperando")
+    d = _final(p, 100)
+    assert (d.session, d.raises) == (None, ())
+    _nada_mas(d)
+    assert p.fusion.llamadas == []
+
+
+def test_si_el_cron_ya_la_relanzo_espera(p: Proyecto) -> None:
+    """Llegan a la vez: el que va segundo ve viva la marca del primero."""
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.aplica(p.decide())  # el cron relanza el intento 2 en la ejecución 4242
+    p.doble.runs[4242] = "in_progress"
+    d = _final(p, 100)
+    assert d.session is None and d.raises == ()
+    assert f"#{n}: implementar sigue vivo" in d.waiting
+
+
+def test_si_el_final_ya_la_relanzo_el_cron_espera(p: Proyecto) -> None:
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    p.aplica(_final(p, 100))
+    p.doble.runs[4242] = "in_progress"
+    d = p.decide()
+    assert d.session is None or d.session.issue != n
+
+
+def test_aplicar_dos_finales_no_lanza_dos_sesiones(p: Proyecto) -> None:
+    """La segunda decisión, tomada antes de escribir la primera, no se aplica."""
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    primera, segunda = _final(p, 100), _final(p, 100)
+    assert p.aplica(primera)["sesion"] is not None
+    assert p.aplica(segunda)["sesion"] is None
+    assert len(p.comentarios(n, "lanzamiento")) == 2  # el 1 y el relanzamiento
+
+
+@pytest.mark.parametrize(
+    ("evento", "terminada"),
+    [("workflow_run", None), ("schedule", 100), ("workflow_dispatch", 100)],
+)
+def test_terminada_va_solo_con_workflow_run(
+    p: Proyecto, evento: str, terminada: int | None
+) -> None:
+    with pytest.raises(UsageError, match="--terminada"):
+        p.decide(event=evento, ended=terminada)
+
+
+def test_la_orden_decide_el_modo_final(
+    p: Proyecto, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sweep, "GitHub", lambda **opciones: GitHub(p.doble, **opciones))
+    n = p.issue(1, "en-curso")
+    p.falla(n, 1, 100, 8)
+    orden = ["repaso", "--raiz", str(p.raiz), "--pausa", "", "--ejecucion", "7"]
+    assert cli.main([*orden, "--evento", "workflow_run", "--terminada", "100"]) == 0
+    datos = json.loads(capsys.readouterr().out)
+    assert datos["sesion"]["issue"] == n and datos["siguiente"] is None
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--pausa", "", "--ejecucion", "7", "--evento", "workflow_run"],
+        ["--pausa", "", "--ejecucion", "7", "--terminada", "100"],
+        ["--aplicar", "x.json", "--ejecucion", "7", "--terminada", "100"],
+    ],
+)
+def test_la_orden_sale_con_2_si_terminada_no_casa(
+    p: Proyecto, capsys: pytest.CaptureFixture[str], extra: list[str]
+) -> None:
+    assert cli.main(["repaso", "--raiz", str(p.raiz), *extra]) == 2
+    salida = capsys.readouterr()
+    assert salida.out == "" and "--terminada" in salida.err
+
+
+def test_la_orden_no_admite_una_terminada_que_no_es_una_ejecucion(
+    p: Proyecto, capsys: pytest.CaptureFixture[str]
+) -> None:
+    orden = ["repaso", "--raiz", str(p.raiz), "--pausa", "", "--ejecucion", "7"]
+    with pytest.raises(SystemExit) as salida:
+        cli.main([*orden, "--evento", "workflow_run", "--terminada", "0"])
+    assert salida.value.code == 2
+    assert "--terminada" in capsys.readouterr().err

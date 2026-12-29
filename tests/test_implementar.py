@@ -590,3 +590,12 @@ def test_automatico_tiene_corregir_sin_reescribir_la_historia() -> None:
     ):
         assert frase in seccion, frase
     assert seccion.count("`escalado`") >= 2
+
+
+def test_automatico_trabaja_desde_la_raiz() -> None:
+    """Tras un ``cd``, una sesión de la v3.2.0 se quedó sin poder escribir (#209)."""
+    texto = _en_una_linea(_automatico())
+    assert "**Trabaja desde la raíz:**" in texto
+    assert "no juntes `cd` y `git` en la misma orden" in texto
+    # En «Lo que hay y lo que no», que también lee una corrección.
+    assert texto.index("Trabaja desde la raíz") < texto.index("## 1. Arranque")

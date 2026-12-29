@@ -19,8 +19,18 @@
 #   arrancar la sesión de una tarea nueva, suelta su en-curso (el de un
 #   relanzamiento se queda).
 #
-# Se lanza con el cron (que escribe menairos entorno desde repaso_horas) y a mano
-# (solo el dueño). Un repaso a la vez: el siguiente espera al que corre.
+# Se lanza con el cron (que escribe menairos entorno desde repaso_horas), a mano
+# (solo el dueño) y al terminar en failure una ejecución de orquestador o de
+# repaso (workflow_run, #210), de este repo y de su rama por defecto: entonces
+# solo relanza o escala la tarea que lanzó esa ejecución (con su marca de
+# lanzamiento), sin esperar al cron. Un repaso a la vez: el siguiente espera al
+# que corre, y ninguno en espera se pierde (queue: max).
+#
+# workflow_run se dispara con cualquier conclusión, así que cada orquestador o
+# repaso que acaba en success o skipped deja aquí una ejecución saltada, y esa,
+# al acabar, otra, hasta el límite de tres niveles de workflow_run. Esas no
+# entran en menairos-repaso: van en un grupo propio (con su run_id), para no
+# esperar detrás de una sesión, y no corren ningún job.
 
 name: repaso
 
@@ -28,12 +38,20 @@ on:
   schedule:
     - cron: "@CRON"
   workflow_dispatch:
+  workflow_run:
+    workflows: [orquestador, repaso]
+    types: [completed]
 
 permissions: {}
 
 concurrency:
-  group: menairos-repaso
+  group: >-
+    ${{ github.event_name == 'workflow_run'
+    && github.event.workflow_run.conclusion != 'failure'
+    && format('menairos-repaso-saltado-{0}', github.run_id)
+    || 'menairos-repaso' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   repasar:
@@ -42,6 +60,10 @@ jobs:
       || (github.event_name == 'workflow_dispatch'
       && github.actor == github.repository_owner
       && github.triggering_actor == github.repository_owner)
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.head_branch == github.event.repository.default_branch
+      && github.event.workflow_run.head_repository.full_name == github.repository)
     permissions:
       actions: read
       checks: read
@@ -52,6 +74,7 @@ jobs:
     with:
       pausa: ${{ vars.MENAIROS_PAUSA }}
       evento: ${{ github.event_name }}
+      terminada: ${{ github.event.workflow_run.id || 0 }}
       app-client-id: ${{ vars.MENAIROS_APP_CLIENT_ID }}
     secrets:
       MENAIROS_APP_PRIVATE_KEY: ${{ secrets.MENAIROS_APP_PRIVATE_KEY }}

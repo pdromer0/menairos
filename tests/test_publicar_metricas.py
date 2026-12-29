@@ -357,3 +357,65 @@ def test_una_salida_de_otra_ejecucion_no_da_sus_metricas(
     esc.escribe(salida(issue=99))
     esc.publica(capsys)
     assert _leidas(esc).turns is None
+
+
+# ── Las escrituras denegadas de un intento fallido (#209) ───────────────────
+
+ESCRITURAS = "- Escrituras denegadas:"
+
+
+def _linea_de_escrituras(esc: Escenario) -> str | None:
+    [cuerpo] = _de_tipo(esc, "metricas")
+    return next((ln for ln in cuerpo.splitlines() if ln.startswith(ESCRITURAS)), None)
+
+
+def test_un_fallo_de_la_sesion_dice_cuantas_escrituras_se_denegaron(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lista(esc, salida("fallo"))
+    _hechos(esc, Facts(METRICAS, {"Edit": 2, "Write": 3, "Bash": 4}))
+    assert esc.publica(capsys)[0] == 1
+    assert _linea_de_escrituras(esc) == (
+        "- Escrituras denegadas: 5 (`Edit` y `Write`): la sesión no pudo escribir, "
+        "que puede ser la causa del fallo."
+    )
+    # La línea no cambia lo que se lee de vuelta.
+    assert _leidas(esc).denials == {"Bash": 4, "Edit": 2, "Write": 3}
+
+
+def test_un_fallo_del_publicador_tambien_lo_dice(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """La sesión no dejó salida.json: el «Intento fallido» es del publicador."""
+    _hechos(esc, Facts(METRICAS, {"Write": 1}))
+    codigo, informe, _ = esc.publica(capsys)
+    assert codigo == 1 and informe is not None and informe["motivo"] == "sin-salida"
+    linea = _linea_de_escrituras(esc)
+    assert linea is not None and linea.startswith(f"{ESCRITURAS} 1 ")
+
+
+def test_un_fallo_sin_escrituras_denegadas_no_lleva_la_linea(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lista(esc, salida("fallo"))
+    _hechos(esc, Facts(METRICAS, {"Bash": 4}))
+    assert esc.publica(capsys)[0] == 1
+    assert _linea_de_escrituras(esc) is None
+
+
+def test_una_entrega_con_escrituras_denegadas_no_lleva_la_linea(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _lista(esc)
+    _hechos(esc, Facts(METRICAS, {"Edit": 2, "Write": 1}))
+    assert esc.publica(capsys)[0] == 0
+    assert _linea_de_escrituras(esc) is None
+
+
+def test_un_escalado_con_escrituras_denegadas_no_lleva_la_linea(
+    esc: Escenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    esc.escribe(salida("escalado"))
+    _hechos(esc, Facts(METRICAS, {"Edit": 2}))
+    assert esc.publica(capsys)[0] == 0
+    assert _linea_de_escrituras(esc) is None

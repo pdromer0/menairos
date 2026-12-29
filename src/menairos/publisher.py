@@ -47,8 +47,9 @@ trusted beyond what is checked here.
 **The metrics comment goes out whatever happens** (T-15), with no data if the
 session left none, with the soft guardrails reached and the tools ``dontAsk``
 refused (:mod:`menairos.session_facts`, :mod:`menairos.guardrails`): they
-record and change nothing else. A session that died on arrival also gets a
-notice in the milestone's tracking issue.
+record and change nothing else. In a failed attempt, a fixed line also says how
+many writes (``Edit`` and ``Write``) were refused (#209). A session that died
+on arrival also gets a notice in the milestone's tracking issue.
 
 **The result of the run** (milestone 2, T-01). A role that has to deliver a pull
 request (:data:`DELIVERS`) leaves the job of the session green even if its step
@@ -338,7 +339,9 @@ class _Publisher:
             self._closing_notice(reason)
             # A salida.json of this run that was read keeps its figures; one
             # that was not accepted gives nothing.
-            self._metrics(output["metricas"] if output is not None else None)
+            self._metrics(
+                output["metricas"] if output is not None else None, failed=True
+            )
             if reason == ac.NEVER_STARTED_REASON:
                 self._credential_notice()
             return
@@ -824,11 +827,14 @@ class _Publisher:
         if output["resultado"] == "escalado":
             mark = self._mark("escalado")
             self._post(mark, ac.escalation_comment(mark, output["escalado"]))
-        self._metrics(output["metricas"])
+        self._metrics(output["metricas"], failed=output["resultado"] == "fallo")
 
-    def _metrics(self, fallback: Mapping[str, Any] | None) -> None:
+    def _metrics(
+        self, fallback: Mapping[str, Any] | None, *, failed: bool = False
+    ) -> None:
         """«Métricas de la sesión», in every path. ``metricas.json`` is the
-        source; ``fallback``, ``salida.json``'s, if the workflow left none."""
+        source; ``fallback``, ``salida.json``'s, if the workflow left none.
+        ``failed``: the attempt failed, so denied writes are told (#209)."""
         mark = self._mark("metricas")
         if mark in self._published(self.inputs.issue):
             self.out.step("comentario metricas", UNCHANGED, "ya estaba publicado")
@@ -840,6 +846,7 @@ class _Publisher:
             facts.denials if facts is not None else None,
             tuple(self.out.warnings),
             facts.programs if facts is not None else None,
+            failed,
         )
         self._post(mark, ac.metrics_comment(mark, metrics, observed))
 

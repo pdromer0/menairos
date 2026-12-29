@@ -27,6 +27,11 @@ The barrier (topic 5 of the preparation, decided by Pedro):
   protects ``.git/config`` and ``.git/hooks`` on its own, and Claude Code denies edits
   of ``.git/`` as sensitive files (V4).
 
+The write rules name the root as an absolute path (``//`` and the resolved
+``root``, #209): in a rule ``./`` is the current folder, and after a ``cd`` the
+session could no longer write at the root, ``salida.json`` included. The env
+:data:`PROJECT_DIR_ENV` also brings Bash back to the root after each order.
+
 ``revisar`` (T-08) has its own, read-only profile: the reviewer reads the pull
 request through git objects and runs nothing. ``allow`` holds ``git`` orders that
 only read, ``menairos salida validar``, writing in the session's folder and the
@@ -107,12 +112,18 @@ REVIEW_GIT = ("diff", "show", "log", "merge-base", "rev-parse", "ls-tree")
 """The ``git`` orders of a review: they only read (T-08). Not ``status``, which
 may rewrite ``.git/index``."""
 
-REVIEW_ALLOW = (
-    "Bash(menairos salida validar *)",
-    "Edit(./.cache/menairos/sesion/**)",
-    "Write(./.cache/menairos/sesion/**)",
-)
-"""Besides git and the plugin: check ``salida.json`` and write it, nothing else."""
+SESSION_DIR = ".cache/menairos/sesion"
+"""The session's folder, under the project's root."""
+
+
+def review_allow(root: str) -> tuple[str, ...]:
+    """Besides git and the plugin: check ``salida.json`` and write it, nothing
+    else. ``root`` is :func:`absolute_root`."""
+    return (
+        "Bash(menairos salida validar *)",
+        *(f"{tool}({root}/{SESSION_DIR}/**)" for tool in WRITE_TOOLS),
+    )
+
 
 REVIEW_DENY = ("WebFetch", "Bash(git * --output*)")
 """A review reaches no domain and writes no file with git. Edits outside the
@@ -124,10 +135,24 @@ ROLES = ("implementar", "revisar", "corregir", "cerrar")
 barrier of ``implementar``: it writes code on the task's branch. So does
 ``cerrar`` (T-18): it runs the ✅ of the milestone and commits the report."""
 
-PROTECTED = ("./.claude/**",)
-"""Paths no edit may touch: Claude's configuration. Not ``.git/`` (see above)."""
+WRITE_TOOLS = ("Edit", "Write")
+"""The tools of the write rules. ``Edit`` rules apply to every tool that edits;
+the ``Write`` ones are kept, as before, though Claude Code matches no path in
+them (#209, D3)."""
+
+PROTECTED = (".claude/**", "**/.claude/**")
+"""Paths no edit may touch, under the root: Claude's configuration, at the
+root and in any folder. Not ``.git/`` (see above). On Linux the sandbox of Bash
+only applies a trailing ``/**``, so the second one only reaches the tools; the
+first is the one the sandbox had before (#209)."""
+
+PROJECT_DIR_ENV = "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"
+"""Bash goes back to the folder the session started in (the root) after each
+order: a ``cd`` does not carry over (#209)."""
 
 _HOLE = re.compile(r"\s*\{[a-z_]+\}")
+_RULE_SAFE = re.compile(r"/[A-Za-z0-9._+@%,=:/~-]*")
+"""A root that can go inside a rule as it is: no glob, bracket or blank."""
 
 
 def build(
@@ -148,11 +173,12 @@ def build(
     """
     if role not in ROLES:
         raise ValueError(f"papel «{role}» sin ajustes propios")
+    absolute = absolute_root(root)
     if role == "revisar":
         allow = [
             *(f"Bash(git {order})" for order in REVIEW_GIT),
             *(f"Bash(git {order} *)" for order in REVIEW_GIT),
-            *REVIEW_ALLOW,
+            *review_allow(absolute),
             *TOOLS,
         ]
         extra_deny: list[str] = list(REVIEW_DENY)
@@ -171,8 +197,7 @@ def build(
             *(f"Bash(git {order})" for order in local),
             *(f"Bash(git {order} *)" for order in local),
             "Bash(menairos *)",
-            "Edit(./**)",
-            "Write(./**)",
+            *(f"{tool}({absolute}/**)" for tool in WRITE_TOOLS),
             *TOOLS,
             *((THIRD_PARTY_READ,) if third_party else ()),
             *(f"WebFetch(domain:{domain})" for domain in domains),
@@ -187,7 +212,11 @@ def build(
                 [
                     "WebSearch",
                     *extra_deny,
-                    *(f"{t}({path})" for path in PROTECTED for t in ("Edit", "Write")),
+                    *(
+                        f"{t}({absolute}/{path})"
+                        for path in PROTECTED
+                        for t in WRITE_TOOLS
+                    ),
                     *(rule for t in stack for rule in (*t.deny, *t.ask)),
                 ]
             ),
@@ -209,8 +238,25 @@ def build(
             "BASH_DEFAULT_TIMEOUT_MS": str(CLOUD_TIMEOUT_MS),
             "BASH_MAX_TIMEOUT_MS": str(CLOUD_TIMEOUT_MS),
             "UV_CACHE_DIR": str(root.resolve() / ".cache" / "uv"),
+            PROJECT_DIR_ENV: "1",
         },
     }
+
+
+def absolute_root(root: Path) -> str:
+    """``//`` and the resolved ``root``: the root as an absolute path in a
+    permission rule (``./`` is the current folder, which a ``cd`` moves, #209).
+
+    Raises :class:`ValueError` if the path has a character that a rule would
+    read as a pattern or that would end it.
+    """
+    resolved = root.resolve().as_posix()
+    if not _RULE_SAFE.fullmatch(resolved):
+        raise ValueError(
+            f"la raíz «{resolved}» tiene un carácter que no cabe en una regla de "
+            "permisos"
+        )
+    return f"/{resolved}"
 
 
 def _order_rules(stack: Sequence[Template]) -> list[str]:
