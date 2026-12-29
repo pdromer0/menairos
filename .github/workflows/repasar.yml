@@ -24,9 +24,12 @@
 #   La CLI sale del commit de este workflow (job.workflow_sha), con su uv.lock.
 # - Con schedule, la carga del evento puede no traer el repositorio: la rama por
 #   defecto sale de github.ref_name, que con schedule es esa rama.
-# - Con workflow_run (#210), terminada es la ejecución de orquestador o repaso que
-#   acabó en failure: menairos repaso solo relanza o escala la tarea que lanzó
-#   (--terminada), sin recordatorios, siguiente, fusión ni cierre.
+# - Con workflow_run (#210), terminada es la ejecución de orquestador que acabó
+#   en failure: menairos repaso solo relanza o escala la tarea que lanzó
+#   (--terminada), sin recordatorios, siguiente, fusión ni cierre. El fino no se
+#   escucha a sí mismo (GitHub invalida el fichero que se nombra en su
+#   workflow_run, #217): si falla una sesión que lanzó un repaso, espera al
+#   siguiente cron o a un repaso a mano.
 #
 # El workflow fino repaso.yml de cada proyecto lo llama por @SHA (T-06-D11). Lo
 # genera `menairos entorno actions`, con la plantilla

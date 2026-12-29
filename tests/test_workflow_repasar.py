@@ -541,13 +541,14 @@ def test_el_seguimiento_no_escribe_una_decision_que_no_es_un_objeto(
 # ── El fino ─────────────────────────────────────────────────────────────────
 
 
-def test_el_fino_se_lanza_con_el_cron_a_mano_y_al_fallar_una_ejecucion() -> None:
+def test_el_fino_se_lanza_con_el_cron_a_mano_y_al_fallar_un_orquestador() -> None:
     assert FINO[True] == {
         "schedule": [{"cron": "23 */3 * * *"}],
         "workflow_dispatch": None,
         # El fino manual implementar no escribe marca de lanzamiento (#210, D1).
+        # No escucha al propio repaso: GitHub invalidaría el fichero (#217).
         "workflow_run": {
-            "workflows": ["orquestador", "repaso"],
+            "workflows": ["orquestador"],
             "types": ["completed"],
         },
     }
