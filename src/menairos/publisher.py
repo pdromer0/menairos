@@ -18,18 +18,31 @@ trusted beyond what is checked here.
 3. **What goes up** (the table of 1.5). ``pr-listo`` of ``implementar``: a bundle
    with one ref, the task's branch, whose tip has the expected ``main`` (in the
    history of ``origin/main``) and at least one commit of its own; if the branch
-   is already on GitHub, only with that same tip (a repetition). ``pr-listo`` of
+   is already on GitHub, only with that same tip (a repetition),
+   or with the branch an escalation saved (#212, below) or a fast forward of it
+   that the tip contains. ``pr-listo`` of
    ``corregir``: an open pull request of the branch, and the bundle is a fast
    forward of the head the session started from (``--cabeza``), with at least one
-   commit; GitHub's branch is still that head, or already the new one. ``fallo``,
-   ``escalado`` and ``plan-rechazado``: no code, bundle or not. ``revisado`` of
+   commit; GitHub's branch is still that head, or already the new one. ``fallo``
+   and ``plan-rechazado``: no code, bundle or not. ``escalado`` of
+   ``implementar`` **saves the branch** (#212): the same checks as ``pr-listo``,
+   with no pull request, except that a tip with the saved branch
+   (:func:`menairos.escalation.saved`) and without the expected ``main`` is
+   enough (a second escalation before bringing ``main`` in). Saving it never
+   stops the escalation: whatever does not fit only changes the fixed line of
+   the escalation comment (:func:`menairos.app_comments.saved_line`), and is
+   never a failed attempt. If the escalation of this run is already published,
+   the branch is not touched: the comment says what happened. Other
+   ``escalado``: no code. ``revisado`` of
    ``revisar``: no bundle at all; the review comment goes in the pull request
    and the check ``revision`` at the reviewed ``sha``, only if the pull
    request's head is still that ``sha`` (if not, or with no open pull request,
    only the metrics). Only a pull
    request by a trusted author (the owner or the App) is the branch's: one by
    anybody else on the branch is ``pr-ajeno``. Whatever does not fit, or a push
-   GitHub refuses, is a failed attempt: the failure comment only.
+   GitHub refuses, is a failed attempt: the failure comment only. After a push
+   that GitHub refused or that git could not finish, the branch is read again:
+   if it is already at the tip that was going up, it went up.
    **The closing branch** (T-16) writes only the report and the tasks of the
    correction of its milestone (and ``menairos.toml``, in a correction), checked
    commit by commit (``ruta-no-permitida``). With ``cerrar``, the captures the
@@ -113,6 +126,11 @@ from menairos.tracking import is_tracking
 
 OUTPUT_FILE = "salida.json"
 BUNDLE_FILE = "rama.bundle"
+REFUSED_FILE = "rama-rechazada"
+"""Left empty by ``menairos sesion bundle`` when it refuses the branch (#212):
+without a bundle, it tells «it had commits that could not go up» from «there
+were none». It only changes the text of an escalation's line, never what goes
+up."""
 ROLES = ("implementar", "corregir", "revisar", "cerrar")
 """The roles of a session."""
 DELIVERS = ("implementar", "corregir", "cerrar")
@@ -302,6 +320,7 @@ class _Publisher:
         self.issue_path = f"repos/{inputs.repo}/issues/{inputs.issue}"
         self.digest = ac.output_digest(b"")
         self._threads: dict[int, set[ac.Mark]] = {}
+        self._listed: dict[int, list[Any]] = {}
         self._pushed = False
         self.facts: session_facts.Facts | None = None
         self._refused: list[captures.Rejected] = []
@@ -318,7 +337,7 @@ class _Publisher:
             output = self._read_output()
             if output["resultado"] == "pr-listo":
                 with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
-                    self._push(output, Path(tmp))
+                    self._push(output["resultado"], Path(tmp))
                 self._pull(output["pr"])
                 self._delivered()
             elif output["resultado"] == "revisado":
@@ -345,7 +364,10 @@ class _Publisher:
             if reason == ac.NEVER_STARTED_REASON:
                 self._credential_notice()
             return
-        self._comments(output)
+        line = None
+        if output["resultado"] == "escalado" and self.inputs.role == "implementar":
+            line = self._save()
+        self._comments(output, line)
         if output["resultado"] == "fallo":
             if quota_window:
                 # The attempt is the session's own ``fallo``; this one says why
@@ -448,8 +470,48 @@ class _Publisher:
 
     # ── 3 and 4.1: the branch ───────────────────────────────────────────
 
-    def _push(self, output: Mapping[str, Any], tmp: Path) -> None:
-        del output
+    def _save(self) -> str | None:
+        """The branch of an escalation of ``implementar``, on GitHub (#212).
+
+        The fixed line of the escalation comment, or ``None`` if the
+        escalation of this run is already published (its line stands, and the
+        branch is not touched). Never raises for the branch: what does not fit
+        is the line «Rama sin guardar», and no commits is
+        :data:`~menairos.app_comments.NOTHING_SAVED`.
+        """
+        if self._mark("escalado") in self._published(self.inputs.issue):
+            self.out.step("rama", UNCHANGED, "el escalado ya está: la rama no se toca")
+            return None
+        reason: str
+        try:
+            with tempfile.TemporaryDirectory(prefix="menairos-publicar-") as tmp:
+                final = self._push("escalado", Path(tmp))
+            return ac.saved_line(self.out.branch or "", final)
+        except _Rejected as rejected:
+            reason = rejected.reason
+        except GitFailure:
+            reason = "git-fallido"
+        except GitHubError:
+            reason = "github-fallido"
+        except UsageError:
+            reason = "tarea-sin-rama"
+        if reason == "sin-commits" or (
+            reason == "sin-bundle"
+            and not (self.inputs.artifact / REFUSED_FILE).exists()
+        ):
+            self.out.step("rama", UNCHANGED, "no había commits que guardar")
+            return ac.NOTHING_SAVED
+        if reason == "sin-bundle":
+            reason = "bundle-rechazado"
+        self.out.step("rama", FAILED, f"sin guardar: {reason}")
+        return ac.unsaved_line(reason)
+
+    def _push(self, result: str, tmp: Path) -> str:
+        """Push the session's branch; the commit that is on GitHub after it.
+
+        ``result`` is ``pr-listo``, or ``escalado`` when an escalation of
+        ``implementar`` saves its branch (:meth:`_save`).
+        """
         bundle = self.inputs.artifact / BUNDLE_FILE
         if not bundle.is_file():
             raise _Rejected("sin-bundle")
@@ -469,8 +531,11 @@ class _Publisher:
         allowed, foreign = self._branch_pulls(branch)
         start = self.inputs.head or ""
         final = tip
+        saved = self._saved(branch) if self.inputs.role == "implementar" else None
+        on_saved = saved is not None and work.contains(tip, saved)
         if self.inputs.role in ("implementar", "cerrar"):
-            if not work.contains(tip, main):
+            # A second escalation may still lack main: the saved branch is enough.
+            if not work.contains(tip, main) and not (result == "escalado" and on_saved):
                 raise _Rejected("base-ajena")
             if tip == main:
                 raise _Rejected("sin-commits")
@@ -478,7 +543,14 @@ class _Publisher:
                 self._closing_paths(work, main, tip)
                 final = self._with_captures(work, tip, tmp)
             if remote is not None and remote not in (tip, final):
-                raise _Rejected("rama-existente")
+                # Only the saved branch, or a fast forward of it (P1 of Pedro,
+                # #212), that the tip contains: never anything else.
+                if not (
+                    saved is not None
+                    and work.contains(remote, saved)
+                    and work.contains(final, remote)
+                ):
+                    raise _Rejected("rama-existente")
             if foreign and not allowed:
                 raise _Rejected("pr-ajeno")
         else:
@@ -491,16 +563,45 @@ class _Publisher:
             if self.inputs.closing:
                 self._closing_paths(work, start, tip)
         base = main if self.inputs.role in ("implementar", "cerrar") else start
-        self._pedro_decisions(work, base, tip)
+        # The saved branch was checked when it went up; a fast forward on it
+        # (X, P1) never counts as known: what it brings is checked.
+        self._pedro_decisions(work, base, tip, *([saved] if saved and on_saved else []))
         if remote == final:
             self._pushed = True
             self.out.step("rama", UNCHANGED, f"«{branch}» ya está en {final[:7]}")
-            return
-        pushed = work.push(branch)
-        if pushed.refused is not None:
-            raise _Rejected("push-rechazado")
+            return final
+        failure: GitFailure | None = None
+        refused = False
+        try:
+            refused = work.push(branch).refused is not None
+        except GitFailure as error:
+            failure = error
+        if refused or failure is not None:
+            # A push with an error may have reached GitHub all the same.
+            try:
+                now = work.fetch_branch(branch)
+            except GitFailure:
+                now = None
+            if now != final:
+                if failure is not None:
+                    raise failure
+                raise _Rejected("push-rechazado")
+            self.out.step(
+                "rama", DONE, f"el push dio error, pero ya está en {final[:7]}"
+            )
+        else:
+            self.out.step("rama", DONE, f"{final[:7]} subido a «{branch}»")
         self._pushed = True
-        self.out.step("rama", DONE, f"{final[:7]} subido a «{branch}»")
+        return final
+
+    def _saved(self, branch: str) -> str | None:
+        """The commit an escalation of the App saved ``branch`` at, or ``None``
+        (:func:`menairos.escalation.saved`): read again from the issue, never
+        from the session."""
+        found = esc.saved(
+            self._comments_of(self.inputs.issue), self.inputs.task, branch
+        )
+        return found.sha if found is not None else None
 
     def _closing_paths(self, work: Workspace, base: str, tip: str) -> None:
         """The closing branch writes only its own files (T-16, P9).
@@ -592,7 +693,9 @@ class _Publisher:
         )
         return commit
 
-    def _pedro_decisions(self, work: Workspace, base: str, tip: str) -> None:
+    def _pedro_decisions(
+        self, work: Workspace, base: str, tip: str, *known_too: str
+    ) -> None:
         """Each decision of Pedro new in the branch cites his answer (T-14).
 
         In automatic mode Pedro approves no plan: a decision with
@@ -602,8 +705,10 @@ class _Publisher:
         If not, or if a file or the answers cannot be read, nothing goes up (it
         fails closed). A decision that is already, the same, in ``base`` or in
         the expected ``main`` is not new: a correction that merges ``main``
-        brings the decisions other tasks took with Pedro. ``revision`` does not
-        count: it is Pedro's verdict, which the closing writes.
+        brings the decisions other tasks took with Pedro. ``known_too``: other
+        commits whose decisions are not new (the branch an escalation saved,
+        #212). ``revision`` does not count: it is Pedro's verdict, which the
+        closing writes.
         """
         changed = work.changed(base, tip)
         if changed is None:
@@ -618,7 +723,7 @@ class _Publisher:
             if new is None:
                 raise _Rejected("decisiones-ilegibles")
             known: list[dict[str, Any]] = []
-            for commit in (base, self.inputs.main):
+            for commit in dict.fromkeys((base, self.inputs.main, *known_too)):
                 before = work.show(commit, path)
                 known += (_decisions(before) if before is not None else None) or []
             seen = [_without_verdict(d) for d in known]
@@ -793,11 +898,8 @@ class _Publisher:
         """
         if number in self._threads:
             return self._threads[number]
-        comments = self.client.get_all(
-            f"repos/{self.inputs.repo}/issues/{number}/comments"
-        )
         found: set[ac.Mark] = set()
-        for comment in comments:
+        for comment in self._comments_of(number):
             if not is_app(comment):
                 continue
             mark = ac.read_mark(comment.get("body"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
@@ -805,6 +907,17 @@ class _Publisher:
                 found.add(mark)
         self._threads[number] = found
         return found
+
+    def _comments_of(self, number: int) -> list[Any]:
+        """The comments of issue or pull ``number``, as GitHub lists them, read
+        once."""
+        if number not in self._listed:
+            self._listed[number] = list(
+                self.client.get_all(
+                    f"repos/{self.inputs.repo}/issues/{number}/comments"
+                )
+            )
+        return self._listed[number]
 
     def _post(self, mark: ac.Mark, body: str, number: int | None = None) -> None:
         """Comment ``body`` in issue or pull ``number`` (the inputs' issue)."""
@@ -819,14 +932,16 @@ class _Publisher:
         published.add(mark)
         self.out.step(f"comentario {mark.kind}", DONE, f"publicado en #{number}")
 
-    def _comments(self, output: Mapping[str, Any]) -> None:
+    def _comments(self, output: Mapping[str, Any], line: str | None = None) -> None:
+        """The session's comments; ``line``, what happened to the branch of an
+        escalation of ``implementar`` (:meth:`_save`)."""
         mark = self._mark("sesion")
         session = ac.session_comment(mark, output)
         if session is not None:
             self._post(mark, session)
         if output["resultado"] == "escalado":
             mark = self._mark("escalado")
-            self._post(mark, ac.escalation_comment(mark, output["escalado"]))
+            self._post(mark, ac.escalation_comment(mark, output["escalado"], line))
         self._metrics(output["metricas"], failed=output["resultado"] == "fallo")
 
     def _metrics(
@@ -1114,6 +1229,7 @@ def _dig(value: Any, *keys: str) -> Any:
 __all__ = [
     "BUNDLE_FILE",
     "OUTPUT_FILE",
+    "REFUSED_FILE",
     "GitFailure",
     "Inputs",
     "Publication",

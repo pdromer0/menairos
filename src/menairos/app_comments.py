@@ -755,6 +755,11 @@ REASONS: Mapping[str, str] = {
     "push-rechazado": "GitHub rechazó el push",
     "git-fallido": "git falló al leer o subir la rama",
     "github-fallido": "GitHub no respondió al comprobar la rama",
+    "tarea-sin-rama": "la tarea no tiene una rama válida en el `main` esperado",
+    "bundle-rechazado": (
+        "`menairos sesion bundle` rechazó la rama: no parte de su base o trae "
+        "ficheros del *sandbox*"
+    ),
     "ruta-no-permitida": (
         "la rama de cierre toca algo que no es el informe, las tareas de la "
         "corrección o (al corregir) `menairos.toml`: las capturas solo las sube el "
