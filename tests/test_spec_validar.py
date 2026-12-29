@@ -164,10 +164,7 @@ def test_el_propio_repo_valida() -> None:
         return
     informe = validate_spec(RAIZ)
     assert informe.errors == ()
-    assert {(f.code, f.path) for f in informe.warnings} == {
-        ("A07", "modulos.orquestador"),
-        ("A07", "modulos.auto_merge"),
-    }
+    assert informe.warnings == ()
 
 
 def test_bom_y_crlf_en_todos_los_ficheros(tmp_path: Path) -> None:

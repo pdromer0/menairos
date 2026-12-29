@@ -332,7 +332,7 @@ Son skills del plugin: se escriben dentro de Claude Code como `/menairos:<comand
 ### El repaso
 
 - **Para qué:** terminar lo que nadie terminó. Es el workflow fino `repaso`, sin modelo, que
-  corre cada `guardarrailes.repaso_horas` (3 h por defecto; `menairos entorno` escribe su cron, al
+  corre cada `guardarrailes.repaso_horas` (1 h por defecto; `menairos entorno` escribe su cron, al
   minuto 23) y a mano con tu `workflow_dispatch` (`gh workflow run repaso.yml`). Desde la v3.2.1
   se lanza también cuando un `orquestador` acaba en `failure`, y entonces solo relanza o escala la
   tarea que lanzó esa ejecución. Un repaso a la vez.
