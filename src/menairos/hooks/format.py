@@ -72,8 +72,8 @@ def _unlisted(
     for template in missing:
         if extension and extension in template.extensions:
             return notice(
-                f"Menairos: {path} no se formatea: scripts/stack/plantillas.txt no "
-                f"tiene la línea de «{template.name}», que está en stack.plantillas: "
-                "añádela y se formatea."
+                f"Menairos: {path} se queda sin formatear: «{template.name}» está en "
+                "stack.plantillas pero aún no está instalada. Lo hace "
+                "/preparar-entorno; no edites scripts/stack/plantillas.txt a mano."
             )
     return Result()

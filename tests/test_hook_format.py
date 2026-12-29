@@ -223,8 +223,13 @@ def test_un_fichero_de_la_plantilla_sin_linea_no_se_formatea_y_se_avisa(
     assert resultado.code == 0
     assert _llamadas(raiz_con_web) == []
     aviso = json.loads(resultado.out)["systemMessage"]
-    assert "plantillas.txt no tiene la línea de «typescript-node»" in aviso
-    assert "web/src/a.ts no se formatea" in aviso
+    assert "web/src/a.ts se queda sin formatear" in aviso
+    assert "«typescript-node» está en stack.plantillas pero aún no está instalada" in (
+        aviso
+    )
+    assert "Lo hace /preparar-entorno" in aviso
+    assert "no edites scripts/stack/plantillas.txt a mano" in aviso
+    assert "añádela" not in aviso
 
 
 def test_un_fichero_que_no_es_de_ninguna_plantilla_no_avisa(

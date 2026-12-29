@@ -36,7 +36,10 @@ def test_las_secciones_nuevas_van_en_el_orden_de_la_hoja_de_ruta() -> None:
 def test_el_piloto_web_esta_hecho_y_el_ensayo_no_toca_menairos() -> None:
     assert _seccion("Después: el piloto web").startswith("**Hecho**")
     ensayo = _seccion("Después: un ensayo con un agente director")
-    assert "en el PC de Pedro" in ensayo and "**sin tocar Menairos**" in ensayo
+    assert "desde el PC de Pedro" in ensayo and "**sin tocar Menairos**" in ensayo
+    assert "con las aprobaciones en manos de Pedro" in ensayo
+    assert "saber si decide como él y le quita trabajo" in ensayo
+    assert "antes de construir el director en el H3" in ensayo
 
 
 def test_el_h3_es_la_v3_3_0_con_sus_cuatro_cosas() -> None:
@@ -48,6 +51,10 @@ def test_el_h3_es_la_v3_3_0_con_sus_cuatro_cosas() -> None:
         "actualizar las plantillas de un proyecto que ya existe",
     ):
         assert parte in h3, parte
+    assert "sin abrir un hito, con una especificación más ligera" in h3
+    assert "que salgan del ensayo" not in h3
+    fila = next(x for x in _texto().splitlines() if x.startswith("| **H3**"))
+    assert "sin abrir un hito, con una especificación más ligera" in fila
 
 
 def test_el_h4_adopta_proyectos_tambien_ajenos_con_un_fork() -> None:

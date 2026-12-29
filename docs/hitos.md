@@ -33,7 +33,7 @@ flowchart LR
 | **H1** | Un hito de un proyecto se construye sin intervención salvo escalados | CU-07 a CU-09, CU-10 completo | Manual con `/implementar` (el modo automático aún no existe) |
 | **H2** | Especificar un hito le cuesta a Pedro menos de una hora, y Menairos construye también webs | CU-03 y CU-13 en bucle y con diffs; CU-01, CU-04 y CU-07 para la web | Mixto: unas 11 tareas en automático y unas 10 a mano |
 | **v3.2.1** | Un parche que arregla el bucle de `/validar-spec`, `/crear-spec --siguiente`, el hook de formato y `politica` con npm | — | Manual, con `/implementar` y sin hito |
-| **H3** (v3.3.0) | El director, los niveles de autonomía, funcionalidades y arreglos sueltos, y actualizar las plantillas de un proyecto que ya existe | Por definir | Por definir |
+| **H3** (v3.3.0) | El director, los niveles de autonomía, funcionalidades y arreglos sueltos (sin abrir un hito, con una especificación más ligera) y actualizar las plantillas de un proyecto que ya existe | Por definir | Por definir |
 | **H4** | Adoptar proyectos que ya existen, también ajenos con un fork | Por definir | Por definir |
 | Más adelante | Lo que no hace falta hasta que se use | CU-11, CU-12 y alternativas | Según el disparador de cada módulo |
 
@@ -331,8 +331,9 @@ hook de formato y `politica` con npm, y lleva al modo automático #209, #210 y #
 
 ## Después: un ensayo con un agente director
 
-Un agente director, en el PC de Pedro, lleva un proyecto de punta a punta con Menairos tal como está,
-**sin tocar Menairos**. Sirve para ver qué le falta al método antes de construir el director en el H3.
+Un agente director lleva un proyecto de punta a punta desde el PC de Pedro, con Menairos tal como está,
+**sin tocar Menairos** y con las aprobaciones en manos de Pedro. Sirve para saber si decide como él y le
+quita trabajo, antes de construir el director en el H3.
 
 ## Después: una prueba corta de la nube de Claude Code
 
@@ -342,8 +343,8 @@ llegan antes de decidir el H3.
 ## Hito 3 — v3.3.0
 
 **Solo un título y unas frases.** El director (un agente que lleva el trabajo de un hito), los niveles de
-autonomía, las funcionalidades y arreglos sueltos que salgan del ensayo y de la prueba, y actualizar las
-plantillas de un proyecto que ya existe.
+autonomía, las funcionalidades y arreglos sueltos (desarrollar una funcionalidad o un arreglo sin abrir un
+hito, con una especificación más ligera) y actualizar las plantillas de un proyecto que ya existe.
 
 ## Hito 4 — Adoptar proyectos que ya existen
 
